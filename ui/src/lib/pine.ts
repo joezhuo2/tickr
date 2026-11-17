@@ -501,7 +501,7 @@ function execute(candles: readonly Candle[], src: string, watch = ""): { report:
   const curve: CurvePoint[] = [];
   const brackets = new Map<string, { from: string; stop: number; limit: number }>();
   let orders: { id: string | null; dir: Side | null }[] = [];
-  let pos: { t: number; price: number; dir: Side; id: string } | null = null;
+  let pos = null as { t: number; price: number; dir: Side; id: string } | null;
   let equity = 1;
   let peak = 1;
 
