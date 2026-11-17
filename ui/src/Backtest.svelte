@@ -2,7 +2,8 @@
   import { num, price, signed } from "./lib/format";
   import { buildCondition, check, DEFAULT_CLOCK, type Condition, type Operand, type SessionClock } from "./lib/strategy";
   import { prefs } from "./lib/prefsStore.svelte";
-  import { grid, parameters, sweepRow, withParam, type ExitReason, type Param, type Range, type Report, type Rules, type Side, type SweepRow } from "./lib/backtest";
+  import { grid, MAX_RUNS, parameters, sweepRow, toRow, withParam, type ExitReason, type Param, type Range, type Report, type Rules, type Side, type SweepRow } from "./lib/backtest";
+  import { checkPine, pineParameters, runPine, withInput } from "./lib/pine";
   import type { Candle } from "./lib/types";
 
   let {
@@ -20,7 +21,7 @@
     clock?: SessionClock;
     currency: string;
     when: (t: number) => string;
-    onrun: (rules: Rules) => void;
+    onrun: (rules: Rules | string) => void;
   } = $props();
 
   const STORAGE_KEY = "tickr.backtest";
@@ -77,6 +78,17 @@
     { id: "crosses_below", label: "crosses below" },
   ];
   const REASONS: Record<ExitReason, string> = { signal: "Exit signal", stop: "Stop-loss", target: "Take-profit", end: "Open at end" };
+  const PINE_EXAMPLE = `//@version=5
+strategy("SMA cross", overlay=true)
+fastLen = input.int(20, "Fast length")
+slowLen = input.int(50, "Slow length")
+fast = ta.sma(close, fastLen)
+slow = ta.sma(close, slowLen)
+if ta.crossover(fast, slow)
+    strategy.entry("Long", strategy.long)
+if ta.crossunder(fast, slow)
+    strategy.close("Long")
+`;
 
   const saved = load();
   let entry = $state(typeof saved.entry === "string" ? saved.entry : "crosses_above(ema(20), sma(50))");
@@ -85,6 +97,8 @@
   let stop = $state<number | null>(typeof saved.stop_pct === "number" ? saved.stop_pct : null);
   let target = $state<number | null>(typeof saved.target_pct === "number" ? saved.target_pct : null);
   let side = $state<Side>(saved.side === "short" ? "short" : "long");
+  let mode = $state<"rules" | "pine">(saved.mode === "pine" ? "pine" : "rules");
+  let script = $state(typeof saved.pine === "string" ? saved.pine : PINE_EXAMPLE);
   let left = $state<Operand>({ kind: "close", n: 0 });
   let op = $state<Condition>(">");
   let right = $state<Operand>({ kind: "sma", n: 50 });
@@ -94,8 +108,10 @@
   const exitError = $derived(exit.trim() ? check(exit) : null);
   const stopError = $derived(entryStop.trim() ? check(entryStop, "num") : null);
   const condition = $derived(buildCondition(left, op, right));
+  const pine = $derived(mode === "pine");
+  const scriptError = $derived(pine ? checkPine(script) : null);
 
-  function load(): Partial<Rules> {
+  function load(): Partial<Rules> & { mode?: unknown; pine?: unknown } {
     try {
       const v = JSON.parse(localStorage.getItem(STORAGE_KEY) ?? "{}");
       return v && typeof v === "object" ? v : {};
@@ -119,6 +135,17 @@
     return v == null || (Number.isFinite(v) && v > 0 && v < 100);
   }
 
+  function runScript(e: SubmitEvent) {
+    e.preventDefault();
+    formError = scriptError;
+    try {
+      if (!formError) runPine(candles, script);
+    } catch (err) {
+      formError = err instanceof Error ? err.message : String(err);
+    }
+    if (!formError) commit(current());
+  }
+
   function run(e: SubmitEvent) {
     e.preventDefault();
     formError = entryError ? `Entry: ${entryError}` : stopError ? `Entry stop price: ${stopError}` : exitError ? `Exit: ${exitError}` : !pctOk(stop) ? "Stop-loss must be between 0 and 100%" : !pctOk(target) ? "Take-profit must be between 0 and 100%" : null;
@@ -132,9 +159,9 @@
 
   function commit(rules: Rules) {
     try {
-      localStorage.setItem(STORAGE_KEY, JSON.stringify(rules));
+      localStorage.setItem(STORAGE_KEY, JSON.stringify({ ...rules, mode, pine: script }));
     } catch {}
-    onrun(rules);
+    onrun(pine ? script : rules);
   }
 
   function tone(v: number): string {
@@ -159,6 +186,7 @@
     return { x, line, area, base: y(1) };
   });
   const point = $derived(curve[hover ?? curve.length - 1]);
+  const mixed = $derived(!!report?.trades.some((t) => t.side));
 
   function track(e: PointerEvent) {
     const r = (e.currentTarget as HTMLElement).getBoundingClientRect();
@@ -175,7 +203,7 @@
   ] as const;
   type Metric = (typeof METRICS)[number]["key"];
 
-  const params = $derived(parameters(current()));
+  const params = $derived(pine ? pineParameters(script) : parameters(current()));
   let pickA = $state("");
   let pickB = $state("");
   let rangeA = $state<Range>({ from: 0, to: 0, step: 1 });
@@ -223,6 +251,7 @@
 
   async function sweep() {
     const base = current();
+    const source = pine ? script : null;
     const ids = chosen;
     const used = params.filter((p) => ids.includes(p.id));
     const ordered = ids.map((id) => used.find((p) => p.id === id)!);
@@ -232,7 +261,7 @@
     let skipped = 0;
     for (const [i, values] of plan.points.entries()) {
       try {
-        rows.push(sweepRow(candles, base, ids, values, clock));
+        rows.push(source == null ? sweepRow(candles, base, ids, values, clock) : toRow(runPine(candles, ids.reduce((src, id, k) => withInput(src, id, values[k]), source)), values));
       } catch {
         skipped++;
       }
@@ -249,6 +278,10 @@
 
   function applyRow(row: SweepRow) {
     if (!swept) return;
+    if (pine) {
+      script = swept.params.reduce((src, p, i) => withInput(src, p.id, row.values[i]), script);
+      return commit(current());
+    }
     const rules = swept.params.reduce((acc, p, i) => withParam(acc, p.id, row.values[i]), current());
     entry = rules.entry;
     entryStop = rules.entry_stop ?? "";
@@ -271,9 +304,23 @@
 <div class="backtest" aria-label="Strategy backtest">
   <div class="head">
     <h2>Strategy backtest</h2>
-    <span class="muted">Long or short, on the {num(bars, 0)} candles on the chart. Signals fill at the next bar's open, or at the entry stop price when one is set; no costs.</span>
+    <label>Written as <select aria-label="Strategy type" bind:value={mode} onchange={() => ((formError = null), (swept = null))}><option value="rules">Rules</option><option value="pine">Pine Script</option></select></label>
+    {#if pine}
+      <span class="muted">A Pine Script strategy, on the {num(bars, 0)} candles on the chart. Orders fill at the next bar's open; strategy.exit stops and limits fill inside the bar, the stop first. Every trade uses the full equity, so quantities are ignored; no costs.</span>
+    {:else}
+      <span class="muted">Long or short, on the {num(bars, 0)} candles on the chart. Signals fill at the next bar's open, or at the entry stop price when one is set; no costs.</span>
+    {/if}
   </div>
 
+  {#if pine}
+  <form class="pine" onsubmit={runScript} aria-label="Pine Script strategy">
+    <textarea aria-label="Pine Script" class:bad={!!scriptError} bind:value={script} rows="14" spellcheck="false" autocapitalize="off" autocomplete="off" aria-invalid={!!scriptError} aria-describedby="pine-error"></textarea>
+    <button type="submit" class="run" disabled={!bars || !!scriptError}>Run backtest</button>
+    <button type="button" onclick={() => (script = PINE_EXAMPLE)}>Load example</button>
+  </form>
+  <p id="pine-error" class="error" role="status">{scriptError ?? ""}</p>
+  <p class="note">Supported subset of Pine v5 and v6: strategy(), input.int / float / bool / source, variables with =, := and var, if / else blocks, the history operator x[n], na and nz, + − * / %, comparisons, and / or / not, the ?: operator, open high low close volume time bar_index hl2 hlc3 ohlc4, ta.sma ema rsi atr highest lowest crossover crossunder macd bb, math.abs max min avg round floor ceil sqrt pow log exp sign, strategy.entry, close, close_all and exit (stop, limit), strategy.position_size and position_avg_price. Indent blocks with four spaces. plot, alert and other drawing calls are ignored; anything else is reported with its line.</p>
+  {:else}
   <div class="builder" role="group" aria-label="Condition builder">
     {@render operand(left, (o) => (left = o), "Left")}
     <select aria-label="Condition" bind:value={op}>
@@ -304,6 +351,7 @@
     <button type="button" class="link" onclick={() => { entry = "time >= 945 and time < 1100"; entryStop = "or_high(15)"; exit = "close < or_low(15) or time >= 1555"; }}>use ORB example</button>
   </p>
   <p class="note">Use close, open, high, low, volume, sma(n), ema(n), rsi(n), atr(n), wma(n), hma(n), vwma(n), macd(fast, slow, signal), macd_signal(…), macd_hist(…), bb_upper(n, k), bb_mid(n, k), bb_lower(n, k), stoch_k(n, smooth, d), stoch_d(…), stochrsi(rsi, stoch, k, d), cci(n), mfi(n), willr(n), adx(n), aroon_up(n), aroon_down(n), cmf(n), roc(n), supertrend(n, multiplier), donchian_high(n), donchian_low(n) (left-out numbers use the study defaults, so macd() is 12, 26, 9), vwap, time (exchange HHMM, 945 = 9:45), or_high(minutes), or_low(minutes), day_high, day_low, prev_high, prev_low, prev_close, crosses_above(a, b), crosses_below(a, b), + − * /, &gt; &lt; &gt;= &lt;= ==, and, or, not.</p>
+  {/if}
   {#if formError}<p class="error" role="alert">{formError}</p>{/if}
 
   {#if report}
@@ -388,17 +436,18 @@
           </table>
         {/if}
       {:else}
-        <p class="muted">The rules contain no numbers to sweep.</p>
+        <p class="muted">{pine ? "The script has no input.int or input.float with a plain number to sweep." : "The rules contain no numbers to sweep."}</p>
       {/if}
     </section>
     <section aria-label="Backtest trades">
       <h3>Trades</h3>
       {#if report.trades.length}
         <table>
-          <thead><tr><th>{report.side === "short" ? "Sell" : "Entry"}</th><th>Price</th><th>{report.side === "short" ? "Buy back" : "Exit"}</th><th>Price</th><th>Return</th><th>Reason</th></tr></thead>
+          <thead><tr>{#if mixed}<th>Side</th>{/if}<th>{report.side === "short" ? "Sell" : "Entry"}</th><th>Price</th><th>{report.side === "short" ? "Buy back" : "Exit"}</th><th>Price</th><th>Return</th><th>Reason</th></tr></thead>
           <tbody>
             {#each report.trades as t, i (i)}
               <tr>
+                {#if mixed}<td>{t.side === "short" ? "Short" : "Long"}</td>{/if}
                 <td>{when(t.entry_time)}</td>
                 <td>{price(t.entry_price, currency)}</td>
                 <td>{when(t.exit_time)}</td>
@@ -517,8 +566,17 @@
     width: auto;
     font-family: ui-monospace, monospace;
   }
+  .pine textarea {
+    flex: 1 1 100%;
+    box-sizing: border-box;
+    resize: vertical;
+    font-family: ui-monospace, monospace;
+    tab-size: 4;
+    white-space: pre;
+  }
   input,
   select,
+  textarea,
   button {
     font: inherit;
     color: var(--text);
@@ -533,7 +591,8 @@
   .n {
     width: 56px;
   }
-  input.bad {
+  input.bad,
+  textarea.bad {
     border-color: var(--down);
   }
   button {
