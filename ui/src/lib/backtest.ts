@@ -22,6 +22,7 @@ export interface Trade {
   exit_price: number;
   return_pct: number;
   reason: ExitReason;
+  side?: Side;
 }
 
 export interface Report {
@@ -72,7 +73,6 @@ export function backtest(candles: readonly Candle[], rules: Rules, clock: Sessio
   let pending = false;
   let equity = 1;
   let peak = 1;
-  let drawdown = 0;
   const curve: CurvePoint[] = [];
 
   const short = rules.side === "short";
@@ -101,21 +101,24 @@ export function backtest(candles: readonly Candle[], rules: Rules, clock: Sessio
     if (i < candles.length - 1) pending = pos ? exit[i] : entry[i];
     const marked = pos ? equity * (short ? 2 - c.c / pos.price : c.c / pos.price) : equity;
     peak = Math.max(peak, marked);
-    drawdown = Math.max(drawdown, 1 - marked / peak);
     curve.push({ t: c.t, equity: marked, drawdown: 1 - marked / peak });
   }
 
   const last = candles[candles.length - 1];
   if (pos) close(last.t, last.c, "end");
+  return summarize(short ? "short" : "long", trades, curve, candles, equity);
+}
+
+export function summarize(side: Side, trades: Trade[], curve: CurvePoint[], candles: readonly Candle[], equity: number): Report {
   const returns = trades.map((t) => t.return_pct);
   return {
-    side: short ? "short" : "long",
+    side,
     trades,
     count: trades.length,
     win_rate: trades.length ? (returns.filter((r) => r > 0).length / trades.length) * 100 : null,
     total_return: (equity - 1) * 100,
-    max_drawdown: drawdown * 100,
-    buy_hold: candles.length ? (last.c / candles[0].c - 1) * 100 : 0,
+    max_drawdown: curve.reduce((m, p) => Math.max(m, p.drawdown), 0) * 100,
+    buy_hold: candles.length ? (candles[candles.length - 1].c / candles[0].c - 1) * 100 : 0,
     avg_trade: trades.length ? returns.reduce((a, b) => a + b, 0) / trades.length : null,
     profit_factor: profitFactor(returns),
     sharpe: sharpe(curve),
@@ -124,11 +127,13 @@ export function backtest(candles: readonly Candle[], rules: Rules, clock: Sessio
 }
 
 export function markers(report: Report | null): { t: number; side: "buy" | "sell"; price: number }[] {
-  const [open, shut] = report?.side === "short" ? (["sell", "buy"] as const) : (["buy", "sell"] as const);
-  return (report?.trades ?? []).flatMap((t) => [
-    { t: t.entry_time, side: open, price: t.entry_price },
-    { t: t.exit_time, side: shut, price: t.exit_price },
-  ]);
+  return (report?.trades ?? []).flatMap((t) => {
+    const [open, shut] = (t.side ?? report!.side) === "short" ? (["sell", "buy"] as const) : (["buy", "sell"] as const);
+    return [
+      { t: t.entry_time, side: open, price: t.entry_price },
+      { t: t.exit_time, side: shut, price: t.exit_price },
+    ];
+  });
 }
 
 export const MAX_RUNS = 400;
@@ -197,6 +202,9 @@ export function grid(ranges: readonly Range[], max = MAX_RUNS): { points: number
 }
 
 export function sweepRow(candles: readonly Candle[], rules: Rules, ids: readonly string[], values: number[], clock: SessionClock = DEFAULT_CLOCK): SweepRow {
-  const r = backtest(candles, ids.reduce((acc, id, i) => withParam(acc, id, values[i]), rules), clock);
+  return toRow(backtest(candles, ids.reduce((acc, id, i) => withParam(acc, id, values[i]), rules), clock), values);
+}
+
+export function toRow(r: Report, values: number[]): SweepRow {
   return { values, total_return: r.total_return, profit_factor: r.profit_factor, sharpe: r.sharpe, max_drawdown: r.max_drawdown, win_rate: r.win_rate, count: r.count };
 }
