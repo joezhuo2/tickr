@@ -1,6 +1,8 @@
 <script lang="ts">
   import { STUDIES } from "./lib/studies";
   import { addInstance, changeSettings, removeInstance, studies, studySettings, toggleStudy } from "./lib/studyStore.svelte";
+  import { checkPine } from "./lib/pine";
+  import { pine, setPine } from "./lib/pineStore.svelte";
   import { MAX_EXTRAS, NO_TIMEFRAME, PIVOT_TYPES, SETTING_FIELDS, SETTING_LABELS, STUDY_TIMEFRAMES, type PivotType, type SettingGroup } from "./lib/studySettings";
   import { biasLabel, biasTone, direction, fullTime, num, price, signed, upside } from "./lib/format";
   import type { Analysis, Direction, Overlays, Target, IndicatorConfig, IndicatorPreset } from "./lib/types";
@@ -8,6 +10,8 @@
   import { alertLevels, clampPanel, OVERLAY_TOGGLES, toggleOverlay, type AlertLevel } from "./lib/indicators";
   import type { ChartPattern } from "./lib/chartPatterns";
   import { patternInfo } from "./lib/patternInfo";
+
+  const pineError = $derived(checkPine(pine.script, "indicator"));
 
   let {
     analysis,
@@ -292,6 +296,13 @@
       <label><input type="checkbox" checked={studies[s.id]} onchange={(e) => toggleStudy(s.id, e.currentTarget.checked)} /> {s.label}</label>
     {/each}
   </fieldset>
+  <details class="pine">
+    <summary>Pine Script indicator</summary>
+    <label><input type="checkbox" checked={pine.on} onchange={(e) => setPine({ on: e.currentTarget.checked })} /> Draw on the chart</label>
+    <textarea aria-label="Pine Script indicator" rows="10" spellcheck="false" autocapitalize="off" autocomplete="off" aria-invalid={!!pineError} aria-describedby="pine-indicator-error" value={pine.script} oninput={(e) => setPine({ script: e.currentTarget.value })}></textarea>
+    <p id="pine-indicator-error" class="pine-error" role="status">{pineError ?? ""}</p>
+    <p class="muted">An indicator() script in the same Pine v5 / v6 subset as the Backtest panel, plus plot() lines, histograms and columns, hline(), and color.* / color.new / color.rgb. overlay=true draws on the price; otherwise it gets its own pane. Each plot uses one color; fill, plotshape, bgcolor and labels are ignored. Strategies run in the Backtest panel.</p>
+  </details>
   <details class="indicator-settings" open={settingsOpen} ontoggle={(e) => rememberSettings(e.currentTarget.open)}>
     <summary>Indicator settings</summary>
     <fieldset disabled={saving}>
@@ -388,6 +399,10 @@
 
 <style>
   .studies { display: flex; flex-wrap: wrap; gap: 4px 14px; margin: 8px 0 0; padding: 6px 10px; border: 1px solid var(--faint); border-radius: 6px; font-size: 12px; }
+  .pine { margin-top: 8px; font-size: 12px; }
+  .pine textarea { display: block; box-sizing: border-box; width: 100%; margin: 6px 0 0; padding: 4px 7px; resize: vertical; font: 12px ui-monospace, monospace; tab-size: 4; white-space: pre; color: var(--text); background: var(--surface); border: 1px solid var(--faint); border-radius: 6px; }
+  .pine textarea[aria-invalid="true"] { border-color: var(--down); }
+  .pine-error { min-height: 1em; margin: 4px 0; color: var(--down); }
   .studies legend { padding: 0 4px; color: var(--muted); font-size: 11px; }
   .indicator-settings { margin-top: 6px; }
   .indicator-settings fieldset { display: block; }
