@@ -319,7 +319,7 @@ if ta.crossunder(fast, slow)
     <button type="button" onclick={() => (script = PINE_EXAMPLE)}>Load example</button>
   </form>
   <p id="pine-error" class="error" role="status">{scriptError ?? ""}</p>
-  <p class="note">Supported subset of Pine v5 and v6: strategy(), input.int / float / bool / source, variables with =, := and var, if / else blocks, the history operator x[n], na and nz, + − * / %, comparisons, and / or / not, the ?: operator, open high low close volume time bar_index hl2 hlc3 ohlc4, ta.sma ema rsi atr highest lowest crossover crossunder macd bb, math.abs max min avg round floor ceil sqrt pow log exp sign, strategy.entry, close, close_all and exit (stop, limit), strategy.position_size and position_avg_price. Indent blocks with four spaces. plot, alert and other drawing calls are ignored; anything else is reported with its line.</p>
+  <p class="note">Supported subset of Pine v5 and v6: strategy(), input.int / float / bool / source, variables with =, := and var, if / else blocks, the history operator x[n], na and nz, + − * / %, comparisons, and / or / not, the ?: operator, open high low close volume time bar_index hl2 hlc3 ohlc4, ta.sma ema rma wma stdev change mom roc stoch rsi atr highest lowest crossover crossunder macd bb, math.abs max min avg round floor ceil sqrt pow log exp sign, strategy.entry, close, close_all and exit (stop, limit), strategy.position_size and position_avg_price. Indent blocks with four spaces. plot, alert and other drawing calls are ignored; anything else is reported with its line.</p>
   {:else}
   <div class="builder" role="group" aria-label="Condition builder">
     {@render operand(left, (o) => (left = o), "Left")}

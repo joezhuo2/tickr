@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { backtest, markers, toRow } from "./backtest";
-import { checkPine, pineParameters, pineValues, runPine, withInput } from "./pine";
+import { checkPine, pineParameters, pineValues, runIndicator, runPine, withInput } from "./pine";
 import { atr, bollinger, ema, rsi, sma } from "./strategy";
 import { macd } from "./studies";
 import type { Candle } from "./types";
@@ -52,7 +52,7 @@ describe("unsupported constructs name the line and the construct", () => {
     ["f(a) => a + 1", "Line 3: user-defined functions are not supported"],
     ["x = [1, 2]", "Line 3: array and tuple literals are not supported"],
     ["varip x = 1", "Line 3: 'varip' is not supported"],
-    ["x = close\ny = ta.wma(close, 5)", "Line 4: ta.wma() is not supported"],
+    ["x = close\ny = ta.vwma(close, 5)", "Line 4: ta.vwma() is not supported"],
     ["x = request.security(syminfo.tickerid, \"D\", close)", "Line 3: request.security() is not supported"],
     ["x = syminfo.mintick", "Line 3: 'syminfo.mintick' is not defined or not supported"],
     ["x = array.new_float(0)", "Line 3: array.new_float() is not supported"],
@@ -452,5 +452,50 @@ strategy.exit("stop", "L", stop=strategy.position_avg_price * (1 - stopPct / 100
     const swept = withInput(withInput(cross, "input:fastLen", 3), "input:slowLen", 10);
     const rules = { entry: "crosses_above(sma(3), sma(10))", exit: "crosses_below(sma(3), sma(10))", stop_pct: null, target_pct: null };
     expect(toRow(runPine(BARS, swept), [3, 10])).toEqual(toRow(backtest(BARS, rules), [3, 10]));
+  });
+});
+
+describe("indicator scripts", () => {
+  const ind = (body: string, head = 'indicator("Osc")') => `//@version=6\n${head}\n${body}\n`;
+
+  it("collects plots and hlines, with titles, colors and style", () => {
+    const out = runIndicator(closes(1, 2, 4, 7), ind('plot(ta.sma(close, 2), "Avg", color=color.new(color.red, 50))\nplot(ta.change(close), style=plot.style_histogram)\nhline(3, "Mid", color=#112233)'));
+    expect(out.title).toBe("Osc");
+    expect(out.overlay).toBe(false);
+    expect(out.plots).toEqual([
+      { title: "Avg", color: "#F236457f", bars: false, values: [null, 1.5, 3, 5.5] },
+      { title: "", color: null, bars: true, values: [null, 1, 2, 3] },
+    ]);
+    expect(out.lines).toEqual([{ price: 3, color: "#112233" }]);
+  });
+
+  it("reads overlay and runs a plot assigned to a variable", () => {
+    const out = runIndicator(closes(5, 6), ind("p = plot(close)\nfill(p, p)", 'indicator("Over", overlay=true)'));
+    expect(out.overlay).toBe(true);
+    expect(out.plots[0].values).toEqual([5, 6]);
+  });
+
+  it("matches the study math for rma, wma, stdev, roc and stoch", () => {
+    const x = BARS.map((c) => c.c);
+    const out = runIndicator(BARS, ind("plot(ta.wma(close, 3))\nplot(ta.stdev(close, 3))\nplot(ta.roc(close, 2))\nplot(ta.stoch(close, high, low, 5))\nplot(ta.rma(close, 3))"));
+    const [w, sd, roc, st, r] = out.plots.map((p) => p.values[20]!);
+    expect(w).toBeCloseTo((x[18] + 2 * x[19] + 3 * x[20]) / 6);
+    const m = (x[18] + x[19] + x[20]) / 3;
+    expect(sd).toBeCloseTo(Math.sqrt(((x[18] - m) ** 2 + (x[19] - m) ** 2 + (x[20] - m) ** 2) / 3));
+    expect(roc).toBeCloseTo((100 * (x[20] - x[18])) / x[18]);
+    const win = BARS.slice(16, 21);
+    const lo = Math.min(...win.map((c) => c.l));
+    expect(st).toBeCloseTo((100 * (x[20] - lo)) / (Math.max(...win.map((c) => c.h)) - lo));
+    let want = m;
+    for (let i = 3; i <= 20; i++) want = i === 3 ? ((x[0] + x[1] + x[2]) / 3 * 2 + x[3]) / 3 : (want * 2 + x[i]) / 3;
+    expect(r).toBeCloseTo(want);
+  });
+
+  it("keeps strategies and indicators apart", () => {
+    expect(checkPine(ind("plot(close)"), "indicator")).toBeNull();
+    expect(checkPine(ind("plot(close)"))).toMatch(/cannot be backtested/);
+    expect(checkPine(script("plot(close)"), "indicator")).toMatch(/Backtest panel/);
+    expect(checkPine(ind("plot(nope)"), "indicator")).toMatch(/'nope' is not defined/);
+    expect(error("plot(nope)")).toBeNull();
   });
 });

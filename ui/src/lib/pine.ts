@@ -231,7 +231,26 @@ const SERIES = new Map<string, (c: Candle, i: number) => number>(
     ohlc4: (c: Candle) => (c.o + c.h + c.l + c.c) / 4,
   }),
 );
-const CONSTS = new Map<string, Value>([["strategy.long", "long"], ["strategy.short", "short"]]);
+const COLORS = { aqua: "#00BCD4", black: "#363A45", blue: "#2962FF", fuchsia: "#E040FB", gray: "#787B86", green: "#4CAF50", lime: "#00E676", maroon: "#880E4F", navy: "#311B92", olive: "#808000", orange: "#FF9800", purple: "#9C27B0", red: "#F23645", silver: "#B2B5BE", teal: "#089981", white: "#FFFFFF", yellow: "#FDD835" };
+const CONSTS = new Map<string, Value>([
+  ["strategy.long", "long"],
+  ["strategy.short", "short"],
+  ...Object.entries(COLORS).map(([k, v]): [string, Value] => [`color.${k}`, v]),
+  ...["line", "stepline", "histogram", "columns", "area", "circles", "cross"].map((x): [string, Value] => [`plot.style_${x}`, x]),
+  ...["solid", "dotted", "dashed"].map((x): [string, Value] => [`hline.style_${x}`, x]),
+]);
+const OUTPUT = new Map(
+  Object.entries({
+    plot: "series ?title ?color ?linewidth ?style ?trackprice ?histbase ?offset ?join ?editable ?show_last ?display ?format ?precision ?force_overlay ?linestyle",
+    hline: "price ?title ?color ?linestyle ?linewidth ?editable ?display",
+  }).map(([k, v]) => [k, v.split(" ")]),
+);
+const CHECKED = ["series", "price", "title", "color", "style"];
+const hex = (x: number) => Math.round(Math.min(255, Math.max(0, x))).toString(16).padStart(2, "0");
+
+export type PineKind = "strategy" | "indicator";
+export interface PinePlot { title: string; color: string | null; bars: boolean; values: (number | null)[] }
+export interface PineIndicator { title: string; overlay: boolean; plots: PinePlot[]; lines: { price: number; color: string | null }[] }
 const STATE = ["strategy.position_size", "strategy.position_avg_price"];
 const IGNORED = /^(plot\w*|bgcolor|barcolor|fill|hline|alert|alertcondition|(label|line|box|table|linefill|polyline|log)\.\w+)$/;
 const INPUTS = new Set(["input", "input.int", "input.float", "input.bool", "input.source"]);
@@ -267,6 +286,13 @@ function lead(src: number[], f: (v: number[]) => number[]): number[] {
 }
 
 const roll = (x: number[], n: number, f: (...v: number[]) => number) => x.map((_, i) => (i < n - 1 ? NaN : f(...x.slice(i - n + 1, i + 1))));
+const mean = (v: number[]) => v.reduce((s, y) => s + y, 0) / v.length;
+
+function rma(x: number[], n: number): number[] {
+  const out = sma(x, n);
+  for (let i = n; i < x.length; i++) out[i] = (out[i - 1] * (n - 1) + x[i]) / n;
+  return out;
+}
 
 type Ta = { p: string[]; s: number; n?: number; run: (s: number[][], k: number[], c: readonly Candle[]) => Value[][] };
 const TA = new Map(
@@ -274,6 +300,21 @@ const TA = new Map(
     "ta.sma": { p: ["source", "length"], s: 1, run: ([x], [n]) => [lead(x, (v) => sma(v, n))] },
     "ta.ema": { p: ["source", "length"], s: 1, run: ([x], [n]) => [lead(x, (v) => ema(v, n))] },
     "ta.rsi": { p: ["source", "length"], s: 1, run: ([x], [n]) => [lead(x, (v) => rsi(v, n))] },
+    "ta.rma": { p: ["source", "length"], s: 1, run: ([x], [n]) => [lead(x, (v) => rma(v, n))] },
+    "ta.wma": { p: ["source", "length"], s: 1, run: ([x], [n]) => [roll(x, n, (...v) => v.reduce((s, y, k) => s + y * (k + 1), 0) / ((n * (n + 1)) / 2))] },
+    "ta.stdev": { p: ["source", "length"], s: 1, run: ([x], [n]) => [roll(x, n, (...v) => Math.sqrt(mean(v.map((y) => (y - mean(v)) ** 2))))] },
+    "ta.change": { p: ["source", "length"], s: 1, run: ([x], [n]) => [x.map((v, i) => v - x[i - n])] },
+    "ta.mom": { p: ["source", "length"], s: 1, run: ([x], [n]) => [x.map((v, i) => v - x[i - n])] },
+    "ta.roc": { p: ["source", "length"], s: 1, run: ([x], [n]) => [x.map((v, i) => (100 * (v - x[i - n])) / x[i - n])] },
+    "ta.stoch": {
+      p: ["source", "high", "low", "length"],
+      s: 3,
+      run: ([x, h, l], [n]) => {
+        const hi = roll(h, n, Math.max);
+        const lo = roll(l, n, Math.min);
+        return [x.map((v, i) => (100 * (v - lo[i])) / (hi[i] - lo[i]))];
+      },
+    },
     "ta.atr": { p: ["length"], s: 0, run: (_, [n], c) => [atr(c, n)] },
     "ta.highest": { p: ["source", "length"], s: 1, run: ([x], [n]) => [roll(x, n, Math.max)] },
     "ta.lowest": { p: ["source", "length"], s: 1, run: ([x], [n]) => [roll(x, n, Math.min)] },
@@ -302,7 +343,7 @@ const STRATEGY = new Map(
     "strategy.exit": "id ?from_entry !qty !qty_percent !profit ?limit !loss ?stop !trail_price !trail_points !trail_offset !oca_name ?comment ?comment_profit ?comment_loss ?comment_trailing ?alert_message ?alert_profit ?alert_loss ?alert_trailing ?disable_alert",
   }).map(([k, v]) => [k, v.split(" ")]),
 );
-const DECLARATION = "?title ?shorttitle ?overlay ?format ?precision ?scale ?calc_on_every_tick ?max_bars_back ?default_qty_type ?default_qty_value ?initial_capital ?currency ?max_lines_count ?max_labels_count ?max_boxes_count".split(" ");
+const DECLARATION = "?title ?shorttitle ?overlay ?format ?precision ?scale ?calc_on_every_tick ?max_bars_back ?default_qty_type ?default_qty_value ?initial_capital ?currency ?max_lines_count ?max_labels_count ?max_boxes_count ?timeframe ?timeframe_gaps ?explicit_plot_zorder ?max_polylines_count ?dynamic_requests ?behind_chart".split(" ");
 
 function bind(e: Call, params: string[]): Record<string, Node> {
   const names = params.map((x) => x.replace(/^[?!]/, ""));
@@ -324,7 +365,7 @@ function bind(e: Call, params: string[]): Record<string, Node> {
 type Input = Param & { pos: number; len: number };
 type Info = { lv: number; int: boolean };
 
-function compile(src: string): { stmts: Stmt[]; pure: Map<string, Node>; inputs: Input[] } {
+function compile(src: string, kind: PineKind = "strategy"): { stmts: Stmt[]; pure: Map<string, Node>; inputs: Input[]; decl: Record<string, Node> } {
   const version = /^\s*\/\/\s*@version\s*=\s*(\d+)/m.exec(src)?.[1];
   if (version !== "5" && version !== "6") fail(1, version ? `Pine version ${version} is not supported; use //@version=5 or //@version=6` : "add a //@version=5 or //@version=6 line");
   const stmts = parse(src);
@@ -332,7 +373,7 @@ function compile(src: string): { stmts: Stmt[]; pure: Map<string, Node>; inputs:
   const pure = new Map<string, Node>();
   const inputs: Input[] = [];
   const mutable = new Set<string>();
-  let declared = false;
+  let decl: Record<string, Node> | null = null;
 
   const collect = (list: Stmt[]): void =>
     list.forEach((s) => {
@@ -386,6 +427,17 @@ function compile(src: string): { stmts: Stmt[]; pure: Map<string, Node>; inputs:
 
   function call(e: Call, tuple: boolean): Info {
     const name = e.name;
+    const output = kind === "indicator" ? OUTPUT.get(name) : undefined;
+    if (output) {
+      const bound = (e.bound = bind(e, output));
+      CHECKED.forEach((k) => bound[k] && info(bound[k]));
+      return { lv: 0, int: false };
+    }
+    if (name === "color.new" || name === "color.rgb") {
+      const [min, max] = name === "color.new" ? [2, 2] : [3, 4];
+      if (Object.keys(e.named).length || e.args.length < min || e.args.length > max) fail(e.line, `${name} takes ${min === max ? min : `${min} to ${max}`} arguments, without names`);
+      return { lv: Math.min(...e.args.map((x) => info(x).lv)), int: false };
+    }
     if (IGNORED.test(name)) return { lv: 2, int: true };
     const m = name === "na" ? { min: 1, max: 1, int: undefined } : MATH.get(name);
     if (m) {
@@ -404,6 +456,7 @@ function compile(src: string): { stmts: Stmt[]; pure: Map<string, Node>; inputs:
     const spec = TA.get(name);
     if (spec) {
       if ((name === "ta.highest" || name === "ta.lowest") && e.args.length === 1 && !Object.keys(e.named).length) e.args.unshift({ k: "id", name: name === "ta.highest" ? "high" : "low", line: e.line });
+      if (name === "ta.change" && e.args.length === 1 && !Object.keys(e.named).length) e.args.push({ k: "lit", v: 1, int: true, line: e.line, pos: 0, len: 0 });
       const bound = (e.bound = bind(e, spec.p));
       if (spec.n && !tuple) fail(e.line, `${name} returns ${spec.n} values; write [a, b, c] = ${name}(...)`);
       const lv = spec.p.map((x, k) => {
@@ -414,13 +467,14 @@ function compile(src: string): { stmts: Stmt[]; pure: Map<string, Node>; inputs:
       e.pure = lv.every((x) => x >= 1);
       return { lv: e.pure ? 1 : 0, int: false };
     }
-    const params = STRATEGY.get(name);
+    const params = kind === "strategy" ? STRATEGY.get(name) : undefined;
     if (params) {
       e.bound = bind(e, params);
       Object.values(e.bound).forEach((a) => info(a));
       if (name === "strategy.exit" && !e.bound.stop && !e.bound.limit) fail(e.line, "strategy.exit needs a stop or a limit price");
       return { lv: 0, int: false };
     }
+    if (kind === "indicator" && /^strategy(\.|$)/.test(name)) fail(e.line, "strategy scripts run in the Backtest panel; declare this one with indicator()");
     return fail(e.line, ["indicator", "study", "library"].includes(name) ? `${name}() scripts cannot be backtested; declare the script with strategy()` : `${name}() is not supported`);
   }
 
@@ -445,23 +499,22 @@ function compile(src: string): { stmts: Stmt[]; pure: Map<string, Node>; inputs:
         info(s.cond);
         scan(s.then, false);
         scan(s.else, false);
-      } else if (s.e.k === "call" && s.e.name === "strategy") {
-        if (!top || declared) fail(s.line, "strategy() must be declared once, at the top level");
-        bind(s.e, DECLARATION);
-        declared = true;
+      } else if (s.e.k === "call" && s.e.name === kind) {
+        if (!top || decl) fail(s.line, `${kind}() must be declared once, at the top level`);
+        decl = bind(s.e, DECLARATION);
       } else info(s.e);
     }
   }
 
   collect(stmts);
   scan(stmts, true);
-  if (!declared) fail(1, "the script needs a strategy(...) declaration");
-  return { stmts: stmts.filter((s) => !(s.k === "expr" && s.e.k === "call" && s.e.name === "strategy")), pure, inputs };
+  if (!decl) return fail(1, `the script needs ${kind === "indicator" ? "an indicator" : "a strategy"}(...) declaration`);
+  return { stmts: stmts.filter((s) => !(s.k === "expr" && s.e.k === "call" && s.e.name === kind)), pure, inputs, decl };
 }
 
-export function checkPine(src: string): string | null {
+export function checkPine(src: string, kind: PineKind = "strategy"): string | null {
   try {
-    compile(src);
+    compile(src, kind);
     return null;
   } catch (e) {
     return e instanceof Error ? e.message : String(e);
@@ -489,8 +542,14 @@ export function pineValues(candles: readonly Candle[], src: string, name: string
   return execute(candles, src, name).watched;
 }
 
-function execute(candles: readonly Candle[], src: string, watch = ""): { report: Report; watched: Value[] } {
-  const { stmts, pure } = compile(src);
+export function runIndicator(candles: readonly Candle[], src: string): PineIndicator {
+  return execute(candles, src, "", "indicator").indicator;
+}
+
+function execute(candles: readonly Candle[], src: string, watch = "", kind: PineKind = "strategy"): { report: Report; watched: Value[]; indicator: PineIndicator } {
+  const { stmts, pure, decl } = compile(src, kind);
+  const plots = new Map<Node, PinePlot>();
+  const hlines = new Map<Node, PineIndicator["lines"][number]>();
   let i = 0;
   const cur = new Map<string, Value>();
   const hist = new Map<string, Value[]>();
@@ -586,6 +645,29 @@ function execute(candles: readonly Candle[], src: string, watch = ""): { report:
   }
 
   function invoke(e: Call, out: number): Value {
+    if (e.bound && OUTPUT.has(e.name)) {
+      const a = e.bound;
+      const color = a.color ? ev(a.color) : NaN;
+      if (e.name === "hline") {
+        if (!hlines.has(e)) hlines.set(e, { price: num(ev(a.price), e), color: typeof color === "string" ? color : null });
+        return NaN;
+      }
+      let p = plots.get(e);
+      if (!p) {
+        const style = a.style ? ev(a.style) : "line";
+        plots.set(e, (p = { title: a.title ? text(ev(a.title), e) : "", color: null, bars: style === "histogram" || style === "columns", values: Array(candles.length).fill(null) }));
+      }
+      const v = ev(a.series);
+      if (typeof v === "number" && Number.isFinite(v)) p.values[i] = v;
+      // shortcut: one color per plot (the latest bar's), upgrade when per-bar coloring is wanted
+      if (typeof color === "string") p.color = color;
+      return NaN;
+    }
+    if (e.name === "color.new") return text(ev(e.args[0]), e).slice(0, 7) + hex((100 - num(ev(e.args[1]), e)) * 2.55);
+    if (e.name === "color.rgb") {
+      const [r, g, b, t = 0] = e.args.map((a) => num(ev(a), e));
+      return `#${hex(r)}${hex(g)}${hex(b)}${hex((100 - t) * 2.55)}`;
+    }
     if (IGNORED.test(e.name)) return NaN;
     if (e.name === "na") return Number.isNaN(ev(e.args[0]));
     const m = MATH.get(e.name);
@@ -698,5 +780,7 @@ function execute(candles: readonly Candle[], src: string, watch = ""): { report:
   if (mixed) trades.forEach((t, k) => (t.side = sides[k]));
   const init = pure.get(watch);
   const watched = init ? all(init) : Array.from(candles, (_, k) => hist.get(watch)?.[k] ?? NaN);
-  return { report: summarize(!mixed && sides[0] === "short" ? "short" : "long", trades, curve, candles, equity), watched };
+  const title = decl.title ? ev(decl.title) : "";
+  const indicator = { title: typeof title === "string" && title ? title : "Pine", overlay: !!decl.overlay && ev(decl.overlay) === true, plots: [...plots.values()], lines: [...hlines.values()] };
+  return { report: summarize(!mixed && sides[0] === "short" ? "short" : "long", trades, curve, candles, equity), watched, indicator };
 }
