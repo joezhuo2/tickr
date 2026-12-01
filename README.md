@@ -436,6 +436,11 @@ taskbar to keep it visible.
   down, and rising and falling three methods. The three methods patterns are
   continuations, so they count toward the score only when the trend before
   them points the same way.
+- **Pine Script** runs in two places. The Backtest panel takes a `strategy()`
+  script instead of menu rules, and Technicals has an editor for one
+  `indicator()` script whose `plot()` and `hline()` output is drawn on the
+  price (`overlay=true`) or in its own pane. tickr supports a subset of Pine
+  v5 and v6 and reports anything else with its line.
 - **Strategy backtesting** (`.`) runs entry and exit rules over the loaded
   chart. Build conditions from menus or type expressions such as
   `crosses_above(sma(20), sma(50)) and rsi(14) < 70`, using price fields,

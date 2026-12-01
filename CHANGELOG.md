@@ -6,6 +6,25 @@ All notable changes to tickr are listed here. The format follows
 
 ## [Unreleased]
 
+## [0.12.0] - 2026-12-01
+
+### Added
+- **Pine Script strategies in Backtest:** the Backtest panel can take a
+  strategy written as a Pine Script (v5 or v6) instead of menu rules. tickr
+  runs a subset of Pine over the candles on the chart: `strategy()`, inputs,
+  variables, `if` / `else`, the history operator, `ta.*` and `math.*`
+  functions, and `strategy.entry`, `close`, `close_all` and `exit` with stop
+  and limit prices. `input.int` and `input.float` values can be swept like
+  rule numbers. Anything outside the subset is reported with its line.
+- **Pine Script indicators on the chart:** Technicals has a Pine Script
+  indicator editor. An `indicator()` script draws its `plot()` lines,
+  histograms and columns and its `hline()` levels on the price when it sets
+  `overlay=true`, and in its own pane otherwise. Colors from `color.*`,
+  `color.new` and `color.rgb` are used; `fill`, `plotshape`, `bgcolor` and
+  labels are ignored, and each plot has one color.
+- **More Pine functions:** `ta.rma`, `ta.wma`, `ta.stdev`, `ta.change`,
+  `ta.mom`, `ta.roc` and `ta.stoch`.
+
 ## [0.11.89] - 2026-11-27
 
 ### Added
