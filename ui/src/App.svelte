@@ -97,6 +97,7 @@
   import BacktestView from "./Backtest.svelte";
   import { clockFor } from "./lib/strategy";
   import * as Backtest from "./lib/backtest";
+  import { runPine } from "./lib/pine";
   import { fullTime } from "./lib/format";
   import { chartPatternKinds, overlayVisibility, shouldAnalyze, toggleOverlay } from "./lib/indicators";
   import { detectChartPatterns } from "./lib/chartPatterns";
@@ -256,7 +257,7 @@
   let recentIntervals = $state<string[]>([]);
   let history = $state<History>(emptyHistory());
   let paper = $state.raw<Paper.Account>(Paper.newAccount());
-  let backtestRules = $state.raw<Backtest.Rules | null>(null);
+  let backtestRules = $state.raw<Backtest.Rules | string | null>(null);
   let paperLoaded = $state(false);
   let paperWrite = Promise.resolve();
   let paperError = $state<string | null>(null);
@@ -1359,7 +1360,7 @@
   const backtestReport = $derived.by(() => {
     if (!backtestRules || !mainChart?.candles.length) return null;
     try {
-      return Backtest.backtest(mainChart.candles, backtestRules, clockFor(mainChart.meta));
+      return typeof backtestRules === "string" ? runPine(mainChart.candles, backtestRules) : Backtest.backtest(mainChart.candles, backtestRules, clockFor(mainChart.meta));
     } catch {
       return null;
     }
