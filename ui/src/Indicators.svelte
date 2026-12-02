@@ -1,4 +1,5 @@
 <script lang="ts">
+  import StudyIntervals from "./StudyIntervals.svelte";
   import { backdrop, dialog } from "./lib/motion";
   import { INDICATOR_CATEGORIES, filterIndicators, indicatorCatalog, type IndicatorFilter, type IndicatorItem } from "./lib/indicatorCatalog";
   import { indicatorPrefs, indicatorsPanel, setHidden, toggleFavorite } from "./lib/indicatorStore.svelte";
@@ -167,6 +168,7 @@
             {#if script}
               <label><input type="checkbox" role="switch" checked={script.on} onchange={(e) => turn(current, e.currentTarget.checked)} /> Draw on the chart</label>
               <p><button type="button" onclick={() => editScript(script.id)}>Edit…</button></p>
+              <StudyIntervals key={current.id} />
             {/if}
           {:else if current.kind === "analysis"}
             {@const k = id as keyof Overlays}
@@ -210,6 +212,7 @@
                 {#if !NO_TIMEFRAME.includes(group)}
                   <label title="Compute on a higher timeframe built from the chart's bars">Timeframe <select value={inst.tf} onchange={(e) => { const tf = e.currentTarget.value; changeSettings((s) => { if (inst.key === group) s.timeframes[group] = tf; else s.extras.find((x) => x.key === inst.key)!.tf = tf; }); }}><option value="chart">Chart</option>{#each STUDY_TIMEFRAMES as t (t)}<option value={t}>{t}</option>{/each}</select></label>
                 {/if}
+                <StudyIntervals key={inst.key} />
                 {#if inst.key !== group}
                   <button type="button" aria-label={`Remove ${inst.label}`} onclick={() => { setHidden(inst.key, false); removeInstance(inst.key); }}>Remove</button>
                 {/if}
@@ -226,6 +229,7 @@
           {:else}
             <p class="muted">No settings.</p>
           {/if}
+          {#if current.kind === "study" && !isGroup(id)}<StudyIntervals key={id} />{/if}
         {/if}
       </section>
     </div>
