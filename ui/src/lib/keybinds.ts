@@ -67,7 +67,6 @@ export const ACTIONS: { id: Action; label: string; category: Category }[] = [
   { id: "previous_symbol", label: "Previous symbol", category: "general" },
   { id: "settings", label: "Toggle Settings", category: "general" },
   { id: "zen_mode", label: "Toggle zen mode (fullscreen chart)", category: "general" },
-  { id: "dock", label: "Toggle dock (chart beside panels)", category: "general" },
   { id: "extended_hours", label: "Toggle extended hours", category: "chart" },
   { id: "go_to_date", label: "Go to date", category: "chart" },
   { id: "compare", label: "Compare symbols", category: "chart" },
@@ -138,7 +137,6 @@ export const DEFAULT_KEYBINDS: Keybinds = {
   toggle_volume_profile: "9",
   zen_mode: "F11",
   indicators: "",
-  dock: "",
   extended_hours: "F4",
   go_to_date: "",
   compare: "",
@@ -164,7 +162,7 @@ export type ChartHotkey = (typeof CHART_HOTKEYS)[number];
 
 export const isChartHotkey = (a: Action): a is ChartHotkey => (CHART_HOTKEYS as readonly Action[]).includes(a);
 
-const VIEW_HOTKEYS = new Set<Action>(["reset_zoom", "auto_scale", "left_scale", "dock"]);
+const VIEW_HOTKEYS = new Set<Action>(["reset_zoom", "auto_scale", "left_scale"]);
 
 export const keyTip = (label: string, key: string) => (key ? `${label} (${keyLabel(key)})` : label);
 

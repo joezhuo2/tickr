@@ -51,7 +51,6 @@ const BASE: Omit<Keybinds, MoreToolAction> = {
   toggle_volume_profile: "9",
   zen_mode: "F11",
   indicators: "",
-  dock: "",
   extended_hours: "F4",
   go_to_date: "",
   compare: "",
@@ -303,7 +302,7 @@ describe("toolbar and panel hotkeys", () => {
   it("gives extended hours and Stats free F keys and leaves the rest unbound", () => {
     expect(actionFor(DEFAULTS, "F4")).toBe("extended_hours");
     expect(actionFor(DEFAULTS, "F2")).toBe("stats");
-    for (const id of ["dock", "go_to_date", "compare", "reset_zoom", "layouts", "save_image", "magnet", "object_tree", "ownership", "screener"] as const) expect(DEFAULTS[id]).toBe("");
+    for (const id of ["go_to_date", "compare", "reset_zoom", "layouts", "save_image", "magnet", "object_tree", "ownership", "screener"] as const) expect(DEFAULTS[id]).toBe("");
   });
   it("keeps defaults off keys the webview, the OS or symbol typing already use", () => {
     const taken = ["F1", "F3", "F5", "F6", "F7", "F10", "F12", "0", " ", "Escape", "Tab", "Enter", "ArrowLeft", "ArrowRight"];

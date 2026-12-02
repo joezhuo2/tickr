@@ -93,13 +93,15 @@
     onolder,
     loadTo,
     loadingOlder = false,
-    dockOn = false,
-    ondock,
+    compareOpen = $bindable(false),
+    gotoOpen = $bindable(false),
+    barControls = false,
     keybinds = null,
   }: {
     keybinds?: Keybinds | null;
-    dockOn?: boolean;
-    ondock?: () => void;
+    compareOpen?: boolean;
+    gotoOpen?: boolean;
+    barControls?: boolean;
     onolder?: () => void;
     loadTo?: (t: number, alive: () => boolean) => Promise<GotoResult>;
     loadingOlder?: boolean;
@@ -213,7 +215,6 @@
     if (key.startsWith("pine:")) updatePineScript(Number(key.slice(5)), { on: false });
     else removeInstance(key);
   }
-  let compareOpen = $state(false);
   let compareInput = $state("");
   let compareData = $state.raw<Record<string, Candle[]>>({});
   let compareFor = "";
@@ -299,8 +300,6 @@
       vwaps: active.auto_avwap ? autoVwaps(candles, earningsDates) : [],
     };
   });
-  let gotoOpen = $state(false);
-
   function dateOffset() {
     const last = candles[candles.length - 1]?.t ?? 0;
     return chart ? displayOffset(last, zone, clock, chart.interval) : 0;
@@ -3664,12 +3663,14 @@
       <button class:done={copied === "csv"} title={hk("Copy candles as CSV", "copy_csv")} aria-label="Copy candles as CSV" onclick={copyCsv}>
         <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M14 3H6a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V9z" /><path d="M14 3v6h6M8 13h8M8 17h8" /></svg>
       </button>
-      <button title={hk("Go to date", "go_to_date")} aria-label="Go to date" aria-pressed={gotoOpen} onclick={() => (gotoOpen = !gotoOpen)}>
-        <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="5" width="18" height="16" rx="2" /><path d="M3 10h18M8 3v4M16 3v4" /></svg>
-      </button>
-      <button title={hk("Compare with other symbols", "compare")} aria-label="Compare with other symbols" aria-pressed={compareOpen || compare.symbols.length > 0} onclick={() => (compareOpen = !compareOpen)}>
-        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 17l5-6 4 3 8-9M3 21l6-4 5 2 6-5" /></svg>
-      </button>
+      {#if !barControls}
+        <button title={hk("Go to date", "go_to_date")} aria-label="Go to date" aria-pressed={gotoOpen} onclick={() => (gotoOpen = !gotoOpen)}>
+          <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="5" width="18" height="16" rx="2" /><path d="M3 10h18M8 3v4M16 3v4" /></svg>
+        </button>
+        <button title={hk("Compare with other symbols", "compare")} aria-label="Compare with other symbols" aria-pressed={compareOpen || compare.symbols.length > 0} onclick={() => (compareOpen = !compareOpen)}>
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 17l5-6 4 3 8-9M3 21l6-4 5 2 6-5" /></svg>
+        </button>
+      {/if}
       <button title={hk(`Left price scale: ${LEFT_LABELS[panes.left]} (click to change)`, "left_scale")} aria-label="Left price scale: {LEFT_LABELS[panes.left]}" aria-pressed={panes.left !== "off"} onclick={cycleLeft}>
         <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 3v18M9 7h4M9 12h7M9 17h4" /></svg>
       </button>
@@ -3681,11 +3682,6 @@
       {#if !isFull(view, candles.length)}
         <button title={hk("Reset zoom (double-click)", "reset_zoom")} aria-label="Reset zoom" onclick={resetView}>
           <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5" /></svg>
-        </button>
-      {/if}
-      {#if ondock}
-        <button title={hk("Keep the chart beside the watchlist and panels", "dock")} aria-label="Dock" aria-pressed={dockOn} onclick={ondock}>
-          <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="5" width="18" height="14" rx="2" /><path d="M14 5v14M6 15l2.5-3 2 2 1.5-2" /></svg>
         </button>
       {/if}
     </div>
@@ -3713,6 +3709,7 @@
   {#if gotoOpen && chart && candles.length}
     <input
       class="goto"
+      class:low={barControls}
       type={isIntraday(chart.interval) ? "datetime-local" : "date"}
       aria-label="Go to date"
       min={loadTo ? undefined : dateValue(candles[0].t)}
@@ -3722,7 +3719,7 @@
       use:focusInput
     />
     {#if gotoBusy || gotoNote}
-      <div class="older-note goto-note" role="status">{gotoBusy ? "Loading history…" : gotoNote}</div>
+      <div class="older-note goto-note" class:low={barControls} role="status">{gotoBusy ? "Loading history…" : gotoNote}</div>
     {/if}
   {/if}
   {#if tip && chart}
@@ -3890,6 +3887,7 @@
   .compare-box button { font-size: 11px; padding: 2px 6px; }
   .compare-box .muted { font-size: 11px; color: var(--muted); }
   .goto { position: absolute; top: 34px; right: 8px; z-index: 2; cursor: default; }
+  .goto.low { top: auto; right: auto; bottom: 30px; left: 8px; }
   .price-menu {
     position: absolute;
     z-index: 3;
@@ -3920,6 +3918,7 @@
     pointer-events: none;
   }
   .older-note.goto-note { left: auto; right: 8px; top: 62px; }
+  .older-note.goto-note.low { top: auto; right: auto; bottom: 60px; left: 8px; }
   .older-note {
     position: absolute;
     left: 8px;
