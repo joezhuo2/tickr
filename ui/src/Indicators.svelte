@@ -1,6 +1,8 @@
 <script lang="ts">
-  import { backdrop, dialog } from "./lib/motion";
-  import { INDICATOR_CATEGORIES, filterIndicators, indicatorCatalog, type IndicatorFilter, type IndicatorItem } from "./lib/indicatorCatalog";
+  import { cubicOut } from "svelte/easing";
+  import { fly } from "svelte/transition";
+  import { backdrop, dialog, duration } from "./lib/motion";
+  import { INDICATOR_FILTERS, filterIndicators, indicatorCatalog, type IndicatorFilter, type IndicatorItem } from "./lib/indicatorCatalog";
   import { indicatorPrefs, indicatorsPanel, setHidden, toggleFavorite } from "./lib/indicatorStore.svelte";
   import { overlayVisibility, toggleOverlay } from "./lib/indicators";
   import { addPineScript, openPineEditor, pineScripts, updatePineScript } from "./lib/pineStore.svelte";
@@ -31,6 +33,7 @@
 
   let query = $state("");
   let filter = $state<IndicatorFilter>("All");
+  let travel = $state(1);
   let selected = $state<string | null>(indicatorsPanel.select);
   let error = $state<string | null>(null);
   let busy = $state(false);
@@ -38,7 +41,8 @@
   let templateName = $state("");
 
   const items = $derived(indicatorCatalog(pineScripts.list));
-  const shown = $derived(filterIndicators(items, query, filter, indicatorPrefs.favorites));
+  const active = $derived(new Set(items.filter(isOn).map((x) => x.id)));
+  const shown = $derived(filterIndicators(items, query, filter, indicatorPrefs.favorites, active));
   const current = $derived(items.find((x) => x.id === selected) ?? null);
   const visible = $derived(config ? overlayVisibility(config) : null);
   const focus = $derived(indicatorsPanel.focus);
@@ -50,6 +54,15 @@
     if (x.kind === "study") return studies[ref(x) as StudyId];
     if (x.kind === "analysis") return !!visible?.[ref(x) as keyof Overlays];
     return !!pineScripts.list.find((s) => String(s.id) === ref(x))?.on;
+  }
+
+  function pickFilter(c: IndicatorFilter) {
+    travel = INDICATOR_FILTERS.indexOf(c) < INDICATOR_FILTERS.indexOf(filter) ? -1 : 1;
+    filter = c;
+  }
+
+  function listIn(node: Element) {
+    return fly(node, { y: 8 * travel, duration: duration("fast"), easing: cubicOut });
   }
 
   function hiddenKey(x: IndicatorItem): string {
@@ -134,11 +147,12 @@
       {#if !focus}
         <nav aria-label="Categories">
           <input type="search" aria-label="Search indicators" placeholder="Search" bind:value={query} />
-          {#each ["All", "Favorites", ...INDICATOR_CATEGORIES] as c (c)}
-            <button type="button" class="cat" aria-pressed={filter === c} onclick={() => (filter = c as IndicatorFilter)}>{c === "Favorites" ? "★ Favorites" : c}</button>
+          {#each INDICATOR_FILTERS as c (c)}
+            <button type="button" class="cat" aria-pressed={filter === c} onclick={() => pickFilter(c)}>{c === "Favorites" ? "★ Favorites" : c}</button>
           {/each}
         </nav>
-        <ul aria-label="Indicators">
+        {#key filter}
+        <ul aria-label="Indicators" in:listIn>
           {#each shown as x (x.id)}
             {@const fav = indicatorPrefs.favorites.includes(x.id)}
             <li class:on={x.id === selected}>
@@ -147,12 +161,13 @@
               <button type="button" class="star" class:fav aria-label={fav ? `Remove ${x.label} from favorites` : `Add ${x.label} to favorites`} aria-pressed={fav} onclick={() => toggleFavorite(x.id)}>{fav ? "★" : "☆"}</button>
             </li>
           {:else}
-            <li class="muted">{filter === "Favorites" && !query ? "No favorites yet. Press ☆ next to an indicator." : "No indicators match."}</li>
+            <li class="muted">{query ? "No indicators match." : filter === "Favorites" ? "No favorites yet. Press ☆ next to an indicator." : filter === "Active" ? "No indicators on the chart." : filter === "Inactive" ? "Every indicator is on the chart." : "No indicators match."}</li>
           {/each}
           {#if filter === "Scripts" || filter === "All"}
             <li><button type="button" class="pick new" onclick={newScript}>New script…</button></li>
           {/if}
         </ul>
+        {/key}
       {/if}
       <section aria-label="Settings">
         {#if !current}
@@ -305,6 +320,9 @@
     text-align: left;
     border-color: transparent;
     background: none;
+    transition:
+      background-color var(--motion-fast) var(--ease-out),
+      border-color var(--motion-fast) var(--ease-out);
   }
   .cat[aria-pressed="true"] {
     background: var(--surface);

@@ -54,7 +54,8 @@
   import { autoTrendlines, divergences, swingLevels } from "./lib/autoLevels";
   import { autoVwaps, expectedMove, insiderMarks, loadChains, loadInsiders, type InsiderMark } from "./lib/chartContext";
   import { macd as macdSeries, rsiSeries, source as priceSource } from "./lib/studies";
-  import type { Insider, Options } from "./lib/types";
+  import { keyTip, type ChartHotkey } from "./lib/keybinds";
+  import type { Insider, Keybinds, Options } from "./lib/types";
 
   let {
     chart,
@@ -90,7 +91,9 @@
     loadingOlder = false,
     dockOn = false,
     ondock,
+    keybinds = null,
   }: {
+    keybinds?: Keybinds | null;
     dockOn?: boolean;
     ondock?: () => void;
     onolder?: () => void;
@@ -2474,6 +2477,24 @@
     goToDate(value);
   }
 
+  const hk = (label: string, action: keyof Keybinds) => keyTip(label, keybinds?.[action] ?? "");
+
+  export function hotkey(action: ChartHotkey) {
+    if (!chart) return;
+    if (action === "go_to_date") gotoOpen = !gotoOpen;
+    else if (action === "compare") compareOpen = !compareOpen;
+    else if (action === "reset_zoom") resetView();
+    else if (action === "auto_scale") manual = null;
+    else if (action === "left_scale") cycleLeft();
+    else if (action === "save_image") saveImage();
+    else if (action === "copy_image") copyImage();
+    else if (action === "copy_csv") copyCsv();
+    else if (action === "magnet") toggleMagnet();
+    else if (action === "stay_in_tool") toggleStayInTool();
+    else if (action === "hide_drawings") toggleHideDrawings();
+    else treeOpen = !treeOpen;
+  }
+
   export function drawingsHidden() {
     return hideDrawings;
   }
@@ -3390,10 +3411,10 @@
       </select>
       <button aria-label="Undo" aria-pressed={false} title="Undo (Ctrl+Z); redo (Ctrl+Shift+Z)" disabled={!history.past.length || drawingBusy} onclick={() => { cancelDrawing(); void changeDrawings("undo"); }}><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 14L4 9l5-5M4 9h10a6 6 0 0 1 0 12h-3" /></svg></button>
       <button aria-label="Delete" aria-pressed={false} title="Delete (Delete / Backspace)" disabled={selected == null || drawingBusy || !!selectedDrawing?.locked} onclick={removeDrawing}><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h16M10 11v6M14 11v6M6 7l1 13h10l1-13M9 7V4h6v3" /></svg></button>
-      <button aria-label="Stay in tool" aria-pressed={stayInTool} title="Stay in tool: keep the drawing tool armed after each drawing" onclick={toggleStayInTool}><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 11V7a5 5 0 0 1 10 0v4M5 11h14v10H5zM12 15v2" /></svg></button>
-      <button aria-label="Magnet" aria-pressed={magnet} title="Magnet: snap new points and dragged endpoints to the open, high, low or close" onclick={toggleMagnet}><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 4v8a6 6 0 0 0 12 0V4h-4v8a2 2 0 0 1-4 0V4zM6 8h4M14 8h4" /></svg></button>
-      <button aria-label="Hide drawings" aria-pressed={hideDrawings} title="Hide all drawings" onclick={toggleHideDrawings}><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M2 12s3.6-6 10-6 10 6 10 6-3.6 6-10 6S2 12 2 12zM12 9a3 3 0 1 0 0 6 3 3 0 0 0 0-6zM4 4l16 16" /></svg></button>
-      <button aria-label="Object tree" aria-pressed={treeOpen} title="List, select, show, hide, lock and delete this chart's drawings" onclick={() => (treeOpen = !treeOpen)}><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 6h11M9 12h11M9 18h11M4 6h.01M4 12h.01M4 18h.01" /></svg></button>
+      <button aria-label="Stay in tool" aria-pressed={stayInTool} title={hk("Stay in tool: keep the drawing tool armed after each drawing", "stay_in_tool")} onclick={toggleStayInTool}><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 11V7a5 5 0 0 1 10 0v4M5 11h14v10H5zM12 15v2" /></svg></button>
+      <button aria-label="Magnet" aria-pressed={magnet} title={hk("Magnet: snap new points and dragged endpoints to the open, high, low or close", "magnet")} onclick={toggleMagnet}><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 4v8a6 6 0 0 0 12 0V4h-4v8a2 2 0 0 1-4 0V4zM6 8h4M14 8h4" /></svg></button>
+      <button aria-label="Hide drawings" aria-pressed={hideDrawings} title={hk("Hide all drawings", "hide_drawings")} onclick={toggleHideDrawings}><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M2 12s3.6-6 10-6 10 6 10 6-3.6 6-10 6S2 12 2 12zM12 9a3 3 0 1 0 0 6 3 3 0 0 0 0-6zM4 4l16 16" /></svg></button>
+      <button aria-label="Object tree" aria-pressed={treeOpen} title={hk("List, select, show, hide, lock and delete this chart's drawings", "object_tree")} onclick={() => (treeOpen = !treeOpen)}><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 6h11M9 12h11M9 18h11M4 6h.01M4 12h.01M4 18h.01" /></svg></button>
     </div>
     {#if tool === "icon" || selectedDrawing?.kind === "icon"}
       <div class="drawing-tools drawing-style" role="toolbar" aria-label="Icon">
@@ -3555,36 +3576,36 @@
         hover = null;
       }}
     >
-      <button class:done={copied === "image"} title="Copy chart image" aria-label="Copy chart image" onclick={copyImage}>
+      <button class:done={copied === "image"} title={hk("Copy chart image", "copy_image")} aria-label="Copy chart image" onclick={copyImage}>
         <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="5" width="18" height="14" rx="2" /><circle cx="9" cy="10" r="1.5" /><path d="M21 16l-5-5-8 8" /></svg>
       </button>
-      <button class:done={copied === "file"} title="Save chart image…" aria-label="Save chart image" onclick={saveImage}>
+      <button class:done={copied === "file"} title={hk("Save chart image…", "save_image")} aria-label="Save chart image" onclick={saveImage}>
         <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 4v11M7 10l5 5 5-5M5 20h14" /></svg>
       </button>
-      <button class:done={copied === "csv"} title="Copy candles as CSV" aria-label="Copy candles as CSV" onclick={copyCsv}>
+      <button class:done={copied === "csv"} title={hk("Copy candles as CSV", "copy_csv")} aria-label="Copy candles as CSV" onclick={copyCsv}>
         <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M14 3H6a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V9z" /><path d="M14 3v6h6M8 13h8M8 17h8" /></svg>
       </button>
-      <button title="Go to date" aria-label="Go to date" aria-pressed={gotoOpen} onclick={() => (gotoOpen = !gotoOpen)}>
+      <button title={hk("Go to date", "go_to_date")} aria-label="Go to date" aria-pressed={gotoOpen} onclick={() => (gotoOpen = !gotoOpen)}>
         <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="5" width="18" height="16" rx="2" /><path d="M3 10h18M8 3v4M16 3v4" /></svg>
       </button>
-      <button title="Compare with other symbols" aria-label="Compare with other symbols" aria-pressed={compareOpen || compare.symbols.length > 0} onclick={() => (compareOpen = !compareOpen)}>
+      <button title={hk("Compare with other symbols", "compare")} aria-label="Compare with other symbols" aria-pressed={compareOpen || compare.symbols.length > 0} onclick={() => (compareOpen = !compareOpen)}>
         <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 17l5-6 4 3 8-9M3 21l6-4 5 2 6-5" /></svg>
       </button>
-      <button title="Left price scale: {LEFT_LABELS[panes.left]} (click to change)" aria-label="Left price scale: {LEFT_LABELS[panes.left]}" aria-pressed={panes.left !== "off"} onclick={cycleLeft}>
+      <button title={hk(`Left price scale: ${LEFT_LABELS[panes.left]} (click to change)`, "left_scale")} aria-label="Left price scale: {LEFT_LABELS[panes.left]}" aria-pressed={panes.left !== "off"} onclick={cycleLeft}>
         <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 3v18M9 7h4M9 12h7M9 17h4" /></svg>
       </button>
       {#if manual}
-        <button title="Auto price scale (double-click the price axis)" aria-label="Auto price scale" onclick={() => (manual = null)}>
+        <button title={hk("Auto price scale (double-click the price axis)", "auto_scale")} aria-label="Auto price scale" onclick={() => (manual = null)}>
           <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3v18M8 7l4-4 4 4M8 17l4 4 4-4" /></svg>
         </button>
       {/if}
       {#if !isFull(view, candles.length)}
-        <button title="Reset zoom (double-click)" aria-label="Reset zoom" onclick={resetView}>
+        <button title={hk("Reset zoom (double-click)", "reset_zoom")} aria-label="Reset zoom" onclick={resetView}>
           <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5" /></svg>
         </button>
       {/if}
       {#if ondock}
-        <button title="Keep the chart beside the watchlist and panels" aria-label="Dock" aria-pressed={dockOn} onclick={ondock}>
+        <button title={hk("Keep the chart beside the watchlist and panels", "dock")} aria-label="Dock" aria-pressed={dockOn} onclick={ondock}>
           <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="5" width="18" height="14" rx="2" /><path d="M14 5v14M6 15l2.5-3 2 2 1.5-2" /></svg>
         </button>
       {/if}

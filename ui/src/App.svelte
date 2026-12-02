@@ -95,7 +95,7 @@
     type StatSection,
     type WatchDates,
   } from "./lib/types";
-  import { actionFor, bindKey, keyLabel, moreToolFor, nextGroupTab, overlayFor, practiceAllows, replayAllows, typesToSearch } from "./lib/keybinds";
+  import { actionFor, bindKey, isChartHotkey, keyLabel, moreToolFor, nextGroupTab, overlayFor, practiceAllows, replayAllows, typesToSearch } from "./lib/keybinds";
   import { storeView, storedView, type SymbolView } from "./lib/symbolMemory";
   import ReplayBar from "./ReplayBar.svelte";
   import * as Replay from "./lib/replay";
@@ -2342,6 +2342,10 @@
     }
     if (!action || (practice ? !practiceAllows(action) : replay && !replayAllows(action))) return;
     e.preventDefault();
+    if (isChartHotkey(action)) {
+      if (!e.repeat) (await showChart())?.hotkey(action);
+      return;
+    }
     switch (action) {
       case "chart_replay":
         if (!e.repeat) toggleReplay();
@@ -2470,6 +2474,25 @@
         break;
       case "previous_symbol":
         if (!e.repeat) navigate(previous);
+        break;
+      case "dock":
+        if (!e.repeat) toggleDock();
+        break;
+      case "extended_hours":
+        if (!e.repeat) saveChartExtended(!chartExtended);
+        break;
+      case "layouts":
+        if (!e.repeat) layoutsView?.show();
+        break;
+      case "chart_sync":
+        if (!e.repeat && layout.split) saveLayout({ sync_range: !layout.sync_range });
+        break;
+      case "stats":
+      case "ownership":
+      case "screener":
+        if (e.repeat) break;
+        if (view === action) view = "chart";
+        else void openPanel(action);
         break;
     }
   }
@@ -2637,7 +2660,7 @@
           <div class="views">
             {#if !docked && DOCKABLE.has(view)}
               <div class="seg">
-                <button class="icon" aria-pressed={false} aria-label="Dock" title="Keep the chart beside the watchlist and panels" onclick={toggleDock}>
+                <button class="icon" aria-pressed={false} aria-label="Dock" title={keyTip("Keep the chart beside the watchlist and panels", keybinds.dock)} onclick={toggleDock}>
                   <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="5" width="18" height="14" rx="2" /><path d="M14 5v14M6 15l2.5-3 2 2 1.5-2" /></svg>
                 </button>
               </div>
@@ -2694,7 +2717,7 @@
             <button class="icon" aria-label="Earnings" aria-pressed={view === "earnings"} class:on={view === "earnings"} title={`Earnings (${keyLabel(keybinds.earnings)})`} disabled={!!replay} onclick={() => (view = view === "earnings" ? "chart" : "earnings")}>
               <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9" /><path d="M15 9.5c0-1.4-1.3-2.5-3-2.5s-3 1-3 2.3c0 3 6 1.7 6 4.7 0 1.4-1.3 2.5-3 2.5s-3-1.1-3-2.5M12 5.5v13" /></svg>
             </button>
-            <button class="icon" aria-label="Stats" aria-pressed={view === "stats"} class:on={view === "stats"} title="Stats and financials" disabled={!!replay} onclick={toggleStats}>
+            <button class="icon" aria-label="Stats" aria-pressed={view === "stats"} class:on={view === "stats"} title={keyTip("Stats and financials", keybinds.stats)} disabled={!!replay} onclick={toggleStats}>
               <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 20h16M7 16v-5M12 16V5M17 16V9" /></svg>
             </button>
             <button class="icon" aria-label="Paper" aria-pressed={view === "paper"} class:on={view === "paper"} title={`Simulated paper trading (${keyLabel(keybinds.paper)})`} disabled={!!practice} onclick={() => (view = view === "paper" ? "chart" : "paper")}>
@@ -2706,7 +2729,7 @@
             <button class="icon" aria-label="Options" aria-pressed={view === "options"} class:on={view === "options"} title={keyTip("Options", keybinds.options)} disabled={!!replay} onclick={toggleOptions}>
               <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="5" width="18" height="14" rx="2" /><path d="M3 10h18M3 14.5h18M12 5v14" /></svg>
             </button>
-            <button class="icon" aria-label="Ownership" aria-pressed={view === "ownership"} class:on={view === "ownership"} title="Ownership" disabled={!!replay} onclick={() => (view = view === "ownership" ? "chart" : "ownership")}>
+            <button class="icon" aria-label="Ownership" aria-pressed={view === "ownership"} class:on={view === "ownership"} title={keyTip("Ownership", keybinds.ownership)} disabled={!!replay} onclick={() => (view = view === "ownership" ? "chart" : "ownership")}>
               <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="9" cy="8" r="3" /><path d="M3 20c0-3.3 2.7-6 6-6s6 2.7 6 6" /><circle cx="17" cy="9" r="2.5" /><path d="M16.5 14.2c2.6.5 4.5 2.9 4.5 5.8" /></svg>
             </button>
             <button class="icon" aria-label="Market" aria-pressed={view === "market"} class:on={view === "market"} title={keyTip("Market", keybinds.market)} disabled={!!replay} onclick={toggleMarket}>
@@ -2719,7 +2742,7 @@
               <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 5h13v14H6a2 2 0 0 1-2-2z" /><path d="M17 9h3v8a2 2 0 0 1-2 2M8 9h5M8 13h5M8 17h3" /></svg>
             </button>
             {#if range === "1d"}
-              <button class="icon" class:on={chartExtended} aria-pressed={chartExtended} aria-label="Extended hours" title="Show pre-market and after-hours candles" disabled={!!practice} onclick={() => saveChartExtended(!chartExtended)}>
+              <button class="icon" class:on={chartExtended} aria-pressed={chartExtended} aria-label="Extended hours" title={keyTip("Show pre-market and after-hours candles", keybinds.extended_hours)} disabled={!!practice} onclick={() => saveChartExtended(!chartExtended)}>
                 <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20 14.5A8 8 0 1 1 9.5 4a6.5 6.5 0 0 0 10.5 10.5z" /></svg>
               </button>
             {/if}
@@ -2758,14 +2781,14 @@
                 <option value={g.id} title={g.title}>{g.label}</option>
               {/each}
             </select>
-            <Layouts bind:this={layoutsView} capture={captureSetup} onapply={applySetup} disabled={!!practice} />
+            <Layouts bind:this={layoutsView} hotkey={keybinds.layouts} capture={captureSetup} onapply={applySetup} disabled={!!practice} />
             <button class="icon" title="Open {symbol} in a new window ({keyLabel(keybinds.new_window)})" aria-label="Open in new window" disabled={!!replay || pair} onclick={openWindow}>
               <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M14 4h6v6M20 4l-8 8M18 14v4a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h4" /></svg>
             </button>
           </div>
           {#if layout.split}
             <div class="seg" role="group" aria-label="Chart sync">
-              <button class:on={layout.sync_range} aria-pressed={layout.sync_range} title="Pan and zoom the charts together" disabled={!!practice} onclick={() => saveLayout({ sync_range: !layout.sync_range })}>Sync</button>
+              <button class:on={layout.sync_range} aria-pressed={layout.sync_range} title={keyTip("Pan and zoom the charts together", keybinds.chart_sync)} disabled={!!practice} onclick={() => saveLayout({ sync_range: !layout.sync_range })}>Sync</button>
             </div>
           {/if}
         </div>
@@ -2849,7 +2872,7 @@
                 }}
               />
             {:else if view === "watchlist"}
-              <Watchlist bind:this={watchlistView} {refreshMode} symbols={watchlist} {groups} current={symbol} sort={watchlistSort} view={watchlistLayout} columns={watchlistColumns} {screens} {screenColumns} bind:tab={groupTab} onopen={openWatched} onstar={toggleWatched} ongroups={saveGroups} onsort={saveSort} onview={saveWatchlistLayout} oncolumns={saveWatchlistColumns} onsavescreen={saveScreen} ondeletescreen={deleteScreen} onscreencolumns={saveScreenColumns} />
+              <Watchlist bind:this={watchlistView} screenKey={keybinds.screener} {refreshMode} symbols={watchlist} {groups} current={symbol} sort={watchlistSort} view={watchlistLayout} columns={watchlistColumns} {screens} {screenColumns} bind:tab={groupTab} onopen={openWatched} onstar={toggleWatched} ongroups={saveGroups} onsort={saveSort} onview={saveWatchlistLayout} oncolumns={saveWatchlistColumns} onsavescreen={saveScreen} ondeletescreen={deleteScreen} onscreencolumns={saveScreenColumns} />
             {:else if view === "analysts" && isDerivativeMarket(symbol)}
               <NotAvailable {symbol} what="Analyst ratings" />
             {:else if view === "earnings" && isDerivativeMarket(symbol)}
@@ -2916,6 +2939,7 @@
                 {#if mainChart}
                   <ChartView
                     bind:this={chartView}
+                    {keybinds}
                     redrawKey={displayKey}
                     chart={replay ? replayChart : liveChart}
                     staleNote={replay ? null : chartStale}

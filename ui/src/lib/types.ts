@@ -341,6 +341,25 @@ export interface Keybinds extends Record<MoreToolAction, string> {
   previous_symbol: string;
   zen_mode: string;
   indicators: string;
+  dock: string;
+  extended_hours: string;
+  go_to_date: string;
+  compare: string;
+  reset_zoom: string;
+  auto_scale: string;
+  left_scale: string;
+  layouts: string;
+  chart_sync: string;
+  save_image: string;
+  copy_image: string;
+  copy_csv: string;
+  magnet: string;
+  stay_in_tool: string;
+  hide_drawings: string;
+  object_tree: string;
+  stats: string;
+  ownership: string;
+  screener: string;
 }
 
 export interface Impact {

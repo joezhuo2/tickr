@@ -453,6 +453,25 @@ pub struct Keybinds {
     pub toggle_volume_profile: String,
     pub zen_mode: String,
     pub indicators: String,
+    pub dock: String,
+    pub extended_hours: String,
+    pub go_to_date: String,
+    pub compare: String,
+    pub reset_zoom: String,
+    pub auto_scale: String,
+    pub left_scale: String,
+    pub layouts: String,
+    pub chart_sync: String,
+    pub save_image: String,
+    pub copy_image: String,
+    pub copy_csv: String,
+    pub magnet: String,
+    pub stay_in_tool: String,
+    pub hide_drawings: String,
+    pub object_tree: String,
+    pub stats: String,
+    pub ownership: String,
+    pub screener: String,
 }
 
 impl Default for Keybinds {
@@ -545,6 +564,25 @@ impl Default for Keybinds {
             toggle_volume_profile: "9".into(),
             zen_mode: "F11".into(),
             indicators: String::new(),
+            dock: String::new(),
+            extended_hours: "F4".into(),
+            go_to_date: String::new(),
+            compare: String::new(),
+            reset_zoom: String::new(),
+            auto_scale: String::new(),
+            left_scale: String::new(),
+            layouts: String::new(),
+            chart_sync: String::new(),
+            save_image: String::new(),
+            copy_image: String::new(),
+            copy_csv: String::new(),
+            magnet: String::new(),
+            stay_in_tool: String::new(),
+            hide_drawings: String::new(),
+            object_tree: String::new(),
+            stats: "F2".into(),
+            ownership: String::new(),
+            screener: String::new(),
         }
     }
 }
@@ -1148,6 +1186,8 @@ mod tests {
         assert_eq!([&s.keybinds.toggle_opening_range, &s.keybinds.toggle_levels, &s.keybinds.toggle_volume_ma, &s.keybinds.toggle_volume_profile], ["6", "7", "8", "9"]);
         assert_eq!(s.keybinds.zen_mode, "F11");
         assert_eq!(s.keybinds.indicators, "");
+        assert_eq!((s.keybinds.extended_hours.as_str(), s.keybinds.stats.as_str()), ("F4", "F2"));
+        assert!(s.keybinds.go_to_date.is_empty() && s.keybinds.screener.is_empty());
         assert!(!s.dots.news);
         assert!(s.dots.earnings && s.dots.analysts);
     }
