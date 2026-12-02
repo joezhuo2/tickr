@@ -38,6 +38,15 @@ describe("backup local state", () => {
     expect(JSON.parse(dst.getItem("tickr.studySettings")!).stoch.k).toBe(14);
   });
 
+  it("round-trips indicator favorites and hidden legends", () => {
+    const src = fake({ "tickr.indicatorFavorites": JSON.stringify(["study:kama", 3]), "tickr.hiddenIndicators": JSON.stringify(["sma-2", "pine:4"]) });
+    const dst = fake();
+    applyLocal(dst, parseLocal(withLocal("{}", src)));
+    expect(JSON.parse(dst.getItem("tickr.indicatorFavorites")!)).toEqual(["study:kama"]);
+    expect(JSON.parse(dst.getItem("tickr.hiddenIndicators")!)).toEqual(["sma-2", "pine:4"]);
+    expect(parseLocal('{"local":{}}').hidden_indicators).toBeUndefined();
+  });
+
   it("round-trips extra study instances and still imports old study settings", () => {
     const extras = [{ key: "rsi_study-2", study: "rsi_study", params: { length: 7, source: 0 }, tf: "1d" }];
     const src = fake({ "tickr.studySettings": JSON.stringify({ timeframes: { cci: "60m" }, extras }) });
