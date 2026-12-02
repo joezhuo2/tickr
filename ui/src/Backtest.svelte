@@ -16,6 +16,7 @@
   import SavedVariants from "./backtest/SavedVariants.svelte";
   import PineSettings from "./PineSettings.svelte";
   import AiAsk from "./AiAsk.svelte";
+  import DateInput from "./DateInput.svelte";
   import Strategist from "./backtest/Strategist.svelte";
   import type { StrategyCard } from "./lib/strategist";
   import Filters from "./backtest/Filters.svelte";
@@ -547,8 +548,8 @@ if ta.crossunder(fast, slow)
     <h2>Strategy backtest</h2>
     <label>Written as <select aria-label="Strategy type" bind:value={mode} onchange={() => ((formError = null), (swept = null))}><option value="rules">Rules</option><option value="pine">Pine Script</option></select></label>
     <SavedVariants onload={loadVariant} />
-    <label title="First day to test, in exchange time. Empty starts at the first candle on the chart.">From <input class="date" type="date" bind:value={from} max={to || undefined} /></label>
-    <label title="Last day to test, in exchange time. Empty ends at the last candle on the chart.">To <input class="date" type="date" bind:value={to} min={from || undefined} /></label>
+    <label title="First day to test, in exchange time. Empty starts at the first candle on the chart.">From <DateInput bind:value={from} max={to || undefined} /></label>
+    <label title="Last day to test, in exchange time. Empty ends at the last candle on the chart.">To <DateInput bind:value={to} min={from || undefined} /></label>
     {#if from || to}<button type="button" class="link" onclick={() => (from = to = "")}>Use chart candles</button>{/if}
     <span class="muted" role="status">
       {#if busy}Loading candles…{:else if bars}{num(bars, 0)} candles, {when(candles[0].t)} to {when(candles[bars - 1].t)}{:else}No candles in that range{/if}
@@ -959,9 +960,6 @@ if ta.crossunder(fast, slow)
   }
   .n {
     width: 56px;
-  }
-  .date {
-    width: auto;
   }
   input.bad,
   textarea.bad {

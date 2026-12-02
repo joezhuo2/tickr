@@ -17,6 +17,7 @@
   import { SHAPE_KINDS, barsPatternPoints, drawingShape, hitShape, type ShapeView } from "./lib/drawShapes";
   import { marqueeIds, moveGroup, rectBetween, removeIds, replaceDrawings, toggleId } from "./lib/drawSelect";
   import DrawingTree from "./DrawingTree.svelte";
+  import DateInput from "./DateInput.svelte";
   import { rr } from "./lib/rrStore.svelte";
   import { legendText, orSignals, valueArea, volumeProfile } from "./lib/indicators";
   import { columnPen, columns, type Sink } from "./lib/decimate";
@@ -3706,16 +3707,15 @@
     </div>
   {/if}
   {#if gotoOpen && chart && candles.length}
-    <input
-      class="goto"
-      class:low={barControls}
+    <DateInput
+      class={barControls ? "goto low" : "goto"}
       type={isIntraday(chart.interval) ? "datetime-local" : "date"}
       aria-label="Go to date"
       min={loadTo ? undefined : dateValue(candles[0].t)}
       max={dateValue(candles[candles.length - 1].t)}
       onchange={(e) => goToDate(e.currentTarget.value)}
       onkeydown={(e) => { e.stopPropagation(); if (e.key === "Escape") gotoOpen = false; }}
-      use:focusInput
+      autofocus
     />
     {#if gotoBusy || gotoNote}
       <div class="older-note goto-note" class:low={barControls} role="status">{gotoBusy ? "Loading history…" : gotoNote}</div>
@@ -3875,8 +3875,8 @@
   .compare-box input { width: 100px; }
   .compare-box button { font-size: 11px; padding: 2px 6px; }
   .compare-box .muted { font-size: 11px; color: var(--muted); }
-  .goto { position: absolute; top: 34px; right: 8px; z-index: 2; cursor: default; }
-  .goto.low { top: auto; right: auto; bottom: 30px; left: 8px; }
+  .chart :global(.goto) { position: absolute; top: 34px; right: 8px; z-index: 2; cursor: default; }
+  .chart :global(.goto.low) { top: auto; right: auto; bottom: 30px; left: 8px; }
   .price-menu {
     position: absolute;
     z-index: 3;
