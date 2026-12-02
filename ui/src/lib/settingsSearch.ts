@@ -47,7 +47,9 @@ export const SETTINGS: SettingEntry[] = [
   ...chart("patterns", CHART_PATTERN_KINDS.map((k) => CHART_PATTERN_INFO[k].name)),
   ...entry("data", "Market data", ["Provider", "Clear cached history", "Import candles from CSV", "SEC contact email"]),
   ...entry("ai", "AI", ["News analysis", "Base URL", "Model", "News model", "Events model", "API key"]),
+  ...entry("display", "Display · Tray", ["Tray icon shows", "Rotate every", "Floating ticker"]),
   ...entry("backup", "Backup", ["Export", "Import"]),
+  ...entry("backup", "Backup · Scheduled", ["Save automatically", "Folder", "How often", "Files to keep", "Back up now"]),
   ...entry("connections", "Connections", ["Copy diagnostics", "Save crash reports", "Clear crash reports"]),
 ];
 

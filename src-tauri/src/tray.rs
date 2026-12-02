@@ -1,15 +1,18 @@
 //! Tray icon (logo + badge), hover tooltip, and the right-click menu that
 //! holds every on/off setting.
 
+use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex};
+use std::time::Duration;
 
+use serde::{Deserialize, Serialize};
 use tauri::image::Image;
-use tauri::menu::{CheckMenuItem, Menu, MenuEvent, MenuItem, PredefinedMenuItem};
+use tauri::menu::{CheckMenuItem, Menu, MenuEvent, MenuItem, PredefinedMenuItem, Submenu};
 use tauri::tray::{MouseButton, MouseButtonState, TrayIconBuilder, TrayIconEvent};
-use tauri::{AppHandle, Manager, Wry};
+use tauri::{AppHandle, Emitter, Manager, State, Wry};
 use tauri_plugin_autostart::ManagerExt;
 
-use crate::quote::Session;
+use crate::quote::{Quote, Session};
 use crate::settings::{Palette, Settings};
 use crate::state::{lock, QuoteState, Shared};
 use crate::trayicon::{self, Badge};
@@ -17,6 +20,48 @@ use crate::trayicon::{self, Badge};
 const TRAY_ID: &str = "main";
 /// Windows truncates tray tooltips at 127 UTF-16 units.
 const TIP_MAX: usize = 127;
+const SWITCH_MAX: usize = 30;
+const SYMBOL_ID: &str = "symbol:";
+
+/// What the tray icon and tooltip show.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum TrayMode {
+    #[default]
+    Selected,
+    Rotate,
+    TopMover,
+}
+
+static ROTATION: AtomicUsize = AtomicUsize::new(0);
+static LAST_MENU: Mutex<Option<(Vec<String>, String)>> = Mutex::new(None);
+
+/// The watchlist quote with the largest absolute day change; the first wins a tie.
+pub fn top_mover(watch: &[Quote]) -> Option<&Quote> {
+    watch.iter().fold(None, |best: Option<&Quote>, q| match (q.change_pct.filter(|p| p.is_finite()), best.and_then(|b| b.change_pct)) {
+        (Some(p), Some(b)) if p.abs() > b.abs() => Some(q),
+        (Some(_), None) => Some(q),
+        _ => best,
+    })
+}
+
+/// The quote the tray shows: the selected symbol, or a watchlist pick when rotating or showing the top mover.
+pub fn shown(mode: TrayMode, selected: &QuoteState, watch: &[Quote], step: usize) -> QuoteState {
+    let pick = match mode {
+        TrayMode::Selected => None,
+        TrayMode::Rotate => watch.get(step % watch.len().max(1)),
+        TrayMode::TopMover => top_mover(watch),
+    };
+    match pick {
+        Some(q) => QuoteState { quote: Some(q.clone()), error: None, updated_at: selected.updated_at },
+        None => selected.clone(),
+    }
+}
+
+/// Quick-switch entries: (menu id, label, checked).
+pub fn switch_items(watchlist: &[String], selected: &str) -> Vec<(String, String, bool)> {
+    watchlist.iter().take(SWITCH_MAX).map(|s| (format!("{SYMBOL_ID}{s}"), s.clone(), s == selected)).collect()
+}
 
 #[derive(PartialEq)]
 struct IconKey {
@@ -171,6 +216,19 @@ fn menu(app: &AppHandle, shared: &Shared) -> tauri::Result<Menu<Wry>> {
 
     let m = Menu::new(app)?;
     m.append(&MenuItem::with_id(app, "open", "Open tickr", true, None::<&str>)?)?;
+    let items = switch_items(&s.watchlist, &s.symbol);
+    if !items.is_empty() {
+        let sub = Submenu::new(app, "Switch symbol", true)?;
+        for (id, label, on) in &items {
+            sub.append(&check(id.as_str(), label.as_str(), *on)?)?;
+        }
+        m.append(&sub)?;
+    }
+    *lock(&LAST_MENU) = Some((s.watchlist.clone(), s.symbol.clone()));
+    m.append(&sep()?)?;
+    m.append(&check("tray_rotate", "Rotate watchlist in tray", s.tray_mode == TrayMode::Rotate)?)?;
+    m.append(&check("tray_top_mover", "Show top mover in tray", s.tray_mode == TrayMode::TopMover)?)?;
+    m.append(&check("mini_ticker", "Floating ticker", s.mini_ticker)?)?;
     m.append(&sep()?)?;
     m.append(&check("show_extended", "Show pre-market / after-hours", s.show_extended)?)?;
     m.append(&check("show_percent", "Show change as %", s.show_percent)?)?;
@@ -197,9 +255,27 @@ pub fn rebuild_menu(app: &AppHandle, shared: &Shared) {
 
 fn on_menu(app: &AppHandle, ev: MenuEvent) {
     let shared = app.state::<Arc<Shared>>().inner().clone();
-    match ev.id().as_ref() {
+    let id: &str = ev.id().as_ref();
+    if let Some(symbol) = id.strip_prefix(SYMBOL_ID) {
+        pick_symbol(app, symbol.to_string());
+        rebuild_menu(app, &shared);
+        return;
+    }
+    match id {
         "open" => crate::window::open(app),
-        "quit" => app.exit(0),
+        "quit" => {
+            crate::ticker::persist_geometry(&shared);
+            app.exit(0);
+        }
+        "tray_rotate" | "tray_top_mover" => {
+            let picked = if id == "tray_rotate" { TrayMode::Rotate } else { TrayMode::TopMover };
+            shared.update_settings(|s| s.tray_mode = if s.tray_mode == picked { TrayMode::Selected } else { picked });
+            shared.watch_wake.notify_one();
+        }
+        "mini_ticker" => {
+            let on = !lock(&shared.settings).mini_ticker;
+            crate::ticker::set_enabled(app, &shared, on);
+        }
         "updates" => {
             crate::updater::on_menu(app);
             return;
@@ -230,7 +306,7 @@ fn on_menu(app: &AppHandle, ev: MenuEvent) {
         }
         "always_on_top" => {
             let s = shared.update_settings(|s| s.always_on_top = !s.always_on_top);
-            for w in app.webview_windows().into_values() {
+            for w in app.webview_windows().into_values().filter(|w| w.label() != crate::ticker::LABEL) {
                 let _ = w.set_always_on_top(s.always_on_top);
             }
         }
@@ -254,6 +330,61 @@ fn on_menu(app: &AppHandle, ev: MenuEvent) {
     crate::poller::emit(app, &shared);
 }
 
+/// A loaded main window switches itself so the chart follows; otherwise the backend switches.
+fn pick_symbol(app: &AppHandle, symbol: String) {
+    if crate::window::get(app).is_some() {
+        let _ = app.emit_to(crate::window::LABEL, "tray-symbol", symbol);
+        return;
+    }
+    let app = app.clone();
+    tauri::async_runtime::spawn(async move {
+        let shared = app.state::<Arc<Shared>>().inner().clone();
+        if let Err(e) = crate::commands::switch_symbol(&app, &shared, symbol).await {
+            log::warn!("tray symbol: {e}");
+        }
+    });
+}
+
+pub fn spawn_rotation(app: AppHandle, shared: Arc<Shared>) {
+    tauri::async_runtime::spawn(async move {
+        loop {
+            let (mode, secs) = {
+                let s = lock(&shared.settings);
+                (s.tray_mode, s.tray_rotate_secs.clamp(3, 600))
+            };
+            tokio::time::sleep(Duration::from_secs(secs)).await;
+            if mode == TrayMode::Rotate && lock(&shared.settings).tray_mode == TrayMode::Rotate {
+                ROTATION.fetch_add(1, Ordering::Relaxed);
+                update(&app, &shared);
+            }
+        }
+    });
+}
+
+#[derive(Serialize)]
+pub struct TrayOptions {
+    tray_mode: TrayMode,
+    tray_rotate_secs: u64,
+    mini_ticker: bool,
+}
+
+#[tauri::command]
+pub fn get_tray_options(shared: State<'_, Arc<Shared>>) -> TrayOptions {
+    let s = lock(&shared.settings);
+    TrayOptions { tray_mode: s.tray_mode, tray_rotate_secs: s.tray_rotate_secs, mini_ticker: s.mini_ticker }
+}
+
+#[tauri::command]
+pub fn set_tray_mode(app: AppHandle, shared: State<'_, Arc<Shared>>, mode: TrayMode, rotate_secs: u64) {
+    shared.update_settings(|s| {
+        s.tray_mode = mode;
+        s.tray_rotate_secs = rotate_secs.clamp(3, 600);
+    });
+    rebuild_menu(&app, &shared);
+    update(&app, &shared);
+    shared.watch_wake.notify_one();
+}
+
 /// Opens a URL in the default browser without pulling in an opener plugin.
 pub fn open_url(url: &str) {
     #[cfg(target_os = "windows")]
@@ -270,8 +401,17 @@ pub fn open_url(url: &str) {
 /// Refreshes the tooltip, and the icon when symbol, badge or logo changed.
 pub fn update(app: &AppHandle, shared: &Shared) {
     let Some(tray) = app.tray_by_id(TRAY_ID) else { return };
-    let q = lock(&shared.quote).clone();
     let settings = lock(&shared.settings).clone();
+    let menu_stale = lock(&LAST_MENU).as_ref().is_none_or(|(w, s)| *w != settings.watchlist || *s != settings.symbol);
+    if menu_stale {
+        rebuild_menu(app, shared);
+    }
+    let selected = lock(&shared.quote).clone();
+    let q = match settings.tray_mode {
+        TrayMode::Selected => selected,
+        mode => shown(mode, &selected, &crate::ticker::quotes(shared), ROTATION.load(Ordering::Relaxed)),
+    };
+    let shown_symbol = q.quote.as_ref().map_or_else(|| settings.symbol.clone(), |q| q.symbol.clone());
     let _ = tray.set_tooltip(Some(full_tooltip(shared, &q, &settings)));
     // Hover tooltips are easy to miss in the menu bar.
     #[cfg(target_os = "macos")]
@@ -280,10 +420,10 @@ pub fn update(app: &AppHandle, shared: &Shared) {
     let b = badge(&q);
     let logo = lock(&shared.logo)
         .as_ref()
-        .filter(|(sym, _)| *sym == settings.symbol)
+        .filter(|(sym, _)| *sym == shown_symbol)
         .and_then(|(_, bytes)| bytes.clone());
     let key = IconKey {
-        symbol: settings.symbol.clone(), badge: b, has_logo: logo.is_some(),
+        symbol: shown_symbol, badge: b, has_logo: logo.is_some(),
         palette: settings.palette, dark: crate::window::is_dark(settings.theme),
     };
     let mut last = lock(&LAST_ICON);
@@ -358,6 +498,41 @@ mod tests {
         let long = with_warnings("x".repeat(200), &w);
         assert_eq!(long.chars().count(), TIP_MAX);
         assert!(long.ends_with("⚠ Hotkey Ctrl+Alt+K unavailable"));
+    }
+
+    fn watch(moves: &[(&str, Option<f64>)]) -> Vec<Quote> {
+        let base = state(|p| p.regular.start + 60).quote.unwrap();
+        moves.iter().map(|(s, p)| Quote { symbol: s.to_string(), change_pct: *p, ..base.clone() }).collect()
+    }
+
+    #[test]
+    fn rotation_cycles_in_watchlist_order() {
+        let selected = state(|p| p.regular.start + 60);
+        let w = watch(&[("MSFT", Some(1.0)), ("NVDA", Some(-2.0)), ("TSLA", None)]);
+        let picks: Vec<String> = (0..5).map(|step| shown(TrayMode::Rotate, &selected, &w, step).quote.unwrap().symbol).collect();
+        assert_eq!(picks, ["MSFT", "NVDA", "TSLA", "MSFT", "NVDA"]);
+        assert_eq!(shown(TrayMode::Rotate, &selected, &[], 3).quote.unwrap().symbol, "AAPL");
+        assert_eq!(shown(TrayMode::Selected, &selected, &w, 1).quote.unwrap().symbol, "AAPL");
+    }
+
+    #[test]
+    fn top_mover_is_largest_absolute_change() {
+        let w = watch(&[("MSFT", Some(1.0)), ("NVDA", Some(-2.5)), ("TSLA", None), ("AMD", Some(2.5)), ("BAD", Some(f64::NAN))]);
+        assert_eq!(top_mover(&w).unwrap().symbol, "NVDA");
+        assert!(top_mover(&watch(&[("TSLA", None)])).is_none());
+        let selected = state(|p| p.regular.start + 60);
+        assert_eq!(shown(TrayMode::TopMover, &selected, &w, 0).quote.unwrap().symbol, "NVDA");
+        assert_eq!(shown(TrayMode::TopMover, &selected, &watch(&[("TSLA", None)]), 0).quote.unwrap().symbol, "AAPL");
+    }
+
+    #[test]
+    fn switch_menu_lists_watchlist() {
+        let items = switch_items(&["AAPL".into(), "MSFT".into()], "MSFT");
+        assert_eq!(items, [("symbol:AAPL".to_string(), "AAPL".to_string(), false), ("symbol:MSFT".to_string(), "MSFT".to_string(), true)]);
+        let many: Vec<String> = (0..40).map(|i| format!("S{i}")).collect();
+        assert_eq!(switch_items(&many, "S0").len(), SWITCH_MAX);
+        assert!(switch_items(&[], "AAPL").is_empty());
+        assert_eq!(serde_json::to_string(&TrayMode::TopMover).unwrap(), "\"top_mover\"");
     }
 
     #[test]

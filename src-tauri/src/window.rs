@@ -28,7 +28,7 @@ const TRAY_GRACE: Duration = Duration::from_millis(500);
 
 /// Software compositing; the GPU process costs ~100 MB for a static chart.
 #[cfg(windows)]
-const BROWSER_ARGS: &str = "--disable-features=msWebOOUI,msPdfOOUI,msSmartScreenProtection --disable-gpu";
+pub const BROWSER_ARGS: &str = "--disable-features=msWebOOUI,msPdfOOUI,msSmartScreenProtection --disable-gpu";
 
 pub fn get(app: &AppHandle) -> Option<WebviewWindow> {
     app.get_webview_window(LABEL)
@@ -220,7 +220,7 @@ fn os_dark() -> bool {
 }
 
 /// True when the saved top-left corner is on a connected monitor.
-fn on_screen(win: &WebviewWindow, g: &Geometry) -> bool {
+pub fn on_screen(win: &WebviewWindow, g: &Geometry) -> bool {
     win.available_monitors().unwrap_or_default().iter().any(|m| {
         let (p, s) = (m.position(), m.size());
         g.x >= p.x - 50 && g.y >= p.y - 50 && g.x < p.x + s.width as i32 && g.y < p.y + s.height as i32
@@ -253,7 +253,14 @@ fn visibility_changed(shared: &Shared, visible: bool) {
 }
 
 pub fn on_event(win: &Window, ev: &WindowEvent) {
+    if win.label() == crate::ticker::LABEL {
+        crate::ticker::on_event(win, ev);
+        return;
+    }
     if win.label() != LABEL {
+        if matches!(ev, WindowEvent::Destroyed) {
+            crate::stream::unwatch_chart(&win.state::<Arc<Shared>>(), win.label());
+        }
         return;
     }
     let shared = win.state::<Arc<Shared>>().inner().clone();

@@ -402,12 +402,16 @@ pub async fn search(shared: State<'_, Arc<Shared>>, q: String) -> Result<Vec<Sea
 /// Validates the symbol with a live fetch, then switches to it.
 #[tauri::command]
 pub async fn set_symbol(app: AppHandle, shared: State<'_, Arc<Shared>>, symbol: String) -> Result<QuoteState, String> {
+    switch_symbol(&app, &shared, symbol).await
+}
+
+pub async fn switch_symbol(app: &AppHandle, shared: &Shared, symbol: String) -> Result<QuoteState, String> {
     let symbol = symbol.trim().to_uppercase();
     if symbol.is_empty() {
         return Err("empty symbol".into());
     }
     let revision = shared.revision();
-    let q = crate::provider::Provider::current(&shared).fetch_quote(&shared.http, &symbol, now_secs()).await?;
+    let q = crate::provider::Provider::current(shared).fetch_quote(&shared.http, &symbol, now_secs()).await?;
     let mut settings = lock(&shared.settings);
     if shared.revision() != revision { return Err("Market data settings changed; try again".into()); }
     let state = QuoteState { quote: Some(q), error: None, updated_at: now_secs() };
@@ -417,7 +421,7 @@ pub async fn set_symbol(app: AppHandle, shared: State<'_, Arc<Shared>>, symbol: 
     *lock(&shared.quote) = state.clone();
     drop(settings);
     shared.stream_wake.notify_one();
-    crate::tray::update(&app, &shared);
+    crate::tray::update(app, shared);
     shared.wake.notify_one();
     Ok(state)
 }
@@ -568,6 +572,9 @@ pub fn import_settings(app: AppHandle, shared: State<'_, Arc<Shared>>, text: Str
     next.alpaca_feed = settings.alpaca_feed.clone();
     next.geometry = settings.geometry;
     next.autostart = settings.autostart;
+    next.mini_ticker = settings.mini_ticker;
+    next.mini_ticker_geometry = settings.mini_ticker_geometry;
+    next.backup_schedule = settings.backup_schedule.clone();
     let old_hotkey = settings.hotkey.clone();
     crate::hotkey::swap(&app, &old_hotkey, &next.hotkey)?;
     if let Err(e) = next.save(&shared.settings_path) {
@@ -585,6 +592,7 @@ pub fn import_settings(app: AppHandle, shared: State<'_, Arc<Shared>>, text: Str
     }
     crate::tray::update(&app, &shared);
     shared.wake.notify_one();
+    shared.watch_wake.notify_one();
     Ok(())
 }
 
@@ -1000,6 +1008,7 @@ pub fn set_watchlist(shared: State<'_, Arc<Shared>>, symbols: Vec<String>) -> Ve
         s.watchlist = symbols.clone();
         s.groups = clean_groups(std::mem::take(&mut s.groups), &s.watchlist);
     });
+    shared.watch_wake.notify_one();
     symbols
 }
 
@@ -1026,14 +1035,18 @@ pub fn set_watchlist_columns(shared: State<'_, Arc<Shared>>, columns: WatchlistC
 
 #[derive(Serialize)]
 pub struct WatchQuote {
-    symbol: String,
-    quote: Option<Quote>,
-    error: Option<String>,
+    pub symbol: String,
+    pub quote: Option<Quote>,
+    pub error: Option<String>,
 }
 
 /// Quotes for the watchlist, fetched in parallel; one failure does not fail the rest.
 #[tauri::command]
 pub async fn get_watch_quotes(shared: State<'_, Arc<Shared>>, symbols: Vec<String>) -> Result<Vec<WatchQuote>, String> {
+    watch_quotes(&shared, symbols).await
+}
+
+pub async fn watch_quotes(shared: &Shared, symbols: Vec<String>) -> Result<Vec<WatchQuote>, String> {
     let now = now_secs();
     let tasks: Vec<_> = clean_symbols(symbols)
         .into_iter()
@@ -1049,7 +1062,7 @@ pub async fn get_watch_quotes(shared: State<'_, Arc<Shared>>, symbols: Vec<Strin
     for t in tasks {
         out.push(t.await.map_err(|e| e.to_string())?);
     }
-    let provider = crate::provider::Provider::current(&shared);
+    let provider = crate::provider::Provider::current(shared);
     provider.overlay_quotes(&shared.http, out.iter_mut().filter_map(|w| w.quote.as_mut()).collect()).await;
     Ok(out)
 }

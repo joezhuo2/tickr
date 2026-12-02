@@ -40,6 +40,7 @@ pub mod settings;
 pub mod sp500;
 pub mod stats;
 pub mod state;
+pub mod ticker;
 pub mod tray;
 pub mod trayicon;
 pub mod updater;
@@ -200,6 +201,14 @@ pub fn run() {
             commands::practice_runs,
             commands::save_practice_run,
             commands::delete_practice_run,
+            tray::get_tray_options,
+            tray::set_tray_mode,
+            ticker::set_mini_ticker,
+            backup::get_backup_schedule,
+            backup::set_backup_schedule,
+            backup::run_backup_now,
+            backup::set_backup_local,
+            stream::chart_quote,
         ])
         .on_window_event(window::on_event)
         .setup(move |app| {
@@ -223,6 +232,10 @@ pub fn run() {
             notify::spawn_digest(handle.clone(), shared.clone());
             stream::spawn(handle.clone(), shared.clone());
             updater::spawn(handle.clone(), shared.clone());
+            ticker::spawn(handle.clone(), shared.clone());
+            tray::spawn_rotation(handle.clone(), shared.clone());
+            backup::spawn(shared.clone());
+            ticker::sync(&handle, &shared);
 
             if !autostarted && !lock(&shared.settings).start_hidden {
                 window::open(&handle);

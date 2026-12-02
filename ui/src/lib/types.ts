@@ -698,6 +698,7 @@ declare global {
     /** Injected by the backend before the page loads (window.rs). */
     __TICKR_INIT__?: Init | null;
     __TICKR_CHART__?: string;
+    __TICKR_TICKER__?: TickerPayload | null;
   }
 }
 
@@ -915,4 +916,40 @@ export interface Filing {
   date: string;
   description: string | null;
   url: string;
+}
+
+export type TrayMode = "selected" | "rotate" | "top_mover";
+
+export interface TrayOptions {
+  tray_mode: TrayMode;
+  tray_rotate_secs: number;
+  mini_ticker: boolean;
+}
+
+export interface TickerRow {
+  symbol: string;
+  price: number;
+  change: number | null;
+  change_pct: number | null;
+  currency: string;
+}
+
+export interface TickerPayload {
+  rows: TickerRow[];
+  theme: Theme;
+  palette: Palette;
+  percent: boolean;
+}
+
+export interface BackupSchedule {
+  enabled: boolean;
+  folder: string;
+  every: "daily" | "weekly";
+  keep: number;
+}
+
+export interface BackupScheduleStatus {
+  schedule: BackupSchedule;
+  last_run: number | null;
+  error: string | null;
 }
