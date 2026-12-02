@@ -1,6 +1,7 @@
 import { commissionFor, DEFAULT_COSTS, DEFAULT_STARTING_CASH, slipped, type Costs } from "./paper";
 import { DEFAULT_CLOCK, evaluate, parse, values, type SessionClock } from "./strategy";
 import type { Candle } from "./types";
+import { roundToTick, type Spec } from "./futures";
 
 export interface Rules {
   entry: string;
@@ -15,12 +16,15 @@ export interface Rules {
   capital?: number;
   costs?: Costs;
   sizing?: PositionSizing;
+  contract?: Spec;
+  stop_ticks?: number | null;
+  target_ticks?: number | null;
 }
 
 export type Side = "long" | "short";
 
 export interface PositionSizing {
-  mode: "percent" | "cash" | "qty";
+  mode: "percent" | "cash" | "qty" | "contracts" | "risk";
   value: number;
 }
 
@@ -29,6 +33,7 @@ export const DEFAULT_SIZING: PositionSizing = { mode: "percent", value: 100 };
 export function sizingError(s: PositionSizing): string | null {
   if (!Number.isFinite(s.value) || s.value <= 0) return "Position size must be a positive number";
   if (s.mode === "percent" && s.value > 100) return "Percent of equity must be at most 100";
+  if (s.mode === "risk" && s.value > 100) return "Risk per trade must be at most 100%";
   return null;
 }
 
@@ -99,6 +104,12 @@ export function backtest(candles: readonly Candle[], rules: Rules, clock: Sessio
   const costs = rules.costs ?? DEFAULT_COSTS;
   const sizing = rules.sizing ?? DEFAULT_SIZING;
   const capital = rules.capital ?? DEFAULT_STARTING_CASH;
+  const fut = rules.contract;
+  const counted = sizing.mode === "contracts" || sizing.mode === "risk";
+  const m = fut && counted ? fut.point : 1;
+  const fee = (qty: number, price: number) => (fut && counted ? costs.commission * qty + (qty * price * m * costs.commission_bps) / 10_000 : commissionFor(costs, qty, price));
+  const stopTicks = fut ? (rules.stop_ticks ?? null) : null;
+  const targetTicks = fut ? (rules.target_ticks ?? null) : null;
   const trades: Trade[] = [];
   let pos = null as { dir: 1 | -1; t: number; price: number; qty: number; frac: number; comm: number } | null;
   let pending = null as { close: boolean; open: 1 | -1 | 0 } | null;
@@ -110,19 +121,25 @@ export function backtest(candles: readonly Candle[], rules: Rules, clock: Sessio
   const open = (t: number, raw: number, dir: 1 | -1) => {
     const price = slipped(side(dir, true), raw, costs.slippage_bps);
     const cash = equity * capital;
-    const frac = sizing.mode === "percent" ? sizing.value / 100 : sizing.mode === "cash" ? sizing.value / cash : (sizing.value * price) / cash;
+    if (counted) {
+      const risk = fut && stopTicks != null ? stopTicks * fut.tick : rules.stop_pct != null ? (price * rules.stop_pct) / 100 : 0;
+      const n = Math.floor(sizing.mode === "contracts" ? sizing.value : (cash * sizing.value) / 100 / (risk * m));
+      if (n > 0 && Number.isFinite(n)) pos = { dir, t, price, qty: n, frac: (n * price * m) / cash, comm: fee(n, price) };
+      return;
+    }
+    const frac =sizing.mode === "percent" ? sizing.value / 100 : sizing.mode === "cash" ? sizing.value / cash : (sizing.value * price) / cash;
     const qty = sizing.mode === "qty" ? sizing.value : sizing.mode === "cash" ? sizing.value / price : (frac * cash) / price;
     if (!(qty > 0) || !Number.isFinite(qty) || !(frac > 0) || !Number.isFinite(frac)) return;
-    pos = { dir, t, price, qty, frac, comm: commissionFor(costs, qty, price) };
+    pos = { dir, t, price, qty, frac, comm: fee(qty, price) };
   };
   const close = (t: number, price: number, reason: ExitReason) => {
     const p = pos!;
-    const comm = p.comm + commissionFor(costs, p.qty, price);
+    const comm = p.comm + fee(p.qty, price);
     const base = p.dir > 0 ? price / p.price - 1 : 1 - price / p.price;
     const r = p.frac * base - comm / capital / equity;
     const pnl = r * equity * capital;
     equity *= 1 + r;
-    trades.push({ entry_time: p.t, entry_price: p.price, exit_time: t, exit_price: price, return_pct: (base - comm / (p.qty * p.price)) * 100, reason, qty: p.qty, pnl, ...(both ? { side: p.dir > 0 ? ("long" as const) : ("short" as const) } : {}) });
+    trades.push({ entry_time: p.t, entry_price: p.price, exit_time: t, exit_price: price, return_pct: (base - comm / (p.qty * p.price * m)) * 100, reason, qty: p.qty, pnl, ...(both ? { side: p.dir > 0 ? ("long" as const) : ("short" as const) } : {}) });
     pos = null;
   };
 
@@ -139,8 +156,8 @@ export function backtest(candles: readonly Candle[], rules: Rules, clock: Sessio
     }
     if (pos) {
       const { dir, price } = pos;
-      const stop = rules.stop_pct != null ? price * (1 - (dir * rules.stop_pct) / 100) : null;
-      const target = rules.target_pct != null ? price * (1 + (dir * rules.target_pct) / 100) : null;
+      const stop = fut && stopTicks != null ? roundToTick(fut, price - dir * stopTicks * fut.tick) : rules.stop_pct != null ? price * (1 - (dir * rules.stop_pct) / 100) : null;
+      const target = fut && targetTicks != null ? roundToTick(fut, price + dir * targetTicks * fut.tick) : rules.target_pct != null ? price * (1 + (dir * rules.target_pct) / 100) : null;
       if (stop != null && (dir < 0 ? c.h >= stop : c.l <= stop)) close(c.t, slipped(side(dir, false), dir < 0 ? Math.max(c.o, stop) : Math.min(c.o, stop), costs.slippage_bps), "stop");
       else if (target != null && (dir < 0 ? c.l <= target : c.h >= target)) close(c.t, dir < 0 ? Math.min(c.o, target) : Math.max(c.o, target), "target");
     }
@@ -230,11 +247,13 @@ export function parameters(rules: Rules): Param[] {
   }
   if (rules.stop_pct != null) out.push({ id: "stop_pct", label: "Stop-loss %", value: rules.stop_pct });
   if (rules.target_pct != null) out.push({ id: "target_pct", label: "Take-profit %", value: rules.target_pct });
+  if (rules.contract && rules.stop_ticks != null) out.push({ id: "stop_ticks", label: "Stop-loss ticks", value: rules.stop_ticks });
+  if (rules.contract && rules.target_ticks != null) out.push({ id: "target_ticks", label: "Take-profit ticks", value: rules.target_ticks });
   return out;
 }
 
 export function withParam(rules: Rules, id: string, value: number): Rules {
-  if (id === "stop_pct" || id === "target_pct") return { ...rules, [id]: value };
+  if (id === "stop_pct" || id === "target_pct" || id === "stop_ticks" || id === "target_ticks") return { ...rules, [id]: value };
   const [field, index] = id.split(":") as [(typeof FIELDS)[number], string];
   let k = 0;
   return { ...rules, [field]: (rules[field] ?? "").replace(NUMBER, (m) => (k++ === Number(index) ? String(value) : m)) };
