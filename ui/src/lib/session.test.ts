@@ -339,6 +339,15 @@ describe("futureTimes", () => {
     expect(indexToTime(slots, times.length + 1.5)).toBe(future[1] + 150);
   });
 
+  it("skips US market holidays and ends half-days early", () => {
+    expect(futureTimes(bars("2026-11-23T14:30:00Z", 3, 86_400), "1d", NY, 2)).toEqual(at("2026-11-27T14:30:00Z", "2026-11-30T14:30:00Z"));
+    const days = [...bars("2026-11-24T14:30:00Z", 78, 300), ...bars("2026-11-25T14:30:00Z", 78, 300)];
+    expect(futureTimes(days, "5m", NY, 2)).toEqual(at("2026-11-27T14:30:00Z", "2026-11-27T14:35:00Z"));
+    const half = [...days, ...bars("2026-11-27T14:30:00Z", 41, 300)];
+    expect(futureTimes(half, "5m", NY, 2)).toEqual(at("2026-11-27T17:55:00Z", "2026-11-30T14:30:00Z"));
+    expect(futureTimes(bars("2026-11-23T14:30:00Z", 3, 86_400), "1d", { gmtoffset: -18000 }, 1)).toEqual(at("2026-11-26T14:30:00Z"));
+  });
+
   it("steps weekly and monthly bars by the calendar", () => {
     expect(futureTimes(bars("2026-06-01T04:00:00Z", 3, 7 * 86_400), "1wk", NY, 2)).toEqual(at("2026-06-22T04:00:00Z", "2026-06-29T04:00:00Z"));
     expect(futureTimes(at("2026-01-01T05:00:00Z", "2026-02-01T05:00:00Z"), "1mo", NY, 2)).toEqual(at("2026-03-01T05:00:00Z", "2026-04-01T04:00:00Z"));
