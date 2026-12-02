@@ -197,7 +197,7 @@
     gap: 2px;
   }
   input {
-    width: 11ch;
+    width: 13ch;
     padding: 4px 8px;
     font: inherit;
     font-variant-numeric: tabular-nums;
