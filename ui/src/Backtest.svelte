@@ -8,6 +8,7 @@
   import { record, sweepable } from "./lib/pineStyle";
   import PineSettings from "./PineSettings.svelte";
   import AiAsk from "./AiAsk.svelte";
+  import WalkForward from "./backtest/WalkForward.svelte";
   import { parseStrategy, strategyPrompt, type AiStrategy } from "./lib/aiAssist";
   import { addPineScript, pineScripts } from "./lib/pineStore.svelte";
   import type { Candle } from "./lib/types";
@@ -312,6 +313,12 @@ if ta.crossunder(fast, slow)
     if (runs.length) download(tradesCsv(runs), `tickr-backtest-symbols-${new Date().toISOString().slice(0, 10)}.csv`);
   }
   const mixed = $derived(!!report?.trades.some((t) => t.side));
+  const runner = $derived.by(() => {
+    const rules = current();
+    const [source, inp, isPine] = [script, inputs, pine];
+    return (bars: readonly Candle[], o: Record<string, number> = {}): Report =>
+      isPine ? runPine(bars, source, { ...inp, ...o }, ctx) : backtest(bars, Object.entries(o).reduce((acc, [id, v]) => withParam(acc, id, v), rules), clock);
+  });
 
   function track(e: PointerEvent) {
     const r = (e.currentTarget as HTMLElement).getBoundingClientRect();
@@ -641,6 +648,10 @@ if ta.crossunder(fast, slow)
       {:else}
         <p class="muted">No trades: the entry condition never fired.</p>
       {/if}
+    </section>
+    <section aria-label="Out-of-sample">
+      <h3>Out-of-sample</h3>
+      <WalkForward {candles} run={runner} {when} sweep={{ params: chosen.map((id) => params.find((p) => p.id === id)!), points: plan.points, total: plan.total }} />
     </section>
   {/if}
 
