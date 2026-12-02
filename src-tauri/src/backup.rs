@@ -235,6 +235,7 @@ fn validate(s: &mut Settings) -> Result<(), String> {
         alerts::validate(&a.symbol, a.level, a.kind, a.direction)?;
     }
     s.quiet.check()?;
+    s.alert_center.check()?;
     s.chart_layout = s.chart_layout.clone().cleaned()?;
     s.event_filter = s.event_filter.clone().cleaned()?;
     s.watchlist = crate::commands::clean_symbols(std::mem::take(&mut s.watchlist));

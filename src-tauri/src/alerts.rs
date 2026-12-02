@@ -415,13 +415,15 @@ pub fn emit(app: &AppHandle, shared: &Shared) {
 fn observe(app: &AppHandle, shared: &Shared, symbol: &str, q: &Quote) {
     let changed;
     let mut fired = false;
+    let mut log = Vec::new();
+    let quiet;
     {
         let mut settings = lock(&shared.settings);
         if settings.alert_mode.paused {
             return;
         }
         let mut prices = lock(&shared.alert_prices);
-        let quiet = crate::alert_tray::quiet(&settings, now_secs());
+        quiet = crate::alert_tray::quiet(&settings, now_secs());
         changed = evaluate(
             &mut settings.alerts,
             &mut prices,
@@ -430,7 +432,10 @@ fn observe(app: &AppHandle, shared: &Shared, symbol: &str, q: &Quote) {
             now_secs(),
             |alert, current| {
                 let body = describe(alert, symbol, current, &q.currency);
-                let shown = crate::notify::show(app, quiet, format!("tickr · {symbol} price alert"), body, symbol);
+                let shown = crate::notify::show(app, quiet, format!("tickr · {symbol} price alert"), body.clone(), symbol);
+                if shown {
+                    log.push(crate::alert_center::Fired { at: now_secs(), symbol: symbol.to_string(), text: body, price: Some(current) });
+                }
                 fired |= shown;
                 shown
             },
@@ -450,6 +455,7 @@ fn observe(app: &AppHandle, shared: &Shared, symbol: &str, q: &Quote) {
     if fired {
         crate::tray::update(app, shared);
     }
+    crate::alert_center::deliver(app, shared, log, quiet);
 }
 
 /// Checks the selected symbol's alerts against its streamed quote, so a
@@ -464,6 +470,7 @@ pub fn observe_selected(app: &AppHandle, shared: &Shared, symbol: &str) {
 /// Reuse the selected symbol's fresh quote; fetch other alert symbols once each,
 /// at most four at a time. Failed requests leave crossing baselines untouched.
 pub async fn poll(app: &AppHandle, shared: &Shared, selected: &str, fresh: Option<&Quote>) {
+    crate::alert_center::sync_settings(app, shared);
     let symbols: HashSet<_> = {
         let settings = lock(&shared.settings);
         if settings.alert_mode.paused {

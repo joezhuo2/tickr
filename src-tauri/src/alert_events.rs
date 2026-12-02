@@ -172,10 +172,12 @@ pub async fn poll(app: &AppHandle, shared: &Shared) {
         gathered.push((symbol, facts));
     }
     let mut fired = None;
+    let mut log = Vec::new();
+    let quiet;
     let changed = {
         let mut settings = lock(&shared.settings);
         let mut states = lock(&shared.alert_prices);
-        let quiet = crate::alert_tray::quiet(&settings, now);
+        quiet = crate::alert_tray::quiet(&settings, now);
         let mut changed = alerts::expire(&mut settings.alerts, now);
         for (symbol, facts) in &gathered {
             changed |= evaluate(&mut settings.alerts, &mut states, symbol, facts, now, |alert, text| {
@@ -184,9 +186,10 @@ pub async fn poll(app: &AppHandle, shared: &Shared) {
                 } else {
                     (format!("tickr · {symbol} alert"), symbol.as_str())
                 };
-                let shown = crate::notify::show(app, quiet, title, text, target);
+                let shown = crate::notify::show(app, quiet, title, text.clone(), target);
                 if shown {
                     fired = Some(target.to_string());
+                    log.push(crate::alert_center::Fired { at: now, symbol: alert.symbol.clone(), text, price: None });
                 }
                 shown
             });
@@ -207,6 +210,7 @@ pub async fn poll(app: &AppHandle, shared: &Shared) {
     if fired.is_some() {
         crate::tray::update(app, shared);
     }
+    crate::alert_center::deliver(app, shared, log, quiet);
 }
 
 #[cfg(test)]
