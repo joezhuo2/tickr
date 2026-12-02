@@ -685,8 +685,12 @@ pub fn clear_ai_key() -> Result<(), String> {
 }
 
 #[tauri::command]
-pub fn send_notification(app: AppHandle, shared: State<'_, Arc<Shared>>, title: String, body: String) -> Result<(), String> {
-    if crate::notify::suppressed(&lock(&shared.settings).quiet, now_secs()) {
+pub fn send_notification(app: AppHandle, shared: State<'_, Arc<Shared>>, title: String, body: String, symbol: Option<String>) -> Result<(), String> {
+    let symbol = symbol.map(|s| s.trim().to_uppercase()).filter(|s| crate::alerts::validate(s, 1.0, crate::alerts::AlertKind::Price, crate::alerts::Direction::Above).is_ok());
+    if let Some(s) = &symbol {
+        crate::alert_tray::record(&app, &shared, s);
+    }
+    if crate::alert_tray::quiet(&lock(&shared.settings), now_secs()) {
         return Ok(());
     }
     notification_permission(&app)?;
@@ -695,6 +699,7 @@ pub fn send_notification(app: AppHandle, shared: State<'_, Arc<Shared>>, title: 
         .builder()
         .title(clip(title, 80))
         .body(clip(body, 240))
+        .extra(crate::alert_tray::SYMBOL_KEY, symbol.unwrap_or_default())
         .show()
         .map_err(|e| e.to_string())
 }

@@ -755,6 +755,7 @@ pub struct Settings {
     pub sec_email: String,
     pub alerts: Vec<crate::alerts::PriceAlert>,
     pub quiet: crate::notify::Quiet,
+    pub alert_mode: crate::alert_tray::AlertMode,
     /// Most recently viewed symbols, newest first.
     pub recent_symbols: Vec<String>,
     pub recent_intervals: Vec<String>,
@@ -832,6 +833,7 @@ impl Default for Settings {
             sec_email: String::new(),
             alerts: Vec::new(),
             quiet: crate::notify::Quiet::default(),
+            alert_mode: crate::alert_tray::AlertMode::default(),
             recent_symbols: Vec::new(),
             recent_intervals: Vec::new(),
             save_crash_reports: false,

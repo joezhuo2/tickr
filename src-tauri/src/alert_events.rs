@@ -16,6 +16,7 @@ pub struct Facts {
     pub session: Option<Session>,
     pub rel_volume: Option<f64>,
     pub news: Option<(i64, String)>,
+    pub release: Option<(i64, bool)>,
 }
 
 fn flag(on: bool) -> f64 {
@@ -56,6 +57,14 @@ pub fn evaluate(
                 let text = format!("{symbol}: the regular session has {}.", if open { "opened" } else { "closed" });
                 (Some(flag(open)), hit, text)
             }
+            AlertKind::EconRelease => {
+                let Some((at, timed)) = facts.release else { continue };
+                let lead = alert.level as i64 * 60;
+                if alert.reference == Some(at as f64) || now < at - lead || now >= at {
+                    continue;
+                }
+                (None, true, crate::econ_alerts::text(symbol, at, timed, now))
+            }
             AlertKind::RelVolume => {
                 let Some(rv) = facts.rel_volume else { continue };
                 let on = rv >= alert.level;
@@ -91,6 +100,9 @@ pub fn evaluate(
         if alert.kind == AlertKind::News {
             alert.reference = facts.news.as_ref().map(|(t, _)| *t as f64);
         }
+        if alert.kind == AlertKind::EconRelease {
+            alert.reference = facts.release.map(|(at, _)| at as f64);
+        }
         if !alert.recurring {
             alert.enabled = false;
             states.remove(&alert.id);
@@ -111,8 +123,12 @@ fn due(key: String, every: i64, now: i64) -> bool {
 
 pub async fn poll(app: &AppHandle, shared: &Shared) {
     let now = now_secs();
+    crate::alert_tray::expire_dnd(app, shared, now);
     let (wanted, offset) = {
         let s = lock(&shared.settings);
+        if s.alert_mode.paused {
+            return;
+        }
         let mut wanted: BTreeMap<String, Vec<AlertKind>> = BTreeMap::new();
         for a in s.alerts.iter().filter(|a| a.enabled && a.kind.is_event() && !alerts::dormant(a, now)) {
             wanted.entry(a.symbol.clone()).or_default().push(a.kind);
@@ -121,6 +137,7 @@ pub async fn poll(app: &AppHandle, shared: &Shared) {
     };
     let today = crate::notify::local_day(now, offset);
     let mut gathered = Vec::new();
+    let mut econ: Option<Option<crate::events::EventsReport>> = None;
     for (symbol, kinds) in wanted {
         let has = |any: &[AlertKind]| kinds.iter().any(|k| any.contains(k));
         let mut facts = Facts::default();
@@ -146,17 +163,36 @@ pub async fn poll(app: &AppHandle, shared: &Shared) {
                 .and_then(|a| a.into_iter().max_by_key(|x| x.published))
                 .map(|a| (a.published, a.title));
         }
+        if has(&[AlertKind::EconRelease]) {
+            if econ.is_none() {
+                econ = Some(crate::events::fetch(&shared.analysts, None, false).await.ok());
+            }
+            facts.release = econ.as_ref().and_then(|r| r.as_ref()).and_then(|r| crate::econ_alerts::next_release(&r.events, &symbol, now));
+        }
         gathered.push((symbol, facts));
     }
+    let mut fired = None;
     let changed = {
         let mut settings = lock(&shared.settings);
         let mut states = lock(&shared.alert_prices);
-        let quiet = crate::notify::suppressed(&settings.quiet, now);
+        let quiet = crate::alert_tray::quiet(&settings, now);
         let mut changed = alerts::expire(&mut settings.alerts, now);
         for (symbol, facts) in &gathered {
-            changed |= evaluate(&mut settings.alerts, &mut states, symbol, facts, now, |_, text| {
-                crate::notify::show(app, quiet, format!("tickr · {symbol} alert"), text)
+            changed |= evaluate(&mut settings.alerts, &mut states, symbol, facts, now, |alert, text| {
+                let (title, target) = if alert.kind == AlertKind::EconRelease {
+                    ("tickr · economic release".to_string(), "")
+                } else {
+                    (format!("tickr · {symbol} alert"), symbol.as_str())
+                };
+                let shown = crate::notify::show(app, quiet, title, text, target);
+                if shown {
+                    fired = Some(target.to_string());
+                }
+                shown
             });
+        }
+        if fired.is_some() {
+            settings.alert_mode.unseen = fired.clone();
         }
         if changed {
             if let Err(e) = settings.save(&shared.settings_path) {
@@ -167,6 +203,9 @@ pub async fn poll(app: &AppHandle, shared: &Shared) {
     };
     if changed {
         alerts::emit(app, shared);
+    }
+    if fired.is_some() {
+        crate::tray::update(app, shared);
     }
 }
 
@@ -303,6 +342,38 @@ mod tests {
 
         let mut expired = vec![PriceAlert { expires_at: Some(5), ..alert(AlertKind::EarningsDays, 3.0) }];
         assert!(run(&mut expired, &mut states, &near, 5).is_empty());
+    }
+
+    #[test]
+    fn economic_release_fires_once_per_occurrence_inside_the_lead_time() {
+        let econ = |level| PriceAlert { symbol: "CPI".into(), recurring: true, cooldown_mins: 0, ..alert(AlertKind::EconRelease, level) };
+        let mut list = vec![econ(10.0)];
+        let mut states = HashMap::new();
+        let mut run_cpi = |list: &mut [PriceAlert], facts: &Facts, now| {
+            let mut sent = Vec::new();
+            evaluate(list, &mut states, "CPI", facts, now, |_, text| {
+                sent.push(text);
+                true
+            });
+            sent
+        };
+        let at = 10_000;
+        let next = Facts { release: Some((at, true)), ..Facts::default() };
+        assert!(run_cpi(&mut list, &next, at - 601).is_empty());
+        assert_eq!(run_cpi(&mut list, &next, at - 600), ["CPI is released in 10 min."]);
+        assert_eq!(list[0].reference, Some(at as f64));
+        assert!(run_cpi(&mut list, &next, at - 300).is_empty());
+        let mut list: Vec<PriceAlert> = serde_json::from_str(&serde_json::to_string(&list).unwrap()).unwrap();
+        assert!(run_cpi(&mut list, &next, at - 200).is_empty());
+        assert!(run_cpi(&mut list, &next, at).is_empty());
+        let later = Facts { release: Some((at + 86_400, false)), ..Facts::default() };
+        assert_eq!(run_cpi(&mut list, &later, at + 86_400 - 60).len(), 1);
+        assert!(list[0].enabled);
+
+        let mut once = vec![PriceAlert { recurring: false, ..econ(5.0) }];
+        assert_eq!(run_cpi(&mut once, &next, at - 60).len(), 1);
+        assert!(!once[0].enabled);
+        assert!(run_cpi(&mut once, &Facts::default(), at - 30).is_empty());
     }
 
     #[test]

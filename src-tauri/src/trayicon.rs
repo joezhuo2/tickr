@@ -156,6 +156,24 @@ pub fn compose(logo_png: Option<&[u8]>, badge: Badge, palette: Palette, dark: bo
     out
 }
 
+const ALERT: [u8; 3] = [255, 159, 10];
+const ALERT_C: (f64, f64) = (25.0, 7.0);
+const ALERT_R: f64 = 5.0;
+
+pub fn alert_dot(img: &mut [u8]) {
+    let (cx, cy) = ALERT_C;
+    let d = |x: f64, y: f64| ((x - cx).powi(2) + (y - cy).powi(2)).sqrt();
+    let s = SIZE as usize;
+    for py in 0..SIZE {
+        for px in 0..SIZE {
+            let i = (py as usize * s + px as usize) * 4;
+            let p = &mut img[i..i + 4];
+            blend(p, BG, coverage(px, py, |x, y| d(x, y) <= ALERT_R + 1.5));
+            blend(p, ALERT, coverage(px, py, |x, y| d(x, y) <= ALERT_R));
+        }
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -201,6 +219,18 @@ mod tests {
             assert_eq!(&at(&rising, cx, cy + 5.0)[..3], &up);
             assert_eq!(&at(&falling, cx, cy - 5.0)[..3], &down);
         }
+    }
+
+    #[test]
+    fn alert_dot_marks_the_top_right_corner_only() {
+        let plain = compose(None, Badge::Up, Palette::Standard, true);
+        let mut dotted = plain.clone();
+        alert_dot(&mut dotted);
+        let (cx, cy) = ALERT_C;
+        assert_eq!(&at(&dotted, cx, cy)[..3], &ALERT);
+        let (bx, by) = BADGE_C;
+        assert_eq!(at(&dotted, bx, by + 5.0), at(&plain, bx, by + 5.0));
+        assert_eq!(at(&dotted, 4.0, 16.0), at(&plain, 4.0, 16.0));
     }
 
     #[test]

@@ -10,6 +10,8 @@ pub mod barimport;
 pub mod broker;
 pub mod alerts;
 pub mod alert_events;
+pub mod alert_tray;
+pub mod econ_alerts;
 pub mod notify;
 pub mod analyst;
 pub mod autostart;
@@ -209,6 +211,9 @@ pub fn run() {
             commands::delete_practice_run,
             tray::get_tray_options,
             tray::set_tray_mode,
+            alert_tray::get_alert_mode,
+            alert_tray::set_alert_mode,
+            alert_tray::ack_alerts,
             ticker::set_mini_ticker,
             backup::get_backup_schedule,
             backup::set_backup_schedule,
@@ -233,6 +238,7 @@ pub fn run() {
             }
             autostart::sync(&handle, &shared);
             tray::build(&handle)?;
+            alert_tray::listen_clicks(&handle);
             poller::spawn(handle.clone(), shared.clone());
             poller::spawn_chart_alert_tick(handle.clone(), shared.clone());
             notify::spawn_digest(handle.clone(), shared.clone());

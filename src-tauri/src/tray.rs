@@ -70,6 +70,7 @@ struct IconKey {
     has_logo: bool,
     palette: Palette,
     dark: bool,
+    alert: bool,
 }
 
 static LAST_ICON: Mutex<Option<IconKey>> = Mutex::new(None);
@@ -201,7 +202,7 @@ pub fn build(app: &AppHandle) -> tauri::Result<()> {
         .on_menu_event(on_menu)
         .on_tray_icon_event(|tray, ev| {
             if let TrayIconEvent::Click { button: MouseButton::Left, button_state: MouseButtonState::Up, .. } = ev {
-                crate::window::tray_toggle(tray.app_handle());
+                crate::alert_tray::tray_click(tray.app_handle());
             }
         })
         .build(app)?;
@@ -229,6 +230,8 @@ fn menu(app: &AppHandle, shared: &Shared) -> tauri::Result<Menu<Wry>> {
     m.append(&check("tray_rotate", "Rotate watchlist in tray", s.tray_mode == TrayMode::Rotate)?)?;
     m.append(&check("tray_top_mover", "Show top mover in tray", s.tray_mode == TrayMode::TopMover)?)?;
     m.append(&check("mini_ticker", "Floating ticker", s.mini_ticker)?)?;
+    m.append(&sep()?)?;
+    crate::alert_tray::append_menu(app, &m, &s)?;
     m.append(&sep()?)?;
     m.append(&check("show_extended", "Show pre-market / after-hours", s.show_extended)?)?;
     m.append(&check("show_percent", "Show change as %", s.show_percent)?)?;
@@ -259,6 +262,9 @@ fn on_menu(app: &AppHandle, ev: MenuEvent) {
     if let Some(symbol) = id.strip_prefix(SYMBOL_ID) {
         pick_symbol(app, symbol.to_string());
         rebuild_menu(app, &shared);
+        return;
+    }
+    if crate::alert_tray::on_menu(app, &shared, id) {
         return;
     }
     match id {
@@ -424,11 +430,14 @@ pub fn update(app: &AppHandle, shared: &Shared) {
         .and_then(|(_, bytes)| bytes.clone());
     let key = IconKey {
         symbol: shown_symbol, badge: b, has_logo: logo.is_some(),
-        palette: settings.palette, dark: crate::window::is_dark(settings.theme),
+        palette: settings.palette, dark: crate::window::is_dark(settings.theme), alert: settings.alert_mode.unseen.is_some(),
     };
     let mut last = lock(&LAST_ICON);
     if last.as_ref() != Some(&key) {
-        let rgba = trayicon::compose(logo.as_deref(), b, key.palette, key.dark);
+        let mut rgba = trayicon::compose(logo.as_deref(), b, key.palette, key.dark);
+        if key.alert {
+            trayicon::alert_dot(&mut rgba);
+        }
         let _ = tray.set_icon(Some(Image::new_owned(rgba, trayicon::SIZE, trayicon::SIZE)));
         *last = Some(key);
     }
