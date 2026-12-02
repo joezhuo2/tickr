@@ -8,6 +8,8 @@
   import { record, sweepable } from "./lib/pineStyle";
   import PineSettings from "./PineSettings.svelte";
   import AiAsk from "./AiAsk.svelte";
+  import Filters from "./backtest/Filters.svelte";
+  import { applyFilters, filtered, filtersError, restoreFilters, withFilterParam, type Filter } from "./lib/filters";
   import { parseStrategy, strategyPrompt, type AiStrategy } from "./lib/aiAssist";
   import { addPineScript, pineScripts } from "./lib/pineStore.svelte";
   import type { Candle } from "./lib/types";
@@ -119,6 +121,8 @@ if ta.crossunder(fast, slow)
   let capital = $state<number>(typeof saved.capital === "number" && !cashError(saved.capital) ? saved.capital : DEFAULT_STARTING_CASH);
   let costs = $state<Costs>(saved.costs && typeof saved.costs === "object" && !costsError({ ...DEFAULT_COSTS, ...saved.costs }) ? { ...DEFAULT_COSTS, ...saved.costs } : { ...DEFAULT_COSTS });
   let sizing = $state<PositionSizing>(saved.sizing && ["percent", "cash", "qty"].includes(saved.sizing.mode) && !sizingError(saved.sizing) ? { ...saved.sizing } : { ...DEFAULT_SIZING });
+  let filters = $state<Filter[]>(restoreFilters(saved.filters));
+  let ran = $state.raw<Rules | null>(null);
   let symbolText = $state(typeof saved.symbols === "string" ? saved.symbols : "");
   let mode = $state<"rules" | "pine">(saved.mode === "pine" ? "pine" : "rules");
   let script = $state(typeof saved.pine === "string" ? saved.pine : PINE_EXAMPLE);
@@ -141,7 +145,7 @@ if ta.crossunder(fast, slow)
   const pine = $derived(mode === "pine");
   const scriptError = $derived(pine ? checkPine(script) : null);
 
-  function load(): Partial<Rules> & { mode?: unknown; pine?: unknown; inputs?: unknown; from?: unknown; to?: unknown; symbols?: unknown } {
+  function load(): Partial<Rules> & { mode?: unknown; pine?: unknown; inputs?: unknown; from?: unknown; to?: unknown; symbols?: unknown; filters?: unknown } {
     try {
       const v = JSON.parse(localStorage.getItem(STORAGE_KEY) ?? "{}");
       return v && typeof v === "object" ? v : {};
@@ -196,6 +200,7 @@ if ta.crossunder(fast, slow)
     if (exitError) return `Exit: ${exitError}`;
     if (shortEntryError) return `Short entry: ${shortEntryError}`;
     if (shortExitError) return `Short exit: ${shortExitError}`;
+    if (filtersError(filters)) return filtersError(filters);
     if (!pctOk(stop)) return "Stop-loss must be between 0 and 100%";
     if (!pctOk(target)) return "Take-profit must be between 0 and 100%";
     return cashError(Number(capital)) ?? sizingError({ ...sizing, value: Number(sizing.value) }) ?? costsError(numericCosts());
@@ -222,9 +227,10 @@ if ta.crossunder(fast, slow)
 
   function commit(rules: Rules) {
     try {
-      localStorage.setItem(STORAGE_KEY, JSON.stringify({ ...rules, short_entry: shortEntry, short_exit: shortExit, mode, pine: script, inputs, from, to, symbols: symbolText }));
+      localStorage.setItem(STORAGE_KEY, JSON.stringify({ ...rules, short_entry: shortEntry, short_exit: shortExit, mode, pine: script, inputs, from, to, symbols: symbolText, filters }));
     } catch {}
-    const run = { rules: pine ? script : rules, inputs, from, to };
+    const run = { rules: pine ? script : applyFilters(rules, filters), inputs, from, to };
+    ran = !pine && filtered(rules, filters) ? rules : null;
     if (!slowRun(bars, pine)) return onrun(run);
     painting = true;
     requestAnimationFrame(() => setTimeout(() => { onrun(run); painting = false; }));
@@ -297,7 +303,7 @@ if ta.crossunder(fast, slow)
       try {
         const bars = await loadBars(sym, from, to);
         if (!bars.length) out.push({ symbol: sym, report: null, error: "No candles in that range" });
-        else out.push({ symbol: sym, report: pine ? runPine(bars, source, inputs, ctx ? { ...ctx, symbol: sym } : undefined) : backtest(bars, rules, clock), error: null });
+        else out.push({ symbol: sym, report: pine ? runPine(bars, source, inputs, ctx ? { ...ctx, symbol: sym } : undefined) : backtest(bars, applyFilters(rules, filters), clock), error: null });
       } catch (e) {
         out.push({ symbol: sym, report: null, error: e instanceof Error ? e.message : String(e) });
       }
@@ -328,7 +334,7 @@ if ta.crossunder(fast, slow)
   ] as const;
   type Metric = (typeof METRICS)[number]["key"];
 
-  const params = $derived(pine ? sweepable(pineInputs(script), inputs) : parameters(current()));
+  const params = $derived(pine ? sweepable(pineInputs(script), inputs) : parameters(applyFilters(current(), filters)));
   let pickA = $state("");
   let pickB = $state("");
   let rangeA = $state<Range>({ from: 0, to: 0, step: 1 });
@@ -375,7 +381,7 @@ if ta.crossunder(fast, slow)
   }
 
   async function sweep() {
-    const base = current();
+    const base = applyFilters(current(), filters);
     const source = pine ? script : null;
     const ids = chosen;
     const used = params.filter((p) => ids.includes(p.id));
@@ -407,7 +413,9 @@ if ta.crossunder(fast, slow)
       inputs = { ...inputs, ...Object.fromEntries(swept.params.map((p, i) => [p.id, row.values[i]])) };
       return commit(current());
     }
-    const rules = swept.params.reduce((acc, p, i) => withParam(acc, p.id, row.values[i]), current());
+    const next = swept.params.reduce((acc, p, i) => withFilterParam(acc.rules, acc.filters, p.id, row.values[i]), { rules: current(), filters });
+    const rules = next.rules;
+    filters = next.filters;
     entry = rules.entry;
     entryStop = rules.entry_stop ?? "";
     exit = rules.exit;
@@ -456,6 +464,7 @@ if ta.crossunder(fast, slow)
     {#if savedAs}<span class="note" role="status">Saved as {savedAs}</span>{/if}
   </form>
   <p id="pine-error" class="error" role="status">{scriptError ?? ""}</p>
+  {#if filters.some((f) => f.on)}<p class="note">Entry filters apply to rule strategies only; they do not gate Pine strategy.entry calls.</p>{/if}
   <p class="note">Pine v5 and v6: if / else, for, while and switch, your own functions, tuples, arrays, strings, var, the history operator x[n], every input.* type (open Settings for them as fields and toggles), time, session and timeframe values, request.security on this symbol at a higher timeframe, and the ta.*, math.*, str.*, array.* and color.* libraries. Strategies: strategy.entry, order, exit, close, close_all and cancel with market, stop, limit and trailing orders, quantities, pyramiding, commission and slippage. With no default_qty_type each order commits the full equity. Indent blocks with four spaces. Labels, lines, boxes, tables and alerts are accepted but draw nothing; types, methods, enums, libraries, matrices, maps and other symbols in request.security are reported with their line.</p>
   {:else}
   <AiAsk label="Describe a strategy" placeholder="e.g. buy when RSI drops under 30, sell above 70, 5% stop" system={strategyPrompt()} parse={parseStrategy} onfill={fillFromAi} />
@@ -481,6 +490,7 @@ if ta.crossunder(fast, slow)
       <label class="expr" title="Opens a short at the next bar's open; while long, it closes the long and reverses">Short entry <input class:bad={!!shortEntryError} bind:value={shortEntry} spellcheck="false" aria-invalid={!!shortEntryError} /></label>
       <label class="expr">Short exit <input class:bad={!!shortExitError} bind:value={shortExit} spellcheck="false" placeholder="optional" aria-invalid={!!shortExitError} /></label>
     {/if}
+    <Filters bind:filters {ran} {report} {candles} {clock} />
     <label>Stop-loss % <input type="number" min="0" max="100" step="any" placeholder="none" bind:value={stop} /></label>
     <label>Take-profit % <input type="number" min="0" max="100" step="any" placeholder="none" bind:value={target} /></label>
     <button type="submit" class="run" disabled={busy}>Run backtest</button>
@@ -505,7 +515,7 @@ if ta.crossunder(fast, slow)
     Opening range breakout:
     <button type="button" class="link" onclick={() => { entry = "time >= 945 and time < 1100"; entryStop = "or_high(15)"; exit = "close < or_low(15) or time >= 1555"; }}>use ORB example</button>
   </p>
-  <p class="note">Use close, open, high, low, volume, sma(n), ema(n), rsi(n), atr(n), wma(n), hma(n), vwma(n), macd(fast, slow, signal), macd_signal(…), macd_hist(…), bb_upper(n, k), bb_mid(n, k), bb_lower(n, k), stoch_k(n, smooth, d), stoch_d(…), stochrsi(rsi, stoch, k, d), cci(n), mfi(n), willr(n), adx(n), aroon_up(n), aroon_down(n), cmf(n), roc(n), supertrend(n, multiplier), donchian_high(n), donchian_low(n) (left-out numbers use the study defaults, so macd() is 12, 26, 9), vwap, time (exchange HHMM, 945 = 9:45), or_high(minutes), or_low(minutes), day_high, day_low, prev_high, prev_low, prev_close, crosses_above(a, b), crosses_below(a, b), + − * /, &gt; &lt; &gt;= &lt;= ==, and, or, not.</p>
+  <p class="note">Use close, open, high, low, volume, sma(n), ema(n), rsi(n), atr(n), wma(n), hma(n), vwma(n), macd(fast, slow, signal), macd_signal(…), macd_hist(…), bb_upper(n, k), bb_mid(n, k), bb_lower(n, k), stoch_k(n, smooth, d), stoch_d(…), stochrsi(rsi, stoch, k, d), cci(n), mfi(n), willr(n), adx(n), aroon_up(n), aroon_down(n), cmf(n), roc(n), supertrend(n, multiplier), donchian_high(n), donchian_low(n), volume_sma(n) (left-out numbers use the study defaults, so macd() is 12, 26, 9), vwap, time (exchange HHMM, 945 = 9:45), or_high(minutes), or_low(minutes), day_high, day_low, prev_high, prev_low, prev_close, crosses_above(a, b), crosses_below(a, b), + − * /, &gt; &lt; &gt;= &lt;= ==, and, or, not.</p>
   {/if}
   {#if formError ?? error}<p class="error" role="alert">{formError ?? error}</p>{/if}
 
