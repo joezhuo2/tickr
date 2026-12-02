@@ -60,6 +60,24 @@ describe("backup local state", () => {
     expect(dst.getItem("tickr.hideDrawings")).toBeNull();
   });
 
+  it("round-trips saved Pine scripts and the strategy script", () => {
+    const scripts = [{ id: 1, name: "A", source: "//@version=6\nindicator(\"A\")\nplot(close)\n", inputs: { x: 2 }, styles: { "plot:0": { hidden: true } }, on: true }];
+    const src = fake({ "tickr.pineScripts": JSON.stringify(scripts), "tickr.backtest": JSON.stringify({ mode: "pine", pine: "s", inputs: { y: 1 }, entry: "e" }) });
+    const dst = fake({ "tickr.backtest": JSON.stringify({ entry: "keep", pine: "old" }) });
+    applyLocal(dst, parseLocal(withLocal("{}", src)));
+    expect(JSON.parse(dst.getItem("tickr.pineScripts")!)).toEqual(scripts);
+    expect(JSON.parse(dst.getItem("tickr.backtest")!)).toEqual({ entry: "keep", pine: "s", inputs: { y: 1 } });
+  });
+
+  it("backs up the single v0.12.1 indicator as a script list", () => {
+    const src = fake({ "tickr.pineIndicator": JSON.stringify({ on: true, script: "//@version=6\nindicator(\"Old\")\nplot(close)\n", inputs: {}, styles: {} }) });
+    expect(parseLocal(withLocal("{}", src)).pine_scripts).toMatchObject([{ id: 1, name: "Old", on: true }]);
+    const dst = fake({ "tickr.pineScripts": "[]" });
+    applyLocal(dst, parseLocal('{"app":"tickr","version":"0.12.1","settings":{},"local":{"magnet":true}}'));
+    expect(dst.getItem("tickr.pineScripts")).toBe("[]");
+    expect(dst.getItem("tickr.backtest")).toBeNull();
+  });
+
   it("drops malformed entries", () => {
     const l = parseLocal(JSON.stringify({ local: { chart_alerts: [alert, { id: "x" }, null], studies: 5, custom: { main: "nope" }, panes: { left: "log" } } }));
     expect(l.chart_alerts).toEqual([alert]);
