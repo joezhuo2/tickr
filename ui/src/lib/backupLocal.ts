@@ -13,6 +13,8 @@ import { cleanIds } from "./indicatorCatalog";
 import type { PineInputs } from "./pine";
 import { GRID_KEY, cleanGrid, type GridState } from "./chartgrid";
 import { LAYOUTS_KEY, cleanLayouts, type NamedLayout } from "./layouts";
+import { OPTIONS_KEY, cleanScreenOptions, type ScreenOptions } from "./screenExtras";
+import { HEAT_PREFS_KEY, cleanHeatPrefs, type HeatPrefs } from "./heatmapMetrics";
 
 export interface LocalBackup {
   custom?: Custom;
@@ -36,11 +38,13 @@ export interface LocalBackup {
   indicator_favorites?: string[];
   hidden_indicators?: string[];
   drawing_favorites?: string[];
+  screen_options?: ScreenOptions;
+  heatmap_prefs?: HeatPrefs;
 }
 
 type Store = Pick<Storage, "getItem" | "setItem">;
 
-const KEYS = { custom: "tickr.custom", studies: "tickr.studies", study_settings: "tickr.studySettings", chart_alerts: "tickr.chartAlerts", magnet: "tickr.magnet", hide_drawings: "tickr.hideDrawings", technicals_settings_open: "tickr.technicalsSettingsOpen", technicals_signals_open: "tickr.technicalsSignalsOpen", panes: "tickr.panes", rr: "tickr.rr", prefs: "tickr.prefs", chart_type_settings: "tickr.chartTypeSettings", drawing_styles: "tickr.drawingStyles", compare: "tickr.compare", pine_scripts: "tickr.pineScripts", pine_indicator: "tickr.pineIndicator", backtest: "tickr.backtest", indicator_favorites: "tickr.indicatorFavorites", hidden_indicators: "tickr.hiddenIndicators", chart_grid: GRID_KEY, chart_layouts: LAYOUTS_KEY, drawing_favorites: "tickr.drawFavorites" };
+const KEYS = { custom: "tickr.custom", studies: "tickr.studies", study_settings: "tickr.studySettings", chart_alerts: "tickr.chartAlerts", magnet: "tickr.magnet", hide_drawings: "tickr.hideDrawings", technicals_settings_open: "tickr.technicalsSettingsOpen", technicals_signals_open: "tickr.technicalsSignalsOpen", panes: "tickr.panes", rr: "tickr.rr", prefs: "tickr.prefs", chart_type_settings: "tickr.chartTypeSettings", drawing_styles: "tickr.drawingStyles", compare: "tickr.compare", pine_scripts: "tickr.pineScripts", pine_indicator: "tickr.pineIndicator", backtest: "tickr.backtest", indicator_favorites: "tickr.indicatorFavorites", hidden_indicators: "tickr.hiddenIndicators", chart_grid: GRID_KEY, chart_layouts: LAYOUTS_KEY, drawing_favorites: "tickr.drawFavorites", screen_options: OPTIONS_KEY, heatmap_prefs: HEAT_PREFS_KEY };
 
 function read(store: Store, key: string): unknown {
   try { return JSON.parse(store.getItem(key) ?? "null"); } catch { return null; }
@@ -96,6 +100,10 @@ export function collectLocal(store: Store): LocalBackup {
   if (grid) out.chart_grid = grid;
   const layouts = read(store, KEYS.chart_layouts);
   if (layouts != null) out.chart_layouts = cleanLayouts(layouts);
+  const screen = read(store, KEYS.screen_options);
+  if (screen != null) out.screen_options = cleanScreenOptions(screen);
+  const heat = read(store, KEYS.heatmap_prefs);
+  if (heat != null) out.heatmap_prefs = cleanHeatPrefs(heat);
   out.magnet = store.getItem(KEYS.magnet) === "1";
   out.hide_drawings = store.getItem(KEYS.hide_drawings) === "1";
   out.technicals_settings_open = store.getItem(KEYS.technicals_settings_open) === "1";
@@ -128,6 +136,8 @@ export function parseLocal(text: string): LocalBackup {
   const grid = cleanGrid(l.chart_grid);
   if (grid) out.chart_grid = grid;
   if ("chart_layouts" in l) out.chart_layouts = cleanLayouts(l.chart_layouts);
+  if ("screen_options" in l) out.screen_options = cleanScreenOptions(l.screen_options);
+  if ("heatmap_prefs" in l) out.heatmap_prefs = cleanHeatPrefs(l.heatmap_prefs);
   return out;
 }
 
@@ -148,6 +158,8 @@ export function applyLocal(store: Store, local: LocalBackup) {
     if (local.pine_strategy) store.setItem(KEYS.backtest, JSON.stringify({ ...record(read(store, KEYS.backtest)), ...local.pine_strategy }));
     if (local.chart_grid) store.setItem(KEYS.chart_grid, JSON.stringify(local.chart_grid));
     if (local.chart_layouts) store.setItem(KEYS.chart_layouts, JSON.stringify(local.chart_layouts));
+    if (local.screen_options) store.setItem(KEYS.screen_options, JSON.stringify(local.screen_options));
+    if (local.heatmap_prefs) store.setItem(KEYS.heatmap_prefs, JSON.stringify(local.heatmap_prefs));
     if (local.magnet !== undefined) store.setItem(KEYS.magnet, local.magnet ? "1" : "0");
     if (local.hide_drawings !== undefined) store.setItem(KEYS.hide_drawings, local.hide_drawings ? "1" : "0");
     if (local.technicals_settings_open !== undefined) store.setItem(KEYS.technicals_settings_open, local.technicals_settings_open ? "1" : "0");

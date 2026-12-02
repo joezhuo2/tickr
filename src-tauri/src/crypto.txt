@@ -1,0 +1,33 @@
+#Crypto
+BTC-USD|Bitcoin
+ETH-USD|Ethereum
+XRP-USD|XRP
+BNB-USD|BNB
+SOL-USD|Solana
+TRX-USD|TRON
+DOGE-USD|Dogecoin
+ADA-USD|Cardano
+HYPE32196-USD|Hyperliquid
+ZEC-USD|Zcash
+LEO-USD|UNUS SED LEO
+XMR-USD|Monero
+LINK-USD|Chainlink
+TON11419-USD|Toncoin
+XLM-USD|Stellar
+BCH-USD|Bitcoin Cash
+NEAR-USD|NEAR Protocol
+LTC-USD|Litecoin
+UNI7083-USD|Uniswap
+AVAX-USD|Avalanche
+SUI20947-USD|Sui
+HBAR-USD|Hedera
+SHIB-USD|Shiba Inu
+TAO22974-USD|Bittensor
+CRO-USD|Cronos
+OKB-USD|OKB
+QNT-USD|Quant
+AAVE-USD|Aave
+PEPE24478-USD|Pepe
+ENA-USD|Ethena
+ONDO-USD|Ondo
+MNT27075-USD|Mantle

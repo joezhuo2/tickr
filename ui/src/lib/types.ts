@@ -70,6 +70,8 @@ export interface ScreenRow {
   score: number | null;
   bias: Bias | null;
   error: string | null;
+  patterns?: string[];
+  bars?: Candle[];
 }
 export interface ScreenFundamentals {
   symbol: string;
@@ -531,6 +533,9 @@ export interface HeatQuote {
   price: number;
   change_pct: number;
   market_cap: number;
+  volume?: number | null;
+  perf_1w?: number | null;
+  perf_1m?: number | null;
 }
 
 export interface Market {

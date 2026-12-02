@@ -7,10 +7,10 @@ use crate::analyst::Analysts;
 use crate::market::QUOTE_URL;
 
 // shortcut: static constituent list, refresh when the index changes
-const LIST: &str = include_str!("sp500.txt");
+pub(crate) const LIST: &str = include_str!("sp500.txt");
 const CHUNK: usize = 100;
 
-type Row = (&'static str, &'static str, &'static str);
+pub(crate) type Row = (&'static str, &'static str, &'static str);
 
 #[derive(Debug, Clone, PartialEq, Serialize)]
 pub struct HeatQuote {
@@ -20,11 +20,18 @@ pub struct HeatQuote {
     pub price: f64,
     pub change_pct: f64,
     pub market_cap: f64,
+    pub volume: Option<f64>,
+    pub perf_1w: Option<f64>,
+    pub perf_1m: Option<f64>,
 }
 
 fn constituents() -> Vec<Row> {
+    rows(LIST)
+}
+
+pub(crate) fn rows(list: &'static str) -> Vec<Row> {
     let mut sector = "";
-    LIST.lines()
+    list.lines()
         .filter_map(|l| {
             let l = l.trim();
             if let Some(s) = l.strip_prefix('#') {
@@ -52,6 +59,9 @@ fn parse(body: &[u8], rows: &[Row]) -> Result<Vec<HeatQuote>, String> {
                 price: finite(&q["regularMarketPrice"])?,
                 change_pct: finite(&q["regularMarketChangePercent"])?,
                 market_cap: finite(&q["marketCap"]).filter(|c| *c > 0.0)?,
+                volume: finite(&q["regularMarketVolume"]),
+                perf_1w: None,
+                perf_1m: None,
             })
         })
         .collect())
@@ -59,10 +69,6 @@ fn parse(body: &[u8], rows: &[Row]) -> Result<Vec<HeatQuote>, String> {
 
 pub fn symbols() -> Vec<&'static str> {
     constituents().into_iter().map(|r| r.0).collect()
-}
-
-pub async fn fetch(analysts: &Analysts) -> Result<Vec<HeatQuote>, String> {
-    quotes(analysts, &constituents()).await
 }
 
 fn sector_rows(symbol: &str) -> Vec<Row> {
@@ -81,7 +87,7 @@ pub async fn peers(analysts: &Analysts, symbol: &str) -> Result<Vec<HeatQuote>, 
     quotes(analysts, &rows).await
 }
 
-async fn quotes(analysts: &Analysts, rows: &[Row]) -> Result<Vec<HeatQuote>, String> {
+pub(crate) async fn quotes(analysts: &Analysts, rows: &[Row]) -> Result<Vec<HeatQuote>, String> {
     let bodies = try_join_all(rows.chunks(CHUNK).map(|chunk| {
         let symbols = chunk.iter().map(|(s, _, _)| *s).collect::<Vec<_>>().join(",");
         async move { analysts.request(QUOTE_URL, &[("symbols", symbols.as_str())]).await }

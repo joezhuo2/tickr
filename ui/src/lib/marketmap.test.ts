@@ -36,4 +36,11 @@ describe("marketmap", () => {
     expect(blocks[0].tiles.map((t) => t.id)).toEqual(["C", "D"]);
     expect(layoutMarket(rows, null, 0, 0)).toEqual([]);
   });
+
+  it("sizes by a custom weight and drops zero weights", () => {
+    const blocks = layoutMarket(rows, null, 400, 400, (r) => (r.symbol === "A" ? 0 : 1));
+    expect(blocks.flatMap((b) => b.tiles.map((t) => t.id)).sort()).toEqual(["B", "C", "D", "E"]);
+    const energy = blocks.find((b) => b.name === "Energy")!;
+    expect((energy.w * energy.h) / (400 * 400)).toBeCloseTo(0.5, 3);
+  });
 });
