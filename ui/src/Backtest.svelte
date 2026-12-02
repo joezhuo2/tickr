@@ -4,7 +4,7 @@
   import { buildCondition, check, DEFAULT_CLOCK, type Condition, type Operand, type SessionClock } from "./lib/strategy";
   import { prefs, setPref } from "./lib/prefsStore.svelte";
   import { PREF_OPTIONS } from "./lib/prefs";
-  import { backtest, DEFAULT_SIZING, grid, MAX_RUNS, MAX_SYMBOLS, monthlyReturns, parameters, parseSymbols, sizingError, slowRun, sweepRow, symbolRows, thin, toRow, tradesCsv, withParam, type ExitReason, type Param, type PositionSizing, type Range, type Report, type Rules, type SweepRow } from "./lib/backtest";
+  import { backtest, DEFAULT_SIZING, grid, MAX_RUNS, MAX_SYMBOLS, monthlyReturns, parameters, parseSymbols, sizingError, sweepRow, symbolRows, thin, toRow, tradesCsv, withParam, type ExitReason, type Param, type PositionSizing, type Range, type Report, type Rules, type SweepRow } from "./lib/backtest";
   import { cashError, costsError, DEFAULT_COSTS, DEFAULT_STARTING_CASH, LIMITS, type Costs } from "./lib/paper";
   import { checkPine, pineInputs, pineKind, runPine, type PineContext, type PineInputs } from "./lib/pine";
   import { record } from "./lib/pineStyle";
@@ -42,6 +42,7 @@
     report,
     candles,
     busy = false,
+    running = false,
     error = null,
     ctx,
     clock = DEFAULT_CLOCK,
@@ -55,6 +56,7 @@
     report: Report | null;
     candles: readonly Candle[];
     busy?: boolean;
+    running?: boolean;
     error?: string | null;
     ctx?: PineContext;
     clock?: SessionClock;
@@ -226,9 +228,15 @@ if ta.crossunder(fast, slow)
     if (!formError) runNow();
   }
 
-  function runNow() {
+  function runNow(stay = false) {
     commit(current());
-    go("report");
+    if (!stay) go("report");
+  }
+
+  function runHere() {
+    formError = pine ? scriptError : rulesError();
+    if (formError) go("strategy");
+    else runNow(true);
   }
 
   function rulesError(): string | null {
@@ -275,8 +283,8 @@ if ta.crossunder(fast, slow)
     ran = !pine && filtered(rules, filters) ? rules : null;
     tradeRows = TRADE_ROWS;
     painting = true;
-    const hold = slowRun(bars, pine) ? 0 : 250;
-    requestAnimationFrame(() => setTimeout(() => { onrun(run); setTimeout(() => (painting = false), hold); }));
+    onrun(run);
+    setTimeout(() => (painting = false), 250);
   }
 
   let pendingRun: { mode: "rules" | "pine"; params: RunParams; prev: Report | null } | null = null;
@@ -298,13 +306,14 @@ if ta.crossunder(fast, slow)
 
   let painting = $state(false);
   let auditor = $state<ReturnType<typeof Audit>>();
-  let waited = $state(false);
+  const skeleton = $derived(painting || busy);
+  let elapsed = $state(0);
   $effect(() => {
-    if (!busy) return void (waited = false);
-    const t = setTimeout(() => (waited = true), 150);
-    return () => clearTimeout(t);
+    if (!skeleton) return;
+    elapsed = 0;
+    const t = setInterval(() => elapsed++, 1000);
+    return () => clearInterval(t);
   });
-  const skeleton = $derived(painting || (busy && waited));
 
   function tone(v: number): string {
     return v > 0 ? "up" : v < 0 ? "down" : "";
@@ -571,7 +580,7 @@ if ta.crossunder(fast, slow)
     <label title="Last day to test, in exchange time. Empty ends at the last candle on the chart.">To <DateInput bind:value={to} min={from || undefined} /></label>
     {#if from || to}<button type="button" class="link" onclick={() => (from = to = "")}>Use chart candles</button>{/if}
     <span class="muted" role="status">
-      {#if busy}Loading candles…{:else if bars}{num(bars, 0)} candles, {when(candles[0].t)} to {when(candles[bars - 1].t)}{:else}No candles in that range{/if}
+      {#if running}Running backtest…{:else if busy}Loading candles…{:else if bars}{num(bars, 0)} candles, {when(candles[0].t)} to {when(candles[bars - 1].t)}{:else}No candles in that range{/if}
     </span>
   </div>
   <Workflow {report} form={() => ({ symbol, mode, rules: pine ? null : applyFilters(current(), filters), pine: pine ? script : "", inputs: pine ? inputs : {}, from, to })} onbacktest={() => { formError = pine ? scriptError : rulesError(); if (!formError) runNow(); }} onaudit={() => { go("robust"); void tick().then(() => auditor?.run()); }} onsweep={() => go("optimize")} />
@@ -658,9 +667,10 @@ if ta.crossunder(fast, slow)
   </div>
 
   {#if opened.report}
-  <div role="tabpanel" aria-label="Report" hidden={tab !== "report"}>
+  <div role="tabpanel" aria-label="Report" class="report" hidden={tab !== "report"}>
   {#if skeleton}
     <div class="skeleton" aria-busy="true" aria-label="Running backtest">
+      <p class="muted working" role="status"><progress aria-label="Backtest progress"></progress> {busy && !running ? "Loading candles" : "Running backtest"}… {elapsed}s</p>
       <div class="stats">
         {#each { length: 8 }, i (i)}<div><span class="sk label"></span><span class="sk value"></span></div>{/each}
       </div>
@@ -858,7 +868,7 @@ if ta.crossunder(fast, slow)
 {/if}
 
 {#snippet blank()}
-  <p class="muted">{busy ? "Loading candles…" : "No report yet."} {#if !busy}<button type="button" class="link" onclick={() => go("strategy")}>Set up a strategy</button> and run a backtest.{/if}</p>
+  <p class="muted" role="status">{#if busy}{running ? "Running backtest…" : "Loading candles…"}{:else}No report yet. <button type="button" class="link" onclick={runHere}>Run backtest</button> on the current strategy, or <button type="button" class="link" onclick={() => go("strategy")}>edit it</button> first.{/if}</p>
 {/snippet}
 
 {#snippet picker(name: "A" | "B", id: string, range: Range, set: (r: Range) => void)}
@@ -1041,6 +1051,24 @@ if ta.crossunder(fast, slow)
   .stats strong {
     font-size: 14px;
     font-weight: 600;
+  }
+  .working {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+  }
+  .working progress {
+    width: 120px;
+    accent-color: var(--accent);
+  }
+  .report > :global(:not(.skeleton)) {
+    animation: settle var(--motion-base, 180ms) ease-out both;
+  }
+  @keyframes settle {
+    from {
+      opacity: 0;
+      transform: translateY(4px);
+    }
   }
   .skeleton .stats div {
     gap: 4px;
