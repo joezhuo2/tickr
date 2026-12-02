@@ -2,6 +2,7 @@
   import { invoke } from "@tauri-apps/api/core";
   import { untrack } from "svelte";
   import AnimatedNumber from "./AnimatedNumber.svelte";
+  import DateInput from "./DateInput.svelte";
   import { direction, num, price, signed } from "./lib/format";
   import { dividendHistory, wantDividends } from "./lib/dividendStore.svelte";
   import { holdings, lotError, removeLot, totals, upsertLot, type Lot } from "./lib/portfolio";
@@ -160,7 +161,7 @@
         <label>Symbol <input bind:value={form.symbol} placeholder="AAPL" autocomplete="off" spellcheck="false" /></label>
         <label>Shares <input type="number" bind:value={form.shares} min="0" step="any" inputmode="decimal" /></label>
         <label>Cost per share <input type="number" bind:value={form.cost} min="0" step="any" inputmode="decimal" /></label>
-        <label>Purchase date <input type="date" bind:value={form.date} max={today()} /></label>
+        <label>Purchase date <DateInput bind:value={form.date} max={today()} /></label>
         <div class="actions">
           {#if formError}<span class="error" role="alert">{formError}</span>{/if}
           <button type="button" onclick={() => (form = null)} title="Cancel (Esc)">Cancel</button>

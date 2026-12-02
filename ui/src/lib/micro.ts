@@ -74,9 +74,10 @@ function tooltips() {
   const titled = (t: EventTarget | null) => (t instanceof Element ? t.closest("[title], [data-mi-tip]") : null);
   // shortcut: disabled buttons get no pointer events in older WebKit, so their tips only show where the engine sends them.
   document.addEventListener("pointerover", (e) => show(titled(e.target)));
+  document.addEventListener("pointermove", (e) => show(titled(e.target)), true);
   document.addEventListener("pointerout", (e) => !e.relatedTarget && hide());
   document.addEventListener("focusin", (e) => e.target instanceof Element && e.target.matches(":focus-visible") && show(titled(e.target)));
-  document.addEventListener("focusout", hide);
+  document.addEventListener("focusout", (e) => e.target instanceof Node && target?.contains(e.target) && hide());
   // A click or key press puts the tip away until the pointer leaves, without handing the title back to the browser.
   document.addEventListener("pointerdown", dismiss, true);
   document.addEventListener("keydown", dismiss, true);

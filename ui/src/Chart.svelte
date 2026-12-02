@@ -9,7 +9,7 @@
   import type { Analysis, Article, Candle, Chart, ChartMode, ChartScale, ChartTimeZone, EarningsReport, Keybinds, Line, Overlays, Pattern, RatingChange } from "./lib/types";
   import { fitScale, fromY, scaleLabel, scaleTicks, shiftRange, stretchRange, toY, visibleExtremes } from "./lib/scale";
   import type { Drawing, DrawingIcon, DrawingPoint } from "./lib/types";
-  import { DRAWING_COLORS, POINT_COUNT, arrowHead, channelLines, measuredMoveEnd, fibExtLevels, pitchforkLines, snapPrice, anchoredVwap, fibLevels, hitBox, positionLevels, rayEnd, timeToIndex, indexToTime, hitTest, hitPolyline, pathBounds, segmentDistance, simplifyPath, undoReducer, rulerMeasurement, type History, type Pixel } from "./lib/drawing";
+  import { DRAWING_COLORS, POINT_COUNT, arrowHead, channelLines, measuredMoveEnd, fibExtLevels, pitchforkLines, snapPrice, anchoredVwap, fibLevels, hitBox, positionLevels, positionPoints, positionR, rayEnd, timeToIndex, indexToTime, hitTest, hitPolyline, pathBounds, segmentDistance, simplifyPath, undoReducer, rulerMeasurement, type History, type Pixel } from "./lib/drawing";
   import { MAX_TEMPLATES, SHAPE_LABELS, calloutGeometry, patternRatios, hitCallout, inBounds, markerPath, necklineEnds, pointLabel, saveTemplate, shapeSegments, type DrawingStyle } from "./lib/drawing";
   import { INTERVAL_CLASSES, WIDTHS, clampWidth, copyDrawing, intervalClass, nextDrawingId, toggleVisible, visibleOn } from "./lib/drawing";
   import { ICONS, PEN_MAX_POINTS, brushWidth, dropRepeats, fibFanRays, fibTimeZones, gannFanRays, hitBrush, hitEllipse, iconBounds, iconShape } from "./lib/drawing";
@@ -17,6 +17,7 @@
   import { SHAPE_KINDS, barsPatternPoints, drawingShape, hitShape, type ShapeView } from "./lib/drawShapes";
   import { marqueeIds, moveGroup, rectBetween, removeIds, replaceDrawings, toggleId } from "./lib/drawSelect";
   import DrawingTree from "./DrawingTree.svelte";
+  import DateInput from "./DateInput.svelte";
   import { rr } from "./lib/rrStore.svelte";
   import { legendText, orSignals, valueArea, volumeProfile } from "./lib/indicators";
   import { columnPen, columns, type Sink } from "./lib/decimate";
@@ -39,7 +40,8 @@
   import { SETTING_LABELS, paramText, studyInstances, type StudyInstance } from "./lib/studySettings";
   import { displayCandles, isOhlc, isReshaped, type Brick } from "./lib/charttypes";
   import { typeSettings } from "./lib/typeStore.svelte";
-  import { fadeIn } from "./lib/motion";
+  import { duration, fadeIn } from "./lib/motion";
+  import { cubicOut } from "svelte/easing";
   import type { Tool } from "./lib/drawTools";
   import DrawingStrip from "./DrawingStrip.svelte";
   import { patternInfo } from "./lib/patternInfo";
@@ -47,7 +49,7 @@
   import ColorPicker from "./ColorPicker.svelte";
   import { MAIN_PRESETS } from "./lib/display";
   import { NOTE_MAX, noteBar, noteTitle, snapNoteTime } from "./lib/notes";
-  import { atLatest, center, firstAtOrAfter, follow, full, isFull, latest, MAX_FUTURE, pan, reveal, visible, zoom, type View } from "./lib/viewport";
+  import { atLatest, center, firstAtOrAfter, follow, full, isFull, latest, lerpView, MAX_FUTURE, pan, reveal, visible, zoom, type View } from "./lib/viewport";
   import { barAt, viewWindow, windowView, type TimeWindow } from "./lib/chartsync";
   import { saveBlob } from "./lib/download";
   import { fundamentalSeries, type Fundamental } from "./lib/fundamentals";
@@ -537,8 +539,8 @@
         if (d.kind !== "position" || d.hidden || !visibleOn(d, intervalCls)) continue;
         const [ia, ib] = d.points.map((p) => timeToIndex(times, p.t));
         if (Math.max(ia, ib, Math.min(ia, ib) + minBars) < i0 || Math.min(ia, ib) > i1) continue;
-        const [entry, stop] = d.points.map((p) => p.price);
-        fitValues.push(entry, stop, positionLevels(entry, stop, rr.reward).target);
+        const [entry, stop, target] = positionPoints(d.points, rr.reward).map((p) => p.price);
+        fitValues.push(entry, stop, target);
       }
     }
     for (const l of orderLines) fitValues.push(l.price);
@@ -567,6 +569,7 @@
       label: (v: number) => scaleLabel(v, activeScale, base, priceDigits(chart?.meta.symbol, v)),
       plotW,
       priceH,
+      mainH: lay.volTop + volH,
       volTop,
       volH,
       hidePrice: lay.hidePrice,
@@ -739,7 +742,7 @@
     if (g.scale === "log") {
       ctx.save();
       ctx.beginPath();
-      ctx.rect(PAD.l - 4, PAD.t, g.plotW + 8, g.priceH);
+      ctx.rect(PAD.l - 4, PAD.t, g.plotW + 8, g.mainH);
       ctx.clip();
     }
 
@@ -819,7 +822,7 @@
           const ry = boxH / 2 - 1;
           for (let j = 0, n = Math.round((b.h - b.l) / b.box); j < n; j++) {
             const cy = (g.y(b.l + j * b.box) + g.y(b.l + (j + 1) * b.box)) / 2;
-            if (cy < PAD.t - boxH || cy > PAD.t + g.priceH + boxH) continue;
+            if (cy < PAD.t - boxH || cy > PAD.t + g.mainH + boxH) continue;
             if (rising) {
               ctx.moveTo(x - rx, cy - ry);
               ctx.lineTo(x + rx, cy + ry);
@@ -947,7 +950,7 @@
     if (fillMarks.length) {
       ctx.save();
       ctx.beginPath();
-      ctx.rect(PAD.l - 4, PAD.t, g.plotW + 8, g.priceH);
+      ctx.rect(PAD.l - 4, PAD.t, g.plotW + 8, g.mainH);
       ctx.clip();
       ctx.strokeStyle = v("--bg");
       ctx.lineWidth = 1;
@@ -973,7 +976,7 @@
     for (const line of orderLines) {
       const at = orderDrag?.id === line.id ? orderDrag.price : line.price;
       const y = Math.round(g.y(at)) + 0.5;
-      if (y < PAD.t || y > PAD.t + g.priceH) continue;
+      if (y < PAD.t || y > PAD.t + g.mainH) continue;
       const col = v(line.side === "buy" ? "--up" : "--down");
       ctx.strokeStyle = col;
       ctx.lineWidth = orderDrag?.id === line.id ? 2 : 1;
@@ -1130,10 +1133,10 @@
     const a = analysis!;
     const s = show!;
     const right = width - PAD.r;
-    const priceBottom = PAD.t + g.priceH;
+    const priceBottom = PAD.t + g.mainH;
     ctx.save();
     ctx.beginPath();
-    ctx.rect(PAD.l, PAD.t, g.plotW, g.priceH);
+    ctx.rect(PAD.l, PAD.t, g.plotW, g.mainH);
     ctx.clip();
     ctx.lineWidth = 1;
 
@@ -1437,7 +1440,7 @@
     const right = width - PAD.r;
     ctx.save();
     ctx.beginPath();
-    ctx.rect(PAD.l, PAD.t, g.plotW, g.priceH);
+    ctx.rect(PAD.l, PAD.t, g.plotW, g.mainH);
     ctx.clip();
     ctx.font = `10px ${v("--font")}`;
     ctx.textAlign = "left";
@@ -1468,7 +1471,7 @@
     const right = width - PAD.r;
     ctx.save();
     ctx.beginPath();
-    ctx.rect(PAD.l, PAD.t, g.plotW, g.priceH);
+    ctx.rect(PAD.l, PAD.t, g.plotW, g.mainH);
     ctx.clip();
     ctx.font = `10px ${v("--font")}`;
     ctx.textAlign = "left";
@@ -1614,7 +1617,7 @@
       if (!p.out.overlay) continue;
       const key = `pine:${p.id}`;
       if (isHidden(key)) legend(p.name, v("--muted"), key);
-      else legend(legendText(p.name, pineValues(p.out, at, p.styles)), drawPine(ctx, g, v, p.out, g.y, PAD.t, g.priceH, p.styles), key);
+      else legend(legendText(p.name, pineValues(p.out, at, p.styles)), drawPine(ctx, g, v, p.out, g.y, PAD.t, g.mainH, p.styles), key);
     }
     ctx.restore();
     if (lx > PAD.l + 4) legendY += 12;
@@ -1629,7 +1632,7 @@
     const lastI = candles.length - 1;
     ctx.save();
     ctx.beginPath();
-    ctx.rect(PAD.l, PAD.t, g.plotW, g.priceH);
+    ctx.rect(PAD.l, PAD.t, g.plotW, g.mainH);
     ctx.clip();
     ctx.font = `10px ${v("--font")}`;
     let lx = PAD.l + 4;
@@ -2251,10 +2254,31 @@
 
   function jumpLatest() {
     hover = null;
-    view = latest(view, geo.n);
-    emitWindow();
+    glide(latest(view, geo.n));
     wrap?.focus();
   }
+
+  let glideFrame = 0;
+  let glided: View | null = null;
+  function glide(to: View) {
+    cancelAnimationFrame(glideFrame);
+    glided = null;
+    const from = view;
+    const d = duration("slow");
+    const t0 = performance.now();
+    const step = (now: number) => {
+      if (glided && (view.start !== glided.start || view.count !== glided.count)) return;
+      const t = d ? Math.min(1, (now - t0) / d) : 1;
+      view = lerpView(from, to, cubicOut(t));
+      glided = view;
+      emitWindow();
+      if (t < 1) glideFrame = requestAnimationFrame(step);
+      else glided = null;
+    };
+    step(t0);
+  }
+
+  $effect(() => () => cancelAnimationFrame(glideFrame));
 
   function cycleLeft() {
     layoutPanes({ ...layout, left: LEFT_SCALES[(LEFT_SCALES.indexOf(panes.left) + 1) % LEFT_SCALES.length] });
@@ -2376,9 +2400,8 @@
 
   function resetView() {
     manual = null;
-    view = full(candles.length);
     hover = null;
-    emitWindow();
+    glide(full(candles.length));
   }
 
   function emitWindow() {
@@ -2627,6 +2650,7 @@
       if (points.length >= 4) addDrawing({ ...d, points }); else cancelDrawing();
       return;
     }
+    if (d.kind === "position") { addDrawing({ ...d, points: positionPoints(d.points, rr.reward) }); return; }
     if (d.kind !== "callout") { addDrawing(d); return; }
     const at = screen(d.points[1]);
     preview = null;
@@ -2696,7 +2720,7 @@
   }
 
   function positionTargetY(d: Drawing): number {
-    return geo.y(positionLevels(d.points[0].price, d.points[1].price, rr.reward).target);
+    return geo.y(positionPoints(d.points, rr.reward)[2].price);
   }
 
   function positionRight(a: Pixel, b: Pixel): number {
@@ -2708,7 +2732,7 @@
   }
 
   function inPlot(p: Pixel) {
-    return !geo.hidePrice && p.x >= PAD.l && p.x <= width - PAD.r && p.y >= PAD.t && p.y <= PAD.t + geo.priceH;
+    return !geo.hidePrice && p.x >= PAD.l && p.x <= width - PAD.r && p.y >= PAD.t && p.y <= PAD.t + geo.mainH;
   }
 
   function shapeView(ctx: CanvasRenderingContext2D | null | undefined): ShapeView {
@@ -2738,7 +2762,7 @@
       if ((d.kind === "arrowup" || d.kind === "arrowdown") && inBounds(p, pathBounds(markerPath(a, d.kind === "arrowup")), 3)) return { drawing: d, endpoint: -1 };
       if (d.kind === "icon" && inBounds(p, iconBounds(a), 3)) return { drawing: d, endpoint: -1 };
       if (handles(d.kind)) {
-        const pts = d.points.map(screen);
+        const pts = (d.kind === "position" ? positionPoints(d.points, rr.reward).slice(0, 3) : d.points).map(screen);
         const b = pts[1];
         const c = pts[2] ?? b;
         const right = width - PAD.r;
@@ -2855,7 +2879,7 @@
   function extendStroke(p: Pixel) {
     if (!preview || !gesture) return;
     gesture.moved ||= Math.hypot(p.x - gesture.start.x, p.y - gesture.start.y) > 3;
-    const c = { x: Math.max(PAD.l, Math.min(width - PAD.r, p.x)), y: Math.max(PAD.t, Math.min(PAD.t + geo.priceH, p.y)) };
+    const c = { x: Math.max(PAD.l, Math.min(width - PAD.r, p.x)), y: Math.max(PAD.t, Math.min(PAD.t + geo.mainH, p.y)) };
     const from = screen(preview.points[preview.points.length - 1]);
     if (Math.hypot(c.x - from.x, c.y - from.y) < 1 || preview.points.length >= 2000) return;
     const point = anchor(c);
@@ -2902,11 +2926,18 @@
         hover = null;
         return true;
       }
-      const points = original.points.map((a, i) => {
+      const base = original.kind === "position" ? positionPoints(original.points, rr.reward) : original.points;
+      const points = base.map((a, i) => {
         if (endpoint >= 0) return i === endpoint ? point : a;
         const old = screen(a);
         return anchor({ x: old.x + p.x - start.x, y: old.y + p.y - start.y }, false);
       });
+      if (original.kind === "position" && endpoint >= 0) {
+        const t = points[endpoint === 2 ? 2 : 1].t;
+        points[1] = { ...points[1], t };
+        points[2] = { ...points[2], t };
+        if (endpoint === 0) points[3] = { t: point.t, price: base[3].price + point.price - base[0].price };
+      }
       if (points.every((a) => a.price > 0 && Number.isFinite(a.price))) preview = { ...original, points };
     } else if (preview) preview = { ...preview, points: preview.points.map((q, i) => (i < placed ? q : point)) };
     hover = null;
@@ -2966,18 +2997,18 @@
     for (const d of items) {
       const a = screen(d.points[0]);
       const two = handles(d.kind);
-      const pts = d.points.map(screen);
+      const pts = (d.kind === "position" ? positionPoints(d.points, rr.reward).slice(0, 3) : d.points).map(screen);
       const b = two ? pts[1] : a;
       const c = pts[2] ?? b;
       const wide = !["hline", "trend", "rect", "text", "pen", "arrow", "ellipse", "polyline", "brush"].includes(d.kind);
       const path = stroked(d.kind) || d.kind === "polyline" ? pts : null;
       const box = path ? pathBounds(path) : { minX: Math.min(a.x, b.x), maxX: Math.max(a.x, b.x), minY: Math.min(a.y, b.y), maxY: Math.max(a.y, b.y) };
-      const bottom = PAD.t + geo.priceH, right = width - PAD.r;
+      const bottom = PAD.t + geo.mainH, right = width - PAD.r;
       if (!wide && (box.maxY < PAD.t || box.minY > bottom)) continue;
       if (d.kind !== "hline" && !wide && (box.maxX < PAD.l || box.minX > right)) continue;
       ctx.save();
       ctx.beginPath();
-      ctx.rect(PAD.l, PAD.t, geo.plotW, geo.priceH);
+      ctx.rect(PAD.l, PAD.t, geo.plotW, geo.mainH);
       ctx.clip();
       const sel = isSelected(d.id);
       ctx.strokeStyle = d.color || v(sel ? "--text" : "--muted");
@@ -3103,6 +3134,8 @@
         }
       } else if (d.kind === "position") {
         const pos = positionLevels(d.points[0].price, d.points[1].price, rr.reward);
+        const levels = positionPoints(d.points, rr.reward);
+        const r = positionR(levels);
         const targetY = positionTargetY(d);
         const x1 = positionRight(a, b);
         ctx.globalAlpha = 0.14;
@@ -3112,7 +3145,7 @@
         ctx.fillRect(box.minX, Math.min(a.y, targetY), x1 - box.minX, Math.abs(a.y - targetY));
         ctx.globalAlpha = 1;
         ctx.fillStyle = v("--text");
-        for (const [y, label] of [[a.y, `${pos.long ? "Long" : "Short"} ${num(d.points[0].price)}`], [b.y, `Stop ${num(d.points[1].price)} (${num(pos.riskPct, 2)}%)`], [targetY, `${pos.reward}R ${num(pos.target)}`]] as const) {
+        for (const [y, label] of [[a.y, `${pos.long ? "Long" : "Short"} ${num(d.points[0].price)}`], [b.y, `Stop ${num(d.points[1].price)} (${num(pos.riskPct, 2)}%) ${+r.stop.toFixed(2)}R`], [targetY, `${+r.target.toFixed(2)}R ${num(levels[2].price)}`]] as const) {
           ctx.beginPath();
           ctx.moveTo(box.minX, y);
           ctx.lineTo(x1, y);
@@ -3378,7 +3411,7 @@
     else if (e.key === "+" || e.key === "=") view = zoom(view, geo.n, 1 / 1.25, anchor);
     else if (e.key === "-") view = zoom(view, geo.n, 1.25, anchor);
     else if (e.key === "0") resetView();
-    else if (e.key === "End") { hover = null; view = latest(view, geo.n); }
+    else if (e.key === "End") { hover = null; glide(latest(view, geo.n)); }
     else return;
     if (hover != null) {
       view = reveal(view, geo.n, hover);
@@ -3393,7 +3426,7 @@
   function flash(kind: "image" | "csv" | "file") {
     copied = kind;
     clearTimeout(flashTimer);
-    flashTimer = setTimeout(() => (copied = null), 1200);
+    flashTimer = setTimeout(() => (copied = null), 900);
   }
 
   function copyCsv() {
@@ -3653,15 +3686,16 @@
         hover = null;
       }}
     >
-      <button class:done={copied === "image"} title={hk("Copy chart image", "copy_image")} aria-label="Copy chart image" onclick={copyImage}>
-        <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="5" width="18" height="14" rx="2" /><circle cx="9" cy="10" r="1.5" /><path d="M21 16l-5-5-8 8" /></svg>
+      <button title={hk("Copy chart image", "copy_image")} aria-label="Copy chart image" onclick={copyImage}>
+        {#if copied === "image"}{@render doneIcon()}{:else}<svg class="swap" viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="5" width="18" height="14" rx="2" /><circle cx="9" cy="10" r="1.5" /><path d="M21 16l-5-5-8 8" /></svg>{/if}
       </button>
-      <button class:done={copied === "file"} title={hk("Save chart image…", "save_image")} aria-label="Save chart image" onclick={saveImage}>
-        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 4v11M7 10l5 5 5-5M5 20h14" /></svg>
+      <button title={hk("Save chart image…", "save_image")} aria-label="Save chart image" onclick={saveImage}>
+        {#if copied === "file"}{@render doneIcon()}{:else}<svg class="swap" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 4v11M7 10l5 5 5-5M5 20h14" /></svg>{/if}
       </button>
-      <button class:done={copied === "csv"} title={hk("Copy candles as CSV", "copy_csv")} aria-label="Copy candles as CSV" onclick={copyCsv}>
-        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M14 3H6a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V9z" /><path d="M14 3v6h6M8 13h8M8 17h8" /></svg>
+      <button title={hk("Copy candles as CSV", "copy_csv")} aria-label="Copy candles as CSV" onclick={copyCsv}>
+        {#if copied === "csv"}{@render doneIcon()}{:else}<svg class="swap" viewBox="0 0 24 24" aria-hidden="true"><path d="M14 3H6a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V9z" /><path d="M14 3v6h6M8 13h8M8 17h8" /></svg>{/if}
       </button>
+      {#snippet doneIcon()}<svg class="swap" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12.5l4.5 4.5L19 7.5" /></svg>{/snippet}
       {#if !barControls}
         <button title={hk("Go to date", "go_to_date")} aria-label="Go to date" aria-pressed={gotoOpen} onclick={() => (gotoOpen = !gotoOpen)}>
           <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="5" width="18" height="16" rx="2" /><path d="M3 10h18M8 3v4M16 3v4" /></svg>
@@ -3706,16 +3740,15 @@
     </div>
   {/if}
   {#if gotoOpen && chart && candles.length}
-    <input
-      class="goto"
-      class:low={barControls}
+    <DateInput
+      class={barControls ? "goto low" : "goto"}
       type={isIntraday(chart.interval) ? "datetime-local" : "date"}
       aria-label="Go to date"
       min={loadTo ? undefined : dateValue(candles[0].t)}
       max={dateValue(candles[candles.length - 1].t)}
       onchange={(e) => goToDate(e.currentTarget.value)}
       onkeydown={(e) => { e.stopPropagation(); if (e.key === "Escape") gotoOpen = false; }}
-      use:focusInput
+      autofocus
     />
     {#if gotoBusy || gotoNote}
       <div class="older-note goto-note" class:low={barControls} role="status">{gotoBusy ? "Loading history…" : gotoNote}</div>
@@ -3875,8 +3908,8 @@
   .compare-box input { width: 100px; }
   .compare-box button { font-size: 11px; padding: 2px 6px; }
   .compare-box .muted { font-size: 11px; color: var(--muted); }
-  .goto { position: absolute; top: 34px; right: 8px; z-index: 2; cursor: default; }
-  .goto.low { top: auto; right: auto; bottom: 30px; left: 8px; }
+  .chart :global(.goto) { position: absolute; top: 34px; right: 8px; z-index: 2; cursor: default; }
+  .chart :global(.goto.low) { top: auto; right: auto; bottom: 30px; left: 8px; }
   .price-menu {
     position: absolute;
     z-index: 3;
@@ -4034,9 +4067,18 @@
     stroke-linecap: round;
     stroke-linejoin: round;
   }
-  .exports button.done,
-  .exports button.done:hover {
-    color: var(--up);
+  .exports svg.swap {
+    animation: icon-swap var(--motion-slow) var(--ease-out);
+  }
+  @keyframes icon-swap {
+    from {
+      opacity: 0;
+      transform: scale(0.6);
+    }
+    60% {
+      opacity: 1;
+      transform: scale(1.15);
+    }
   }
   .exports button:hover {
     background: var(--surface);

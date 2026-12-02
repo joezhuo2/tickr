@@ -69,3 +69,8 @@ export function atLatest(v: View, n: number): boolean {
 export function latest(v: View, n: number): View {
   return clamp({ start: n + RIGHT_MARGIN - v.count, count: v.count }, n);
 }
+
+export function lerpView(a: View, b: View, t: number): View {
+  if (t >= 1) return b;
+  return { start: a.start + (b.start - a.start) * t, count: a.count + (b.count - a.count) * t };
+}
