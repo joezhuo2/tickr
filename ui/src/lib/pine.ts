@@ -1,4 +1,5 @@
 import type { Param, Report } from "./backtest";
+import { autoContract } from "./futures";
 import { Broker, type BrokerOpts } from "./pineBroker";
 import { Buf, color, Draw, fail, frame, isNa, num, PArr, PineError, Ref, text, truthy, type Args, type FDef, type Frame, type Group, type Out, type Run, type SecRt, type Value } from "./pineBase";
 import { DEFAULT_DRAWS, DRAW, drawMethod, liveDraws, MAX_DRAWS } from "./pineDraw";
@@ -204,7 +205,7 @@ const BVARS = new Map<string, { ev: Ev; int?: boolean }>([
   ["syminfo.mintick", { ev: (x) => x.mintick }],
   ["syminfo.pricescale", { ev: (x) => Math.round(1 / x.mintick), int: true }],
   ["syminfo.minmove", { ev: () => 1, int: true }],
-  ["syminfo.pointvalue", { ev: () => 1 }],
+  ["syminfo.pointvalue", { ev: (x) => autoContract(x.symbol)?.point ?? 1 }],
   ["syminfo.currency", { ev: () => "USD" }],
   ["syminfo.basecurrency", { ev: () => "" }],
   ["syminfo.timezone", { ev: (x) => x.tz }],
@@ -1445,7 +1446,7 @@ function execute(candles: readonly Candle[], prog: Prog, overrides: PineInputs, 
   const n = candles.length;
   const tz = ctx.timezone || "America/New_York";
   const chart = tfFromInterval(ctx.interval ?? "1d");
-  const mintick = ctx.mintick && ctx.mintick > 0 ? ctx.mintick : 0.01;
+  const mintick = ctx.mintick && ctx.mintick > 0 ? ctx.mintick : (autoContract(ctx.symbol)?.tick ?? 0.01);
   const inp = resolveInputs(prog, overrides);
   const g = frame(prog.g, "");
   const c = candles as Candle[];
