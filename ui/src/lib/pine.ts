@@ -1,6 +1,7 @@
 import type { Param, Report } from "./backtest";
 import { Broker, type BrokerOpts } from "./pineBroker";
-import { Buf, color, fail, frame, isNa, num, PArr, PineError, Ref, text, truthy, type Args, type FDef, type Frame, type Group, type Out, type Run, type SecRt, type Value } from "./pineBase";
+import { Buf, color, Draw, fail, frame, isNa, num, PArr, PineError, Ref, text, truthy, type Args, type FDef, type Frame, type Group, type Out, type Run, type SecRt, type Value } from "./pineBase";
+import { DEFAULT_DRAWS, DRAW, drawMethod, liveDraws, MAX_DRAWS } from "./pineDraw";
 import { COLORS, isColor, LIB, MATH } from "./pineLib";
 import { parse, type Call, type FnParam, type Node, type Stmt } from "./pineParse";
 import { newDay, TA, TA_VARS, type Builtin } from "./pineTa";
@@ -31,7 +32,9 @@ export interface PinePlot { title: string; color: string | null; bars: boolean; 
 export interface PineLine { price: number; color: string | null; title: string; style: "solid" | "dotted" | "dashed" }
 export interface PineMark { title: string; kind: "shape" | "char" | "arrow"; shape: string; location: "abovebar" | "belowbar" | "top" | "bottom" | "absolute"; text: string; size: string; points: { i: number; price: number | null; color: string | null; up?: boolean }[] }
 export interface PineFill { from: { plot: number } | { line: number }; to: { plot: number } | { line: number }; color: string | null; colors?: (string | null)[] }
-export interface PineIndicator { title: string; overlay: boolean; plots: PinePlot[]; lines: PineLine[]; marks: PineMark[]; fills: PineFill[]; bg: (string | null)[] | null; barcolors: (string | null)[] | null }
+export interface PineDrawing { kind: "label" | "line" | "box"; x1: number; y1: number; x2: number; y2: number; yloc: string; text: string; color: string | null; textcolor: string | null; bgcolor: string | null; style: string; size: string; width: number; extend: string }
+export interface PineAlert { title: string; message: string; prev: boolean; last: boolean }
+export interface PineIndicator { title: string; overlay: boolean; plots: PinePlot[]; lines: PineLine[]; marks: PineMark[]; fills: PineFill[]; bg: (string | null)[] | null; barcolors: (string | null)[] | null; drawings: PineDrawing[]; alerts: PineAlert[]; calls: string[] }
 
 type Ev = (x: Run) => Value;
 type C = { ev: Ev; int: boolean; n: number };
@@ -42,7 +45,7 @@ type Top = Track & { ev: Ev };
 type Input = PineInput & { name: string | null; lit: Node | null; call: string; top: boolean; titleArg: string };
 type SecSpec = { line: number; sym: Ev; tf: Ev; gaps: Ev | null; la: Ev | null; lower: boolean };
 type MarkSpec = { kind: "shape" | "char" | "arrow" };
-interface Prog { globals: Map<string, number>; v6: boolean; kind: PineKind; decl: Record<string, Ev>; tops: Top[]; g: FDef; inputs: Input[]; inputSlots: [number, number][]; secs: SecSpec[]; plots: number; lines: number; marks: MarkSpec[]; fills: number; bg: boolean; bars: boolean }
+interface Prog { globals: Map<string, number>; v6: boolean; kind: PineKind; decl: Record<string, Ev>; tops: Top[]; g: FDef; inputs: Input[]; inputSlots: [number, number][]; secs: SecSpec[]; plots: number; lines: number; marks: MarkSpec[]; fills: number; bg: boolean; bars: boolean; alerts: number }
 
 const NONE: C = { ev: () => NaN, int: false, n: 1 };
 const LOOP_LIMIT = 1_000_000;
@@ -87,7 +90,7 @@ const CONSTS = new Map<string, Value>([
   ["math.rphi", (Math.sqrt(5) - 1) / 2],
 ]);
 const ENUM = /^(label|line|box|table|xloc|yloc|extend|position|text|font|alert|scale|currency|adjustment|splits|dividends|earnings|backadjustment|settlement_as_close)\.\w+$/;
-const IGNORED = /^(alert|alertcondition|max_bars_back|(label|line|box|table|linefill|polyline|log|chart\.point)\.\w+)$/;
+const IGNORED = /^(max_bars_back|(label|line|box|table|linefill|polyline|log|chart\.point)\.\w+)$/;
 const DECLS = new Set(["strategy", "indicator", "study", "library"]);
 const DECL_PARAMS: Record<string, string> = {
   strategy:
@@ -330,6 +333,7 @@ function compile(src: string, mode: PineKind): Prog {
   let plots = 0;
   let lines = 0;
   let fills = 0;
+  let alerts = 0;
   let bg = false;
   let bars = false;
 
@@ -577,6 +581,10 @@ function compile(src: string, mode: PineKind): Prog {
     if (CONSTS.has(name)) {
       const v = CONSTS.get(name)!;
       return { ev: () => v, int: typeof v === "number" && Number.isInteger(v), n: 1 };
+    }
+    if (/^(label|line|box)\.all$/.test(name)) {
+      const kind = name.slice(0, name.indexOf("."));
+      return { ev: (x) => liveDraws(x, kind), int: false, n: 1 };
     }
     if (ENUM.test(name)) {
       const v = name.slice(name.lastIndexOf(".") + 1);
@@ -1257,8 +1265,41 @@ function compile(src: string, mode: PineKind): Prog {
 
   function method(recv: Node, m: string, e: Call): C {
     const target = LIB[`array.${m}`] ? `array.${m}` : LIB[`str.${m}`] ? `str.${m}` : null;
+    const draw = target ? null : drawMethod(m, Object.keys(e.named).length ? -1 : e.args.length);
+    const call: Call = { ...e, recv: undefined, name: target ?? draw ?? m, args: [recv, ...e.args] };
+    if (draw) return builtin(call, DRAW[draw]);
+    if (!target && /^set_/.test(m)) return ignored(call);
     if (!target) return fail(e.line, `the method '${m}' is not supported`);
-    return builtin({ ...e, recv: undefined, name: target, args: [recv, ...e.args] }, LIB[target]);
+    return builtin(call, LIB[target]);
+  }
+
+  function alertCall(e: Call): C {
+    const cond = e.name === "alertcondition";
+    const nodes = bindArgs(e, (cond ? "condition ?title ?message" : "message ?freq").split(" "));
+    const [A, T, M] = nodes.map((nd) => (nd ? expr(nd).ev : null));
+    const idx = cond ? alerts++ : -1;
+    const line = e.line;
+    return {
+      ev: (x) => {
+        const v = A!(x);
+        const o = x.out;
+        if (!o || x.htf) return NaN;
+        if (!cond) {
+          if (x.bar === x.last) o.fired.push(text(v, line) ?? "");
+          return NaN;
+        }
+        const r = o.alerts[idx];
+        if (!r.title) {
+          r.title = (T ? text(T(x), line) : null) || `Alert ${idx + 1}`;
+          r.message = (M ? text(M(x), line) : null) ?? "";
+        }
+        if (x.bar === x.last) r.last = truthy(v);
+        else if (x.bar === x.last - 1) r.prev = truthy(v);
+        return NaN;
+      },
+      int: false,
+      n: 1,
+    };
   }
 
   function call(e: Call): C {
@@ -1298,6 +1339,8 @@ function compile(src: string, mode: PineKind): Prog {
       }
       return { ev: (x) => f(...evs.map((ev) => num(ev(x), line))), int, n: 1 };
     }
+    if (name === "alertcondition" || name === "alert") return alertCall(e);
+    if (DRAW[name]) return builtin(e, DRAW[name]);
     if (IGNORED.test(name)) return ignored(e);
     const b = EXTRA[name] ?? LIB[name] ?? TA[name];
     if (b) return builtin(e, b);
@@ -1322,7 +1365,7 @@ function compile(src: string, mode: PineKind): Prog {
     if (declNames[i] === "timeframe" && !(nd.k === "lit" && nd.v === "")) fail(decl.line, "the timeframe argument of indicator() is not supported");
     declEv[declNames[i]] = expr(nd).ev;
   });
-  return { globals, v6, kind: isStrategy ? "strategy" : "indicator", decl: declEv, tops, g, inputs, inputSlots, secs, plots, lines, marks, fills, bg, bars };
+  return { globals, v6, kind: isStrategy ? "strategy" : "indicator", decl: declEv, tops, g, inputs, inputSlots, secs, plots, lines, marks, fills, bg, bars, alerts };
 }
 
 function dummy(g: Frame, v6: boolean): Run {
@@ -1415,6 +1458,10 @@ function execute(candles: readonly Candle[], prog: Prog, overrides: PineInputs, 
         fills: Array.from({ length: prog.fills }, () => ({ a: null, b: null, display: 15, cols: new Array(n).fill(null), init: false })),
         bg: prog.bg ? new Array(n).fill(null) : null,
         bars: prog.bars ? new Array(n).fill(null) : null,
+        draws: [],
+        max: { label: DEFAULT_DRAWS, line: DEFAULT_DRAWS, box: DEFAULT_DRAWS },
+        alerts: Array.from({ length: prog.alerts }, () => ({ title: "", message: "", prev: false, last: false })),
+        fired: [],
       }
     : null;
   const watchSlot = watch ? (prog.globals.get(watch) ?? -1) : -1;
@@ -1423,6 +1470,11 @@ function execute(candles: readonly Candle[], prog: Prog, overrides: PineInputs, 
   try {
     for (const [slot, k] of prog.inputSlots) g.v[slot] = prog.inputs[k].type === "source" ? NaN : inp[k];
     const d = (k: string) => (prog.decl[k] ? prog.decl[k](x) : undefined);
+    if (out)
+      for (const k of ["label", "line", "box"] as const) {
+        const m = d(`max_${k}s_count`);
+        if (typeof m === "number" && m === m) out.max[k] = Math.min(MAX_DRAWS, Math.max(1, Math.floor(m)));
+      }
     if (prog.kind === "strategy") {
       const qt = d("default_qty_type");
       const numOr = (v: Value | undefined, def: number) => (typeof v === "number" && v === v ? v : def);
@@ -1570,8 +1622,25 @@ function assemble(prog: Prog, out: Out, x: Run, n: number): PineIndicator {
     if (f.cols.some((c) => c !== f.cols[0])) fill.colors = f.cols;
     fills.push(fill);
   }
+  const at = (t: number) => {
+    let lo = 0;
+    let hi = n - 1;
+    while (lo < hi) {
+      const mid = (lo + hi) >> 1;
+      if (x.c[mid].t * 1000 < t) lo = mid + 1;
+      else hi = mid;
+    }
+    return lo;
+  };
+  const bar = (d: Draw, v: number) => (d.xloc === "bar_time" && n ? at(v) : v);
+  const drawings: PineDrawing[] = out.draws.map((d) => {
+    const x1 = bar(d, d.x1);
+    const c = x.c[Math.round(x1)];
+    const y1 = d.kind === "label" && c && d.yloc === "abovebar" ? c.h : d.kind === "label" && c && d.yloc === "belowbar" ? c.l : d.y1;
+    return { kind: d.kind, x1, y1, x2: d.kind === "label" ? x1 : bar(d, d.x2), y2: d.kind === "label" ? y1 : d.y2, yloc: d.yloc, text: d.text, color: d.color, textcolor: d.textcolor, bgcolor: d.bgcolor, style: d.style, size: d.size, width: d.width, extend: d.extend };
+  });
   const title = prog.decl.title ? prog.decl.title(x) : "";
-  return { title: typeof title === "string" && title ? title : "Pine", overlay: !!prog.decl.overlay && prog.decl.overlay(x) === true, plots, lines, marks, fills, bg: out.bg, barcolors: out.bars };
+  return { title: typeof title === "string" && title ? title : "Pine", overlay: !!prog.decl.overlay && prog.decl.overlay(x) === true, plots, lines, marks, fills, bg: out.bg, barcolors: out.bars, drawings, alerts: out.alerts.map((a, k) => ({ ...a, title: a.title || `Alert ${k + 1}` })), calls: out.fired };
 }
 
 export function checkPine(src: string, kind: PineKind = "strategy"): string | null {

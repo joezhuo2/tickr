@@ -32,6 +32,8 @@ import {
   triggerPrice,
   unrealized,
   updateBook,
+  advanceOrder,
+  trailFrom,
   type Account,
   type Bar,
   type Costs,
@@ -571,5 +573,104 @@ describe("order lines", () => {
     expect(moveOrder(a, "price:9", 100).ok).toBe(false);
     expect(moveOrder(a, "price:1", -1).ok).toBe(false);
     expect(a.orders[0].price).toBe(100);
+  });
+});
+
+describe("stop-limit orders", () => {
+  const place = (a: Account, side: "buy" | "sell", stop: number, limit: number) => ok(placeOrder(a, { symbol: "AAPL", side, qty: 10, kind: "stop_limit", price: stop, limit }, T));
+
+  it("validates both prices", () => {
+    const a = newAccount(10_000);
+    expect(err(placeOrder(a, { symbol: "AAPL", side: "buy", qty: 1, kind: "stop_limit", price: 100 }, T))).toMatch(/Limit price/);
+    expect(err(placeOrder(a, { symbol: "AAPL", side: "buy", qty: 1, kind: "stop_limit", price: 0, limit: 101 }, T))).toMatch(/Stop price/);
+    expect(place(a, "buy", 100, 101).orders[0]).toMatchObject({ kind: "stop_limit", price: 100, limit: 101 });
+  });
+
+  it("buy fills at the stop when the bar reaches it under the limit", () => {
+    const r = processBar(place(newAccount(10_000), "buy", 100, 101), "AAPL", bar(T + 60, 99, 102, 98, 101));
+    expect(r.events[0].kind).toBe("fill");
+    expect(r.account.fills[0].price).toBe(100);
+  });
+
+  it("buy gapping over the limit triggers but waits for the limit", () => {
+    const a = place(newAccount(10_000), "buy", 100, 101);
+    const gap = processBar(a, "AAPL", bar(T + 60, 103, 104, 102, 103));
+    expect(gap.events).toEqual([]);
+    expect(gap.account.orders[0].triggered).toBe(true);
+    const back = processBar(gap.account, "AAPL", bar(T + 120, 102.5, 103, 100.5, 101));
+    expect(back.account.fills[0].price).toBe(101);
+    expect(back.account.orders).toEqual([]);
+  });
+
+  it("sell triggers below the stop and fills no lower than the limit", () => {
+    const a = ok(applyFill(newAccount(10_000), "AAPL", "buy", 10, 100, T));
+    const s = place(a, "sell", 95, 94);
+    expect(processBar(s, "AAPL", bar(T + 60, 99, 100, 96, 97)).events).toEqual([]);
+    const r = processBar(s, "AAPL", bar(T + 60, 97, 97, 93, 94));
+    expect(r.account.fills.at(-1)!.price).toBe(95);
+    const g = processBar(s, "AAPL", bar(T + 60, 93, 94.5, 92, 94));
+    expect(g.account.fills.at(-1)!.price).toBe(94);
+  });
+
+  it("can move the limit line", () => {
+    const a = place(newAccount(10_000), "buy", 100, 101);
+    expect(orderLines(a, "AAPL").map((l) => l.id)).toEqual([`price:${a.orders[0].id}`, `limit:${a.orders[0].id}`]);
+    expect(ok(moveOrder(a, `limit:${a.orders[0].id}`, 102)).orders[0].limit).toBe(102);
+  });
+});
+
+describe("trailing-stop orders", () => {
+  const long = () => ok(applyFill(newAccount(10_000), "AAPL", "buy", 10, 100, T));
+
+  it("needs one trail and a current price", () => {
+    const a = long();
+    expect(err(placeOrder(a, { symbol: "AAPL", side: "sell", qty: 10, kind: "trailing_stop" }, T, 100))).toMatch(/trail amount or a trail percent/);
+    expect(err(placeOrder(a, { symbol: "AAPL", side: "sell", qty: 10, kind: "trailing_stop", trail_amount: 1, trail_pct: 1 }, T, 100))).toMatch(/trail amount or/);
+    expect(err(placeOrder(a, { symbol: "AAPL", side: "sell", qty: 10, kind: "trailing_stop", trail_pct: 100 }, T, 100))).toMatch(/between 0 and 100/);
+    expect(err(placeOrder(a, { symbol: "AAPL", side: "sell", qty: 10, kind: "trailing_stop", trail_amount: 2 }, T))).toMatch(/current price/);
+    expect(err(placeOrder(a, { symbol: "AAPL", side: "sell", qty: 10, kind: "trailing_stop", trail_amount: 200 }, T, 100))).toMatch(/smaller/);
+  });
+
+  it("trails by amount: ratchets up with highs and never down, then stops out", () => {
+    let a = ok(placeOrder(long(), { symbol: "AAPL", side: "sell", qty: 10, kind: "trailing_stop", trail_amount: 2 }, T, 100));
+    expect(a.orders[0].price).toBe(98);
+    a = processBar(a, "AAPL", bar(T + 60, 100, 105, 99, 104)).account;
+    expect(a.orders[0].price).toBe(103);
+    a = processBar(a, "AAPL", bar(T + 120, 104, 104.5, 103.5, 104)).account;
+    expect(a.orders[0].price).toBe(103);
+    const r = processBar(a, "AAPL", bar(T + 180, 104, 104, 101, 102));
+    expect(r.events[0].kind).toBe("fill");
+    expect(r.account.fills.at(-1)!.price).toBe(103);
+    expect(r.account.positions).toEqual([]);
+  });
+
+  it("trails by percent for a short cover and gaps fill at the open", () => {
+    const short = ok(applyFill(newAccount(10_000), "AAPL", "sell", 10, 100, T));
+    let a = ok(placeOrder(short, { symbol: "AAPL", side: "buy", qty: 10, kind: "trailing_stop", trail_pct: 10 }, T, 100));
+    expect(a.orders[0].price).toBeCloseTo(110);
+    a = processBar(a, "AAPL", bar(T + 60, 95, 96, 80, 82)).account;
+    expect(a.orders[0].price).toBeCloseTo(88);
+    const r = processBar(a, "AAPL", bar(T + 120, 90, 91, 89, 90));
+    expect(r.account.fills.at(-1)!.price).toBe(90);
+  });
+
+  it("applies slippage like a stop and persists the trail from live prices", () => {
+    let a = withCosts({ slippage_bps: 100 });
+    a = ok(applyFill(a, "AAPL", "buy", 10, 100, T));
+    a = ok(placeOrder(a, { symbol: "AAPL", side: "sell", qty: 10, kind: "trailing_stop", trail_amount: 5 }, T, 100));
+    const up = processPrice(a, "AAPL", 110, T + 1);
+    expect(up.events).toEqual([]);
+    expect(up.account).not.toBe(a);
+    expect(up.account.orders[0].price).toBe(105);
+    expect(processPrice(up.account, "AAPL", 108, T + 2).account).toBe(up.account);
+    const hit = processPrice(up.account, "AAPL", 104, T + 3);
+    expect(hit.account.fills.at(-1)!.price).toBeCloseTo(104 * 0.99);
+  });
+
+  it("trailFrom and advanceOrder", () => {
+    expect(trailFrom({ side: "sell", trail_pct: 5 }, 200)).toBe(190);
+    expect(trailFrom({ side: "buy", trail_amount: 3 }, 50)).toBe(53);
+    const o: Order = { id: 1, symbol: "A", side: "buy", qty: 1, kind: "limit", price: 1, created: 0 };
+    expect(advanceOrder(o, bar(1, 1, 2, 0.5, 1))).toBe(o);
   });
 });

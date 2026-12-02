@@ -74,6 +74,7 @@ pub enum ChartScale {
     Linear,
     Log,
     Percent,
+    Indexed,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, Default)]
@@ -309,6 +310,7 @@ pub struct Drawing {
 }
 
 const PEN_MAX_POINTS: usize = 500;
+const BARS_PATTERN_MAX_POINTS: usize = 480;
 const DRAWING_ICONS: [&str; 8] = ["check", "cross", "star", "flag", "question", "exclamation", "up", "down"];
 const DRAWING_INTERVALS: [&str; 4] = ["minutes", "hours", "days", "weeks"];
 
@@ -326,12 +328,13 @@ pub fn validate_drawing_list(drawings: &[Drawing]) -> Result<(), String> {
     let mut ids = HashSet::new();
     for d in drawings {
         let valid = match d.kind.as_str() {
-            "hline" | "text" | "avwap" | "vline" | "hray" | "note" | "arrowup" | "arrowdown" | "icon" => d.points.len() == 1,
-            "trend" | "rect" | "ray" | "fib" | "position" | "arrow" | "prange" | "drange" | "vprofile" | "callout" | "gannfan" | "fibfan" | "fibtime" | "ellipse" => d.points.len() == 2,
-            "channel" | "fibext" | "pitchfork" | "measuredmove" => d.points.len() == 3,
-            "corrective" => d.points.len() == 4,
+            "hline" | "text" | "avwap" | "vline" | "hray" | "note" | "arrowup" | "arrowdown" | "icon" | "pricelabel" => d.points.len() == 1,
+            "trend" | "rect" | "ray" | "fib" | "position" | "arrow" | "prange" | "drange" | "vprofile" | "callout" | "gannfan" | "fibfan" | "fibtime" | "ellipse" | "fibcircle" | "fibarc" | "gannbox" | "trendangle" | "infoline" => d.points.len() == 2,
+            "channel" | "fibext" | "pitchfork" | "measuredmove" | "fibchannel" | "schiff" | "modschiff" | "triangle" | "arc" | "curve" => d.points.len() == 3,
+            "corrective" | "abcd" => d.points.len() == 4,
             "xabcd" | "headshoulders" => d.points.len() == 5,
-            "impulse" => d.points.len() == 6,
+            "impulse" | "threedrives" => d.points.len() == 6,
+            "barspattern" => (4..=BARS_PATTERN_MAX_POINTS).contains(&d.points.len()) && d.points.len().is_multiple_of(4),
             "pen" | "polyline" | "brush" => (2..=PEN_MAX_POINTS).contains(&d.points.len()),
             _ => return Err("Unknown drawing kind.".into()),
         };
@@ -375,6 +378,46 @@ pub struct Keybinds {
     pub draw_position: String,
     pub draw_avwap: String,
     pub draw_note: String,
+    pub draw_eraser: String,
+    pub draw_channel: String,
+    pub draw_vline: String,
+    pub draw_hray: String,
+    pub draw_arrow: String,
+    pub draw_prange: String,
+    pub draw_drange: String,
+    pub draw_fibext: String,
+    pub draw_pitchfork: String,
+    pub draw_measuredmove: String,
+    pub draw_vprofile: String,
+    pub draw_arrowup: String,
+    pub draw_arrowdown: String,
+    pub draw_callout: String,
+    pub draw_impulse: String,
+    pub draw_corrective: String,
+    pub draw_xabcd: String,
+    pub draw_headshoulders: String,
+    pub draw_gannfan: String,
+    pub draw_fibfan: String,
+    pub draw_fibtime: String,
+    pub draw_ellipse: String,
+    pub draw_polyline: String,
+    pub draw_brush: String,
+    pub draw_icon: String,
+    pub draw_fibcircle: String,
+    pub draw_fibarc: String,
+    pub draw_fibchannel: String,
+    pub draw_gannbox: String,
+    pub draw_schiff: String,
+    pub draw_modschiff: String,
+    pub draw_trendangle: String,
+    pub draw_infoline: String,
+    pub draw_triangle: String,
+    pub draw_arc: String,
+    pub draw_curve: String,
+    pub draw_abcd: String,
+    pub draw_threedrives: String,
+    pub draw_barspattern: String,
+    pub draw_pricelabel: String,
     pub chart_split: String,
     pub new_window: String,
     pub chart_replay: String,
@@ -406,6 +449,8 @@ pub struct Keybinds {
     pub toggle_levels: String,
     pub toggle_volume_ma: String,
     pub toggle_volume_profile: String,
+    pub zen_mode: String,
+    pub indicators: String,
 }
 
 impl Default for Keybinds {
@@ -425,6 +470,46 @@ impl Default for Keybinds {
             draw_position: "'".into(),
             draw_avwap: "/".into(),
             draw_note: "`".into(),
+            draw_eraser: String::new(),
+            draw_channel: String::new(),
+            draw_vline: String::new(),
+            draw_hray: String::new(),
+            draw_arrow: String::new(),
+            draw_prange: String::new(),
+            draw_drange: String::new(),
+            draw_fibext: String::new(),
+            draw_pitchfork: String::new(),
+            draw_measuredmove: String::new(),
+            draw_vprofile: String::new(),
+            draw_arrowup: String::new(),
+            draw_arrowdown: String::new(),
+            draw_callout: String::new(),
+            draw_impulse: String::new(),
+            draw_corrective: String::new(),
+            draw_xabcd: String::new(),
+            draw_headshoulders: String::new(),
+            draw_gannfan: String::new(),
+            draw_fibfan: String::new(),
+            draw_fibtime: String::new(),
+            draw_ellipse: String::new(),
+            draw_polyline: String::new(),
+            draw_brush: String::new(),
+            draw_icon: String::new(),
+            draw_fibcircle: String::new(),
+            draw_fibarc: String::new(),
+            draw_fibchannel: String::new(),
+            draw_gannbox: String::new(),
+            draw_schiff: String::new(),
+            draw_modschiff: String::new(),
+            draw_trendangle: String::new(),
+            draw_infoline: String::new(),
+            draw_triangle: String::new(),
+            draw_arc: String::new(),
+            draw_curve: String::new(),
+            draw_abcd: String::new(),
+            draw_threedrives: String::new(),
+            draw_barspattern: String::new(),
+            draw_pricelabel: String::new(),
             chart_split: "j".into(),
             new_window: "=".into(),
             chart_replay: "y".into(),
@@ -456,6 +541,8 @@ impl Default for Keybinds {
             toggle_levels: "7".into(),
             toggle_volume_ma: "8".into(),
             toggle_volume_profile: "9".into(),
+            zen_mode: "F11".into(),
+            indicators: String::new(),
         }
     }
 }
@@ -575,7 +662,11 @@ impl Default for IndicatorConfig {
 pub struct IndicatorPreset {
     pub name: String,
     pub config: IndicatorConfig,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub extra: Option<serde_json::Value>,
 }
+
+pub const MAX_TEMPLATE_EXTRA: usize = 64 * 1024;
 
 pub fn validate_indicators(config: &IndicatorConfig, presets: &[IndicatorPreset]) -> Result<(), String> {
     if presets.len() > 50 { return Err("At most 50 indicator presets are allowed".into()); }
@@ -670,6 +761,12 @@ pub struct Settings {
     pub save_crash_reports: bool,
     #[serde(default = "seen_by_default")]
     pub tour_seen: bool,
+    pub tray_mode: crate::tray::TrayMode,
+    pub tray_rotate_secs: u64,
+    pub mini_ticker: bool,
+    pub mini_ticker_geometry: Option<Geometry>,
+    pub backup_schedule: crate::backup::Schedule,
+    pub paper_alpaca: bool,
 }
 
 fn seen_by_default() -> bool { true }
@@ -739,6 +836,12 @@ impl Default for Settings {
             recent_intervals: Vec::new(),
             save_crash_reports: false,
             tour_seen: false,
+            tray_mode: crate::tray::TrayMode::default(),
+            tray_rotate_secs: 10,
+            mini_ticker: false,
+            mini_ticker_geometry: None,
+            backup_schedule: crate::backup::Schedule::default(),
+            paper_alpaca: false,
         }
     }
 }
@@ -757,9 +860,14 @@ pub fn settings_path() -> PathBuf {
 
 impl Settings {
     pub fn save_indicator_preset(&mut self, name: &str) -> Result<(), String> {
+        self.save_indicator_template(name, None)
+    }
+
+    pub fn save_indicator_template(&mut self, name: &str, extra: Option<serde_json::Value>) -> Result<(), String> {
         let name = validate_preset_name(name)?;
+        if extra.as_ref().is_some_and(|x| !x.is_object() || x.to_string().len() > MAX_TEMPLATE_EXTRA) { return Err("Template studies must be an object of at most 64 KB".into()); }
         let mut presets = self.indicator_presets.clone();
-        let preset = IndicatorPreset { name: name.clone(), config: self.indicators.clone() };
+        let preset = IndicatorPreset { name: name.clone(), config: self.indicators.clone(), extra };
         if let Some(p) = presets.iter_mut().find(|p| p.name == name) { *p = preset; }
         else { presets.push(preset); }
         validate_indicators(&self.indicators, &presets)?;
@@ -770,6 +878,14 @@ impl Settings {
     pub fn delete_indicator_preset(&mut self, name: &str) -> Result<(), String> {
         let name = validate_preset_name(name)?;
         self.indicator_presets.retain(|p| p.name != name);
+        Ok(())
+    }
+
+    pub fn rename_indicator_preset(&mut self, from: &str, to: &str) -> Result<(), String> {
+        let (from, to) = (validate_preset_name(from)?, validate_preset_name(to)?);
+        if from != to && self.indicator_presets.iter().any(|p| p.name == to) { return Err(format!("A template named {to} already exists")); }
+        let preset = self.indicator_presets.iter_mut().find(|p| p.name == from).ok_or("No such template")?;
+        preset.name = to;
         Ok(())
     }
 
@@ -880,6 +996,25 @@ mod tests {
     }
 
     #[test]
+    fn indicator_templates_keep_studies_rename_and_load_old_presets() {
+        let old: Settings = serde_json::from_str(r#"{"indicator_presets":[{"name":"Old","config":{}}]}"#).unwrap();
+        assert_eq!(old.indicator_presets[0].extra, None);
+        assert!(!serde_json::to_string(&old).unwrap().contains("extra"));
+        let mut s = Settings::default();
+        let extra = serde_json::json!({ "studies": { "kama": true }, "settings": {}, "pine": { "1": false } });
+        s.save_indicator_template("Swing", Some(extra.clone())).unwrap();
+        assert_eq!(s.indicator_presets[0].extra, Some(extra));
+        assert!(s.save_indicator_template("Bad", Some(serde_json::json!([1]))).is_err());
+        assert!(s.save_indicator_template("Big", Some(serde_json::json!({ "x": "y".repeat(MAX_TEMPLATE_EXTRA) }))).is_err());
+        s.save_indicator_preset("Daily").unwrap();
+        assert!(s.rename_indicator_preset("Swing", "Daily").is_err());
+        assert!(s.rename_indicator_preset("Missing", "New").is_err());
+        s.rename_indicator_preset(" Swing ", "Weekly").unwrap();
+        assert_eq!(s.indicator_presets.iter().map(|p| p.name.as_str()).collect::<Vec<_>>(), ["Weekly", "Daily"]);
+        assert!(s.indicator_presets[0].extra.is_some());
+    }
+
+    #[test]
     fn indicator_presets_overwrite_delete_and_limits() {
         let mut s = Settings::default();
         s.save_indicator_preset("  Daily  ").unwrap();
@@ -919,6 +1054,13 @@ mod tests {
     }
 
     #[test]
+    fn chart_scale_reads_indexed() {
+        let s: Settings = serde_json::from_str(r#"{"chart_scale":"indexed"}"#).unwrap();
+        assert_eq!(s.chart_scale, ChartScale::Indexed);
+        assert_eq!(serde_json::to_value(ChartScale::Indexed).unwrap(), serde_json::json!("indexed"));
+    }
+
+    #[test]
     fn partial_file_fills_defaults() {
         let dir = tempfile::tempdir().unwrap();
         let p = dir.path().join("settings.json");
@@ -934,6 +1076,7 @@ mod tests {
         assert!(s.indicator_presets.is_empty());
         assert!(s.unload_on_minimize);
         assert!(!s.background_chart_alerts);
+        assert!(!s.paper_alpaca);
         assert!(s.groups.is_empty());
         assert!(s.screens.is_empty());
         assert!(s.auto_update);
@@ -985,6 +1128,7 @@ mod tests {
         assert_eq!(s.keybinds.draw_pen, "5");
         assert_eq!([&s.keybinds.draw_rect, &s.keybinds.draw_ray, &s.keybinds.draw_fib, &s.keybinds.draw_position, &s.keybinds.draw_avwap, &s.keybinds.draw_note], ["[", "]", ";", "'", "/", "`"]);
         assert_eq!(s.keybinds.chart_split, "j");
+        assert!(s.keybinds.draw_eraser.is_empty() && s.keybinds.draw_pricelabel.is_empty());
         assert_eq!(s.keybinds.new_window, "=");
         assert_eq!(s.keybinds.chart_replay, "y");
         assert_eq!(s.keybinds.practice, "q");
@@ -1000,6 +1144,8 @@ mod tests {
         assert_eq!(s.keybinds.next_group, "g");
         assert_eq!(s.keybinds.previous_symbol, "b");
         assert_eq!([&s.keybinds.toggle_opening_range, &s.keybinds.toggle_levels, &s.keybinds.toggle_volume_ma, &s.keybinds.toggle_volume_profile], ["6", "7", "8", "9"]);
+        assert_eq!(s.keybinds.zen_mode, "F11");
+        assert_eq!(s.keybinds.indicators, "");
         assert!(!s.dots.news);
         assert!(s.dots.earnings && s.dots.analysts);
     }
@@ -1303,6 +1449,13 @@ mod tests {
             assert!(validate_drawing_list(&[make(kind, 500)]).is_ok());
             assert!(validate_drawing_list(&[make(kind, 1)]).is_err());
             assert!(validate_drawing_list(&[make(kind, 501)]).is_err());
+        }
+        for (kind, n) in [("pricelabel", 1), ("fibcircle", 2), ("fibarc", 2), ("gannbox", 2), ("trendangle", 2), ("infoline", 2), ("fibchannel", 3), ("schiff", 3), ("modschiff", 3), ("triangle", 3), ("arc", 3), ("curve", 3), ("abcd", 4), ("threedrives", 6)] {
+            assert!(validate_drawing_list(&[make(kind, n)]).is_ok());
+            assert!(validate_drawing_list(&[make(kind, n + 1)]).is_err());
+        }
+        for (n, ok) in [(4, true), (480, true), (0, false), (2, false), (6, false), (484, false)] {
+            assert_eq!(validate_drawing_list(&[make("barspattern", n)]).is_ok(), ok);
         }
         let icon = Drawing { icon: "star".into(), ..make("icon", 1) };
         assert!(validate_drawing_list(std::slice::from_ref(&icon)).is_ok());

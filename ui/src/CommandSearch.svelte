@@ -1,13 +1,15 @@
 <script lang="ts">
   import { invoke } from "@tauri-apps/api/core";
-  import { onMount } from "svelte";
+  import { onMount, untrack } from "svelte";
   import type { SearchHit } from "./lib/types";
   import { backdrop, dialog } from "./lib/motion";
   import { MAX_RECENT } from "./lib/history";
   import { SEARCH_TYPES, exchangesOf, hitLabel, searchView, type SearchType } from "./lib/search";
   import { EXAMPLES, normalize, parse, searchable, type Command, type CommandRow } from "./lib/command";
+  import { chartLayouts } from "./lib/layoutStore.svelte";
 
-  let { recent, current, groups, onrun, onclose }: {
+  let { initial = "", recent, current, groups, onrun, onclose }: {
+    initial?: string;
     recent: string[];
     current: string;
     groups: string[];
@@ -15,7 +17,7 @@
     onclose: () => void;
   } = $props();
 
-  let q = $state("");
+  let q = $state(untrack(() => initial));
   let found = $state<SearchHit[]>([]);
   let searched = $state("");
   let type = $state<SearchType>("all");
@@ -29,7 +31,7 @@
   let list: HTMLUListElement | undefined = $state();
   let panel: HTMLDivElement | undefined = $state();
 
-  const parsed = $derived(parse(q, { symbol: current, groups }));
+  const parsed = $derived(parse(q, { symbol: current, groups, layouts: chartLayouts.list.map((l) => l.name) }));
   const remote = $derived(searchable(q, parsed));
   const results = $derived(remote && searched === normalize(q) ? found : []);
   const exchanges = $derived(exchangesOf(results));
@@ -55,6 +57,10 @@
     const before = document.activeElement;
     const root = panel;
     input?.focus();
+    if (q) {
+      input?.setSelectionRange(q.length, q.length);
+      onInput();
+    }
     return () => {
       clearTimeout(timer);
       seq++;

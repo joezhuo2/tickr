@@ -154,11 +154,11 @@ export function snapPrice(price: number, candle: Pick<Candle, "o" | "h" | "l" | 
 }
 
 export const POINT_COUNT: Partial<Record<Drawing["kind"], number>> = {
-  hline: 1, text: 1, avwap: 1, vline: 1, hray: 1, note: 1, arrowup: 1, arrowdown: 1, icon: 1,
+  hline: 1, text: 1, avwap: 1, vline: 1, hray: 1, note: 1, arrowup: 1, arrowdown: 1, icon: 1, pricelabel: 1,
   trend: 2, rect: 2, ray: 2, fib: 2, position: 2, arrow: 2, prange: 2, drange: 2, vprofile: 2, callout: 2,
-  gannfan: 2, fibfan: 2, fibtime: 2, ellipse: 2,
-  channel: 3, fibext: 3, pitchfork: 3, measuredmove: 3,
-  corrective: 4, xabcd: 5, headshoulders: 5, impulse: 6,
+  gannfan: 2, fibfan: 2, fibtime: 2, ellipse: 2, fibcircle: 2, fibarc: 2, gannbox: 2, trendangle: 2, infoline: 2, barspattern: 2,
+  channel: 3, fibext: 3, pitchfork: 3, measuredmove: 3, fibchannel: 3, schiff: 3, modschiff: 3, triangle: 3, arc: 3, curve: 3,
+  corrective: 4, abcd: 4, xabcd: 5, headshoulders: 5, impulse: 6, threedrives: 6,
 };
 
 export const FIB_EXT_RATIOS = [0, 0.618, 1, 1.618, 2.618];
@@ -267,6 +267,8 @@ export const SHAPE_LABELS: Partial<Record<Drawing["kind"], string[]>> = {
   corrective: ["0", "A", "B", "C"],
   xabcd: ["X", "A", "B", "C", "D"],
   headshoulders: ["LS", "", "H", "", "RS"],
+  abcd: ["A", "B", "C", "D"],
+  threedrives: ["0", "1", "A", "2", "B", "3"],
 };
 
 export function pointLabel(path: Pixel[], i: number, gap = 6): { x: number; y: number; above: boolean } {
@@ -276,13 +278,25 @@ export function pointLabel(path: Pixel[], i: number, gap = 6): { x: number; y: n
   return { x: p.x, y: above ? p.y - gap : p.y + gap, above };
 }
 
+const legRatio = (n: number, m: number) => (m ? Math.abs(n / m) : 0);
+
 export function harmonicRatios([x, a, b, c, d]: number[]): { from: number; to: number; label: string; ratio: number }[] {
-  const r = (n: number, m: number) => (m ? Math.abs(n / m) : 0);
+  const r = legRatio;
   return [
     { from: 0, to: 2, label: "AB/XA", ratio: r(b - a, a - x) },
     { from: 1, to: 3, label: "BC/AB", ratio: r(c - b, b - a) },
     { from: 2, to: 4, label: "CD/BC", ratio: r(d - c, c - b) },
     { from: 0, to: 4, label: "AD/XA", ratio: r(d - a, a - x) },
+  ];
+}
+
+export function patternRatios(kind: Drawing["kind"], prices: number[]): { from: number; to: number; label: string; ratio: number }[] {
+  if (kind === "xabcd") return harmonicRatios(prices);
+  if (kind !== "abcd") return [];
+  const [a, b, c, d] = prices;
+  return [
+    { from: 0, to: 2, label: "BC/AB", ratio: legRatio(c - b, b - a) },
+    { from: 1, to: 3, label: "CD/BC", ratio: legRatio(d - c, c - b) },
   ];
 }
 
@@ -330,6 +344,9 @@ export const DRAWING_NAMES: Record<Drawing["kind"], string> = {
   vprofile: "Volume profile", note: "Note", arrowup: "Arrow up", arrowdown: "Arrow down", callout: "Callout",
   impulse: "Elliott impulse (1-5)", corrective: "Elliott correction (A-B-C)", xabcd: "XABCD pattern", headshoulders: "Head and shoulders",
   gannfan: "Gann fan", fibfan: "Fib fan", fibtime: "Fib time zones", ellipse: "Ellipse", polyline: "Polyline", brush: "Brush", icon: "Icon",
+  fibcircle: "Fib circles", fibarc: "Fib arcs", fibchannel: "Fib channel", gannbox: "Gann box", schiff: "Schiff pitchfork",
+  modschiff: "Modified Schiff pitchfork", trendangle: "Trend angle", infoline: "Info line", triangle: "Triangle", arc: "Arc", curve: "Curve",
+  abcd: "ABCD pattern", threedrives: "Three drives pattern", barspattern: "Bars pattern", pricelabel: "Price label",
 };
 
 export function drawingSummary(d: Drawing): string {
@@ -338,6 +355,7 @@ export function drawingSummary(d: Drawing): string {
     return line.length > 40 ? `${line.slice(0, 39)}…` : line;
   }
   if (d.kind === "pen" || d.kind === "polyline" || d.kind === "brush") return `${d.points.length} points`;
+  if (d.kind === "barspattern") return `${d.points.length / 4} bars`;
   if (d.kind === "icon") return `${ICONS.find((i) => i.icon === d.icon)?.label ?? ""} ${num(d.points[0].price)}`.trim();
   const first = num(d.points[0].price);
   return d.points.length > 1 ? `${first} → ${num(d.points[d.points.length - 1].price)}` : first;

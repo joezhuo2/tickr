@@ -69,6 +69,11 @@ describe("pine settings model", () => {
     expect(items[5].tint).toBe(false);
   });
 
+  it("lists labels, lines and boxes as one switch each", () => {
+    const items = styleItems(runIndicator(SAMPLE, '//@version=6\nindicator("d", overlay=true)\nif barstate.islast\n    label.new(bar_index, close, "x")\n    box.new(bar_index - 5, high, bar_index, low)\n'));
+    expect(items.map((x) => [x.key, x.label, x.tint])).toEqual([["draw:label", "Labels", false], ["draw:box", "Boxes", false]]);
+  });
+
   it("reads visibility and tint overrides", () => {
     const styles = { "plot:0": { hidden: true }, "plot:1": { color: "#112233" } };
     expect([shown(styles, "plot:0"), shown(styles, "plot:1"), shown(styles, "bg")]).toEqual([false, true, true]);

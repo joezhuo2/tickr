@@ -1,20 +1,22 @@
 <script lang="ts">
   import { prefs } from "./lib/prefsStore.svelte";
-  import { rangeFor } from "./lib/scrollback";
-  import { invoke } from "@tauri-apps/api/core";
+  import { mergeOlder, olderWindow, rangeFor } from "./lib/scrollback";
   import { untrack } from "svelte";
   import ChartView from "./Chart.svelte";
   import ChartSkeleton from "./ChartSkeleton.svelte";
   import IntervalPicker from "./IntervalPicker.svelte";
   import Search from "./Search.svelte";
   import { aggregateChart } from "./lib/aggregate";
+  import { fetchChart as getChart, fetchOlder } from "./lib/chartFetch";
+  import type { ExtraPane } from "./lib/chartgrid";
   import { secondaryDefaults, type TimeWindow } from "./lib/chartsync";
   import { chartAt } from "./lib/replay";
   import { isIntraday } from "./lib/session";
-  import { RANGES, baseFor, validInterval, type Candle, type Chart, type ChartLayout, type ChartMode, type ChartScale, type ChartTimeZone, type Drawing, type RefreshMode } from "./lib/types";
+  import { RANGES, baseFor, validInterval, type Candle, type Chart, type ChartMode, type ChartScale, type ChartTimeZone, type Drawing, type RefreshMode } from "./lib/types";
 
   let {
     layout,
+    index = 0,
     mainSymbol,
     mainRange,
     mainInterval,
@@ -38,7 +40,8 @@
     onwindow,
     onlayout,
   }: {
-    layout: ChartLayout;
+    layout: ExtraPane;
+    index?: number;
     mainSymbol: string;
     mainRange: string;
     mainInterval: string;
@@ -60,8 +63,10 @@
     onhovertime?: (t: number | null) => void;
     linkedWindow?: TimeWindow | null;
     onwindow?: (w: TimeWindow) => void;
-    onlayout: (patch: Partial<ChartLayout>) => void;
+    onlayout: (patch: Partial<ExtraPane>) => void;
   } = $props();
+
+  const name = $derived(index ? `Chart ${index + 2}` : "Second chart");
 
   const symbol = $derived(layout.symbol || mainSymbol);
   const defaults = $derived(secondaryDefaults(mainRange, mainInterval));
@@ -76,18 +81,24 @@
   let at = 0;
   let seq = 0;
   const cache = new Map<string, { chart: Chart; at: number }>();
+  const older = new Map<string, Candle[]>();
+  const olderDone = new Set<string>();
+  let olderBusy = $state(false);
 
-  async function fetchChart(sym: string) {
-    const shown = interval;
-    const c = await invoke<Chart>("get_chart", { symbol: sym, range, interval: baseFor(shown, range) ?? shown, extended, secondary: true });
-    return aggregateChart(c, shown);
+  function fetchChart(sym: string) {
+    return getChart(sym, { range, interval: baseFor(interval, range) ?? interval, extended, secondary: true });
+  }
+
+  function withOlder(k: string, c: Chart): Chart {
+    const candles = mergeOlder(older.get(k) ?? [], c.candles);
+    return candles === c.candles ? c : { ...c, candles };
   }
 
   export async function load(force = false): Promise<string | undefined> {
     const mine = ++seq;
     const k = key;
     const hit = cache.get(k);
-    if (!force) chart = hit?.chart ?? null;
+    if (!force) chart = hit ? aggregateChart(hit.chart, interval) : null;
     error = null;
     if (hit && !force && Date.now() - hit.at < prefs.refresh_secs * 1000) {
       at = hit.at;
@@ -96,10 +107,10 @@
     }
     loading = true;
     try {
-      const c = await fetchChart(symbol);
+      const c = withOlder(k, await fetchChart(symbol));
       if (mine !== seq) return;
       cache.set(k, { chart: c, at: Date.now() });
-      chart = c;
+      chart = aggregateChart(c, interval);
       at = Date.now();
     } catch (e) {
       if (mine === seq && (!force || !chart)) error = String(e);
@@ -109,8 +120,36 @@
     }
   }
 
+  async function loadOlder() {
+    const k = key;
+    const base = cache.get(k)?.chart;
+    if (olderBusy || replayAt != null || !base?.candles.length || olderDone.has(k)) return;
+    const first = base.candles[0].t;
+    const w = base.candles.length < prefs.max_candles ? olderWindow(base.interval, first, base.candles[base.candles.length - 1].t) : null;
+    if (!w) return;
+    olderBusy = true;
+    try {
+      const add = (await fetchOlder(base.meta.symbol, { interval: base.interval, start: w.start, end: w.end, extended: base.extended ?? false })).filter((c) => c.t < first);
+      if (!add.length) {
+        olderDone.add(k);
+        return;
+      }
+      older.set(k, [...add, ...(older.get(k) ?? [])]);
+      const hit = cache.get(k);
+      if (!hit) return;
+      cache.set(k, { chart: withOlder(k, hit.chart), at: hit.at });
+      if (key === k) chart = aggregateChart(cache.get(k)!.chart, interval);
+    } catch {
+      olderDone.add(k);
+    } finally {
+      olderBusy = false;
+    }
+  }
+
   export function clearCache() {
     cache.clear();
+    older.clear();
+    olderDone.clear();
   }
 
   $effect(() => {
@@ -154,20 +193,20 @@
 <div class="second">
   <div class="head">
     <Search onpick={pick} {recent} current={symbol} />
-    <span class="sym" title={layout.symbol ? "Second chart symbol" : "Follows the main chart symbol"}>{symbol}</span>
+    <span class="sym" title={layout.symbol ? `${name} symbol` : "Follows the main chart symbol"}>{symbol}</span>
     {#if layout.symbol}
       <button class="follow" title="Follow the main chart symbol" aria-label="Follow the main chart symbol" onclick={() => onlayout({ symbol: "" })}>Follow</button>
     {/if}
-    <select aria-label="Second chart range" value={range} onchange={(e) => setRange(e.currentTarget.value)}>
+    <select aria-label="{name} range" value={range} onchange={(e) => setRange(e.currentTarget.value)}>
       {#each RANGES as r (r.id)}
         <option value={r.id}>{r.label}</option>
       {/each}
     </select>
-    <IntervalPicker label="Second chart interval" value={interval} recent={recentIntervals} onchange={chooseInterval} />
+    <IntervalPicker label="{name} interval" value={interval} recent={recentIntervals} onchange={chooseInterval} />
     {#if loading}<span class="spin" aria-label="Loading"></span>{/if}
   </div>
   {#if shown}
-    <ChartView {redrawKey} chart={shown} {mode} {scale} {shadeSessions} {timeZone} {drawings} {drawingBusy} {saveDrawings} {linkedTime} {onhovertime} {linkedWindow} {onwindow} replay={replayAt != null} />
+    <ChartView {redrawKey} chart={shown} {mode} {scale} {shadeSessions} {timeZone} {drawings} {drawingBusy} {saveDrawings} {linkedTime} {onhovertime} {linkedWindow} {onwindow} replay={replayAt != null} onolder={() => void loadOlder()} loadingOlder={olderBusy} />
   {:else if chart}
     <div class="msg">No {symbol} candles at the replay moment</div>
   {:else if error}
@@ -191,6 +230,7 @@
   .head {
     display: flex;
     align-items: center;
+    flex-wrap: wrap;
     gap: 6px;
     padding: 2px 0 4px;
   }

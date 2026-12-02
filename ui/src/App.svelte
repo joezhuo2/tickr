@@ -29,13 +29,22 @@
   import type { Command, Panel } from "./lib/command";
   import type { SettingEntry } from "./lib/settingsSearch";
   import { addedAlert } from "./lib/alerts";
-  import { studies, toggleStudy } from "./lib/studyStore.svelte";
+  import { changeSettings, setStudies, studies, studySettings, toggleStudy } from "./lib/studyStore.svelte";
+  import { panes as studyPanes, setPanes } from "./lib/paneStore.svelte";
+  import { STUDIES } from "./lib/studies";
+  import { cleanSetup, pineFlags, type ChartSetup } from "./lib/layouts";
+  import Layouts from "./Layouts.svelte";
+  import { hasAnalyzeLines, mergeAnalyze } from "./lib/analyzeMerge";
+  import Indicators from "./Indicators.svelte";
+  import { indicatorsPanel, openIndicators } from "./lib/indicatorStore.svelte";
   import { addCompare, compare, removeCompare } from "./lib/compareStore.svelte";
-  import SecondChart from "./SecondChart.svelte";
+  import ExtraChart from "./ExtraChart.svelte";
   import IntervalPicker from "./IntervalPicker.svelte";
   import { aggregateChart, withTick } from "./lib/aggregate";
   import { prefs, stream } from "./lib/prefsStore.svelte";
   import Settings from "./Settings.svelte";
+  import PineEditor from "./PineEditor.svelte";
+  import { pineEditor, pineScripts, setPineScripts } from "./lib/pineStore.svelte";
   import NotAvailable from "./NotAvailable.svelte";
   import { isDerivativeMarket } from "./lib/instrument";
   import Technicals from "./Technicals.svelte";
@@ -84,26 +93,32 @@
     type RatingChange,
     type StatSection,
     type WatchDates,
-    type WatchQuote,
   } from "./lib/types";
-  import { actionFor, bindKey, keyLabel, nextGroupTab, overlayFor, practiceAllows, replayAllows } from "./lib/keybinds";
+  import { actionFor, bindKey, keyLabel, moreToolFor, nextGroupTab, overlayFor, practiceAllows, replayAllows, typesToSearch } from "./lib/keybinds";
+  import { storeView, storedView, type SymbolView } from "./lib/symbolMemory";
   import ReplayBar from "./ReplayBar.svelte";
   import * as Replay from "./lib/replay";
+  import { fundamentalPoints } from "./lib/fundamentals";
+  import type { PriceAction } from "./lib/priceMenu";
   import PracticeView from "./Practice.svelte";
   import * as Practice from "./lib/practice";
   import * as Quiz from "./lib/quiz";
   import PaperView from "./Paper.svelte";
   import * as Paper from "./lib/paper";
+  import { brokerAvailable } from "./lib/broker";
   import BacktestView from "./Backtest.svelte";
   import { clockFor } from "./lib/strategy";
   import * as Backtest from "./lib/backtest";
   import { runPine, type PineInputs } from "./lib/pine";
   import { fullTime } from "./lib/format";
+  import { collectLocal } from "./lib/backupLocal";
+  import { shouldPoll } from "./lib/ticker";
   import { chartPatternKinds, overlayVisibility, shouldAnalyze, toggleOverlay } from "./lib/indicators";
   import { detectChartPatterns } from "./lib/chartPatterns";
   import { applyDisplay } from "./lib/display";
   import type { Theme, TextSize, Palette } from "./lib/types";
   import { refreshOutcome, type RefreshView } from "./lib/refresh";
+  import { nextOffsetChange } from "./lib/quiet";
   import { chartNote, chartSegment, chartTime, classifyChart, classifyQuote, delayLabel, localOffset, quoteNote, quoteSegment, quoteStatus, quoteTime, sourceName } from "./lib/freshness";
   import { backdrop, dialog, paneIn, sideIn } from "./lib/motion";
   import { displayOffset, isIntraday } from "./lib/session";
@@ -111,6 +126,9 @@
   import { DEFAULT_EVENT_FILTER, localDay, weekRange, type EventsTab } from "./lib/calendar";
   import { DEFAULT_WATCHLIST_COLUMNS, DEFAULT_WATCHLIST_SORT } from "./lib/watchlistSort";
   import type { TimeWindow } from "./lib/chartsync";
+  import { fetchChart, fetchOlder as olderBars } from "./lib/chartFetch";
+  import { comboQuote, isCombo, parseCombo } from "./lib/combo";
+  import { GRIDS, chartCount, extraPanes, fromLayout, gridOf, loadGrid, orientationOf, storeGrid, withPane, type ExtraPane, type GridState } from "./lib/chartgrid";
 
   // Injected before load, so the first frame already has real content.
   const reloaded = sessionStorage.getItem("tickr-reload-state") !== null;
@@ -168,8 +186,9 @@
   let chartTimeZone = $state<ChartTimeZone>("exchange");
   let layout = $state<ChartLayout>({ split: false, orientation: "side", sync_range: false, symbol: "", range: "", interval: "auto" });
   let layoutWrite = Promise.resolve();
-  let secondView: SecondChart | undefined = $state();
-  type Pane = "main" | "second";
+  let grid = $state<GridState>({ grid: "side", panes: [] });
+  let extraViews = $state<(ExtraChart | undefined)[]>([]);
+  type Pane = "main" | number;
   let syncHover = $state.raw<{ source: Pane; t: number } | null>(null);
   let syncWindow = $state.raw<{ source: Pane; w: TimeWindow } | null>(null);
   let hotkey = $state("");
@@ -181,6 +200,8 @@
   let tourOpen = $state(false);
   let alertsOpen = $state(false);
   let searchOpen = $state(false);
+  let searchText = $state("");
+  let zen = $state(false);
   let settingsJump = $state<SettingEntry | null>(null);
   let undoEntry = $state<UndoEntry | null>(null);
   let undoSeq = 0;
@@ -267,7 +288,21 @@
   let paperWrite = Promise.resolve();
   let paperError = $state<string | null>(null);
   let paperNotice = $state<string | null>(null);
+  let paperPrefill = $state<{ side: Paper.Side; kind: Paper.OrderKind; price: number } | null>(null);
+  $effect(() => {
+    if (view !== "paper") paperPrefill = null;
+  });
+
+  function chartPriceAction(a: PriceAction, price: number) {
+    if (a.id === "alert") {
+      invoke<PriceAlert[]>("add_alert", { symbol, kind: "price", direction: a.direction, level: price, recurring: false, cooldownMins: 15, regularOnly: false }).then((next) => (alerts = next), console.warn);
+    } else if (a.id === "order") {
+      view = "paper";
+      paperPrefill = { side: a.side, kind: a.kind, price };
+    }
+  }
   let paperBook = $state.raw<Paper.Book | null>(null);
+  let paperAlpaca = $state(false);
   let navigating = false;
   let picking = 0;
   let now = $state(Date.now() / 1000);
@@ -366,12 +401,14 @@
     mode = init.chart_mode;
     refreshMode = init.refresh_mode ?? "balanced";
     chartAlerts.background = init.background_chart_alerts ?? false;
+    paperAlpaca = init.paper_alpaca ?? false;
     stream.ms = init.stream_ms ?? 250;
     scale = init.chart_scale;
     chartExtended = init.chart_extended_hours ?? true;
     shadeSessions = init.chart_shade_sessions ?? true;
     chartTimeZone = init.chart_time_zone ?? "exchange";
     if (init.chart_layout) layout = persist ? init.chart_layout : { ...init.chart_layout, split: false };
+    grid = persist ? loadGrid(localStorage, layout) : fromLayout(layout);
     hotkey = init.hotkey;
     defaultHotkey = init.default_hotkey;
     hotkeyError = init.hotkey_error;
@@ -422,6 +459,7 @@
     textSize = init.text_size;
     palette = init.palette;
     chartAlerts.background = init.background_chart_alerts ?? false;
+    paperAlpaca = init.paper_alpaca ?? false;
     stream.ms = init.stream_ms ?? 250;
     watchlist = keep(watchlist, init.watchlist ?? []);
     groups = keep(groups, init.groups ?? []);
@@ -437,12 +475,13 @@
   }
 
   async function ownQuote(next: string): Promise<QuoteState> {
-    const [w] = await invoke<WatchQuote[]>("get_watch_quotes", { symbols: [next] });
-    if (!w?.quote) throw w?.error ?? `No quote for ${next}`;
-    return { quote: w.quote, error: null, updated_at: Date.now() / 1000 };
+    polledAt = Date.now();
+    return invoke<QuoteState>("chart_quote", { symbol: next });
   }
 
-  // shortcut: chart windows poll Yahoo every 15 s instead of joining the backend poller and stream, extend those to several symbols if windows need tick-level quotes
+  let liveAt = 0;
+  let polledAt = 0;
+
   async function pollOwn() {
     const sym = symbol;
     try {
@@ -459,10 +498,12 @@
   }
 
   function openWindow() {
-    if (symbol) invoke("open_chart_window", { symbol }).catch(console.warn);
+    if (symbol && !isCombo(symbol)) invoke("open_chart_window", { symbol }).catch(console.warn);
   }
 
-  const quote = $derived(qs.quote && qs.quote.symbol === symbol ? qs.quote : null);
+  const pair = $derived(isCombo(symbol));
+  const quote = $derived(pair ? (chart && chart.meta.symbol === symbol ? comboQuote(chart) : null) : qs.quote && qs.quote.symbol === symbol ? qs.quote : null);
+  const PAIR_BLOCKED: Record<string, string> = { news: "News", analysts: "Analyst ratings", earnings: "Earnings", stats: "Stats and financials", options: "Options", ownership: "Ownership data" };
 
   const shownChart = $derived(chart && chart.meta.symbol.toUpperCase() === symbol.toUpperCase() ? chart : null);
   const offset = $derived(localOffset(now));
@@ -473,16 +514,16 @@
       : null,
   );
   const status = $derived(
-    quoteStatus({ hasQuote: !!quote, error: qs.error, reading: quoteReading, session: quote?.session ?? null, delay: quote?.delay_secs, now, offset }),
+    quoteStatus({ hasQuote: !!quote, error: pair ? null : qs.error, reading: quoteReading, session: quote?.session ?? null, delay: quote?.delay_secs, now, offset }),
   );
   const quoteStale = $derived(
-    quote ? quoteNote(quoteReading, now, offset, { source: quote.source, error: qs.error, stream: dataProvider.stream.kind, delay: quote.delay_secs }) : null,
+    quote ? quoteNote(quoteReading, now, offset, { source: quote.source, error: pair ? null : qs.error, stream: dataProvider.stream.kind, delay: quote.delay_secs }) : null,
   );
   const chartStale = $derived(
     shownChart
       ? chartNote(chartReading, shownChart.interval, now, offset, {
           source: shownChart.source,
-          error: qs.error,
+          error: pair ? null : qs.error,
           stream: dataProvider.stream.kind,
           lowPower: refreshMode === "low_power",
           delay: shownChart.delay_secs,
@@ -532,7 +573,7 @@
     if (!w) return false;
     olderBusy = true;
     try {
-      const older = await invoke<Candle[]>("get_older", { symbol: base.meta.symbol, interval: base.interval, start: w.start, end: w.end, extended: base.extended ?? false });
+      const older = await olderBars(base.meta.symbol, { interval: base.interval, start: w.start, end: w.end, extended: base.extended ?? false });
       const add = older.filter((k) => k.t < first);
       if (!add.length) {
         olderDone.add(key);
@@ -572,7 +613,7 @@
     }
     loading = true;
     try {
-      const c = await invoke<Chart>("get_chart", { symbol, range, interval: baseFor(interval, range) ?? interval, extended: chartExtended });
+      const c = await fetchChart(symbol, { range, interval: baseFor(interval, range) ?? interval, extended: chartExtended });
       if (mine !== chartSeq) return;
       const merged = withOlder(key, c);
       cache.set(key, { chart: merged, at: Date.now() });
@@ -1166,6 +1207,10 @@
     paperError = null;
     paperNotice = null;
     if (!account) return false;
+    if (isCombo(req.symbol)) {
+      paperError = "Paper trading needs one real symbol, not a spread or ratio";
+      return false;
+    }
     let r: Paper.Outcome;
     if (replay) {
       if (req.kind === "market" && paperMarketBlock) {
@@ -1181,7 +1226,7 @@
       }
       r = Paper.marketOrder(account, req.symbol, req.side, req.qty, quote.price, quoteTime(quote) ?? quote.market_time, req.bracket ?? null);
     } else {
-      r = Paper.placeOrder(account, req, quote ? (quoteTime(quote) ?? quote.market_time) : 0);
+      r = Paper.placeOrder(account, req, quote ? (quoteTime(quote) ?? quote.market_time) : 0, quote?.price ?? null);
     }
     if (!r.ok) {
       paperError = r.error;
@@ -1189,7 +1234,7 @@
     }
     setPaperAccount(r.account);
     if (r.fill) paperNotice = `Simulated ${r.fill.side} ${r.fill.qty} ${r.fill.symbol} filled at ${r.fill.price.toFixed(2)}`;
-    else if (r.order) paperNotice = r.order.kind === "market" ? "Simulated market order queued for the next bar's open" : `Simulated ${r.order.kind} order placed`;
+    else if (r.order) paperNotice = r.order.kind === "market" ? "Simulated market order queued for the next bar's open" : `Simulated ${Paper.KIND_LABEL[r.order.kind].toLowerCase()} order placed`;
     return true;
   }
 
@@ -1257,9 +1302,9 @@
       const t = quoteTime(q);
       if (t == null) return;
       const r = Paper.processPrice(paper, q.symbol, q.price, t);
-      if (!r.events.length) return;
+      if (r.account === paper) return;
       savePaper(r.account);
-      if (!replay) paperNotice = paperEventText(r.events);
+      if (!replay && r.events.length) paperNotice = paperEventText(r.events);
     });
   });
 
@@ -1359,6 +1404,7 @@
       ? displayOffset(techAnalysis.as_of, chartTimeZone, { timezone: mainChart.meta.timezone, gmtoffset: mainChart.meta.gmtoffset }, techAnalysis.interval)
       : (mainChart?.meta.gmtoffset ?? 0),
   );
+  const chartFundamentals = $derived(practice ? [] : Replay.known(fundamentalPoints(earnings), (p) => p.t, replayCutoff));
   const chartEarnings = $derived(dots.earnings && !practice ? (replay ? Replay.known(earnings?.history ?? [], (e) => e.reported, replayCutoff) : earnings?.history) : []);
   const chartRatings = $derived(dots.analysts && !practice ? (replay ? Replay.known(ratingChanges, (r) => r.date, replayCutoff) : ratingChanges) : []);
   const chartNews = $derived(dots.news && !practice ? (replay ? Replay.known(news ?? [], (a) => a.published, replayCutoff) : news) : []);
@@ -1397,6 +1443,22 @@
     backtestBusy = false;
   }
 
+  async function backtestBarsFor(sym: string, from: string, to: string): Promise<Candle[]> {
+    const base = cache.get(cacheKey())?.chart;
+    if (!base) throw new Error("No chart loaded");
+    const own = sym === base.meta.symbol ? base.candles : [];
+    const span = from || to ? Backtest.dateWindow(from, to, base.meta.gmtoffset) : { start: base.candles[0]?.t ?? 0, end: (base.candles[base.candles.length - 1]?.t ?? 0) + 1 };
+    const w = { start: span.start, end: Math.min(span.end, Math.floor(Date.now() / 1000) + 86_400) };
+    let bars: Candle[] = [];
+    try {
+      bars = await invoke<Candle[]>("get_bars", { symbol: sym, interval: base.interval, start: w.start, end: w.end, extended: base.extended ?? false });
+    } catch (e) {
+      if (!own.length) throw e;
+    }
+    const candles = Backtest.mergeBars(bars ?? [], own, w.start, w.end);
+    return aggregateChart({ ...base, meta: { ...base.meta, symbol: sym }, candles }, interval).candles;
+  }
+
   $effect(() => {
     const key = backtestKey;
     if (!key || view !== "backtest" || replay || !chart || loading) return;
@@ -1407,7 +1469,7 @@
 
   function analyzeArgs(shown: Chart | null) {
     const custom = isCustom(interval) && shown?.interval === interval;
-    return { symbol, range, interval: baseFor(interval, range) ?? interval, extended: chartExtended, candles: custom || olderKept.has(cacheKey()) ? shown?.candles : undefined };
+    return { symbol, range, interval: baseFor(interval, range) ?? interval, extended: chartExtended, candles: custom || pair || olderKept.has(cacheKey()) ? shown?.candles : undefined };
   }
 
   /** Runs the local technical analysis on the chart on screen. */
@@ -1459,13 +1521,29 @@
     if (chart && !loading && shouldAnalyze(!!analysis, indicators.keep_analysis)) void runAnalysis(true);
   }
 
-  async function savePreset(name: string) {
-    indicatorPresets = await invoke<IndicatorPreset[]>("save_indicator_preset", { name });
+  async function savePreset(name: string, extra: IndicatorPreset["extra"]) {
+    indicatorPresets = await invoke<IndicatorPreset[]>("save_indicator_preset", { name, extra });
   }
 
   async function deletePreset(name: string) {
     indicatorPresets = await invoke<IndicatorPreset[]>("delete_indicator_preset", { name });
   }
+
+  async function renamePreset(from: string, to: string) {
+    indicatorPresets = await invoke<IndicatorPreset[]>("rename_indicator_preset", { from, to });
+  }
+
+  let mergingAnalyze = false;
+  $effect(() => {
+    const c = indicators;
+    if (!c || !hasAnalyzeLines(c) || mergingAnalyze) return;
+    untrack(() => {
+      mergingAnalyze = true;
+      const m = mergeAnalyze(c, $state.snapshot(studies), $state.snapshot(studySettings));
+      setStudies(m.on, m.settings);
+      saveIndicators(m.config).catch(console.warn).finally(() => (mergingAnalyze = false));
+    });
+  });
 
   async function pickSymbol(next: string): Promise<string | null> {
     if (navigating) return "Still switching symbol";
@@ -1495,28 +1573,46 @@
 
   async function switchSymbol(next: string): Promise<string | null> {
     try {
-      qs = persist ? await invoke<QuoteState>("set_symbol", { symbol: next }) : await ownQuote(next);
+      const combo = parseCombo(next);
+      const text = next.trim().toUpperCase().replace(/\s+/g, "");
+      let both = combo?.op === "/";
+      if (!both) {
+        try {
+          qs = persist ? await invoke<QuoteState>("set_symbol", { symbol: next }) : await ownQuote(next);
+        } catch (e) {
+          if (!combo) throw e;
+          await fetchChart(text, { range, interval: baseFor(interval, range) ?? interval, extended: chartExtended });
+          if (!isCombo(text)) throw e;
+          both = true;
+        }
+      }
       exitReplay();
-      symbol = qs.quote?.symbol ?? next.toUpperCase();
+      symbol = both ? text : (qs.quote?.symbol ?? next.toUpperCase());
       recent = pushRecent(recent, symbol);
+      const remembered = prefs.symbol_memory ? storedView(localStorage, symbol) : null;
+      if (remembered) restoreView(remembered);
       clearAnalysis();
       logo = undefined;
       loadChart();
       analyst = undefined;
-      loadLogo();
-      loadAnalyst();
       earnings = undefined;
-      loadEarnings();
       ratingChanges = [];
-      loadRatingChanges();
       stats = undefined;
-      loadStats();
       financials = undefined;
       financialsSym = "";
       financialsError = null;
+      options = undefined;
+      if (both) {
+        news = [];
+        return null;
+      }
+      loadLogo();
+      loadAnalyst();
+      loadEarnings();
+      loadRatingChanges();
+      loadStats();
       if (view === "stats") loadFinancials();
       loadNews();
-      options = undefined;
       if (view === "options") loadOptions();
       return null;
     } catch (e) {
@@ -1572,6 +1668,7 @@
   }
 
   function toggleWatched(next: string) {
+    if (isCombo(next) && !watchlist.includes(next)) return;
     saveWatchlist(watchlist.includes(next) ? watchlist.filter((s) => s !== next) : [...watchlist, next]);
   }
 
@@ -1598,19 +1695,35 @@
   function changeInterval(next: string) {
     if (next === interval) return;
     if (practice) exitReplay();
+    applyInterval(next);
+    clearAnalysis();
+    loadChart(true, false, !!replay);
+  }
+
+  function restoreView(v: SymbolView) {
+    if (v.mode !== mode) {
+      mode = v.mode;
+      if (persist) invoke("set_chart_mode", { mode: v.mode }).catch(console.warn);
+    }
+    if (v.interval !== interval) applyInterval(v.interval);
+  }
+
+  $effect(() => {
+    if (prefs.symbol_memory && symbol && !practice && !replay) storeView(localStorage, symbol, { interval, mode });
+  });
+
+  function applyInterval(next: string) {
     const r = Scrollback.rangeFor(range, next);
     const moved = r !== range;
     range = r;
     interval = validInterval(range, next);
     const saved = interval;
     if (isCustom(saved)) recentIntervals = pushRecent(recentIntervals, saved);
-    clearAnalysis();
     if (persist)
       chartSettingsWrite = chartSettingsWrite
         .then(() => (moved ? invoke<void>("set_range", { range: r }) : undefined))
         .then(() => invoke<void>("set_interval", { interval: saved }))
         .catch(console.warn);
-    loadChart(true, false, !!replay);
   }
 
   async function loadMarket(manual = false) {
@@ -1721,6 +1834,8 @@
     }
   }
 
+  const keyTip = (label: string, key: string) => (key ? `${label} (${keyLabel(key)})` : label);
+
   function toggleOptions() {
     view = view === "options" ? "chart" : "options";
     if (view === "options") loadOptions();
@@ -1749,9 +1864,9 @@
     if (persist) invoke("refresh_quote").catch((e) => finishQuote?.(String(e)));
     else void pollOwn();
     const chartDone = loadChart(true, true);
-    void secondView?.load(true);
+    for (const v of extraViews) void v?.load(true);
     let panelDone: Promise<string | void>;
-    switch (activeView) {
+    switch (pair && activeView in PAIR_BLOCKED ? "chart" : activeView) {
       case "news": panelDone = newsScope === "symbol" ? loadNews(true) : loadFeed(newsScope, [...feedSymbols], true); break;
       case "earnings": panelDone = loadEarnings(true); break;
       case "stats": panelDone = Promise.all([loadStats(true), loadFinancials(true)]).then(([a, b]) => a ?? b); break;
@@ -1803,12 +1918,64 @@
     if (persist) layoutWrite = layoutWrite.then(() => invoke<ChartLayout>("set_chart_layout", { layout: next })).then(() => undefined, console.warn);
   }
 
+  function saveGrid(next: GridState) {
+    grid = next;
+    if (persist) storeGrid(localStorage, next);
+  }
+
+  function chooseGrid(id: string) {
+    saveGrid({ ...grid, grid: id });
+    saveLayout({ split: true, orientation: orientationOf(id) });
+  }
+
+  function savePane(i: number, patch: Partial<ExtraPane>) {
+    if (patch.interval && isCustom(patch.interval)) recentIntervals = pushRecent(recentIntervals, patch.interval);
+    saveGrid(withPane(grid, i, patch));
+  }
+
+  let layoutsView: Layouts | undefined = $state();
+
+  function captureSetup(): ChartSetup {
+    return cleanSetup({
+      symbol,
+      range,
+      interval,
+      mode,
+      studies: $state.snapshot(studies),
+      study_settings: $state.snapshot(studySettings),
+      panes: $state.snapshot(studyPanes),
+      split: layout.split,
+      sync_range: layout.sync_range,
+      grid: $state.snapshot(grid),
+      pine_on: pineScripts.list.filter((s) => s.on).map((s) => s.id),
+    })!;
+  }
+
+  async function applySetup(s: ChartSetup): Promise<string | null> {
+    if (practice) return "Exit practice first";
+    if (s.symbol !== symbol) {
+      const error = await pickSymbol(s.symbol);
+      if (error) return error;
+    }
+    setRange(s.range);
+    changeInterval(s.interval);
+    if (s.mode !== mode) setMode(s.mode);
+    view = "chart";
+    for (const st of STUDIES) if (studies[st.id] !== (s.studies[st.id] === true)) toggleStudy(st.id, s.studies[st.id] === true);
+    changeSettings((x) => Object.assign(x, structuredClone(s.study_settings)));
+    setPanes(structuredClone(s.panes));
+    setPineScripts(pineFlags(pineScripts.list, s.pine_on));
+    saveGrid(structuredClone(s.grid));
+    saveLayout({ split: s.split, sync_range: s.sync_range, orientation: orientationOf(s.grid.grid) });
+    return null;
+  }
+
   function hoverFrom(source: Pane, t: number | null) {
     if (t != null) syncHover = { source, t };
     else if (syncHover?.source === source) syncHover = null;
   }
 
-  const DOCKABLE = new Set(["watchlist", "analysts", "earnings", "stats", "market", "events", "options", "ownership", "news"]);
+  const DOCKABLE = new Set(["technicals", "watchlist", "analysts", "earnings", "stats", "market", "events", "options", "ownership", "news"]);
   const DOCK_MIN = 280;
 
   function stored(key: string): string | null {
@@ -1824,6 +1991,10 @@
   let dockDrag: { x: number; w: number } | null = null;
   const docked = $derived(dockOn && DOCKABLE.has(view));
   const showSecond = $derived(split && view === "chart");
+  const gridDef = $derived(gridOf(grid.grid));
+  const manyCharts = $derived(view === "chart" && layout.split && chartCount(gridDef) > 2);
+  const shownPanes = $derived(showSecond ? extraPanes(grid, chartCount(gridDef)) : []);
+  const gridStyle = $derived(shownPanes.length > 1 ? `grid-template-columns: repeat(${gridDef.cols}, minmax(0, 1fr)); grid-template-rows: repeat(${gridDef.rows}, minmax(0, 1fr)); --main-rows: ${gridDef.mainRows}` : undefined);
 
   function toggleDock() {
     dockOn = !dockOn;
@@ -1915,6 +2086,7 @@
         return symbol === before.symbol && range === before.range && interval === before.interval ? null : () => restoreChart(before);
       }
       case "alert": {
+        if (isCombo(c.symbol)) return "Price alerts need one real symbol, not a spread or ratio";
         const before = alerts;
         try {
           alerts = await invoke<PriceAlert[]>("add_alert", { symbol: c.symbol, kind: c.alert, direction: c.direction, level: c.level, recurring: false, cooldownMins: 15, regularOnly: false });
@@ -1925,6 +2097,7 @@
         return added ? async () => (alerts = await invoke<PriceAlert[]>("delete_alert", { id: added.id })) : null;
       }
       case "chart_alert": {
+        if (isCombo(c.symbol)) return "Indicator alerts need one real symbol, not a spread or ratio";
         const r = addChartAlert(c.symbol, chart?.interval ?? "", c.expr, c.expr, null);
         if ("error" in r) return r.error;
         return () => setChartAlerts(chartAlerts.list.filter((a) => a.id !== r.id));
@@ -1943,12 +2116,18 @@
         else if (c.action === "practice") {
           if (!practiceOpen) togglePractice();
         } else if (c.action === "second_chart") toggleSplit();
+        else if (c.action === "layouts") layoutsView?.show();
         else if (c.action === "new_window") {
           if (replay) return "Exit bar replay first";
           openWindow();
         } else if (c.action === "analyze") {
           await showChart();
           if (!analyzing) void runAnalysis();
+        } else if (c.action === "zen") setZen(!zen);
+        else if (c.action === "indicators") openIndicators();
+        else if (c.action === "save_image") {
+          const shown = await showChart();
+          if (!shown?.saveImage()) return "Load a chart first";
         }
         return null;
       case "replay":
@@ -1959,6 +2138,12 @@
         }
         if (c.date) restartReplay(c.date);
         return null;
+      case "layout": {
+        if (practice) return "Exit practice first";
+        const before = captureSetup();
+        const error = c.save ? (layoutsView?.save(c.name) ?? "Layouts are not available") : await (layoutsView?.load(c.name) ?? "Layouts are not available");
+        return error ?? (c.save ? null : () => applySetup(before));
+      }
       case "mode": {
         const before = mode;
         if (before === c.mode) return null;
@@ -1995,6 +2180,7 @@
         return () => saveChartExtended(before);
       }
       case "watch": {
+        if (c.on && isCombo(c.symbol)) return "The watchlist needs real symbols, not a spread or ratio";
         if (watchlist.includes(c.symbol) === c.on) return null;
         const undo = watchSnapshot();
         await saveWatchlist(c.on ? [...watchlist, c.symbol] : watchlist.filter((s) => s !== c.symbol));
@@ -2080,6 +2266,12 @@
     return null;
   }
 
+  function setZen(on: boolean) {
+    zen = on;
+    if (on) view = "chart";
+    getCurrentWindow().setFullscreen(on).catch(console.warn);
+  }
+
   function setMode(m: ChartMode) {
     if (view !== "technicals" && view !== "paper" && view !== "backtest") view = "chart";
     mode = m;
@@ -2087,7 +2279,15 @@
   }
 
   async function onKey(e: KeyboardEvent) {
-    if (!ready || settingsOpen || tourOpen || e.defaultPrevented) return;
+    if (!ready || settingsOpen || tourOpen || pineEditor.open || indicatorsPanel.open) return;
+    const typing = e.target instanceof Element && !!e.target.closest("input, textarea, select, [contenteditable]");
+    // The chart marks Esc handled when it only clears its crosshair, so zen checks before defaultPrevented.
+    if (zen && e.key === "Escape" && !searchOpen && !alertsOpen && !typing && !e.ctrlKey && !e.altKey && !e.metaKey) {
+      e.preventDefault();
+      setZen(false);
+      return;
+    }
+    if (e.defaultPrevented) return;
     if ((e.ctrlKey || e.metaKey) && !e.altKey && !e.shiftKey && e.key.toLowerCase() === "k") {
       e.preventDefault();
       if (!e.repeat && !practice) searchOpen = !searchOpen;
@@ -2099,7 +2299,7 @@
       alertsOpen = false;
       return;
     }
-    if (e.target instanceof Element && e.target.closest("input, textarea, select, [contenteditable]")) return;
+    if (typing) return;
     if (e.altKey && !e.ctrlKey && !e.metaKey && !e.shiftKey && (e.key === "ArrowLeft" || e.key === "ArrowRight")) {
       e.preventDefault();
       if (!e.repeat) navigate(e.key === "ArrowLeft" ? goBack : goForward);
@@ -2131,6 +2331,14 @@
     }
     const key = bindKey(e);
     const action = key && actionFor(keybinds, key);
+    if (!action && !practice && !e.repeat && CHART_VIEWS.includes(view) && typesToSearch(keybinds, e)) {
+      e.preventDefault();
+      searchText = e.key;
+      searchOpen = true;
+      await tick();
+      searchText = "";
+      return;
+    }
     if (!action || (practice ? !practiceAllows(action) : replay && !replayAllows(action))) return;
     e.preventDefault();
     switch (action) {
@@ -2159,7 +2367,7 @@
         setMode(nextMode(mode));
         break;
       case "chart_scale":
-        setScale(scale === "linear" ? "log" : scale === "log" ? "percent" : "linear");
+        setScale(scale === "linear" ? "log" : scale === "log" ? "percent" : scale === "percent" ? "indexed" : "linear");
         break;
       case "chart_interval":
         changeInterval(nextInterval(range, interval, recentIntervals));
@@ -2170,6 +2378,8 @@
       case "new_window":
         if (!e.repeat) openWindow();
         break;
+      default:
+        if (!moreToolFor(action)) break;
       case "draw_level":
       case "draw_trend":
       case "draw_text":
@@ -2185,7 +2395,7 @@
         if (view !== "chart" && view !== "technicals" && view !== "paper" && view !== "backtest") view = "chart";
         await tick();
         const tools = { draw_level: "hline", draw_trend: "trend", draw_text: "text", draw_ruler: "ruler", draw_pen: "pen", draw_rect: "rect", draw_ray: "ray", draw_fib: "fib", draw_position: "position", draw_avwap: "avwap", draw_note: "note" } as const;
-        chartView?.drawTool(tools[action]);
+        chartView?.drawTool(action in tools ? tools[action as keyof typeof tools] : moreToolFor(action)!);
         break;
       }
       case "refresh":
@@ -2251,6 +2461,12 @@
       case "search":
         if (!e.repeat) searchOpen = true;
         break;
+      case "zen_mode":
+        if (!e.repeat) setZen(!zen);
+        break;
+      case "indicators":
+        if (!e.repeat) openIndicators();
+        break;
       case "previous_symbol":
         if (!e.repeat) navigate(previous);
         break;
@@ -2273,17 +2489,29 @@
       if (refreshMode === "low_power" && !document.hidden) refreshChart();
     };
     document.addEventListener("visibilitychange", onVisible);
-    invoke("set_utc_offset", { mins: -new Date().getTimezoneOffset() }).catch(console.warn);
+    let sentOffset: number | null = null;
+    const syncOffset = () => {
+      const t = Date.now() / 1000;
+      const mins = localOffset(t) / 60;
+      if (mins === sentOffset) return;
+      sentOffset = mins;
+      invoke("set_utc_offset", { mins, next: nextOffsetChange(t, (x) => localOffset(x) / 60) }).catch(console.warn);
+    };
+    syncOffset();
     if (!boot) invoke<Init>("get_init").then(apply);
     const un = listen<QuoteState>("quote", (e) => {
       if (!persist && e.payload.quote?.symbol !== symbol) return;
+      if (!persist && e.payload.quote?.delay_secs === 0) liveAt = Date.now();
       qs = e.payload;
       finishQuote?.(e.payload.error ?? undefined);
       tickChart();
       // Keep intraday-candle charts (1D, 5D, 1M) current; daily ones barely move.
       refreshChart();
     });
-    const tick = setInterval(() => (now = Date.now() / 1000), 15_000);
+    const tick = setInterval(() => {
+      now = Date.now() / 1000;
+      syncOffset();
+    }, 15_000);
     const unProvider = listen<DataProvider>("data-provider", (e) => {
       dataProvider = e.payload;
       exitReplay();
@@ -2293,8 +2521,10 @@
       olderDone.clear();
       clearAnalysis();
       void loadChart(true);
-      secondView?.clearCache();
-      void secondView?.load(true);
+      for (const v of extraViews) {
+        v?.clearCache();
+        void v?.load(true);
+      }
     });
     const unStream = listen<StreamStatus>("stream-status", (e) => (dataProvider.stream = e.payload));
     invoke<DataProvider>("get_data_provider").then((c) => (dataProvider = c)).catch(console.warn);
@@ -2303,9 +2533,26 @@
     const onFocus = () => invoke<Init>("get_init").then(syncShared).catch(console.warn);
     window.addEventListener("focus", onFocus);
     const poll = persist ? undefined : setInterval(() => {
-      if (refreshMode !== "low_power" || !document.hidden) void pollOwn();
+      if ((refreshMode !== "low_power" || !document.hidden) && shouldPoll(dataProvider.stream?.kind === "live", liveAt, polledAt, Date.now())) void pollOwn();
     }, 15_000);
+    const unChartQuote = persist ? undefined : listen<QuoteState>("chart-quote", (e) => {
+      if (e.payload.quote?.symbol !== symbol) return;
+      liveAt = Date.now();
+      qs = e.payload;
+      tickChart();
+      refreshChart();
+    });
+    const unTraySymbol = persist ? listen<string>("tray-symbol", (e) => { if (e.payload !== symbol) void pickSymbol(e.payload); }) : undefined;
+    const saveLocal = () => { if (persist) invoke("set_backup_local", { local: collectLocal(localStorage) }).catch(console.warn); };
+    const onHidden = () => { if (document.hidden) saveLocal(); };
+    saveLocal();
+    document.addEventListener("visibilitychange", onHidden);
+    window.addEventListener("blur", saveLocal);
     return () => {
+      unChartQuote?.then((f) => f());
+      unTraySymbol?.then((f) => f());
+      document.removeEventListener("visibilitychange", onHidden);
+      window.removeEventListener("blur", saveLocal);
       stopChartAlerts();
       window.removeEventListener("focus", onFocus);
       clearInterval(poll);
@@ -2324,7 +2571,7 @@
 <svelte:window onkeydown={onKey} />
 
 {#if ready}
-  <div class="app">
+  <div class="app" class:zen>
     <main>
       {#if leftOn}
       <div class="left-wrap" transition:sideIn>
@@ -2387,21 +2634,6 @@
             </button>
           </div>
           <div class="views">
-            <div class="seg">
-              <button class:on={view === "options"} aria-pressed={view === "options"} disabled={!!replay} onclick={toggleOptions}>Options</button>
-            </div>
-            <div class="seg">
-              <button class:on={view === "ownership"} aria-pressed={view === "ownership"} disabled={!!replay} onclick={() => (view = view === "ownership" ? "chart" : "ownership")}>Ownership</button>
-            </div>
-            <div class="seg">
-              <button class:on={view === "market"} aria-pressed={view === "market"} disabled={!!replay} onclick={toggleMarket}>Market</button>
-            </div>
-            <div class="seg">
-              <button class:on={view === "events"} aria-pressed={view === "events"} disabled={!!replay} onclick={toggleEvents}>Events</button>
-            </div>
-            <div class="seg">
-              <button class:on={view === "news"} aria-pressed={view === "news"} disabled={!!replay} onclick={toggleNews}>News</button>
-            </div>
             {#if !docked && DOCKABLE.has(view)}
               <div class="seg">
                 <button class="icon" aria-pressed={false} aria-label="Dock" title="Keep the chart beside the watchlist and panels" onclick={toggleDock}>
@@ -2433,6 +2665,7 @@
                 <option value="linear">Lin</option>
                 <option value="log">Log</option>
                 <option value="percent">%</option>
+                <option value="indexed" title="Indexed to 100 at the first visible candle">100</option>
               </select>
             </div>
           </div>
@@ -2447,32 +2680,48 @@
             {/each}
           </div>
           <IntervalPicker label="Candle interval" value={interval} recent={recentIntervals} disabled={!!practice} onchange={changeInterval} />
-          {#if range === "1d"}
-            <div class="seg" role="group" aria-label="Extended hours">
-              <button class:on={chartExtended} aria-pressed={chartExtended} title="Show pre-market and after-hours candles" disabled={!!practice} onclick={() => saveChartExtended(!chartExtended)}>Ext</button>
-            </div>
-          {/if}
-          <div class="seg" role="tablist" aria-label="Panels">
-            <button class="icon" role="tab" aria-label="Technicals" aria-selected={view === "technicals"} class:on={view === "technicals"} title={`Technicals (${keyLabel(keybinds.technicals)})`} onclick={() => (view = view === "technicals" ? "chart" : "technicals")}>
+          <div class="seg" role="group" aria-label="Panels and modes">
+            <button class="icon" aria-label="Indicators" aria-pressed={indicatorsPanel.open} title={keyTip("Indicators, studies, Pine scripts and templates", keybinds.indicators)} disabled={!!practice} onclick={() => openIndicators()}>
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 20c2 0 2.5-1.5 3-4l1.6-8.5C12 5 13 4 15 4M7 11h7M14 13l6 6M20 13l-6 6" /></svg>
+            </button>
+            <button class="icon" aria-label="Technicals" aria-pressed={view === "technicals"} class:on={view === "technicals"} title={`Technicals (${keyLabel(keybinds.technicals)})`} onclick={() => (view = view === "technicals" ? "chart" : "technicals")}>
               <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 20h18M4 16l4-6 4 3 4-7 4 4" /></svg>
             </button>
-            <button class="icon" role="tab" aria-label="Analysts" aria-selected={view === "analysts"} class:on={view === "analysts"} title={`Analysts (${keyLabel(keybinds.analysts)})`} disabled={!!replay} onclick={() => (view = view === "analysts" ? "chart" : "analysts")}>
+            <button class="icon" aria-label="Analysts" aria-pressed={view === "analysts"} class:on={view === "analysts"} title={`Analysts (${keyLabel(keybinds.analysts)})`} disabled={!!replay} onclick={() => (view = view === "analysts" ? "chart" : "analysts")}>
               <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="8" /><circle cx="12" cy="12" r="3.5" /><path d="M12 12l8-8" /></svg>
             </button>
-            <button class="icon" role="tab" aria-label="Earnings" aria-selected={view === "earnings"} class:on={view === "earnings"} title={`Earnings (${keyLabel(keybinds.earnings)})`} disabled={!!replay} onclick={() => (view = view === "earnings" ? "chart" : "earnings")}>
+            <button class="icon" aria-label="Earnings" aria-pressed={view === "earnings"} class:on={view === "earnings"} title={`Earnings (${keyLabel(keybinds.earnings)})`} disabled={!!replay} onclick={() => (view = view === "earnings" ? "chart" : "earnings")}>
               <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9" /><path d="M15 9.5c0-1.4-1.3-2.5-3-2.5s-3 1-3 2.3c0 3 6 1.7 6 4.7 0 1.4-1.3 2.5-3 2.5s-3-1.1-3-2.5M12 5.5v13" /></svg>
             </button>
-            <button class="icon" role="tab" aria-label="Stats" aria-selected={view === "stats"} class:on={view === "stats"} title="Stats and financials" disabled={!!replay} onclick={toggleStats}>
+            <button class="icon" aria-label="Stats" aria-pressed={view === "stats"} class:on={view === "stats"} title="Stats and financials" disabled={!!replay} onclick={toggleStats}>
               <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 20h16M7 16v-5M12 16V5M17 16V9" /></svg>
             </button>
-            <button class="icon" role="tab" aria-label="Paper" aria-selected={view === "paper"} class:on={view === "paper"} title={`Simulated paper trading (${keyLabel(keybinds.paper)})`} disabled={!!practice} onclick={() => (view = view === "paper" ? "chart" : "paper")}>
+            <button class="icon" aria-label="Paper" aria-pressed={view === "paper"} class:on={view === "paper"} title={`Simulated paper trading (${keyLabel(keybinds.paper)})`} disabled={!!practice} onclick={() => (view = view === "paper" ? "chart" : "paper")}>
               <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 3h12v18l-3-2-3 2-3-2-3 2z" /><path d="M9 8h6M9 12h6M9 16h3" /></svg>
             </button>
-            <button class="icon" role="tab" aria-label="Strategy" aria-selected={view === "backtest"} class:on={view === "backtest"} title={`Backtest a rule-based strategy (${keyLabel(keybinds.backtest)})`} disabled={!!replay} onclick={() => (view = view === "backtest" ? "chart" : "backtest")}>
+            <button class="icon" aria-label="Strategy" aria-pressed={view === "backtest"} class:on={view === "backtest"} title={`Backtest a rule-based strategy (${keyLabel(keybinds.backtest)})`} disabled={!!replay} onclick={() => (view = view === "backtest" ? "chart" : "backtest")}>
               <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 7l-5 5 5 5M16 7l5 5-5 5M14 4l-4 16" /></svg>
             </button>
-          </div>
-          <div class="seg" role="group" aria-label="Bar replay">
+            <button class="icon" aria-label="Options" aria-pressed={view === "options"} class:on={view === "options"} title={keyTip("Options", keybinds.options)} disabled={!!replay} onclick={toggleOptions}>
+              <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="5" width="18" height="14" rx="2" /><path d="M3 10h18M3 14.5h18M12 5v14" /></svg>
+            </button>
+            <button class="icon" aria-label="Ownership" aria-pressed={view === "ownership"} class:on={view === "ownership"} title="Ownership" disabled={!!replay} onclick={() => (view = view === "ownership" ? "chart" : "ownership")}>
+              <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="9" cy="8" r="3" /><path d="M3 20c0-3.3 2.7-6 6-6s6 2.7 6 6" /><circle cx="17" cy="9" r="2.5" /><path d="M16.5 14.2c2.6.5 4.5 2.9 4.5 5.8" /></svg>
+            </button>
+            <button class="icon" aria-label="Market" aria-pressed={view === "market"} class:on={view === "market"} title={keyTip("Market", keybinds.market)} disabled={!!replay} onclick={toggleMarket}>
+              <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9" /><path d="M3 12h18M12 3c3 3.2 3 14.8 0 18M12 3c-3 3.2-3 14.8 0 18" /></svg>
+            </button>
+            <button class="icon" aria-label="Events" aria-pressed={view === "events"} class:on={view === "events"} title={keyTip("Events", keybinds.events)} disabled={!!replay} onclick={toggleEvents}>
+              <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="5" width="18" height="16" rx="2" /><path d="M3 10h18M8 3v4M16 3v4" /></svg>
+            </button>
+            <button class="icon" aria-label="News" aria-pressed={view === "news"} class:on={view === "news"} title={keyTip("News", keybinds.news)} disabled={!!replay} onclick={toggleNews}>
+              <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 5h13v14H6a2 2 0 0 1-2-2z" /><path d="M17 9h3v8a2 2 0 0 1-2 2M8 9h5M8 13h5M8 17h3" /></svg>
+            </button>
+            {#if range === "1d"}
+              <button class="icon" class:on={chartExtended} aria-pressed={chartExtended} aria-label="Extended hours" title="Show pre-market and after-hours candles" disabled={!!practice} onclick={() => saveChartExtended(!chartExtended)}>
+                <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20 14.5A8 8 0 1 1 9.5 4a6.5 6.5 0 0 0 10.5 10.5z" /></svg>
+              </button>
+            {/if}
             <button
               class="icon"
               class:on={!!replay && !practice}
@@ -2483,8 +2732,6 @@
               onclick={toggleReplay}>
               <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 12a8 8 0 1 0 2.3-5.6M4 4v4h4" /><path d="M10 9l5 3-5 3z" /></svg>
             </button>
-          </div>
-          <div class="seg" role="group" aria-label="Practice">
             <button
               class="icon"
               class:on={!!practice || practiceOpen}
@@ -2501,16 +2748,23 @@
             ></span>{/if}
           <div class="seg" role="group" aria-label="Chart layout">
             {#each [{ id: "single", label: "1", title: "One chart" }, { id: "side", label: "Side", title: "Two charts side by side" }, { id: "stacked", label: "Stack", title: "Two charts stacked" }] as l (l.id)}
-              {@const on = view === "chart" && (l.id === "single" ? !layout.split : layout.split && layout.orientation === l.id)}
-              <button class:on aria-pressed={on} title={l.title} aria-label={l.title} disabled={!!practice} onclick={() => saveLayout(l.id === "single" ? { split: false } : { split: true, orientation: l.id as ChartLayout["orientation"] })}>{l.label}</button>
+              {@const on = view === "chart" && (l.id === "single" ? !layout.split : layout.split && grid.grid === l.id)}
+              <button class:on aria-pressed={on} title={l.title} aria-label={l.title} disabled={!!practice} onclick={() => (l.id === "single" ? saveLayout({ split: false }) : chooseGrid(l.id))}>{l.label}</button>
             {/each}
-            <button class="icon" title="Open {symbol} in a new window ({keyLabel(keybinds.new_window)})" aria-label="Open in new window" disabled={!!replay} onclick={openWindow}>
+            <select class="grid-pick" class:on={manyCharts} aria-label="Chart grid" title="Show three to eight charts" disabled={!!practice} value={manyCharts ? grid.grid : ""} onchange={(e) => { if (e.currentTarget.value) chooseGrid(e.currentTarget.value); }}>
+              <option value="" disabled>Grid</option>
+              {#each GRIDS.filter((g) => chartCount(g) > 2) as g (g.id)}
+                <option value={g.id} title={g.title}>{g.label}</option>
+              {/each}
+            </select>
+            <Layouts bind:this={layoutsView} capture={captureSetup} onapply={applySetup} disabled={!!practice} />
+            <button class="icon" title="Open {symbol} in a new window ({keyLabel(keybinds.new_window)})" aria-label="Open in new window" disabled={!!replay || pair} onclick={openWindow}>
               <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M14 4h6v6M20 4l-8 8M18 14v4a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h4" /></svg>
             </button>
           </div>
           {#if layout.split}
             <div class="seg" role="group" aria-label="Chart sync">
-              <button class:on={layout.sync_range} aria-pressed={layout.sync_range} title="Pan and zoom both charts together" disabled={!!practice} onclick={() => saveLayout({ sync_range: !layout.sync_range })}>Sync</button>
+              <button class:on={layout.sync_range} aria-pressed={layout.sync_range} title="Pan and zoom the charts together" disabled={!!practice} onclick={() => saveLayout({ sync_range: !layout.sync_range })}>Sync</button>
             </div>
           {/if}
         </div>
@@ -2574,7 +2828,26 @@
           />
         {/if}
             {#snippet panel()}
-            {#if view === "watchlist"}
+            {#if pair && view in PAIR_BLOCKED}
+              <NotAvailable {symbol} what={`${PAIR_BLOCKED[view]} (spreads and ratios chart only)`} />
+            {:else if view === "technicals"}
+              <Technicals
+                analysis={techAnalysis}
+                loading={replay ? replayAnalyzing || (replayAnalyzeOn && !shownReplayAnalysis && !replayAnalysisError) : analyzing}
+                error={replay ? replayAnalysisError : analysisError}
+                bars={mainChart?.candles.length ?? 0}
+                gmtoffset={analysisOffset}
+                config={indicators ?? null}
+                onsave={saveIndicators}
+                onanalyze={() => runAnalysis()}
+                symbol={replay || practice ? "" : symbol}
+                {chartPatterns}
+                onpattern={(p) => (patternFocus = { from: p.points[0].t, to: p.lines[0][1].t })}
+                onalert={replay ? undefined : async (l) => {
+                  alerts = await invoke<PriceAlert[]>("add_alert", { symbol, kind: "price", direction: l.direction, level: l.level, recurring: false, cooldownMins: 15, regularOnly: true });
+                }}
+              />
+            {:else if view === "watchlist"}
               <Watchlist bind:this={watchlistView} {refreshMode} symbols={watchlist} {groups} current={symbol} sort={watchlistSort} view={watchlistLayout} columns={watchlistColumns} {screens} {screenColumns} bind:tab={groupTab} onopen={openWatched} onstar={toggleWatched} ongroups={saveGroups} onsort={saveSort} onview={saveWatchlistLayout} oncolumns={saveWatchlistColumns} onsavescreen={saveScreen} ondeletescreen={deleteScreen} onscreencolumns={saveScreenColumns} />
             {:else if view === "analysts" && isDerivativeMarket(symbol)}
               <NotAvailable {symbol} what="Analyst ratings" />
@@ -2637,7 +2910,7 @@
         {:else}
           <div class="pane">
             <div class="dock">
-              <div class="charts" class:docked class:stacked={showSecond && layout.orientation === "stacked"}>
+              <div class="charts" class:docked class:stacked={showSecond && grid.grid === "stacked"} class:grid={!!gridStyle} style={gridStyle}>
                 {#if mainChart}
                   <ChartView
                     bind:this={chartView}
@@ -2656,9 +2929,9 @@
                     earnings={chartEarnings}
                     ratings={chartRatings}
                     news={chartNews}
-                    linkedTime={showSecond && syncHover?.source === "second" ? syncHover.t : null}
+                    linkedTime={showSecond && syncHover && syncHover.source !== "main" ? syncHover.t : null}
                     onhovertime={showSecond ? (t) => hoverFrom("main", t) : undefined}
-                    linkedWindow={showSecond && layout.sync_range && syncWindow?.source === "second" ? syncWindow.w : null}
+                    linkedWindow={showSecond && layout.sync_range && syncWindow && syncWindow.source !== "main" ? syncWindow.w : null}
                     onwindow={showSecond && layout.sync_range ? (w) => (syncWindow = { source: "main", w }) : undefined}
                     replay={!!replay}
                     fills={chartFills}
@@ -2666,6 +2939,8 @@
                     {chartPatterns}
                     orderLines={paperLines}
                     onmoveorder={paperMove}
+                    fundamentals={chartFundamentals}
+                    onpriceaction={replay ? undefined : chartPriceAction}
                     onolder={() => void loadOlder()}
                     loadTo={replay ? undefined : gotoOlder}
                     loadingOlder={olderBusy}
@@ -2680,10 +2955,11 @@
                 {:else}
                   <ChartSkeleton />
                 {/if}
-                {#if showSecond}
-                  <SecondChart
-                    bind:this={secondView}
-                    {layout}
+                {#each shownPanes as pane, i (i)}
+                  <ExtraChart
+                    bind:this={extraViews[i]}
+                    layout={pane}
+                    index={i}
                     mainSymbol={symbol}
                     mainRange={range}
                     mainInterval={interval}
@@ -2701,13 +2977,13 @@
                     saveDrawings={replay ? saveTempDrawings : saveDrawings}
                     replayAt={replay ? replayCutoff : null}
                     finer={replayChart?.candles ?? []}
-                    linkedTime={syncHover?.source === "main" ? syncHover.t : null}
-                    onhovertime={(t) => hoverFrom("second", t)}
-                    linkedWindow={layout.sync_range && syncWindow?.source === "main" ? syncWindow.w : null}
-                    onwindow={layout.sync_range ? (w) => (syncWindow = { source: "second", w }) : undefined}
-                    onlayout={saveLayout}
+                    linkedTime={syncHover && syncHover.source !== i ? syncHover.t : null}
+                    onhovertime={(t) => hoverFrom(i, t)}
+                    linkedWindow={layout.sync_range && syncWindow && syncWindow.source !== i ? syncWindow.w : null}
+                    onwindow={layout.sync_range ? (w) => (syncWindow = { source: i, w }) : undefined}
+                    onlayout={(patch) => savePane(i, patch)}
                   />
-                {/if}
+                {/each}
               </div>
               {#if docked}
                 <!-- svelte-ignore a11y_no_noninteractive_tabindex, a11y_no_noninteractive_element_interactions -->
@@ -2736,29 +3012,7 @@
                 </div>
               {/if}
             </div>
-            {#if view === "technicals"}
-              <div class="below">
-              <Technicals
-                analysis={techAnalysis}
-                loading={replay ? replayAnalyzing || (replayAnalyzeOn && !shownReplayAnalysis && !replayAnalysisError) : analyzing}
-                error={replay ? replayAnalysisError : analysisError}
-                bars={mainChart?.candles.length ?? 0}
-                gmtoffset={analysisOffset}
-                {overlays}
-                config={indicators!}
-                presets={indicatorPresets}
-                onsave={saveIndicators}
-                onsavepreset={savePreset}
-                ondeletepreset={deletePreset}
-                onanalyze={() => runAnalysis()}
-                {chartPatterns}
-                onpattern={(p) => (patternFocus = { from: p.points[0].t, to: p.lines[0][1].t })}
-                onalert={replay ? undefined : async (l) => {
-                  alerts = await invoke<PriceAlert[]>("add_alert", { symbol, kind: "price", direction: l.direction, level: l.level, recurring: false, cooldownMins: 15, regularOnly: true });
-                }}
-              />
-              </div>
-            {:else if view === "paper"}
+            {#if view === "paper"}
               <div class="below">
               {#if paperAccount}
                 <PaperView
@@ -2773,9 +3027,13 @@
                   notice={paperNotice}
                   when={paperWhen}
                   onorder={paperOrder}
+                  prefill={paperPrefill}
                   oncancel={paperCancel}
                   oncosts={paperCosts}
                   onreset={paperReset}
+                  brokerAvailable={brokerAvailable(dataProvider.has_keys, !!replay, !!practice)}
+                  brokerOn={paperAlpaca}
+                  onbroker={(on) => { paperAlpaca = on; invoke("set_paper_alpaca", { enabled: on }).catch(console.warn); }}
                 />
               {:else}
                 <div class="msg">{paperError ?? "Loading the simulated account…"}</div>
@@ -2783,7 +3041,7 @@
               </div>
             {:else if view === "backtest"}
               <div class="below">
-              <BacktestView report={backtestReport} candles={backtestCandles} busy={backtestBusy} error={backtestOut.error ?? backtestNote} ctx={pineContext} clock={mainChart ? clockFor(mainChart.meta) : undefined} currency={mainChart?.meta.currency ?? "USD"} when={chartWhen} onrun={(run) => { backtestBars = null; backtestRun = run; }} />
+              <BacktestView report={backtestReport} candles={backtestCandles} busy={backtestBusy} error={backtestOut.error ?? backtestNote} ctx={pineContext} clock={mainChart ? clockFor(mainChart.meta) : undefined} currency={mainChart?.meta.currency ?? "USD"} when={chartWhen} symbol={mainChart?.meta.symbol ?? symbol} {watchlist} loadBars={backtestBarsFor} onrun={(run) => { backtestBars = null; backtestRun = run; }} />
               </div>
             {/if}
           </div>
@@ -2817,24 +3075,36 @@
             <h2>Alerts</h2>
             <button class="close" aria-label="Close" onclick={() => (alertsOpen = false)}>×</button>
           </header>
-          <Alerts {symbol} {quote} {alerts} onchange={(next) => (alerts = next)} onopen={(s) => { alertsOpen = false; openWatched(s); }} interval={chart?.interval ?? ""} drawings={drawings[symbol.toUpperCase()] ?? []} onnote={(id) => { alertsOpen = false; view = "chart"; void tick().then(() => chartView?.showNote(id)); }} />
+          <Alerts {symbol} {quote} {alerts} blocked={pair ? `Price alerts need one real symbol; ${symbol} is a spread or ratio.` : null} onchange={(next) => (alerts = next)} onopen={(s) => { alertsOpen = false; openWatched(s); }} interval={chart?.interval ?? ""} drawings={drawings[symbol.toUpperCase()] ?? []} onnote={(id) => { alertsOpen = false; view = "chart"; void tick().then(() => chartView?.showNote(id)); }} />
         </div>
       </div>
     {/if}
     {#if settingsOpen}
       <Settings bind:custom bind:theme bind:textSize bind:palette bind:refreshMode extended={chartExtended} shade={shadeSessions} timeZone={chartTimeZone} onextended={saveChartExtended} onshade={saveShadeSessions} ontimezone={saveChartTimeZone} bind:hotkey bind:error={hotkeyError} {defaultHotkey} bind:keybinds bind:dots {indicators} onindicators={saveIndicators} jump={settingsJump} ontour={() => { settingsOpen = false; settingsJump = null; tourOpen = true; }} onclose={() => { settingsOpen = false; settingsJump = null; }} />
     {/if}
+    {#if indicatorsPanel.open}
+      <Indicators config={indicators ?? null} presets={indicatorPresets} onsave={saveIndicators} onsavepreset={savePreset} ondeletepreset={deletePreset} onrenamepreset={renamePreset} onclose={() => (indicatorsPanel.open = false)} />
+    {/if}
+    {#if pineEditor.open}
+      <PineEditor {symbol} interval={chart?.interval ?? ""} onclose={() => (pineEditor.open = false)} />
+    {/if}
     {#if tourOpen}
       <Tour {hotkey} onclose={() => { tourOpen = false; invoke("set_tour_seen").catch(console.warn); }} />
     {/if}
     {#if searchOpen}
-      <CommandSearch {recent} current={symbol} groups={groups.map((g) => g.name)} onrun={runCommand} onclose={() => (searchOpen = false)} />
+      <CommandSearch initial={searchText} {recent} current={symbol} groups={groups.map((g) => g.name)} onrun={runCommand} onclose={() => (searchOpen = false)} />
     {/if}
     <UndoFuse entry={undoEntry} ondone={() => (undoEntry = null)} />
   </div>
 {/if}
 
 <style>
+  .app.zen .left-wrap,
+  .app.zen .toolbar,
+  .app.zen .range-controls,
+  .app.zen > :global(footer) {
+    display: none;
+  }
   .app {
     height: 100%;
     display: flex;
@@ -2867,6 +3137,12 @@
   }
   .charts.stacked {
     flex-direction: column;
+  }
+  .charts.grid {
+    display: grid;
+  }
+  .charts.grid > :global(:first-child) {
+    grid-row: span var(--main-rows);
   }
   .dock {
     flex: 1;
@@ -3105,6 +3381,17 @@
   .seg button:disabled {
     opacity: 0.4;
     cursor: default;
+  }
+  .grid-pick {
+    border: 0;
+    background: none;
+    color: var(--muted);
+    border-radius: 5px;
+    font-size: 12px;
+  }
+  .grid-pick.on {
+    background: var(--bg);
+    color: var(--text);
   }
   .range-controls {
     display: flex;

@@ -1,20 +1,19 @@
-<script lang="ts">
-  import { STUDIES } from "./lib/studies";
-  import { addInstance, changeSettings, removeInstance, studies, studySettings, toggleStudy } from "./lib/studyStore.svelte";
-  import { checkPine } from "./lib/pine";
-  import { pine, setPine } from "./lib/pineStore.svelte";
-  import PineSettings from "./PineSettings.svelte";
-  import { MAX_EXTRAS, NO_TIMEFRAME, PIVOT_TYPES, SETTING_FIELDS, SETTING_LABELS, STUDY_TIMEFRAMES, type PivotType, type SettingGroup } from "./lib/studySettings";
-  import { biasLabel, biasTone, direction, fullTime, num, price, signed, upside } from "./lib/format";
-  import type { Analysis, Direction, Overlays, Target, IndicatorConfig, IndicatorPreset } from "./lib/types";
+<script module lang="ts">
+  import type { MtfEntry } from "./lib/mtf";
 
-  import { alertLevels, clampPanel, OVERLAY_TOGGLES, toggleOverlay, type AlertLevel } from "./lib/indicators";
+  let mtfCache = new Map<string, MtfEntry>();
+  const mtfPending = new Set<string>();
+</script>
+
+<script lang="ts">
+  import { invoke } from "@tauri-apps/api/core";
+  import { biasLabel, biasTone, direction, fullTime, num, price, signed, upside } from "./lib/format";
+  import type { Analysis, Direction, Target, IndicatorConfig } from "./lib/types";
+  import { alertLevels, type AlertLevel } from "./lib/indicators";
+  import { openIndicators } from "./lib/indicatorStore.svelte";
+  import { MTF_FRAMES, mtfDue, mtfKey, mtfPut } from "./lib/mtf";
   import type { ChartPattern } from "./lib/chartPatterns";
   import { patternInfo } from "./lib/patternInfo";
-
-  const pineError = $derived(checkPine(pine.script, "indicator"));
-  const pineChanged = $derived(Object.keys(pine.inputs).length + Object.keys(pine.styles).length);
-  let pineSettings = $state(false);
 
   let {
     analysis,
@@ -22,9 +21,10 @@
     error,
     bars,
     gmtoffset,
-    overlays, config, presets, onsave, onsavepreset, ondeletepreset,
+    config, onsave,
     onanalyze,
     onalert,
+    symbol = "",
     chartPatterns = [],
     onpattern,
   }: {
@@ -36,15 +36,45 @@
     /** Candles in the chart on screen. */
     bars: number;
     gmtoffset: number;
-    overlays: Overlays | null;
-    config: IndicatorConfig;
-    presets: IndicatorPreset[];
+    config: IndicatorConfig | null;
     onsave: (config: IndicatorConfig) => Promise<void>;
-    onsavepreset: (name: string) => Promise<void>;
-    ondeletepreset: (name: string) => Promise<void>;
     onanalyze: () => void;
     onalert?: (level: AlertLevel) => Promise<void>;
+    /** Symbol for the multi-timeframe ratings; empty hides them. */
+    symbol?: string;
   } = $props();
+
+  let mtf = $state.raw(mtfCache);
+  let mtfClock = $state(Date.now() / 1000);
+
+  async function loadMtf(sym: string) {
+    for (const f of mtfDue(mtfCache, sym, Date.now() / 1000)) {
+      const key = mtfKey(sym, f.interval);
+      if (mtfPending.has(key)) continue;
+      mtfPending.add(key);
+      let entry: MtfEntry;
+      try {
+        const a = await invoke<Analysis>("analyze", { symbol: sym, range: f.range, interval: f.interval, extended: false, secondary: true });
+        entry = { at: Date.now() / 1000, rating: { score: a.score, bias: a.bias, confidence_label: a.confidence_label }, error: null };
+      } catch (e) {
+        entry = { at: Date.now() / 1000, rating: null, error: String(e) };
+      } finally {
+        mtfPending.delete(key);
+      }
+      mtf = mtfCache = mtfPut(mtfCache, sym, f.interval, entry);
+    }
+  }
+
+  $effect(() => {
+    if (!symbol) return;
+    void mtfClock;
+    void loadMtf(symbol);
+  });
+
+  $effect(() => {
+    const tick = setInterval(() => (mtfClock = Date.now() / 1000), 60_000);
+    return () => clearInterval(tick);
+  });
 
   const levels = $derived(analysis ? alertLevels(analysis.series) : []);
   let alerted = $state<string | null>(null);
@@ -75,58 +105,8 @@
     return price(v, cur);
   }
 
-  const HEIGHT_KEY = "tickr.technicalsHeight";
-  let panel = $state<HTMLDivElement>();
-  let height = $state<number | null>(savedHeight());
-  let dragFrom: { y: number; h: number } | null = null;
-
-  function savedHeight(): number | null {
-    try {
-      const h = Number(localStorage.getItem(HEIGHT_KEY));
-      return h > 0 ? h : null;
-    } catch {
-      return null;
-    }
-  }
-
-  function resize(h: number | null) {
-    const total = panel?.parentElement?.clientHeight ?? 0;
-    height = h == null || !total ? null : clampPanel(h, total);
-    try {
-      if (height == null) localStorage.removeItem(HEIGHT_KEY);
-      else localStorage.setItem(HEIGHT_KEY, String(height));
-    } catch {}
-  }
-
-  function gripDown(e: PointerEvent) {
-    if (!panel) return;
-    dragFrom = { y: e.clientY, h: panel.offsetHeight };
-    (e.currentTarget as HTMLElement).setPointerCapture(e.pointerId);
-  }
-
-  function gripKey(e: KeyboardEvent) {
-    if (e.key !== "ArrowUp" && e.key !== "ArrowDown") return;
-    e.preventDefault();
-    e.stopPropagation();
-    resize((panel?.offsetHeight ?? 0) + (e.key === "ArrowUp" ? 16 : -16));
-  }
-
-  const SETTINGS_KEY = "tickr.technicalsSettingsOpen";
-  let settingsOpen = $state(readSettingsOpen());
-
-  function readSettingsOpen() {
-    try { return localStorage.getItem(SETTINGS_KEY) === "1"; } catch { return false; }
-  }
-
-  function rememberSettings(open: boolean) {
-    settingsOpen = open;
-    try { localStorage.setItem(SETTINGS_KEY, open ? "1" : "0"); } catch { /* storage unavailable */ }
-  }
-
   let settingsError = $state<string | null>(null);
   let saving = $state(false);
-  let presetName = $state("");
-  let selectedPreset = $state("");
 
   async function edit(action: () => Promise<void>) {
     saving = true;
@@ -135,30 +115,9 @@
     catch (e) { settingsError = String(e); }
     finally { saving = false; }
   }
-
-  function change(editConfig: (next: IndicatorConfig) => void) {
-    const next: IndicatorConfig = JSON.parse(JSON.stringify(config));
-    editConfig(next);
-    void edit(() => onsave(next));
-  }
 </script>
 
-<!-- svelte-ignore a11y_no_noninteractive_tabindex, a11y_no_noninteractive_element_interactions -->
-<div
-  class="grip"
-  role="separator"
-  aria-orientation="horizontal"
-  aria-label="Resize Technicals"
-  title="Drag to resize; double-click to reset"
-  tabindex="0"
-  onpointerdown={gripDown}
-  onpointermove={(e) => dragFrom && resize(dragFrom.h + dragFrom.y - e.clientY)}
-  onpointerup={() => (dragFrom = null)}
-  onpointercancel={() => (dragFrom = null)}
-  ondblclick={() => resize(null)}
-  onkeydown={gripKey}
-></div>
-<div class="tech" class:sized={height != null} style:height={height == null ? undefined : `${height}px`} bind:this={panel} aria-busy={loading}>
+<div class="tech" aria-busy={loading}>
   {#if !analysis}
     <div class="start">
       <p>
@@ -284,164 +243,54 @@
     {/if}
 
     <div class="foot">
-      <fieldset>
-        <legend class="sr">Chart overlays</legend>
-        {#each OVERLAY_TOGGLES as o (o.key)}
-          <label><input type="checkbox" checked={overlays?.[o.key] ?? false} disabled={saving} onchange={(e) => edit(() => onsave(toggleOverlay(config, o.key, e.currentTarget.checked)))} /> {o.label}</label>
-        {/each}
-      </fieldset>
       <span class="muted">Deterministic, computed on this device. Not investment advice.</span>
     </div>
   {/if}
-  <fieldset class="studies">
-    <legend>Studies (drawn without Analyze)</legend>
-    {#each STUDIES as s (s.id)}
-      <label><input type="checkbox" checked={studies[s.id]} onchange={(e) => toggleStudy(s.id, e.currentTarget.checked)} /> {s.label}</label>
-    {/each}
-  </fieldset>
-  <details class="pine">
-    <summary>Pine Script indicator</summary>
-    <label><input type="checkbox" checked={pine.on} onchange={(e) => setPine({ on: e.currentTarget.checked })} /> Draw on the chart</label>
-    <button type="button" class="pine-settings" disabled={!!pineError} title="Inputs and style of this script, as toggles and fields" onclick={() => (pineSettings = true)}>Settings…{pineChanged ? ` (${pineChanged} changed)` : ""}</button>
-    <textarea aria-label="Pine Script indicator" rows="10" spellcheck="false" autocapitalize="off" autocomplete="off" aria-invalid={!!pineError} aria-describedby="pine-indicator-error" value={pine.script} oninput={(e) => setPine({ script: e.currentTarget.value })}></textarea>
-    <p id="pine-indicator-error" class="pine-error" role="status">{pineError ?? ""}</p>
-    <p class="muted">Pine v5 and v6: if / else, for, while and switch, your own functions, tuples, arrays, strings, var, the history operator x[n], every input.* type (open Settings for them as fields and toggles), time, session and timeframe values, request.security on this symbol at a higher timeframe, and the ta.*, math.*, str.*, array.* and color.* libraries. Draws plot (lines, steps, areas, histograms, columns, circles and crosses with per-bar colors), hline, fill, plotshape, plotchar, plotarrow, bgcolor and barcolor. overlay=true draws on the price; otherwise the script gets its own pane. Settings holds the inputs and each drawn item's visibility and color. Labels, lines, boxes and tables draw nothing. A strategy() script also draws here; it is tested in the Strategy panel.</p>
-  </details>
-  {#if pineSettings}
-    <PineSettings title="Pine Script indicator" script={pine.script} kind="indicator" inputs={pine.inputs} styles={pine.styles} onapply={(inputs, styles) => { setPine({ inputs, styles }); pineSettings = false; }} onclose={() => (pineSettings = false)} />
+  {#if symbol}
+    <h3>Rating by timeframe</h3>
+    <table class="mtf">
+      <thead><tr>{#each MTF_FRAMES as f (f.interval)}<th scope="col">{f.label}</th>{/each}</tr></thead>
+      <tbody>
+        <tr>
+          {#each MTF_FRAMES as f (f.interval)}
+            {@const e = mtf.get(mtfKey(symbol, f.interval))}
+            <td title={e?.error ?? (e?.rating ? `Score ${signed(e.rating.score, 0)}, confidence ${e.rating.confidence_label}` : "Loading…")}>
+              {#if e?.rating}
+                <span class="badge {biasTone(e.rating.bias)}">{biasLabel(e.rating.bias)}</span>
+                <b class="score {direction(e.rating.score)}">{signed(e.rating.score, 0)}</b>
+              {:else}
+                <span class="muted">{e?.error ? "—" : "…"}</span>
+              {/if}
+            </td>
+          {/each}
+        </tr>
+      </tbody>
+    </table>
   {/if}
-  <details class="indicator-settings" open={settingsOpen} ontoggle={(e) => rememberSettings(e.currentTarget.open)}>
-    <summary>Indicator settings</summary>
-    <fieldset disabled={saving}>
-      <legend class="sr">Indicator settings</legend>
-      {#each ["sma", "ema"] as kind}
-        {@const group = kind as "sma" | "ema"}
-        {#each config[group] as line, i}
-          <div class="indicator-row">
-            <label>{group.toUpperCase()} {i + 1} length <input type="number" min="1" max="500" value={line.length} onchange={(e) => change((c) => c[group][i].length = e.currentTarget.valueAsNumber)} /></label>
-            <label>Color <input type="color" aria-label={`${group.toUpperCase()} ${i + 1} color`} value={line.color || "#808080"} onchange={(e) => change((c) => c[group][i].color = e.currentTarget.value)} /></label>
-            <button aria-label={`Reset ${group.toUpperCase()} ${i + 1} color to theme`} onclick={() => change((c) => c[group][i].color = "")}>Theme</button>
-            <label><input type="checkbox" aria-label={`${group.toUpperCase()} ${i + 1} visible`} checked={line.visible} onchange={(e) => change((c) => c[group][i].visible = e.currentTarget.checked)} /> Visible</label>
-            <button aria-label={`Remove ${group.toUpperCase()} ${i + 1}`} onclick={() => change((c) => c[group].splice(i, 1))}>Remove</button>
-          </div>
-        {/each}
-        <button disabled={config[group].length >= 8} onclick={() => change((c) => c[group].push({ length: 20, color: "", visible: true }))}>Add {group.toUpperCase()}</button>
-      {/each}
-      {#each ["bollinger", "vwap", "levels", "volume_ma", "rsi", "macd"] as kind}
-        {@const group = kind as "bollinger" | "vwap" | "levels" | "volume_ma" | "rsi" | "macd"}
-        <div class="indicator-row">
-          <b>{group === "levels" ? "KEY LEVELS" : group === "volume_ma" ? "VOLUME AVERAGE" : group.toUpperCase()}</b>
-          {#if group === "bollinger" || group === "rsi" || group === "volume_ma"}
-            <label>Length <input type="number" aria-label={`${group} length`} min="1" max="500" value={config[group].length} onchange={(e) => change((c) => c[group].length = e.currentTarget.valueAsNumber)} /></label>
-          {/if}
-          {#if group === "bollinger"}
-            <label>Multiplier <input type="number" min="0.5" max="5" step="0.1" value={config.bollinger.k} onchange={(e) => change((c) => c.bollinger.k = e.currentTarget.valueAsNumber)} /></label>
-          {/if}
-          {#if group === "vwap"}
-            <label title="Bands this many volume-weighted standard deviations from VWAP; 0 hides them">Bands σ <input type="number" aria-label="VWAP bands deviations" min="0" max="5" step="0.5" value={config.vwap_bands} onchange={(e) => change((c) => c.vwap_bands = e.currentTarget.valueAsNumber)} /></label>
-          {/if}
-          {#if group === "macd"}
-            {#each ["fast", "slow", "signal"] as field}
-              {@const key = field as "fast" | "slow" | "signal"}
-              <label>{field} <input type="number" aria-label={`MACD ${field} length`} min="1" max="500" value={config.macd[key]} onchange={(e) => change((c) => c.macd[key] = e.currentTarget.valueAsNumber)} /></label>
-            {/each}
-            <label>Signal color <input type="color" value={config.macd.signal_color || "#808080"} onchange={(e) => change((c) => c.macd.signal_color = e.currentTarget.value)} /></label>
-            <button onclick={() => change((c) => c.macd.signal_color = "")}>Signal theme</button>
-          {/if}
-          <label>Color <input type="color" aria-label={`${group} color`} value={config[group].color || "#808080"} onchange={(e) => change((c) => c[group].color = e.currentTarget.value)} /></label>
-          <button aria-label={`Reset ${group} color to theme`} onclick={() => change((c) => c[group].color = "")}>Theme</button>
-          <label><input type="checkbox" aria-label={`${group} visible`} checked={config[group].visible} onchange={(e) => change((c) => c[group].visible = e.currentTarget.checked)} /> Visible</label>
-        </div>
-      {/each}
-      <div class="indicator-row">
-        <b>OPENING RANGE</b>
-        <label>Minutes <input type="number" aria-label="Opening range minutes" min="1" max="240" value={config.opening_range.minutes} onchange={(e) => change((c) => c.opening_range.minutes = e.currentTarget.valueAsNumber)} /></label>
-        <label title="Target lines this many range heights beyond the high and low; 0 hides them">Extension <input type="number" aria-label="Opening range extension" min="0" max="5" step="0.5" value={config.opening_range.extension} onchange={(e) => change((c) => c.opening_range.extension = e.currentTarget.valueAsNumber)} /></label>
-        <label>Color <input type="color" aria-label="Opening range color" value={config.opening_range.color || "#808080"} onchange={(e) => change((c) => c.opening_range.color = e.currentTarget.value)} /></label>
-        <button aria-label="Reset opening range color to theme" onclick={() => change((c) => c.opening_range.color = "")}>Theme</button>
-        <label><input type="checkbox" aria-label="Opening range visible" checked={config.opening_range.visible} onchange={(e) => change((c) => c.opening_range.visible = e.currentTarget.checked)} /> Visible</label>
-      </div>
-      {#each Object.keys(SETTING_FIELDS) as name}
-        {@const group = name as SettingGroup}
-        {#each [{ key: group, label: SETTING_LABELS[group], params: studySettings[group] as Record<string, number>, tf: studySettings.timeframes[group] ?? "chart" }, ...studySettings.extras.filter((x) => x.study === group).map((x) => ({ ...x, label: `${SETTING_LABELS[group]} ${x.key.slice(group.length + 1)}` }))] as inst (inst.key)}
-          {@const edit = (f: (p: Record<string, number>) => void) => changeSettings((s) => f(inst.key === group ? (s[group] as Record<string, number>) : s.extras.find((x) => x.key === inst.key)!.params))}
-          <div class="indicator-row">
-            <b>{inst.label.toUpperCase()}</b>
-            {#each Object.entries(SETTING_FIELDS[group]) as [key, f]}
-              <label>{f.label} <input type="number" aria-label={`${inst.label} ${f.label}`} min={f.min} max={f.max} step={f.step} value={inst.params[key]} onchange={(e) => edit((p) => (p[key] = e.currentTarget.valueAsNumber))} /></label>
-            {/each}
-            {#if !NO_TIMEFRAME.includes(group)}
-              <label title="Compute on a higher timeframe built from the chart's bars">Timeframe <select aria-label={`${inst.label} timeframe`} value={inst.tf} onchange={(e) => { const tf = e.currentTarget.value; changeSettings((s) => { if (inst.key === group) s.timeframes[group] = tf; else s.extras.find((x) => x.key === inst.key)!.tf = tf; }); }}><option value="chart">Chart</option>{#each STUDY_TIMEFRAMES as t (t)}<option value={t}>{t}</option>{/each}</select></label>
-            {/if}
-            {#if inst.key !== group || studies[group]}
-              <button aria-label={`Remove ${inst.label}`} onclick={() => removeInstance(inst.key)}>Remove</button>
-            {/if}
-            {#if inst.key === group}
-              <button aria-label={`Add ${SETTING_LABELS[group]}`} disabled={studySettings.extras.length >= MAX_EXTRAS} onclick={() => addInstance(group)}>Add</button>
-            {/if}
-          </div>
-        {/each}
-      {/each}
-      <div class="indicator-row">
-        <b>VOLUME PROFILE</b>
-        <label>Value area % <input type="number" aria-label="Volume profile Value area %" min="50" max="95" step="1" value={studySettings.vpArea} onchange={(e) => changeSettings((s) => (s.vpArea = e.currentTarget.valueAsNumber))} /></label>
-        <label><input type="checkbox" aria-label="Show POC and value area" checked={studySettings.showPoc} onchange={(e) => changeSettings((s) => (s.showPoc = e.currentTarget.checked))} /> Show POC and value area</label>
-      </div>
-      <div class="indicator-row">
-        <b>PIVOT POINTS</b>
-        <label>Type <select aria-label="Pivot points type" value={studySettings.pivotType} onchange={(e) => changeSettings((s) => (s.pivotType = e.currentTarget.value as PivotType))}>{#each PIVOT_TYPES as t (t)}<option value={t}>{t}</option>{/each}</select></label>
-      </div>
-      <div class="indicator-row">
-        <label>Preset <select bind:value={selectedPreset}><option value="">Select preset</option>{#each presets as p (p.name)}<option value={p.name}>{p.name}</option>{/each}</select></label>
-        <button disabled={!presets.some((p) => p.name === selectedPreset)} onclick={() => edit(() => onsave(presets.find((p) => p.name === selectedPreset)!.config))}>Apply</button>
-        <button disabled={!selectedPreset} onclick={() => edit(() => ondeletepreset(selectedPreset))}>Delete</button>
-        <label>Preset name <input bind:value={presetName} /></label>
-        <button onclick={() => edit(() => onsavepreset(presetName))}>Save</button>
-        <label><input type="checkbox" checked={config.keep_analysis} onchange={(e) => change((c) => c.keep_analysis = e.currentTarget.checked)} /> Auto analyze</label>
-      </div>
-    </fieldset>
-    {#if settingsError}<p class="err" role="alert">{settingsError}</p>{/if}
-  </details>
+  <div class="indicator-row">
+    <button type="button" title="Turn on and set up indicators, studies, Pine scripts and templates" onclick={() => openIndicators()}>Indicators…</button>
+    {#if config}
+      <label title="Run the analysis whenever the chart loads or refreshes"><input type="checkbox" checked={config.keep_analysis} disabled={saving} onchange={(e) => { const next = { ...config, keep_analysis: e.currentTarget.checked }; void edit(() => onsave(next)); }} /> Auto analyze</label>
+    {/if}
+  </div>
+  {#if settingsError}<p class="err" role="alert">{settingsError}</p>{/if}
 </div>
 
 <style>
-  .studies { display: flex; flex-wrap: wrap; gap: 4px 14px; margin: 8px 0 0; padding: 6px 10px; border: 1px solid var(--faint); border-radius: 6px; font-size: 12px; }
-  .pine { margin-top: 8px; font-size: 12px; }
-  .pine textarea { display: block; box-sizing: border-box; width: 100%; margin: 6px 0 0; padding: 4px 7px; resize: vertical; font: 12px ui-monospace, monospace; tab-size: 4; white-space: pre; color: var(--text); background: var(--surface); border: 1px solid var(--faint); border-radius: 6px; }
-  .pine textarea[aria-invalid="true"] { border-color: var(--down); }
-  .pine-settings { margin-left: 10px; padding: 2px 8px; font: inherit; color: var(--text); background: var(--surface); border: 1px solid var(--faint); border-radius: 6px; cursor: pointer; }
-  .pine-settings:disabled { opacity: 0.5; cursor: default; }
-  .pine-error { min-height: 1em; margin: 4px 0; color: var(--down); }
-  .studies legend { padding: 0 4px; color: var(--muted); font-size: 11px; }
-  .indicator-settings { margin-top: 6px; }
-  .indicator-settings fieldset { display: block; }
-  .indicator-row { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin: 4px 0; }
-  input[type="number"] { width: 64px; }
-  input[type="color"] { width: 28px; height: 22px; padding: 0; }
+  .indicator-row { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin: 6px 0 0; }
+  .mtf { width: 100%; border-collapse: collapse; table-layout: fixed; text-align: center; }
+  .mtf th { font-size: 11px; font-weight: 600; color: var(--muted); }
+  .mtf td { padding: 2px; }
+  .mtf .badge { display: block; margin-bottom: 2px; font-size: 11px; }
+  .mtf .score { font-size: 13px; }
 
   .tech {
-    flex: 0 1 auto;
-    max-height: 52%;
-    min-height: 92px;
+    box-sizing: border-box;
+    height: 100%;
     overflow: auto;
     overscroll-behavior: contain;
-    padding: 6px 4px 2px;
+    padding: 6px 8px;
     font-size: 12px;
-  }
-  .tech.sized {
-    flex: 0 0 auto;
-    max-height: 85%;
-  }
-  .grip {
-    flex: 0 0 7px;
-    border-top: 1px solid var(--faint);
-    cursor: ns-resize;
-    touch-action: none;
-  }
-  .grip:hover,
-  .grip:focus-visible {
-    border-top: 2px solid var(--accent);
-    outline: none;
   }
   .start {
     display: flex;
@@ -561,7 +410,7 @@
   }
   .grid {
     display: grid;
-    grid-template-columns: 1.1fr 1fr 1.3fr;
+    grid-template-columns: repeat(auto-fit, minmax(190px, 1fr));
     gap: 14px;
     margin-top: 6px;
   }
@@ -650,14 +499,6 @@
     margin-top: 6px;
     padding-top: 4px;
     border-top: 1px solid var(--faint);
-  }
-  fieldset {
-    border: 0;
-    margin: 0;
-    padding: 0;
-    display: flex;
-    flex-wrap: wrap;
-    gap: 2px 12px;
   }
   label {
     display: inline-flex;

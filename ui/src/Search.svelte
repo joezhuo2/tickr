@@ -3,6 +3,7 @@
   import type { SearchHit } from "./lib/types";
   import { expand } from "./lib/motion";
   import { SEARCH_TYPES, exchangesOf, hitLabel, searchView, type SearchType } from "./lib/search";
+  import { parseCombo } from "./lib/combo";
 
   let { onpick, recent, current }: { onpick: (symbol: string) => Promise<string | null>; recent: string[]; current: string } = $props();
 
@@ -97,7 +98,9 @@
     } else if (e.key === "ArrowUp" && hits.length) {
       active = (active - 1 + hits.length) % hits.length;
     } else if (e.key === "Enter") {
-      const sym = open && hits[active] ? hits[active].symbol : q.trim().toUpperCase();
+      const typed = q.trim().toUpperCase();
+      const pair = active === 0 && !!parseCombo(typed) && !hits.some((h) => h.symbol === typed);
+      const sym = open && hits[active] && !pair ? hits[active].symbol : typed;
       if (sym) pick(sym);
     } else if (e.key === "Escape") {
       open = false;

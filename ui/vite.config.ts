@@ -13,6 +13,7 @@ export default defineConfig({
     outDir: resolve(root, "dist"),
     emptyOutDir: true,
     target: "es2022",
+    rollupOptions: { input: { main: resolve(root, "index.html"), ticker: resolve(root, "ticker.html") } },
   },
   test: { include: ["src/**/*.test.ts"] },
 });

@@ -15,6 +15,7 @@ export interface SettingEntry {
 
 export const CHART_GROUPS = [
   { id: "sessions", label: "Sessions" },
+  { id: "scale", label: "Price scale" },
   { id: "live", label: "Live updates" },
   { id: "limits", label: "Limits" },
   { id: "drawings", label: "Drawings" },
@@ -35,7 +36,8 @@ export const SETTINGS: SettingEntry[] = [
   { label: "Show or hide tickr", section: "Hotkeys · General", tab: "hotkeys", group: "general" },
   { label: "Reset all keybinds", section: "Hotkeys · General", tab: "hotkeys", group: "general" },
   ...groupActions().flatMap((g) => g.actions.map((a) => ({ label: a.label, section: `Hotkeys · ${g.label}`, tab: "hotkeys" as const, group: g.id }))),
-  ...chart("sessions", ["Extended-hours candles", "Shade pre-market and after-hours", "Chart times"]),
+  ...chart("sessions", ["Extended-hours candles", "Shade pre-market and after-hours", "Chart times", "Time zone name", "Session break lines", "Remember interval and type per symbol"]),
+  ...chart("scale", ["Invert price scale", "High and low labels"]),
   ...chart("live", ["Live candles", "Chart refresh", "Live update rate"]),
   ...chart("limits", ["Maximum candles to load", "Backtest sweep limit", "Compare overlay limit"]),
   ...chart("drawings", ["R:R reward multiple"]),
@@ -47,7 +49,9 @@ export const SETTINGS: SettingEntry[] = [
   ...chart("patterns", CHART_PATTERN_KINDS.map((k) => CHART_PATTERN_INFO[k].name)),
   ...entry("data", "Market data", ["Provider", "Clear cached history", "Import candles from CSV", "SEC contact email"]),
   ...entry("ai", "AI", ["News analysis", "Base URL", "Model", "News model", "Events model", "API key"]),
+  ...entry("display", "Display · Tray", ["Tray icon shows", "Rotate every", "Floating ticker"]),
   ...entry("backup", "Backup", ["Export", "Import"]),
+  ...entry("backup", "Backup · Scheduled", ["Save automatically", "Folder", "How often", "Files to keep", "Back up now"]),
   ...entry("connections", "Connections", ["Copy diagnostics", "Save crash reports", "Clear crash reports"]),
 ];
 

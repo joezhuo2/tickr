@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { cleanSettings, defaultSettings, nextKey, studyInstances } from "./studySettings";
+import { cleanSettings, defaultSettings, instanceLabel, nextKey, paramText, studyInstances } from "./studySettings";
 
 describe("study settings", () => {
   it("defaults to the previously fixed values", () => {
@@ -9,8 +9,8 @@ describe("study settings", () => {
     expect(d.supertrend).toEqual({ length: 10, multiplier: 3 });
     expect(d.pivotType).toBe("classic");
     expect(d.zigzag).toEqual({ percent: 5 });
-    expect(d.linreg).toEqual({ length: 100, deviations: 2 });
-    expect(d.stochrsi).toEqual({ rsi: 14, stoch: 14, k: 3, d: 3 });
+    expect(d.linreg).toEqual({ length: 100, deviations: 2, source: 0 });
+    expect(d.stochrsi).toEqual({ rsi: 14, stoch: 14, k: 3, d: 3, source: 0 });
     expect([d.aroon.length, d.cmf.length, d.roc.length]).toEqual([25, 20, 9]);
     expect(d.vpArea).toBe(70);
     expect(d.showPoc).toBe(true);
@@ -47,11 +47,28 @@ describe("study settings", () => {
     });
     expect(s.timeframes).toEqual({ cci: "1d" });
     expect(s.extras).toEqual([
-      { key: "rsi_study-2", study: "rsi_study", params: { length: 1 }, tf: "60m" },
-      { key: "linreg-3", study: "linreg", params: { length: 50, deviations: 2 }, tf: "chart" },
+      { key: "rsi_study-2", study: "rsi_study", params: { length: 1, source: 0 }, tf: "60m" },
+      { key: "linreg-3", study: "linreg", params: { length: 50, deviations: 2, source: 0 }, tf: "chart" },
     ]);
     expect(studyInstances({ cci: true }, s).map((x) => [x.key, x.tf])).toEqual([["cci", "1d"], ["rsi_study-2", "60m"], ["linreg-3", "chart"]]);
     expect(nextKey("rsi_study", s)).toBe("rsi_study-3");
     expect(nextKey("linreg", s)).toBe("linreg-2");
+  });
+
+  it("keeps study inputs only on moving averages and names them in the legend", () => {
+    const s = cleanSettings({
+      sma: { length: 9, source: 4 },
+      inputs: { sma: "rsi_study", ema: "ema", cci: "rsi_study", bogus: "x", kama: "Bad Key" },
+      extras: [{ key: "ema-2", study: "ema", params: {}, tf: "chart", input: "macd_study-2" }, { key: "rsi_study-2", study: "rsi_study", params: {}, input: "sma" }],
+    });
+    expect(s.inputs).toEqual({ sma: "rsi_study" });
+    expect(s.extras[0].input).toBe("macd_study-2");
+    expect("input" in s.extras[1]).toBe(false);
+    const [sma, ema] = studyInstances({ sma: true }, s);
+    expect(sma.input).toBe("rsi_study");
+    expect(paramText(sma)).toBe("9 hl2 on RSI");
+    expect(paramText(ema)).toBe("20 on MACD 2");
+    expect(paramText(studyInstances({ cci: true }, s)[0])).toBe("20");
+    expect(instanceLabel("bogus")).toBe("bogus");
   });
 });

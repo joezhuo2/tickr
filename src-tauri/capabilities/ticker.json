@@ -1,0 +1,7 @@
+{
+  "$schema": "../gen/schemas/desktop-schema.json",
+  "identifier": "ticker",
+  "description": "Floating mini ticker",
+  "windows": ["ticker"],
+  "permissions": ["core:event:default", "core:window:allow-start-dragging"]
+}

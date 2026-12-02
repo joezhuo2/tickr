@@ -1,5 +1,6 @@
 // In-window shortcuts: single keys, matched without Ctrl, Alt or Cmd.
 
+import { MORE_TOOLS, type MoreTool, type Tool } from "./drawTools";
 import type { Keybinds, Overlays } from "./types";
 
 export type Action = keyof Keybinds;
@@ -31,6 +32,8 @@ export const ACTIONS: { id: Action; label: string; category: Category }[] = [
   { id: "draw_position", label: "Draw long / short position", category: "draw" },
   { id: "draw_avwap", label: "Anchored VWAP", category: "draw" },
   { id: "draw_note", label: "Pin a note", category: "draw" },
+  { id: "draw_eraser", label: "Eraser", category: "draw" },
+  ...MORE_TOOLS.map((m) => ({ id: `draw_${m.tool}` as const, label: `Draw ${m.label}`, category: "draw" as const })),
   { id: "chart_split", label: "Toggle second chart", category: "chart" },
   { id: "new_window", label: "Open in new window", category: "chart" },
   { id: "chart_replay", label: "Toggle bar replay", category: "chart" },
@@ -41,6 +44,7 @@ export const ACTIONS: { id: Action; label: string; category: Category }[] = [
   { id: "toggle_levels", label: "Toggle key levels", category: "indicators" },
   { id: "toggle_volume_ma", label: "Toggle volume average", category: "indicators" },
   { id: "toggle_volume_profile", label: "Toggle volume profile", category: "indicators" },
+  { id: "indicators", label: "Open Indicators", category: "indicators" },
   { id: "technicals", label: "Open Technicals", category: "panels" },
   { id: "analyze", label: "Analyze / re-analyze", category: "panels" },
   { id: "analysts", label: "Open Analysts", category: "panels" },
@@ -62,6 +66,7 @@ export const ACTIONS: { id: Action; label: string; category: Category }[] = [
   { id: "search", label: "Open search", category: "general" },
   { id: "previous_symbol", label: "Previous symbol", category: "general" },
   { id: "settings", label: "Toggle Settings", category: "general" },
+  { id: "zen_mode", label: "Toggle zen mode (fullscreen chart)", category: "general" },
 ];
 
 export const DEFAULT_KEYBINDS: Keybinds = {
@@ -79,6 +84,8 @@ export const DEFAULT_KEYBINDS: Keybinds = {
   draw_position: "'",
   draw_avwap: "/",
   draw_note: "`",
+  draw_eraser: "",
+  ...(Object.fromEntries(MORE_TOOLS.map((m) => [`draw_${m.tool}`, ""])) as Record<`draw_${MoreTool}`, string>),
   chart_split: "j",
   new_window: "=",
   chart_replay: "y",
@@ -110,7 +117,14 @@ export const DEFAULT_KEYBINDS: Keybinds = {
   toggle_levels: "7",
   toggle_volume_ma: "8",
   toggle_volume_profile: "9",
+  zen_mode: "F11",
+  indicators: "",
 };
+
+export function moreToolFor(action: Action): Tool | null {
+  if (action === "draw_eraser") return "eraser";
+  return MORE_TOOLS.find((m) => `draw_${m.tool}` === action)?.tool ?? null;
+}
 
 export function keybindsCustomized(binds: Keybinds): boolean {
   return ACTIONS.some((a) => binds[a.id] !== DEFAULT_KEYBINDS[a.id]);
@@ -144,7 +158,7 @@ export function rebind(binds: Keybinds, id: Action, key: string): Keybinds {
 
 const DRAW_ACTIONS = ACTIONS.filter((a) => a.category === "draw").map((a) => a.id);
 
-const REPLAY_ACTIONS = new Set<Action>([...DRAW_ACTIONS, "chart_mode", "chart_scale", "chart_interval", "chart_replay", "practice", "range", "refresh", "technicals", "paper", "analyze", "toggle_opening_range", "toggle_levels", "toggle_volume_ma", "toggle_volume_profile", "search", "previous_symbol", "watchlist", "add_watchlist", "settings", "side_panel", "chart_split"]);
+const REPLAY_ACTIONS = new Set<Action>([...DRAW_ACTIONS, "chart_mode", "chart_scale", "chart_interval", "chart_replay", "practice", "range", "refresh", "technicals", "paper", "analyze", "toggle_opening_range", "toggle_levels", "toggle_volume_ma", "toggle_volume_profile", "search", "previous_symbol", "watchlist", "add_watchlist", "settings", "side_panel", "chart_split", "zen_mode", "indicators"]);
 
 export function replayAllows(action: Action): boolean {
   return REPLAY_ACTIONS.has(action);
@@ -170,4 +184,8 @@ export function nextGroupTab(names: string[], tab: string | null): string | null
   if (tab === null) return names[0];
   const i = names.indexOf(tab);
   return i < 0 ? names[0] : (names[i + 1] ?? null);
+}
+
+export function typesToSearch(binds: Keybinds, e: { key: string; ctrlKey: boolean; altKey: boolean; metaKey: boolean }): boolean {
+  return !e.ctrlKey && !e.altKey && !e.metaKey && /^[a-z0-9]$/i.test(e.key) && !actionFor(binds, e.key.toLowerCase());
 }

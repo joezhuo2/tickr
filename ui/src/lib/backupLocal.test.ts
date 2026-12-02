@@ -33,13 +33,22 @@ describe("backup local state", () => {
     expect(dst.getItem("tickr.rr")).toBe("3.5");
     expect(JSON.parse(dst.getItem("tickr.drawingStyles")!)).toEqual({ defaults: { trend: { color: "#ff0000", width: 2, dashed: true } }, templates: [{ name: "Red", color: "#ff0000", width: 3, dashed: false }] });
     expect(dst.getItem("tickr.technicalsSettingsOpen")).toBe("1");
-    expect(JSON.parse(dst.getItem("tickr.panes")!)).toEqual({ groups: [["price"], ["macd", "rsi"], ["stoch"], ["obv"], ["cci"], ["willr"], ["mfi"], ["stochrsi"], ["aroon"], ["cmf"], ["roc"], ["rsi_study"], ["macd_study"], ["seasonality"], ["pine"]], left: "percent" });
+    expect(JSON.parse(dst.getItem("tickr.panes")!)).toEqual({ groups: [["price"], ["macd", "rsi"], ["stoch"], ["obv"], ["cci"], ["willr"], ["mfi"], ["stochrsi"], ["aroon"], ["cmf"], ["roc"], ["rsi_study"], ["macd_study"], ["atr"], ["adx"], ["dmi"], ["bbpct"], ["bbw"], ["ao"], ["trix"], ["tsi"], ["vortex"], ["chop"], ["hv"], ["ad"], ["correl"], ["seasonality"], ["pine"], ["revenue"], ["eps"], ["pe"]], left: "percent" });
     expect(JSON.parse(dst.getItem("tickr.studySettings")!).ichimoku.displacement).toBe(30);
     expect(JSON.parse(dst.getItem("tickr.studySettings")!).stoch.k).toBe(14);
   });
 
+  it("round-trips indicator favorites and hidden legends", () => {
+    const src = fake({ "tickr.indicatorFavorites": JSON.stringify(["study:kama", 3]), "tickr.hiddenIndicators": JSON.stringify(["sma-2", "pine:4"]) });
+    const dst = fake();
+    applyLocal(dst, parseLocal(withLocal("{}", src)));
+    expect(JSON.parse(dst.getItem("tickr.indicatorFavorites")!)).toEqual(["study:kama"]);
+    expect(JSON.parse(dst.getItem("tickr.hiddenIndicators")!)).toEqual(["sma-2", "pine:4"]);
+    expect(parseLocal('{"local":{}}').hidden_indicators).toBeUndefined();
+  });
+
   it("round-trips extra study instances and still imports old study settings", () => {
-    const extras = [{ key: "rsi_study-2", study: "rsi_study", params: { length: 7 }, tf: "1d" }];
+    const extras = [{ key: "rsi_study-2", study: "rsi_study", params: { length: 7, source: 0 }, tf: "1d" }];
     const src = fake({ "tickr.studySettings": JSON.stringify({ timeframes: { cci: "60m" }, extras }) });
     const dst = fake();
     applyLocal(dst, parseLocal(withLocal("{}", src)));
@@ -58,6 +67,24 @@ describe("backup local state", () => {
     expect(dst.getItem("tickr.studies")).toBe('{"ichimoku":true}');
     expect(dst.getItem("tickr.magnet")).toBe("1");
     expect(dst.getItem("tickr.hideDrawings")).toBeNull();
+  });
+
+  it("round-trips saved Pine scripts and the strategy script", () => {
+    const scripts = [{ id: 1, name: "A", source: "//@version=6\nindicator(\"A\")\nplot(close)\n", inputs: { x: 2 }, styles: { "plot:0": { hidden: true } }, on: true }];
+    const src = fake({ "tickr.pineScripts": JSON.stringify(scripts), "tickr.backtest": JSON.stringify({ mode: "pine", pine: "s", inputs: { y: 1 }, entry: "e" }) });
+    const dst = fake({ "tickr.backtest": JSON.stringify({ entry: "keep", pine: "old" }) });
+    applyLocal(dst, parseLocal(withLocal("{}", src)));
+    expect(JSON.parse(dst.getItem("tickr.pineScripts")!)).toEqual(scripts);
+    expect(JSON.parse(dst.getItem("tickr.backtest")!)).toEqual({ entry: "keep", pine: "s", inputs: { y: 1 } });
+  });
+
+  it("backs up the single v0.12.1 indicator as a script list", () => {
+    const src = fake({ "tickr.pineIndicator": JSON.stringify({ on: true, script: "//@version=6\nindicator(\"Old\")\nplot(close)\n", inputs: {}, styles: {} }) });
+    expect(parseLocal(withLocal("{}", src)).pine_scripts).toMatchObject([{ id: 1, name: "Old", on: true }]);
+    const dst = fake({ "tickr.pineScripts": "[]" });
+    applyLocal(dst, parseLocal('{"app":"tickr","version":"0.12.1","settings":{},"local":{"magnet":true}}'));
+    expect(dst.getItem("tickr.pineScripts")).toBe("[]");
+    expect(dst.getItem("tickr.backtest")).toBeNull();
   });
 
   it("drops malformed entries", () => {

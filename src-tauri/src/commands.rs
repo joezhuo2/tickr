@@ -41,6 +41,7 @@ pub struct Init {
     chart_mode: ChartMode,
     refresh_mode: RefreshMode,
     background_chart_alerts: bool,
+    paper_alpaca: bool,
     stream_ms: u64,
     chart_scale: ChartScale,
     chart_extended_hours: bool,
@@ -105,6 +106,7 @@ pub fn init_payload(shared: &Shared) -> Init {
         chart_mode: s.chart_mode,
         refresh_mode: s.refresh_mode,
         background_chart_alerts: s.background_chart_alerts,
+        paper_alpaca: s.paper_alpaca,
         stream_ms: s.stream_ms,
         chart_scale: s.chart_scale,
         chart_extended_hours: s.chart_extended_hours,
@@ -351,7 +353,8 @@ fn history_for(shared: &Shared, symbol: &str, interval: &str) -> Result<Chart, S
 /// Reuses the last fetched chart when it matches, so the analysis covers the
 /// same candles the window shows; fetches otherwise.
 #[tauri::command]
-pub async fn analyze(shared: State<'_, Arc<Shared>>, symbol: String, range: String, interval: String, extended: bool, until: Option<i64>, candles: Option<Vec<Candle>>) -> Result<Analysis, String> {
+#[allow(clippy::too_many_arguments)]
+pub async fn analyze(shared: State<'_, Arc<Shared>>, symbol: String, range: String, interval: String, extended: bool, until: Option<i64>, candles: Option<Vec<Candle>>, secondary: Option<bool>) -> Result<Analysis, String> {
     let revision = shared.revision();
     let cached = if range == quote::PERIOD_RANGE {
         Some(history_for(&shared, &symbol, &interval)?)
@@ -367,7 +370,7 @@ pub async fn analyze(shared: State<'_, Arc<Shared>>, symbol: String, range: Stri
             let c = crate::provider::Provider::current(&shared).fetch_chart(&shared.http, &symbol, &range, &interval, extended).await?;
             let _settings = lock(&shared.settings);
             if shared.revision() != revision { return Err("Market data settings changed; try again".into()); }
-            *lock(&shared.last_chart) = Some(c.clone());
+            if secondary != Some(true) { *lock(&shared.last_chart) = Some(c.clone()); }
             c
         }
     };
@@ -402,12 +405,16 @@ pub async fn search(shared: State<'_, Arc<Shared>>, q: String) -> Result<Vec<Sea
 /// Validates the symbol with a live fetch, then switches to it.
 #[tauri::command]
 pub async fn set_symbol(app: AppHandle, shared: State<'_, Arc<Shared>>, symbol: String) -> Result<QuoteState, String> {
+    switch_symbol(&app, &shared, symbol).await
+}
+
+pub async fn switch_symbol(app: &AppHandle, shared: &Shared, symbol: String) -> Result<QuoteState, String> {
     let symbol = symbol.trim().to_uppercase();
     if symbol.is_empty() {
         return Err("empty symbol".into());
     }
     let revision = shared.revision();
-    let q = crate::provider::Provider::current(&shared).fetch_quote(&shared.http, &symbol, now_secs()).await?;
+    let q = crate::provider::Provider::current(shared).fetch_quote(&shared.http, &symbol, now_secs()).await?;
     let mut settings = lock(&shared.settings);
     if shared.revision() != revision { return Err("Market data settings changed; try again".into()); }
     let state = QuoteState { quote: Some(q), error: None, updated_at: now_secs() };
@@ -417,7 +424,7 @@ pub async fn set_symbol(app: AppHandle, shared: State<'_, Arc<Shared>>, symbol: 
     *lock(&shared.quote) = state.clone();
     drop(settings);
     shared.stream_wake.notify_one();
-    crate::tray::update(&app, &shared);
+    crate::tray::update(app, shared);
     shared.wake.notify_one();
     Ok(state)
 }
@@ -510,6 +517,11 @@ pub fn set_background_chart_alerts(shared: State<'_, Arc<Shared>>, enabled: bool
 }
 
 #[tauri::command]
+pub fn set_paper_alpaca(shared: State<'_, Arc<Shared>>, enabled: bool) {
+    shared.update_settings(|s| s.paper_alpaca = enabled);
+}
+
+#[tauri::command]
 pub fn set_stream_ms(shared: State<'_, Arc<Shared>>, ms: u64) {
     shared.update_settings(|s| s.stream_ms = ms.clamp(100, 2000));
     shared.stream_wake.notify_one();
@@ -568,6 +580,10 @@ pub fn import_settings(app: AppHandle, shared: State<'_, Arc<Shared>>, text: Str
     next.alpaca_feed = settings.alpaca_feed.clone();
     next.geometry = settings.geometry;
     next.autostart = settings.autostart;
+    next.mini_ticker = settings.mini_ticker;
+    next.mini_ticker_geometry = settings.mini_ticker_geometry;
+    next.backup_schedule = settings.backup_schedule.clone();
+    next.paper_alpaca = settings.paper_alpaca;
     let old_hotkey = settings.hotkey.clone();
     crate::hotkey::swap(&app, &old_hotkey, &next.hotkey)?;
     if let Err(e) = next.save(&shared.settings_path) {
@@ -585,6 +601,7 @@ pub fn import_settings(app: AppHandle, shared: State<'_, Arc<Shared>>, text: Str
     }
     crate::tray::update(&app, &shared);
     shared.wake.notify_one();
+    shared.watch_wake.notify_one();
     Ok(())
 }
 
@@ -741,14 +758,19 @@ pub fn set_quiet(app: AppHandle, shared: State<'_, Arc<Shared>>, quiet: crate::n
     if quiet.digest {
         let _ = app.notification().request_permission();
     }
-    shared.update_settings(|s| s.quiet = crate::notify::Quiet { digest_last: s.quiet.digest_last, utc_offset_mins: s.quiet.utc_offset_mins, ..quiet });
+    shared.update_settings(|s| s.quiet = crate::notify::Quiet { digest_last: s.quiet.digest_last, utc_offset_mins: s.quiet.utc_offset_mins, utc_offset_next: s.quiet.utc_offset_next, ..quiet });
     Ok(())
 }
 
 #[tauri::command]
-pub fn set_utc_offset(shared: State<'_, Arc<Shared>>, mins: i32) {
-    if (-1440..=1440).contains(&mins) && lock(&shared.settings).quiet.utc_offset_mins != mins {
-        shared.update_settings(|s| s.quiet.utc_offset_mins = mins);
+pub fn set_utc_offset(shared: State<'_, Arc<Shared>>, mins: i32, next: Option<(i64, i32)>) {
+    let q = crate::notify::Quiet { utc_offset_mins: mins, utc_offset_next: next, ..Default::default() };
+    let current = lock(&shared.settings).quiet.clone();
+    if q.check().is_ok() && (current.utc_offset_mins, current.utc_offset_next) != (mins, next) {
+        shared.update_settings(|s| {
+            s.quiet.utc_offset_mins = mins;
+            s.quiet.utc_offset_next = next;
+        });
     }
 }
 
@@ -995,6 +1017,7 @@ pub fn set_watchlist(shared: State<'_, Arc<Shared>>, symbols: Vec<String>) -> Ve
         s.watchlist = symbols.clone();
         s.groups = clean_groups(std::mem::take(&mut s.groups), &s.watchlist);
     });
+    shared.watch_wake.notify_one();
     symbols
 }
 
@@ -1021,14 +1044,18 @@ pub fn set_watchlist_columns(shared: State<'_, Arc<Shared>>, columns: WatchlistC
 
 #[derive(Serialize)]
 pub struct WatchQuote {
-    symbol: String,
-    quote: Option<Quote>,
-    error: Option<String>,
+    pub symbol: String,
+    pub quote: Option<Quote>,
+    pub error: Option<String>,
 }
 
 /// Quotes for the watchlist, fetched in parallel; one failure does not fail the rest.
 #[tauri::command]
 pub async fn get_watch_quotes(shared: State<'_, Arc<Shared>>, symbols: Vec<String>) -> Result<Vec<WatchQuote>, String> {
+    watch_quotes(&shared, symbols).await
+}
+
+pub async fn watch_quotes(shared: &Shared, symbols: Vec<String>) -> Result<Vec<WatchQuote>, String> {
     let now = now_secs();
     let tasks: Vec<_> = clean_symbols(symbols)
         .into_iter()
@@ -1044,7 +1071,7 @@ pub async fn get_watch_quotes(shared: State<'_, Arc<Shared>>, symbols: Vec<Strin
     for t in tasks {
         out.push(t.await.map_err(|e| e.to_string())?);
     }
-    let provider = crate::provider::Provider::current(&shared);
+    let provider = crate::provider::Provider::current(shared);
     provider.overlay_quotes(&shared.http, out.iter_mut().filter_map(|w| w.quote.as_mut()).collect()).await;
     Ok(out)
 }
@@ -1219,8 +1246,13 @@ pub fn set_indicators(shared: State<'_, Arc<Shared>>, config: IndicatorConfig) -
 }
 
 #[tauri::command]
-pub fn save_indicator_preset(shared: State<'_, Arc<Shared>>, name: String) -> Result<Vec<IndicatorPreset>, String> {
-    Ok(edit_indicators(&shared, |s| s.save_indicator_preset(&name))?.indicator_presets)
+pub fn save_indicator_preset(shared: State<'_, Arc<Shared>>, name: String, extra: Option<serde_json::Value>) -> Result<Vec<IndicatorPreset>, String> {
+    Ok(edit_indicators(&shared, |s| s.save_indicator_template(&name, extra))?.indicator_presets)
+}
+
+#[tauri::command]
+pub fn rename_indicator_preset(shared: State<'_, Arc<Shared>>, from: String, to: String) -> Result<Vec<IndicatorPreset>, String> {
+    Ok(edit_indicators(&shared, |s| s.rename_indicator_preset(&from, &to))?.indicator_presets)
 }
 
 #[tauri::command]

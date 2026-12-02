@@ -1,6 +1,9 @@
 <script lang="ts">
   import { num, price, signed } from "./lib/format";
-  import { LIMITS, cashError, costsError, positionOf, positionSize, qtyError, summary, unrealized, type Account, type Costs, type OrderKind, type OrderRequest, type Side } from "./lib/paper";
+  import { accountStats } from "./lib/paperStats";
+  import Broker from "./Broker.svelte";
+  import { toBrokerRequest, type Tif } from "./lib/broker";
+  import { KIND_LABEL, LIMITS, cashError, costsError, positionOf, positionSize, qtyError, summary, unrealized, type Account, type Costs, type OrderKind, type OrderRequest, type Side } from "./lib/paper";
 
   let {
     account,
@@ -18,6 +21,10 @@
     oncancel,
     oncosts,
     onreset,
+    brokerAvailable = false,
+    brokerOn = false,
+    onbroker,
+    prefill = null,
   }: {
     account: Account;
     symbol: string;
@@ -34,12 +41,19 @@
     oncancel: (id: number) => void;
     oncosts: (costs: Costs) => void;
     onreset: (startingCash: number) => void;
+    brokerAvailable?: boolean;
+    brokerOn?: boolean;
+    onbroker?: (on: boolean) => void;
+    prefill?: { side: Side; kind: OrderKind; price: number } | null;
   } = $props();
 
   let side = $state<Side>("buy");
   let kind = $state<OrderKind>("market");
   let qty = $state<number | undefined>(1);
   let limit = $state<number | undefined>(undefined);
+  let stopLimit = $state<number | undefined>(undefined);
+  let trail = $state<number | undefined>(undefined);
+  let trailUnit = $state<"amount" | "pct">("amount");
   let stopLoss = $state<number | undefined>(undefined);
   let takeProfit = $state<number | undefined>(undefined);
   let confirming = $state(false);
@@ -53,6 +67,18 @@
   let riskPct = $state<number | undefined>(1);
   let sizeEntry = $state<number | undefined>(undefined);
   let sizeStop = $state<number | undefined>(undefined);
+  let tif = $state<Tif>("day");
+  let sending = $state(false);
+  let brokerView: Broker | undefined = $state();
+  const viaAlpaca = $derived(brokerAvailable && brokerOn);
+
+  $effect(() => {
+    if (!prefill) return;
+    side = prefill.side;
+    kind = prefill.kind;
+    limit = prefill.price;
+    confirming = false;
+  });
 
   const marks = $derived<Record<string, number>>(mark != null ? { [symbol]: mark } : {});
   const sum = $derived(summary(account, marks));
@@ -61,7 +87,15 @@
   const otherOrders = $derived(account.orders.length - orders.length);
   const trades = $derived([...account.trades].reverse());
   const marketOff = $derived(kind === "market" && !!marketBlock);
-  const ticketOff = $derived(!!disabled || marketOff);
+  const ticketOff = $derived(viaAlpaca ? !!disabled || sending : !!disabled || marketOff);
+  const perf = $derived(accountStats(account));
+  const perfLine = $derived.by(() => {
+    const c = perf.curve;
+    if (c.length < 2) return null;
+    const lo = Math.min(...c.map((p) => p.equity));
+    const hi = Math.max(...c.map((p) => p.equity));
+    return c.map((p, i) => `${i ? "L" : "M"}${((i / (c.length - 1)) * 600).toFixed(1)} ${(4 + (1 - (p.equity - lo) / (hi - lo || 1)) * 52).toFixed(1)}`).join("");
+  });
   const sizing = $derived(positionSize(Number(sizeAccount ?? sum.equity), Number(riskPct), Number(sizeEntry ?? mark), Number(sizeStop)));
 
   function useSizing() {
@@ -94,10 +128,36 @@
   function submit(e: SubmitEvent) {
     e.preventDefault();
     formError = qtyError(Number(qty));
-    if (!formError && kind !== "market" && !(Number(limit) > 0)) formError = `${kind === "limit" ? "Limit" : "Stop"} price must be a positive number`;
+    const trailing = kind === "trailing_stop";
+    if (!formError && kind !== "market" && !trailing && !(Number(limit) > 0)) formError = `${kind === "limit" ? "Limit" : "Stop"} price must be a positive number`;
+    if (!formError && kind === "stop_limit" && !(Number(stopLimit) > 0)) formError = "Limit price must be a positive number";
+    if (!formError && trailing && !(Number(trail) > 0)) formError = "Trail must be a positive number";
     if (formError || ticketOff) return;
     const exit = (v: number | undefined) => (v == null || (v as unknown) === "" ? null : Number(v));
-    onorder({ symbol, side, qty: Number(qty), kind, price: kind === "market" ? null : Number(limit), bracket: { stop: exit(stopLoss), target: exit(takeProfit) } });
+    const req: OrderRequest = {
+      symbol,
+      side,
+      qty: Number(qty),
+      kind,
+      price: kind === "market" || trailing ? null : Number(limit),
+      limit: kind === "stop_limit" ? Number(stopLimit) : null,
+      trail_amount: trailing && trailUnit === "amount" ? Number(trail) : null,
+      trail_pct: trailing && trailUnit === "pct" ? Number(trail) : null,
+      bracket: viaAlpaca ? null : { stop: exit(stopLoss), target: exit(takeProfit) },
+    };
+    if (viaAlpaca) void sendToAlpaca(req);
+    else onorder(req);
+  }
+
+  async function sendToAlpaca(req: OrderRequest) {
+    const r = toBrokerRequest(req, tif);
+    if (typeof r === "string" || !brokerView) {
+      formError = typeof r === "string" ? r : "The Alpaca paper account is still loading";
+      return;
+    }
+    sending = true;
+    formError = await brokerView.place(r);
+    sending = false;
   }
 
   function saveCosts(e: SubmitEvent) {
@@ -119,13 +179,23 @@
   }
 </script>
 
-<div class="paper" aria-label="Simulated paper trading">
+<div class="paper" aria-label={viaAlpaca ? "Alpaca paper trading" : "Simulated paper trading"}>
   <div class="head">
-    <span class="sim">Simulated</span>
+    <span class="sim" class:alpaca={viaAlpaca}>{viaAlpaca ? "Alpaca paper" : "Simulated"}</span>
     <h2>Paper trading</h2>
-    <span class="scope">{replay ? "Replay session account: not saved, discarded when replay exits" : "Live simulated account: saved on this computer"}</span>
-    <button class="ghost" aria-expanded={showSettings} onclick={openSettings}>Settings</button>
+    {#if brokerAvailable}
+      <select aria-label="Paper account" title="Where orders from this ticket go" value={viaAlpaca ? "alpaca" : "local"} onchange={(e) => onbroker?.(e.currentTarget.value === "alpaca")}>
+        <option value="local">Simulated (local)</option>
+        <option value="alpaca">Alpaca paper account</option>
+      </select>
+    {/if}
+    <span class="scope">{viaAlpaca ? "Orders go to your Alpaca paper trading account (paper-api.alpaca.markets); no real money" : replay ? "Replay session account: not saved, discarded when replay exits" : "Live simulated account: saved on this computer"}</span>
+    {#if !viaAlpaca}<button class="ghost" aria-expanded={showSettings} onclick={openSettings}>Settings</button>{/if}
   </div>
+
+  {#if viaAlpaca}
+    <Broker bind:this={brokerView} {currency} />
+  {:else}
 
   <div class="stats" role="group" aria-label="Simulated account">
     <div><span>Equity</span><strong>{money(sum.equity)}</strong><em class={tone(sum.return_pct)}>{signed(sum.return_pct)}%</em></div>
@@ -156,7 +226,9 @@
       {/if}
     </form>
   {/if}
+  {/if}
 
+  {#if !viaAlpaca}
   <div class="settings" role="group" aria-label="Position size calculator">
     <strong>Position size</strong>
     <label>Account <input type="number" min="0" step="any" placeholder={num(sum.equity, 0)} bind:value={sizeAccount} /></label>
@@ -173,8 +245,10 @@
       <span class="muted">Enter a stop to size the trade.</span>
     {/if}
   </div>
+  {/if}
 
   <div class="row">
+    {#if !viaAlpaca}
     <section class="position" aria-label="Simulated position">
       <h3>{symbol} position</h3>
       {#if pos}
@@ -188,8 +262,9 @@
       {/if}
       <p class="muted">{markLabel}: {mark != null ? price(mark, currency) : "—"}</p>
     </section>
+    {/if}
 
-    <form class="ticket" onsubmit={submit} aria-label="Simulated order ticket">
+    <form class="ticket" onsubmit={submit} aria-label={viaAlpaca ? "Alpaca paper order ticket" : "Simulated order ticket"}>
       <div class="side jelly" role="group" aria-label="Side">
         <button type="button" class:on={side === "buy"} class:buy={side === "buy"} aria-pressed={side === "buy"} onclick={() => (side = "buy")}>Buy</button>
         <button type="button" class:on={side === "sell"} class:sell={side === "sell"} aria-pressed={side === "sell"} onclick={() => (side = "sell")}>Sell</button>
@@ -201,24 +276,39 @@
           <option value="market">Market</option>
           <option value="limit">Limit</option>
           <option value="stop">Stop</option>
+          <option value="stop_limit">Stop-limit</option>
+          <option value="trailing_stop">Trailing stop</option>
         </select>
       </label>
-      {#if kind !== "market"}
+      {#if kind === "trailing_stop"}
+        <label title="Distance the stop trails behind the best price since the order was placed: below the high for a sell, above the low for a buy">Trail <input class="px" type="number" min="0" step="any" required bind:value={trail} /></label>
+        <select aria-label="Trail unit" bind:value={trailUnit}><option value="amount">{currency}</option><option value="pct">%</option></select>
+      {:else if kind !== "market"}
         <label>{kind === "limit" ? "Limit" : "Stop"} <input class="px" type="number" min="0" step="any" required bind:value={limit} /></label>
+        {#if kind === "stop_limit"}
+          <label title="Once the stop trades, the order rests as a limit order at this price">Limit <input class="px" type="number" min="0" step="any" required bind:value={stopLimit} /></label>
+        {/if}
       {/if}
+      {#if viaAlpaca}
+        <label>Time in force <select bind:value={tif}><option value="day">Day</option><option value="gtc">Good till canceled</option></select></label>
+      {:else}
       <label title="Optional. Placed as a stop order when the entry fills.">Stop-loss <input class="px" type="number" min="0" step="any" placeholder="none" bind:value={stopLoss} /></label>
       <label title="Optional. Placed as a limit order when the entry fills; filling one exit cancels the other.">Take-profit <input class="px" type="number" min="0" step="any" placeholder="none" bind:value={takeProfit} /></label>
-      <button type="submit" class="place" disabled={ticketOff} title={disabled ?? (marketOff ? marketBlock : undefined) ?? undefined}>Place simulated order</button>
+      {/if}
+      <button type="submit" class="place" disabled={ticketOff} title={disabled ?? (marketOff && !viaAlpaca ? marketBlock : undefined) ?? undefined}>{viaAlpaca ? (sending ? "Sending…" : "Send to Alpaca paper") : "Place simulated order"}</button>
     </form>
   </div>
   {#if disabled}
     <p class="note">{disabled}</p>
+  {:else if viaAlpaca}
+    <p class="note">Alpaca fills or rejects this order on its paper servers; outside market hours it queues or rejects it.</p>
   {:else if marketOff}
     <p class="note">Market orders unavailable: {marketBlock}</p>
   {:else if replay && kind === "market"}
     <p class="note">Simulated market orders fill at the next bar's open.</p>
   {/if}
   {#if formError}<p class="error" role="alert">{formError}</p>{/if}
+  {#if !viaAlpaca}
   {#if error}<p class="error" role="alert">{error}</p>{/if}
   {#if notice}<p class="notice" role="status">{notice}</p>{/if}
 
@@ -232,7 +322,7 @@
             <tr>
               <td class={o.side === "buy" ? "up" : "down"}>{o.side === "buy" ? "Buy" : "Sell"}</td>
               <td>{num(o.qty, 0)}</td>
-              <td>{o.kind === "market" ? "Market (next open)" : o.kind === "limit" ? "Limit" : "Stop"}{o.oco != null ? " · OCO" : ""}{o.bracket ? ` · bracket ${[o.bracket.stop, o.bracket.target].map((p) => (p != null ? price(p, currency) : "—")).join(" / ")}` : ""}</td>
+              <td>{o.kind === "market" ? "Market (next open)" : KIND_LABEL[o.kind]}{o.kind === "stop_limit" && o.limit != null ? ` · limit ${price(o.limit, currency)}${o.triggered ? " · triggered" : ""}` : ""}{o.kind === "trailing_stop" ? ` · trail ${o.trail_pct != null ? `${num(o.trail_pct, 2)}%` : price(o.trail_amount ?? 0, currency)}` : ""}{o.oco != null ? " · OCO" : ""}{o.bracket ? ` · bracket ${[o.bracket.stop, o.bracket.target].map((p) => (p != null ? price(p, currency) : "—")).join(" / ")}` : ""}</td>
               <td>{o.price != null ? price(o.price, currency) : "—"}</td>
               <td><button class="ghost" aria-label={`Cancel ${o.side} ${o.qty} ${o.kind} order`} onclick={() => oncancel(o.id)}>Cancel</button></td>
             </tr>
@@ -243,6 +333,25 @@
       <p class="muted">None</p>
     {/if}
   </section>
+
+  {#if perf.trades}
+    <section aria-label="Simulated account performance">
+      <h3>Performance</h3>
+      <div class="stats" role="group" aria-label="Closed trade statistics">
+        <div><span>Return</span><strong class={tone(sum.return_pct)}>{signed(sum.return_pct)}%</strong></div>
+        <div><span>Win rate</span><strong>{perf.win_rate != null ? `${num(perf.win_rate, 1)}%` : "—"}</strong></div>
+        <div><span>Profit factor</span><strong>{perf.profit_factor == null ? "—" : perf.profit_factor === Infinity ? "∞" : num(perf.profit_factor, 2)}</strong></div>
+        <div><span>Max drawdown</span><strong class={perf.max_drawdown > 0 ? "down" : ""}>{perf.max_drawdown > 0 ? "−" : ""}{num(perf.max_drawdown, 2)}%</strong></div>
+        <div><span>Average win</span><strong class="up">{perf.avg_win != null ? signed(perf.avg_win) : "—"}</strong></div>
+        <div><span>Average loss</span><strong class="down">{perf.avg_loss != null ? signed(perf.avg_loss) : "—"}</strong></div>
+        <div><span title="Mean over standard deviation of the equity change per closed trade, annualized by trades per calendar year; no risk-free rate">Sharpe (per trade)</span><strong>{perf.sharpe != null ? num(perf.sharpe, 2) : "—"}</strong></div>
+      </div>
+      {#if perfLine}
+        <svg class="perf" viewBox="0 0 600 60" preserveAspectRatio="none" role="img" aria-label="Equity after each closed trade"><path d={perfLine} /></svg>
+      {/if}
+      <p class="note">Return includes open positions at the current price; the other figures and the curve use closed trades only, after costs.</p>
+    </section>
+  {/if}
 
   <section aria-label="Simulated trade history">
     <h3>Closed trades</h3>
@@ -269,6 +378,7 @@
       <p class="muted">No closed trades yet</p>
     {/if}
   </section>
+  {/if}
 </div>
 
 <style>
@@ -298,6 +408,10 @@
     font-size: 11px;
     text-transform: uppercase;
     letter-spacing: 0.04em;
+  }
+  .sim.alpaca {
+    border-color: var(--up);
+    color: var(--up);
   }
   h2 {
     margin: 0;
@@ -441,5 +555,16 @@
   }
   td {
     border-bottom: 1px solid var(--grid);
+  }
+  .perf {
+    display: block;
+    width: 100%;
+    height: 60px;
+  }
+  .perf path {
+    fill: none;
+    stroke: var(--accent);
+    stroke-width: 1.5;
+    vector-effect: non-scaling-stroke;
   }
 </style>

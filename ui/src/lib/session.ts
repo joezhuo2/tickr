@@ -1,4 +1,5 @@
 import { localOffset } from "./freshness";
+import { isEarlyClose, isMarketHoliday } from "./holidays";
 import { intervalSpec, type ChartTimeZone, type Period } from "./types";
 
 export type Session = "pre" | "regular" | "post" | "closed";
@@ -72,9 +73,25 @@ export function isIntraday(interval: string): boolean {
   return unit === "m" || unit === "h";
 }
 
-export function displayOffset(t: number, zone: ChartTimeZone, clock: Clock, interval: string, localZone?: string): number {
-  if (zone === "local" && isIntraday(interval)) return offsetAt(t, localZone, localOffset(t));
-  return exchangeOffset(t, clock);
+export type AxisZone = ChartTimeZone | (string & {});
+
+export function isZone(zone: string): boolean {
+  return zone.length > 0 && zone.length <= 64 && wallClock(zone) !== null;
+}
+
+export function displayOffset(t: number, zone: AxisZone, clock: Clock, interval: string, localZone?: string): number {
+  if (zone === "exchange" || !isIntraday(interval)) return exchangeOffset(t, clock);
+  if (zone === "local") return offsetAt(t, localZone, localOffset(t));
+  return offsetAt(t, zone, exchangeOffset(t, clock));
+}
+
+export function sessionBreaks(times: readonly number[], clock: Clock, from = 0, to = times.length - 1): number[] {
+  const out: number[] = [];
+  const day = (t: number) => Math.floor((t + exchangeOffset(t, clock)) / DAY);
+  for (let i = Math.max(1, from); i <= Math.min(to, times.length - 1); i++) {
+    if (day(times[i]) !== day(times[i - 1])) out.push(i);
+  }
+  return out;
 }
 
 const abbreviations = new Map<string, Intl.DateTimeFormat | null>();
@@ -102,9 +119,9 @@ export function offsetLabel(offset: number): string {
   return `UTC${offset < 0 ? "-" : "+"}${hh}:${mm}`;
 }
 
-export function zoneLabel(t: number, zone: ChartTimeZone, clock: Clock, interval: string, localZone?: string): string {
-  const local = zone === "local" && isIntraday(interval);
-  const name = local ? localZone : (clock.timezone ?? undefined);
+export function zoneLabel(t: number, zone: AxisZone, clock: Clock, interval: string, localZone?: string): string {
+  const local = zone !== "exchange" && isIntraday(interval);
+  const name = !local ? (clock.timezone ?? undefined) : zone === "local" ? localZone : zone;
   const short = local || name ? abbreviation(t, name) : null;
   return short ?? offsetLabel(displayOffset(t, zone, clock, interval, localZone));
 }
@@ -173,11 +190,13 @@ export function futureTimes(times: readonly number[], interval: string, clock: C
     close = Math.max(close, tod);
     weekdays.add(mod(Math.floor(w / DAY) + 4, 7));
   }
-  // shortcut: only weekends with no recent bars are skipped, not holidays or early closes; upgrade with an exchange holiday calendar
+  // shortcut: only the NYSE calendar is known; other exchanges skip weekends only
+  const nyse = clock.timezone === "America/New_York" && !weekdays.has(0) && !weekdays.has(6);
   const skip = (day: number) => {
     const dow = mod(day + 4, 7);
-    return (dow === 0 || dow === 6) && !weekdays.has(dow);
+    return ((dow === 0 || dow === 6) && !weekdays.has(dow)) || (nyse && isMarketHoliday(day));
   };
+  const closeOn = (day: number) => (nyse && isEarlyClose(day) ? close - 3 * 3600 : close);
   const lastOffset = off(last);
   let w = last + lastOffset;
   const out: number[] = [];
@@ -186,7 +205,7 @@ export function futureTimes(times: readonly number[], interval: string, clock: C
       w += spec.seconds;
       let day = Math.floor(w / DAY);
       let tod = w - day * DAY;
-      if (tod > close) { day++; tod = open; }
+      if (tod > closeOn(day)) { day++; tod = open; }
       else if (tod < open) tod = open;
       while (skip(day)) { day++; tod = open; }
       w = day * DAY + tod;

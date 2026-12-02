@@ -2,8 +2,10 @@
   import ColorPicker from "./ColorPicker.svelte";
   import { FONTS, MAIN_PRESETS, MONO_FONTS, NO_CUSTOM, SUB_PRESETS, TOKENS, saveCustom, type Custom } from "./lib/display";
   import { cssToHex } from "./lib/color";
-  import { applyLocal, parseLocal, withLocal } from "./lib/backupLocal";
+  import { applyLocal, collectLocal, parseLocal, withLocal } from "./lib/backupLocal";
+  import type { BackupSchedule, BackupScheduleStatus, TrayMode, TrayOptions } from "./lib/types";
   import { invoke } from "@tauri-apps/api/core";
+  import { saveBlob } from "./lib/download";
   import { ago } from "./lib/format";
   import { accelerator, display } from "./lib/hotkey";
   import { DEFAULT_KEYBINDS, actionFor, bindKey, groupActions, keybindsCustomized, keyLabel, rebind, type Action, type Category } from "./lib/keybinds";
@@ -12,6 +14,7 @@
   import { CHART_GROUPS, matchSettings, type ChartGroup, type SettingEntry } from "./lib/settingsSearch";
   import { PREF_OPTIONS, STREAM_MS_OPTIONS } from "./lib/prefs";
   import { prefs, setPref, stream } from "./lib/prefsStore.svelte";
+  import { isZone } from "./lib/session";
   import { chartAlerts } from "./lib/chartAlertStore.svelte";
   import { toHhmm, toMinutes } from "./lib/quiet";
   import { rr, setReward } from "./lib/rrStore.svelte";
@@ -292,11 +295,7 @@
     backupError = false;
     try {
       const text = withLocal(await invoke<string>("export_settings"), localStorage);
-      const link = document.createElement("a");
-      link.href = URL.createObjectURL(new Blob([text], { type: "application/json" }));
-      link.download = `tickr-backup-${new Date().toISOString().slice(0, 10)}.json`;
-      link.click();
-      URL.revokeObjectURL(link.href);
+      saveBlob(new Blob([text], { type: "application/json" }), `tickr-backup-${new Date().toISOString().slice(0, 10)}.json`);
       backupStatus = "Exported";
     } catch (e) {
       backupStatus = String(e);
@@ -331,6 +330,41 @@
     } catch (e) {
       backupStatus = String(e);
       backupError = true;
+    }
+  }
+
+  let trayOptions = $state<TrayOptions | null>(null);
+  invoke<TrayOptions>("get_tray_options").then((t) => (trayOptions = t)).catch(console.warn);
+
+  function saveTray(change: Partial<TrayOptions>) {
+    if (!trayOptions) return;
+    trayOptions = { ...trayOptions, ...change };
+    invoke("set_tray_mode", { mode: trayOptions.tray_mode, rotateSecs: trayOptions.tray_rotate_secs }).catch(console.warn);
+  }
+
+  let schedule = $state<BackupScheduleStatus | null>(null);
+  let scheduleError = $state("");
+  invoke<BackupScheduleStatus>("get_backup_schedule").then((s) => (schedule = s)).catch(console.warn);
+
+  async function saveSchedule(change: Partial<BackupSchedule>) {
+    if (!schedule) return;
+    const next = { ...schedule.schedule, ...change };
+    schedule = { ...schedule, schedule: next };
+    try {
+      schedule = await invoke<BackupScheduleStatus>("set_backup_schedule", { schedule: next });
+      scheduleError = "";
+    } catch (e) {
+      scheduleError = String(e);
+    }
+  }
+
+  async function backupNow() {
+    try {
+      await invoke("set_backup_local", { local: collectLocal(localStorage) }).catch(console.warn);
+      schedule = await invoke<BackupScheduleStatus>("run_backup_now");
+      scheduleError = "";
+    } catch (e) {
+      scheduleError = String(e);
     }
   }
 
@@ -485,6 +519,22 @@
   const KEY_GROUPS = groupActions();
   let keyGroup = $state<Category>(KEY_GROUPS[0].id);
   let chartGroup = $state<ChartGroup>(CHART_GROUPS[0].id);
+  let zoneOther = $state(false);
+  let zoneError = $state(false);
+  const ZONE_NAMES = typeof Intl.supportedValuesOf === "function" ? Intl.supportedValuesOf("timeZone") : [];
+  function pickZone(value: string) {
+    zoneOther = value === "other";
+    zoneError = false;
+    if (value === "exchange" || value === "local") {
+      setPref("axis_zone", "");
+      ontimezone(value);
+    } else if (value === "UTC") setPref("axis_zone", "UTC");
+  }
+  function typeZone(value: string) {
+    const z = value.trim();
+    zoneError = !!z && !isZone(z);
+    if (z && !zoneError) setPref("axis_zone", z);
+  }
   let subOpen = $state(true);
   const SUBNAV = { hotkeys: KEY_GROUPS, chart: CHART_GROUPS } as const;
   const subOf = (id: keyof typeof SUBNAV) => (id === "hotkeys" ? keyGroup : chartGroup);
@@ -702,6 +752,30 @@
       </select>
     </div>
     <p class="hint">Low-power slows updates while the window is hidden, and alerts keep their usual cadence.</p>
+    {#if trayOptions}
+      {@const t = trayOptions}
+      <h3>Tray</h3>
+      <label class="row">
+        <span>Tray icon shows</span>
+        <select class="field" value={t.tray_mode} onchange={(e) => saveTray({ tray_mode: e.currentTarget.value as TrayMode })}>
+          <option value="selected">Selected symbol</option><option value="rotate">Each watchlist symbol in turn</option><option value="top_mover">Watchlist top mover</option>
+        </select>
+      </label>
+      {#if t.tray_mode === "rotate"}
+        <label class="row">
+          <span>Rotate every</span>
+          <select class="field" value={t.tray_rotate_secs} onchange={(e) => saveTray({ tray_rotate_secs: Number(e.currentTarget.value) })}>
+            {#each [5, 10, 30, 60] as s (s)}<option value={s}>{s} seconds</option>{/each}
+          </select>
+        </label>
+      {/if}
+      <p class="hint">The tooltip and the macOS menu bar price follow the same symbol. Watchlist prices refresh about every 20 seconds while a market is open.</p>
+      <label class="row">
+        <span>Floating ticker</span>
+        <input type="checkbox" checked={t.mini_ticker} onchange={(e) => { const enabled = e.currentTarget.checked; trayOptions = { ...t, mini_ticker: enabled }; invoke("set_mini_ticker", { enabled }).catch(console.warn); }} />
+      </label>
+      <p class="hint">A small always-on-top strip with your watchlist prices. Drag it anywhere; it remembers where you left it.</p>
+    {/if}
     <button class="link" onclick={ontour}>Show tour</button>
 
     {/if}
@@ -759,11 +833,28 @@
     </label>
     <label class="row">
       <span>Chart times</span>
-      <select class="field" value={timeZone} onchange={(e) => ontimezone(e.currentTarget.value as ChartTimeZone)}>
-        <option value="exchange">Exchange time</option><option value="local">Local time</option>
+      <select class="field" value={zoneOther || (prefs.axis_zone && prefs.axis_zone !== "UTC") ? "other" : prefs.axis_zone || timeZone} onchange={(e) => pickZone(e.currentTarget.value)}>
+        <option value="exchange">Exchange time</option><option value="local">Local time</option><option value="UTC">UTC</option><option value="other">Other time zone…</option>
       </select>
     </label>
-    <p class="hint">Extended-hours candles apply to the 1D chart. The tray quote has its own extended-hours setting. Local time applies to intraday candles; daily and longer candles keep exchange dates.</p>
+    {#if zoneOther || (prefs.axis_zone && prefs.axis_zone !== "UTC")}
+    <label class="row">
+      <span>Time zone name</span>
+      <input class="field" list="zone-names" placeholder="Europe/Berlin" aria-invalid={zoneError} value={prefs.axis_zone === "UTC" ? "" : prefs.axis_zone} onchange={(e) => typeZone(e.currentTarget.value)} />
+      <datalist id="zone-names">{#each ZONE_NAMES as z (z)}<option value={z}></option>{/each}</datalist>
+    </label>
+    {#if zoneError}<p class="hint">Not a known time zone. Use a name like America/Chicago or Asia/Tokyo.</p>{/if}
+    {/if}
+    <label class="row">
+      <span>Session break lines</span>
+      <input type="checkbox" checked={prefs.session_breaks} onchange={(e) => setPref("session_breaks", e.currentTarget.checked)} />
+    </label>
+    <p class="hint">Extended-hours candles apply to the 1D chart. The tray quote has its own extended-hours setting. Local, UTC and other zones apply to intraday candles; daily and longer candles keep exchange dates. Session break lines mark the first candle of each trading day on intraday charts.</p>
+    <label class="row">
+      <span>Remember interval and type per symbol</span>
+      <input type="checkbox" checked={prefs.symbol_memory} onchange={(e) => setPref("symbol_memory", e.currentTarget.checked)} />
+    </label>
+    <p class="hint">Opens each symbol with the candle interval and chart type it last had. Remembers the last 200 symbols.</p>
     {:else if chartGroup === "live"}
     <h3>Live updates</h3>
     <label class="row">
@@ -808,6 +899,17 @@
       </select>
     </label>
     <p class="hint">How many symbols Compare can overlay. Above four, line colors repeat. Lowering it keeps symbols already added.</p>
+    {:else if chartGroup === "scale"}
+    <h3>Price scale</h3>
+    <label class="row">
+      <span>Invert price scale</span>
+      <input type="checkbox" checked={prefs.invert_scale} onchange={(e) => setPref("invert_scale", e.currentTarget.checked)} />
+    </label>
+    <label class="row">
+      <span>High and low labels</span>
+      <input type="checkbox" checked={prefs.hilo_labels} onchange={(e) => setPref("hilo_labels", e.currentTarget.checked)} />
+    </label>
+    <p class="hint">Inverting puts higher prices at the bottom. High and low labels tag the highest and lowest visible price on the axis. Pick linear, log, percent or indexed to 100 from the scale menu in the chart toolbar.</p>
     {:else if chartGroup === "drawings"}
     <h3>Drawings</h3>
     <label class="row">
@@ -1003,6 +1105,34 @@
       </div>
     {/if}
     <p class="hint" class:error={backupError} role="status">{backupStatus || "Saves settings, drawings, watchlists and alerts to a file. API keys are not included."}</p>
+    {#if schedule}
+      {@const sc = schedule.schedule}
+      <h3>Scheduled backup</h3>
+      <label class="row">
+        <span>Save automatically</span>
+        <input type="checkbox" checked={sc.enabled} onchange={(e) => saveSchedule({ enabled: e.currentTarget.checked })} />
+      </label>
+      <label class="row">
+        <span>Folder</span>
+        <input class="field" type="text" spellcheck="false" placeholder="C:\Users\you\OneDrive\tickr" value={sc.folder} onchange={(e) => saveSchedule({ folder: e.currentTarget.value })} />
+      </label>
+      <label class="row">
+        <span>How often</span>
+        <select class="field" value={sc.every} onchange={(e) => saveSchedule({ every: e.currentTarget.value as BackupSchedule["every"] })}>
+          <option value="daily">Daily</option><option value="weekly">Weekly</option>
+        </select>
+      </label>
+      <label class="row">
+        <span>Files to keep</span>
+        <input class="field" type="number" min="1" max="100" value={sc.keep} onchange={(e) => saveSchedule({ keep: e.currentTarget.valueAsNumber || 7 })} />
+      </label>
+      <div class="row">
+        <button class="link" disabled={!sc.folder} onclick={backupNow}>Back up now</button>
+      </div>
+      <p class="hint" class:error={!!scheduleError} role="status">
+        {scheduleError || (schedule.last_run ? `Last saved ${ago(schedule.last_run, Math.floor(Date.now() / 1000))}. ` : "") + "Writes tickr-auto files to the folder, such as a OneDrive folder, and deletes the oldest beyond the number to keep. Drawing styles and other window-only data are included as of the last time the window was open."}
+      </p>
+    {/if}
     {/if}
     {#if tab === "connections"}
     <h3>Connections</h3>

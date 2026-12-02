@@ -21,11 +21,13 @@ pub enum Side {
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(rename_all = "lowercase")]
+#[serde(rename_all = "snake_case")]
 pub enum OrderKind {
     Market,
     Limit,
     Stop,
+    StopLimit,
+    TrailingStop,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
@@ -70,6 +72,14 @@ pub struct Order {
     /// Exit orders to place when this order fills.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub bracket: Option<Bracket>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub limit: Option<f64>,
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub triggered: bool,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub trail_amount: Option<f64>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub trail_pct: Option<f64>,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize)]
@@ -214,6 +224,19 @@ impl PaperAccount {
                 (_, Some(p)) if positive(p) => {}
                 _ => return Err("Limit and stop orders need a positive price".into()),
             }
+            if o.kind == OrderKind::StopLimit && !o.limit.is_some_and(positive) {
+                return Err("Stop-limit orders need a positive limit price".into());
+            }
+            if o.kind == OrderKind::TrailingStop {
+                let ok = match (o.trail_amount, o.trail_pct) {
+                    (Some(a), None) => positive(a),
+                    (None, Some(p)) => positive(p) && p < 100.0,
+                    _ => false,
+                };
+                if !ok {
+                    return Err("Trailing stops need one positive trail amount or percent under 100".into());
+                }
+            }
         }
         for f in &self.fills {
             if f.id >= self.next_id || !valid_symbol(&f.symbol) || !valid_qty(f.qty) || !positive(f.price) || !finite(f.commission) || f.commission < 0.0 {
@@ -265,7 +288,7 @@ mod tests {
                 Position { symbol: "AAPL".into(), qty: 10, avg_price: 100.0, entry_costs: 1.0, opened: 1_700_000_000 },
                 Position { symbol: "BRK-B".into(), qty: -3, avg_price: 400.0, entry_costs: 0.0, opened: 1_700_000_100 },
             ],
-            orders: vec![Order { id: 5, symbol: "AAPL".into(), side: Side::Sell, qty: 5, kind: OrderKind::Limit, price: Some(120.0), created: 1_700_000_200, oco: Some(4), bracket: Some(Bracket { stop: Some(110.0), target: None }) }],
+            orders: vec![Order { id: 5, symbol: "AAPL".into(), side: Side::Sell, qty: 5, kind: OrderKind::Limit, price: Some(120.0), created: 1_700_000_200, oco: Some(4), bracket: Some(Bracket { stop: Some(110.0), target: None }), limit: None, triggered: false, trail_amount: None, trail_pct: None }],
             fills: vec![Fill { id: 1, order_id: None, symbol: "AAPL".into(), side: Side::Buy, qty: 10, price: 100.0, commission: 1.0, time: 1_700_000_000 }],
             trades: vec![ClosedTrade { id: 3, symbol: "MSFT".into(), direction: Direction::Short, qty: 2, entry_price: 300.0, exit_price: 293.75, pnl: 12.5, costs: 0.0, opened: 1, closed: 2 }],
             costs: Costs { commission: 1.0, commission_bps: 0.5, slippage_bps: 2.0 },
@@ -341,6 +364,40 @@ mod tests {
             assert!(a.validate().is_err(), "{a:?}");
         }
         assert!(serde_json::from_str::<PaperAccount>(r#"{"orders":[{"id":1,"symbol":"A","side":"hold","qty":1,"kind":"limit","price":1}]}"#).is_err());
+    }
+
+    #[test]
+    fn stop_limit_and_trailing_orders_roundtrip_and_validate() {
+        let mut a = sample();
+        let base = a.orders[0].clone();
+        a.orders = vec![
+            Order { id: 1, kind: OrderKind::StopLimit, limit: Some(121.0), triggered: true, bracket: None, oco: None, ..base.clone() },
+            Order { id: 2, kind: OrderKind::TrailingStop, trail_pct: Some(5.0), bracket: None, oco: None, ..base.clone() },
+            Order { id: 4, kind: OrderKind::TrailingStop, trail_amount: Some(2.5), bracket: None, oco: None, ..base },
+        ];
+        assert!(a.validate().is_ok());
+        let v = serde_json::to_value(&a).unwrap();
+        assert_eq!(v["orders"][0]["kind"], "stop_limit");
+        assert_eq!(v["orders"][0]["triggered"], true);
+        assert_eq!(v["orders"][1]["kind"], "trailing_stop");
+        assert!(v["orders"][1].get("triggered").is_none() && v["orders"][1].get("limit").is_none());
+        let dir = tempfile::tempdir().unwrap();
+        let p = dir.path().join("paper.json");
+        a.save(&p).unwrap();
+        assert_eq!(PaperAccount::load(&p), a);
+        let invalid: Vec<fn(&mut PaperAccount)> = vec![
+            |a| a.orders[0].limit = None,
+            |a| a.orders[0].limit = Some(0.0),
+            |a| a.orders[1].trail_pct = Some(100.0),
+            |a| a.orders[1].trail_amount = Some(1.0),
+            |a| a.orders[2].trail_amount = None,
+            |a| a.orders[2].trail_amount = Some(-1.0),
+        ];
+        for edit in invalid {
+            let mut b = a.clone();
+            edit(&mut b);
+            assert!(b.validate().is_err(), "{b:?}");
+        }
     }
 
     #[test]

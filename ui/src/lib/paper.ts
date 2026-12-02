@@ -2,7 +2,7 @@ import type { FreshnessState } from "./freshness";
 import type { Session } from "./types";
 
 export type Side = "buy" | "sell";
-export type OrderKind = "market" | "limit" | "stop";
+export type OrderKind = "market" | "limit" | "stop" | "stop_limit" | "trailing_stop";
 export type Direction = "long" | "short";
 
 export interface Costs {
@@ -31,6 +31,10 @@ export interface Order {
   oco?: number;
   /** Exit orders to place when this order fills. */
   bracket?: Bracket;
+  limit?: number;
+  triggered?: boolean;
+  trail_amount?: number;
+  trail_pct?: number;
 }
 
 export interface Bracket {
@@ -89,6 +93,9 @@ export interface OrderRequest {
   kind: OrderKind;
   price?: number | null;
   bracket?: Bracket | null;
+  limit?: number | null;
+  trail_amount?: number | null;
+  trail_pct?: number | null;
 }
 
 export type Outcome = { ok: true; account: Account; fill?: Fill; order?: Order } | { ok: false; error: string };
@@ -336,27 +343,54 @@ export function marketOrder(a: Account, symbol: string, side: Side, qty: number,
   return r.ok && bracket ? { ...r, account: afterFill(r.account, { symbol, side, qty, bracket }, time) } : r;
 }
 
+export const KIND_LABEL: Record<OrderKind, string> = { market: "Market", limit: "Limit", stop: "Stop", stop_limit: "Stop-limit", trailing_stop: "Trailing stop" };
+
+type Trail = Pick<Order, "side" | "trail_amount" | "trail_pct">;
+
+export function trailFrom(o: Trail, extreme: number): number {
+  const gap = o.trail_amount != null ? o.trail_amount : (extreme * (o.trail_pct ?? 0)) / 100;
+  return o.side === "sell" ? extreme - gap : extreme + gap;
+}
+
+function trailOf(req: OrderRequest): { trail_amount: number } | { trail_pct: number } | string {
+  const amount = req.trail_amount ?? null;
+  const pct = req.trail_pct ?? null;
+  if ((amount == null) === (pct == null)) return "Set a trail amount or a trail percent";
+  if (amount != null) return priceError(amount, "Trail amount") ?? { trail_amount: amount };
+  return Number.isFinite(pct) && pct! > 0 && pct! < 100 ? { trail_pct: pct! } : "Trail percent must be between 0 and 100";
+}
+
 export function placeOrder(a: Account, req: OrderRequest, time: number, estimate: number | null = null): Outcome {
   if (!req.symbol) return { ok: false, error: "No symbol" };
   if (req.side !== "buy" && req.side !== "sell") return { ok: false, error: "Unknown side" };
-  if (req.kind !== "market" && req.kind !== "limit" && req.kind !== "stop") return { ok: false, error: "Unknown order type" };
+  if (!(req.kind in KIND_LABEL)) return { ok: false, error: "Unknown order type" };
   const qErr = qtyError(req.qty);
   if (qErr) return { ok: false, error: qErr };
-  const price = req.kind === "market" ? null : (req.price ?? null);
-  if (req.kind !== "market") {
-    const error = priceError(price, req.kind === "limit" ? "Limit price" : "Stop price");
+  let price: number | null = null;
+  let extra: Partial<Order> = {};
+  if (req.kind === "trailing_stop") {
+    const trail = trailOf(req);
+    if (typeof trail === "string") return { ok: false, error: trail };
+    if (estimate == null || priceError(estimate)) return { ok: false, error: "A trailing stop needs a current price to trail from" };
+    extra = trail;
+    price = trailFrom({ side: req.side, ...trail }, estimate);
+    if (priceError(price)) return { ok: false, error: "The trail must be smaller than the current price" };
+  } else if (req.kind !== "market") {
+    price = req.price ?? null;
+    const error = priceError(price, req.kind === "limit" ? "Limit price" : "Stop price") ?? (req.kind === "stop_limit" ? priceError(req.limit, "Limit price") : null);
     if (error) return { ok: false, error };
+    if (req.kind === "stop_limit") extra = { limit: req.limit! };
   }
   const bracket = req.bracket && (req.bracket.stop != null || req.bracket.target != null) ? req.bracket : undefined;
   const bErr = bracketError(req.side, bracket, price ?? estimate);
   if (bErr) return { ok: false, error: bErr };
   if (a.orders.length + (bracket ? 3 : 1) > LIMITS.maxOrders) return { ok: false, error: `At most ${LIMITS.maxOrders} open orders are allowed` };
-  const check = req.kind === "limit" ? price! : req.kind === "stop" ? slipped(req.side, price!, a.costs.slippage_bps) : estimate != null ? marketFillPrice(req.side, estimate, a.costs) : null;
+  const check = req.kind === "limit" ? price! : req.kind === "stop_limit" ? extra.limit! : req.kind !== "market" ? slipped(req.side, price!, a.costs.slippage_bps) : estimate != null ? marketFillPrice(req.side, estimate, a.costs) : null;
   if (check != null) {
     const trial = applyFill(a, req.symbol, req.side, req.qty, check, time);
     if (!trial.ok) return trial;
   }
-  const order: Order = { id: a.next_id, symbol: req.symbol, side: req.side, qty: req.qty, kind: req.kind, price, created: time, ...(bracket ? { bracket } : {}) };
+  const order: Order = { id: a.next_id, symbol: req.symbol, side: req.side, qty: req.qty, kind: req.kind, price, created: time, ...extra, ...(bracket ? { bracket } : {}) };
   return { ok: true, account: { ...a, orders: [...a.orders, order], next_id: a.next_id + 1 }, order };
 }
 
@@ -367,6 +401,14 @@ export function cancelOrder(a: Account, id: number): Account {
 export function triggerPrice(order: Order, bar: Bar, costs: Costs): number | null {
   if (order.kind === "market") return slipped(order.side, bar.o, costs.slippage_bps);
   const p = order.price!;
+  if (order.kind === "stop_limit") {
+    const buy = order.side === "buy";
+    const limit = order.limit!;
+    if (!order.triggered && !(buy ? bar.h >= p : bar.l <= p)) return null;
+    const start = order.triggered ? bar.o : buy ? Math.max(bar.o, p) : Math.min(bar.o, p);
+    if (buy ? bar.l <= limit : bar.h >= limit) return buy ? Math.min(start, limit) : Math.max(start, limit);
+    return null;
+  }
   if (order.kind === "limit") {
     if (order.side === "buy") return bar.l <= p ? Math.min(bar.o, p) : null;
     return bar.h >= p ? Math.max(bar.o, p) : null;
@@ -392,7 +434,18 @@ export function processBar(a: Account, symbol: string, bar: Bar): { account: Acc
       events.push({ kind: "rejected", order, error: result.error });
     }
   }
+  const orders = account.orders.map((o) => (o.symbol === symbol && bar.t > o.created ? advanceOrder(o, bar) : o));
+  if (orders.some((o, i) => o !== account.orders[i])) account = { ...account, orders };
   return { account, events };
+}
+
+export function advanceOrder(o: Order, bar: Bar): Order {
+  if (o.kind === "stop_limit" && !o.triggered && (o.side === "buy" ? bar.h >= o.price! : bar.l <= o.price!)) return { ...o, triggered: true };
+  if (o.kind === "trailing_stop") {
+    const next = o.side === "sell" ? Math.max(o.price!, trailFrom(o, bar.h)) : Math.min(o.price!, trailFrom(o, bar.l));
+    if (next !== o.price) return { ...o, price: next };
+  }
+  return o;
 }
 
 export function processPrice(a: Account, symbol: string, price: number, time: number): { account: Account; events: BarEvent[] } {
@@ -456,7 +509,8 @@ export function orderLines(a: Account | null, symbol: string): OrderLine[] {
   for (const o of a?.orders ?? []) {
     if (o.symbol !== symbol) continue;
     const exit: Side = o.side === "buy" ? "sell" : "buy";
-    if (o.price != null) lines.push({ id: `price:${o.id}`, price: o.price, side: o.side, label: `${o.side === "buy" ? "Buy" : "Sell"} ${o.kind} ${o.qty}` });
+    if (o.price != null) lines.push({ id: `price:${o.id}`, price: o.price, side: o.side, label: `${o.side === "buy" ? "Buy" : "Sell"} ${KIND_LABEL[o.kind].toLowerCase()} ${o.qty}` });
+    if (o.kind === "stop_limit" && o.limit != null) lines.push({ id: `limit:${o.id}`, price: o.limit, side: o.side, label: `${o.side === "buy" ? "Buy" : "Sell"} limit ${o.qty}` });
     if (o.bracket?.stop != null) lines.push({ id: `stop:${o.id}`, price: o.bracket.stop, side: exit, label: `Stop-loss ${o.qty}` });
     if (o.bracket?.target != null) lines.push({ id: `target:${o.id}`, price: o.bracket.target, side: exit, label: `Take-profit ${o.qty}` });
   }
@@ -472,6 +526,7 @@ export function moveOrder(a: Account, lineId: string, to: number): Outcome {
   if (error) return { ok: false, error };
   let next: Order;
   if (field === "price" && order.price != null) next = { ...order, price };
+  else if (field === "limit" && order.limit != null) next = { ...order, limit: price };
   else if ((field === "stop" || field === "target") && order.bracket) next = { ...order, bracket: { ...order.bracket, [field]: price } };
   else return { ok: false, error: "That order has no such price" };
   const bErr = bracketError(next.side, next.bracket, next.price);

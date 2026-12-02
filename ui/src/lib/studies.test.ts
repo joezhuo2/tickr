@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { aggregate } from "./aggregate";
-import { aroon, cci, cmf, computeStudy, donchian, hma, ichimoku, instanceOutput, keltner, linearRegression, macd, mfi, obv, parabolicSar, pivotPeriod, pivots, roc, rsiSeries, stochRsi, stochastic, studyTimeframe, supertrend, vwma, williamsR, wma, zigzag } from "./studies";
+import { accumulationDistribution, alligator, aroon, atr, awesome, bollingerPercent, bollingerWidth, cci, choppiness, cmf, computeStudy, correlation, dema, dmi, donchian, fractals, historicalVolatility, hma, ichimoku, instanceOutput, instanceOutputs, kama, keltner, source, tema, trix, tsi, vortex, linearRegression, macd, mfi, obv, parabolicSar, pivotPeriod, pivots, roc, rsiSeries, stochRsi, stochastic, studyTimeframe, supertrend, vwma, williamsR, wma, zigzag } from "./studies";
 import type { Candle } from "./types";
 
 const k = (t: number, h: number, l: number, c: number, v = 10): Candle => ({ t, o: c, h, l, c, v });
@@ -205,5 +205,103 @@ describe("study instances", () => {
     const sides = computeStudy("supertrend", ramp(30), { length: 5, multiplier: 2 });
     expect(sides.up[29]).toBe(sides.value[29]);
     expect(sides.down[29]).toBeNull();
+  });
+});
+
+describe("more studies", () => {
+  it("picks a price source from each bar", () => {
+    const bar = { t: 0, o: 1, h: 4, l: 0, c: 3, v: 1 };
+    expect([0, 1, 2, 3, 4, 5, 6].map((i) => source([bar], i)[0])).toEqual([3, 1, 4, 0, 2, 7 / 3, 2]);
+    expect(computeStudy("sma", [bar], { length: 1, source: 4 }).value).toEqual([2]);
+  });
+
+  it("computes ATR and the directional indexes", () => {
+    expect(atr(ramp(5), 3)).toEqual([null, null, 2, 2, 2]);
+    const d = dmi(ramp(10), 3);
+    expect(d.plus[2]).toBeNull();
+    expect([d.plus[3], d.minus[3]]).toEqual([50, 0]);
+  });
+
+  it("computes Bollinger %B and width with a population deviation", () => {
+    const sd = Math.sqrt(2 / 3);
+    expect(bollingerPercent([1, 2, 3], 3, 2)[2]).toBeCloseTo(0.5 + 0.25 / sd);
+    expect(bollingerWidth([1, 2, 3], 3, 2)[2]).toBeCloseTo(200 * sd);
+    expect(bollingerPercent([5, 5, 5], 3, 2)[2]).toBeNull();
+  });
+
+  it("computes the Awesome Oscillator, TRIX and TSI", () => {
+    expect(awesome(ramp(6), 2, 4)).toEqual([null, null, null, 1, 1, 1]);
+    expect(trix([10, 11, 12.1], 1).map((x) => x && +x.toFixed(9))).toEqual([null, 10, 10]);
+    const up = tsi([1, 2, 3, 4, 5, 6], 2, 2, 1);
+    expect(up.value.slice(2, 4)).toEqual([null, 100]);
+    expect(up.signal[5]).toBe(100);
+    expect(tsi([6, 5, 4, 3, 2, 1], 2, 2, 1).value[5]).toBe(-100);
+  });
+
+  it("computes Vortex, Choppiness and historical volatility", () => {
+    const v = vortex(ramp(6), 3);
+    expect(v.plus[2]).toBeNull();
+    expect([v.plus[3], v.minus[3]]).toEqual([1.5, 0.5]);
+    expect(choppiness(ramp(3), 2)[1]).toBeCloseTo((100 * Math.log10(4 / 3)) / Math.log10(2));
+    expect(historicalVolatility([1, Math.E, 1], 2, 1)[2]).toBeCloseTo(100);
+  });
+
+  it("accumulates money flow into Accumulation/Distribution", () => {
+    expect(accumulationDistribution([k(0, 10, 0, 10, 5), k(1, 10, 0, 0, 3), k(2, 5, 5, 5, 9)])).toEqual([5, 2, 2]);
+  });
+
+  it("tracks a straight line with DEMA and TEMA and adapts KAMA", () => {
+    const line = Array.from({ length: 30 }, (_, i) => i + 1);
+    const d = dema(line, 5);
+    const t = tema(line, 5);
+    expect(d[7]).toBeNull();
+    expect(d[8]).toBeCloseTo(9);
+    expect(t[11]).toBeNull();
+    expect(t[29]).toBeCloseTo(30);
+    const ka = kama([1, 2, 3, 4, 5, 6], 2, 2, 30);
+    expect(ka.slice(0, 3)).toEqual([null, null, 3]);
+    expect(ka[3]).toBeCloseTo(3 + 4 / 9);
+    expect(kama([null, 1, 2, 3], 1)[1]).toBeNull();
+  });
+
+  it("shifts the Alligator lines forward", () => {
+    const a = alligator(ramp(20), 3, 3, 3, 2, 0, 1);
+    expect(a.jaw[3]).toBeNull();
+    expect(a.jaw[4]).toBe(11);
+    expect(a.jaw[5]).toBeCloseTo(35 / 3);
+    expect(a.jaw).toHaveLength(22);
+    expect(a.teeth[2]).toBe(11);
+  });
+
+  it("marks Williams fractals only with bars on both sides", () => {
+    const peak = [1, 2, 5, 2, 1].map((h, i) => k(i, h, h - 1, h));
+    expect(fractals(peak).up).toEqual([null, null, 5, null, null]);
+    expect(fractals(peak).down).toEqual([null, null, null, null, null]);
+    const dip = [5, 4, 1, 4, 5].map((h, i) => k(i, h, h - 1, h));
+    expect(fractals(dip).down[2]).toBe(0);
+  });
+
+  it("correlates two series over a window", () => {
+    const a = [1, 2, 3, 4];
+    expect(correlation(a, a.map((x) => 2 * x + 1), 4)[3]).toBeCloseTo(1);
+    expect(correlation(a, a.map((x) => -x), 4)[3]).toBeCloseTo(-1);
+    expect(correlation(a, [1, null, 3, 4], 4)[3]).toBeNull();
+  });
+
+  it("chains a moving average on another study and correlates against a compare series", () => {
+    const bars = Array.from({ length: 40 }, (_, i) => k(i, 12 + Math.sin(i), 8 + Math.sin(i), 10 + Math.sin(i)));
+    const rsi = { key: "rsi_study", study: "rsi_study" as const, params: { length: 5, source: 0 }, tf: "chart" };
+    const ma = { key: "sma", study: "sma" as const, params: { length: 3, source: 0 }, tf: "chart", input: "rsi_study" };
+    const [r, m] = instanceOutputs([rsi, ma], bars);
+    expect(m.parent?.key).toBe("rsi_study");
+    const at = 20;
+    expect(m.r.value[at]).toBeCloseTo((r.r.value[at - 2]! + r.r.value[at - 1]! + r.r.value[at]!) / 3);
+    const [lone] = instanceOutputs([{ ...ma, input: "rsi_study-9" }], bars);
+    expect(lone.parent).toBeUndefined();
+    expect(lone.inst.input).toBeUndefined();
+    expect(lone.r.value[at]).toBeCloseTo((bars[at - 2].c + bars[at - 1].c + bars[at].c) / 3);
+    const corr = { key: "correl", study: "correl" as const, params: { length: 5, symbol: 2, source: 0 }, tf: "chart" };
+    const [c] = instanceOutputs([corr], bars, undefined, undefined, [null, bars.map((b) => 3 * b.c)]);
+    expect(c.r.value[at]).toBeCloseTo(1);
   });
 });

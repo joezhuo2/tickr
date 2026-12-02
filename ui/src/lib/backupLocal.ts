@@ -7,6 +7,12 @@ import { cleanSettings, type StudySettings } from "./studySettings";
 import { cleanPanes, type PaneState } from "./panes";
 import { cleanCompare } from "./compare";
 import { cleanTypeSettings, type TypeSettings } from "./charttypes";
+import { cleanScripts, migrateScripts, type PineScript } from "./pineScripts";
+import { record } from "./pineStyle";
+import { cleanIds } from "./indicatorCatalog";
+import type { PineInputs } from "./pine";
+import { GRID_KEY, cleanGrid, type GridState } from "./chartgrid";
+import { LAYOUTS_KEY, cleanLayouts, type NamedLayout } from "./layouts";
 
 export interface LocalBackup {
   custom?: Custom;
@@ -21,12 +27,18 @@ export interface LocalBackup {
   prefs?: Prefs;
   chart_type_settings?: TypeSettings;
   drawing_styles?: DrawingStyles;
+  pine_scripts?: PineScript[];
+  pine_strategy?: { pine: string; inputs: PineInputs };
   compare?: string[];
+  chart_grid?: GridState;
+  chart_layouts?: NamedLayout[];
+  indicator_favorites?: string[];
+  hidden_indicators?: string[];
 }
 
 type Store = Pick<Storage, "getItem" | "setItem">;
 
-const KEYS = { custom: "tickr.custom", studies: "tickr.studies", study_settings: "tickr.studySettings", chart_alerts: "tickr.chartAlerts", magnet: "tickr.magnet", hide_drawings: "tickr.hideDrawings", technicals_settings_open: "tickr.technicalsSettingsOpen", panes: "tickr.panes", rr: "tickr.rr", prefs: "tickr.prefs", chart_type_settings: "tickr.chartTypeSettings", drawing_styles: "tickr.drawingStyles", compare: "tickr.compare" };
+const KEYS = { custom: "tickr.custom", studies: "tickr.studies", study_settings: "tickr.studySettings", chart_alerts: "tickr.chartAlerts", magnet: "tickr.magnet", hide_drawings: "tickr.hideDrawings", technicals_settings_open: "tickr.technicalsSettingsOpen", panes: "tickr.panes", rr: "tickr.rr", prefs: "tickr.prefs", chart_type_settings: "tickr.chartTypeSettings", drawing_styles: "tickr.drawingStyles", compare: "tickr.compare", pine_scripts: "tickr.pineScripts", pine_indicator: "tickr.pineIndicator", backtest: "tickr.backtest", indicator_favorites: "tickr.indicatorFavorites", hidden_indicators: "tickr.hiddenIndicators", chart_grid: GRID_KEY, chart_layouts: LAYOUTS_KEY };
 
 function read(store: Store, key: string): unknown {
   try { return JSON.parse(store.getItem(key) ?? "null"); } catch { return null; }
@@ -35,6 +47,11 @@ function read(store: Store, key: string): unknown {
 function cleanStudies(v: unknown): Record<string, boolean> {
   const o = (v && typeof v === "object" ? v : {}) as Record<string, unknown>;
   return Object.fromEntries(STUDIES.map((s) => [s.id, o[s.id] === true]));
+}
+
+function cleanStrategy(v: unknown): { pine: string; inputs: PineInputs } | undefined {
+  const o = record(v);
+  return typeof o.pine === "string" ? { pine: o.pine.slice(0, 100_000), inputs: record(o.inputs) as PineInputs } : undefined;
 }
 
 function cleanAlerts(v: unknown): ChartAlert[] {
@@ -64,6 +81,19 @@ export function collectLocal(store: Store): LocalBackup {
   if (styles != null) out.drawing_styles = cleanDrawingStyles(styles);
   const compare = read(store, KEYS.compare);
   if (compare != null) out.compare = cleanCompare(compare);
+  for (const k of ["indicator_favorites", "hidden_indicators"] as const) {
+    const ids = read(store, KEYS[k]);
+    if (ids != null) out[k] = cleanIds(ids);
+  }
+  const scripts = read(store, KEYS.pine_scripts);
+  const indicator = read(store, KEYS.pine_indicator);
+  if (scripts != null || indicator != null) out.pine_scripts = migrateScripts(scripts, indicator);
+  const strategy = cleanStrategy(read(store, KEYS.backtest));
+  if (strategy) out.pine_strategy = strategy;
+  const grid = cleanGrid(read(store, KEYS.chart_grid));
+  if (grid) out.chart_grid = grid;
+  const layouts = read(store, KEYS.chart_layouts);
+  if (layouts != null) out.chart_layouts = cleanLayouts(layouts);
   out.magnet = store.getItem(KEYS.magnet) === "1";
   out.hide_drawings = store.getItem(KEYS.hide_drawings) === "1";
   out.technicals_settings_open = store.getItem(KEYS.technicals_settings_open) === "1";
@@ -87,6 +117,13 @@ export function parseLocal(text: string): LocalBackup {
   if ("prefs" in l) out.prefs = cleanPrefs(l.prefs);
   if ("drawing_styles" in l) out.drawing_styles = cleanDrawingStyles(l.drawing_styles);
   if ("compare" in l) out.compare = cleanCompare(l.compare);
+  for (const k of ["indicator_favorites", "hidden_indicators"] as const) if (k in l) out[k] = cleanIds(l[k]);
+  if ("pine_scripts" in l) out.pine_scripts = cleanScripts(l.pine_scripts);
+  const strategy = cleanStrategy(l.pine_strategy);
+  if (strategy) out.pine_strategy = strategy;
+  const grid = cleanGrid(l.chart_grid);
+  if (grid) out.chart_grid = grid;
+  if ("chart_layouts" in l) out.chart_layouts = cleanLayouts(l.chart_layouts);
   return out;
 }
 
@@ -102,6 +139,11 @@ export function applyLocal(store: Store, local: LocalBackup) {
     if (local.prefs) store.setItem(KEYS.prefs, JSON.stringify(local.prefs));
     if (local.drawing_styles) store.setItem(KEYS.drawing_styles, JSON.stringify(local.drawing_styles));
     if (local.compare) store.setItem(KEYS.compare, JSON.stringify(local.compare));
+    for (const k of ["indicator_favorites", "hidden_indicators"] as const) if (local[k]) store.setItem(KEYS[k], JSON.stringify(local[k]));
+    if (local.pine_scripts) store.setItem(KEYS.pine_scripts, JSON.stringify(local.pine_scripts));
+    if (local.pine_strategy) store.setItem(KEYS.backtest, JSON.stringify({ ...record(read(store, KEYS.backtest)), ...local.pine_strategy }));
+    if (local.chart_grid) store.setItem(KEYS.chart_grid, JSON.stringify(local.chart_grid));
+    if (local.chart_layouts) store.setItem(KEYS.chart_layouts, JSON.stringify(local.chart_layouts));
     if (local.magnet !== undefined) store.setItem(KEYS.magnet, local.magnet ? "1" : "0");
     if (local.hide_drawings !== undefined) store.setItem(KEYS.hide_drawings, local.hide_drawings ? "1" : "0");
     if (local.technicals_settings_open !== undefined) store.setItem(KEYS.technicals_settings_open, local.technicals_settings_open ? "1" : "0");

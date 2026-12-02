@@ -1,8 +1,9 @@
 import { describe, expect, it } from "vitest";
-import { ACTIONS, DEFAULT_KEYBINDS, keybindsCustomized, CATEGORIES, actionFor, groupActions, bindKey, keyLabel, nextGroupTab, practiceAllows, rebind, replayAllows } from "./keybinds";
-import type { Keybinds } from "./types";
+import { ACTIONS, DEFAULT_KEYBINDS, keybindsCustomized, moreToolFor, CATEGORIES, actionFor, groupActions, bindKey, keyLabel, nextGroupTab, practiceAllows, rebind, replayAllows, typesToSearch } from "./keybinds";
+import { MORE_TOOLS, type MoreTool } from "./drawTools";
+import type { Keybinds, MoreToolAction } from "./types";
 
-const DEFAULTS: Keybinds = {
+const BASE: Omit<Keybinds, MoreToolAction> = {
   chart_mode: "c",
   chart_scale: "l",
   chart_interval: "i",
@@ -48,7 +49,11 @@ const DEFAULTS: Keybinds = {
   toggle_levels: "7",
   toggle_volume_ma: "8",
   toggle_volume_profile: "9",
+  zen_mode: "F11",
+  indicators: "",
 };
+
+const DEFAULTS: Keybinds = { ...BASE, draw_eraser: "", ...(Object.fromEntries(MORE_TOOLS.map((m) => [`draw_${m.tool}`, ""])) as Record<`draw_${MoreTool}`, string>) };
 
 describe("keybindsCustomized", () => {
   it("is false for the defaults and true after a rebind", () => {
@@ -201,14 +206,14 @@ describe("groupActions", () => {
     expect(CATEGORIES.map((c) => c.id)).toEqual(["general", "chart", "draw", "indicators", "panels", "options", "watchlist"]);
     const draw = groupActions().find((g) => g.id === "draw")!;
     expect(draw.actions.map((a) => a.id)).toEqual(ACTIONS.filter((a) => a.id.startsWith("draw_")).map((a) => a.id));
-    expect(draw.actions).toHaveLength(11);
+    expect(draw.actions).toHaveLength(12 + MORE_TOOLS.length);
   });
   it("puts the options actions in their own group", () => {
     const options = groupActions().find((g) => g.id === "options")!;
     expect(options.actions.map((a) => a.id)).toEqual(["options_side", "options_expiry"]);
   });
   it("gives every default a distinct key", () => {
-    const keys = Object.values(DEFAULTS);
+    const keys = Object.values(DEFAULTS).filter(Boolean);
     expect(new Set(keys).size).toBe(keys.length);
   });
 });
@@ -232,8 +237,45 @@ describe("indicator toggles", () => {
   it("binds 6 to 9 to overlay toggles that stay available in replay", async () => {
     const { overlayFor } = await import("./keybinds");
     expect(["6", "7", "8", "9"].map((k) => overlayFor(actionFor(DEFAULTS, k)!))).toEqual(["opening_range", "levels", "volume_ma", "volume_profile"]);
-    expect([overlayFor("toggle_watchlist"), overlayFor("technicals")]).toEqual([null, null]);
+    expect([overlayFor("toggle_watchlist"), overlayFor("technicals"), overlayFor("indicators")]).toEqual([null, null, null]);
     expect(replayAllows("toggle_levels")).toBe(true);
-    expect(ACTIONS.filter((a) => a.category === "indicators")).toHaveLength(4);
+    expect(ACTIONS.filter((a) => a.category === "indicators")).toHaveLength(5);
+    expect(DEFAULTS.indicators).toBe("");
+  });
+});
+
+describe("typesToSearch", () => {
+  const key = (k: string, mods: Partial<{ ctrlKey: boolean; altKey: boolean; metaKey: boolean }> = {}) => ({ key: k, ctrlKey: false, altKey: false, metaKey: false, ...mods });
+  const binds = { ...DEFAULT_KEYBINDS, news: "", toggle_volume_profile: "" };
+
+  it("opens search for unbound letters and digits", () => {
+    expect(typesToSearch(binds, key("n"))).toBe(true);
+    expect(typesToSearch(binds, key("N"))).toBe(true);
+    expect(typesToSearch(binds, key("9"))).toBe(true);
+    expect(typesToSearch(DEFAULT_KEYBINDS, key("0"))).toBe(true);
+  });
+
+  it("leaves bound keys, modified keys and other characters alone", () => {
+    expect(typesToSearch(binds, key("c"))).toBe(false);
+    expect(typesToSearch(binds, key("C"))).toBe(false);
+    expect(typesToSearch(DEFAULT_KEYBINDS, key("n"))).toBe(false);
+    expect(typesToSearch(binds, key("n", { ctrlKey: true }))).toBe(false);
+    expect(typesToSearch(binds, key("n", { altKey: true }))).toBe(false);
+    expect(typesToSearch(binds, key("n", { metaKey: true }))).toBe(false);
+    for (const k of ["-", " ", "Enter", "F2", "é"]) expect(typesToSearch(binds, key(k))).toBe(false);
+  });
+});
+
+describe("moreToolFor", () => {
+  it("maps the eraser and every More tool action to its tool and nothing else", () => {
+    expect(moreToolFor("draw_eraser")).toBe("eraser");
+    for (const m of MORE_TOOLS) expect(moreToolFor(`draw_${m.tool}`)).toBe(m.tool);
+    expect(moreToolFor("draw_level")).toBeNull();
+    expect(moreToolFor("refresh")).toBeNull();
+  });
+  it("leaves the eraser and More tools unbound by default", () => {
+    expect(DEFAULT_KEYBINDS.draw_eraser).toBe("");
+    expect(DEFAULT_KEYBINDS.draw_fibcircle).toBe("");
+    expect(actionFor(DEFAULT_KEYBINDS, "")).toBeNull();
   });
 });

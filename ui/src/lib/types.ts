@@ -1,12 +1,14 @@
 // Mirrors the Rust types in src-tauri/src/quote.rs, analyst.rs, news.rs and state.rs.
 
+import type { MoreTool } from "./drawTools";
+
 export type Session = "pre" | "regular" | "post" | "closed";
 export type RefreshMode = "balanced" | "low_power";
 export type Theme = "system" | "light" | "dark";
 export type TextSize = 100 | 110 | 125 | 150;
 export type Palette = "standard" | "accessible";
 export type ChartMode = "line" | "area" | "baseline" | "candles" | "hollow" | "bars" | "heikin" | "renko" | "range" | "linebreak" | "kagi" | "pointfigure";
-export type ChartScale = "linear" | "log" | "percent";
+export type ChartScale = "linear" | "log" | "percent" | "indexed";
 export type ChartTimeZone = "exchange" | "local";
 export type SplitOrientation = "side" | "stacked";
 export interface ChartLayout {
@@ -198,7 +200,7 @@ export interface Consensus {
 export interface DrawingPoint { t: number; price: number }
 export type IntervalClass = "minutes" | "hours" | "days" | "weeks";
 export type DrawingIcon = "check" | "cross" | "star" | "flag" | "question" | "exclamation" | "up" | "down";
-export interface Drawing { id: number; kind: "hline" | "trend" | "text" | "pen" | "rect" | "ray" | "fib" | "position" | "avwap" | "vline" | "hray" | "arrow" | "prange" | "drange" | "channel" | "fibext" | "pitchfork" | "measuredmove" | "vprofile" | "note" | "arrowup" | "arrowdown" | "callout" | "impulse" | "corrective" | "xabcd" | "headshoulders" | "gannfan" | "fibfan" | "fibtime" | "ellipse" | "polyline" | "brush" | "icon"; points: DrawingPoint[]; text: string; icon?: DrawingIcon; visible?: IntervalClass[]; color?: string; width?: number; dashed?: boolean; locked?: boolean; hidden?: boolean; created?: number; edited?: number }
+export interface Drawing { id: number; kind: "hline" | "trend" | "text" | "pen" | "rect" | "ray" | "fib" | "position" | "avwap" | "vline" | "hray" | "arrow" | "prange" | "drange" | "channel" | "fibext" | "pitchfork" | "measuredmove" | "vprofile" | "note" | "arrowup" | "arrowdown" | "callout" | "impulse" | "corrective" | "xabcd" | "headshoulders" | "gannfan" | "fibfan" | "fibtime" | "ellipse" | "polyline" | "brush" | "icon" | "fibcircle" | "fibarc" | "fibchannel" | "gannbox" | "schiff" | "modschiff" | "trendangle" | "infoline" | "triangle" | "arc" | "curve" | "abcd" | "threedrives" | "barspattern" | "pricelabel"; points: DrawingPoint[]; text: string; icon?: DrawingIcon; visible?: IntervalClass[]; color?: string; width?: number; dashed?: boolean; locked?: boolean; hidden?: boolean; created?: number; edited?: number }
 
 export interface Init {
   theme: Theme;
@@ -212,6 +214,7 @@ export interface Init {
   chart_mode: ChartMode;
   refresh_mode: RefreshMode;
   background_chart_alerts: boolean;
+  paper_alpaca?: boolean;
   stream_ms?: number;
   chart_scale: ChartScale;
   chart_extended_hours: boolean;
@@ -274,6 +277,7 @@ export interface Quiet {
   digest_time: number;
   digest_last: number;
   utc_offset_mins: number;
+  utc_offset_next: [number, number] | null;
 }
 
 export type AlertKind = "price" | "day_percent" | "armed_percent" | "trail_percent" | "trail_amount" | "earnings_days" | "dividend_days" | "market_open" | "market_close" | "rel_volume" | "news";
@@ -285,7 +289,9 @@ export interface Group {
 }
 
 /** In-window shortcuts from settings.rs: one key each, "" when unbound. */
-export interface Keybinds {
+export type MoreToolAction = `draw_${MoreTool}` | "draw_eraser";
+
+export interface Keybinds extends Record<MoreToolAction, string> {
   chart_mode: string;
   chart_scale: string;
   chart_interval: string;
@@ -331,6 +337,8 @@ export interface Keybinds {
   events: string;
   next_group: string;
   previous_symbol: string;
+  zen_mode: string;
+  indicators: string;
 }
 
 export interface Impact {
@@ -692,6 +700,7 @@ declare global {
     /** Injected by the backend before the page loads (window.rs). */
     __TICKR_INIT__?: Init | null;
     __TICKR_CHART__?: string;
+    __TICKR_TICKER__?: TickerPayload | null;
   }
 }
 
@@ -847,7 +856,7 @@ export interface IndicatorConfig {
   chart_patterns: boolean;
   chart_patterns_off: string[];
 }
-export interface IndicatorPreset { name: string; config: IndicatorConfig }
+export interface IndicatorPreset { name: string; config: IndicatorConfig; extra?: { studies: Record<string, boolean>; settings: unknown; pine: Record<string, boolean> } | null }
 
 export interface ServiceStatus {
   id: "quote" | "news" | "ai";
@@ -909,4 +918,40 @@ export interface Filing {
   date: string;
   description: string | null;
   url: string;
+}
+
+export type TrayMode = "selected" | "rotate" | "top_mover";
+
+export interface TrayOptions {
+  tray_mode: TrayMode;
+  tray_rotate_secs: number;
+  mini_ticker: boolean;
+}
+
+export interface TickerRow {
+  symbol: string;
+  price: number;
+  change: number | null;
+  change_pct: number | null;
+  currency: string;
+}
+
+export interface TickerPayload {
+  rows: TickerRow[];
+  theme: Theme;
+  palette: Palette;
+  percent: boolean;
+}
+
+export interface BackupSchedule {
+  enabled: boolean;
+  folder: string;
+  every: "daily" | "weekly";
+  keep: number;
+}
+
+export interface BackupScheduleStatus {
+  schedule: BackupSchedule;
+  last_run: number | null;
+  error: string | null;
 }

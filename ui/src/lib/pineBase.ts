@@ -26,7 +26,28 @@ export class Ref {
   ) {}
 }
 
-export type Value = number | boolean | string | PArr | Ref | Value[];
+export class Draw {
+  dead = false;
+  constructor(
+    public kind: "label" | "line" | "box",
+    public x1: number,
+    public y1: number,
+    public x2: number,
+    public y2: number,
+    public xloc = "bar_index",
+    public yloc = "price",
+    public text = "",
+    public color: string | null = null,
+    public textcolor: string | null = null,
+    public bgcolor: string | null = null,
+    public style = "",
+    public size = "normal",
+    public width = 1,
+    public extend = "none",
+  ) {}
+}
+
+export type Value = number | boolean | string | PArr | Ref | Draw | Value[];
 export type Args = (Value | undefined)[];
 
 export class Buf<T = Value> {
@@ -56,7 +77,8 @@ export type PlotRec = { title: string; style: string; linewidth: number; histbas
 export type LineRec = { price: number; color: string | null; title: string; style: string; display: number; init: boolean };
 export type MarkRec = { title: string; kind: "shape" | "char" | "arrow"; shape: string; location: string; text: string; size: string; offset: number; display: number; points: { i: number; price: number | null; color: string | null; up?: boolean }[]; init: boolean };
 export type FillRec = { a: Ref | null; b: Ref | null; display: number; cols: (string | null)[]; init: boolean };
-export interface Out { plots: PlotRec[]; lines: LineRec[]; marks: MarkRec[]; fills: FillRec[]; bg: (string | null)[] | null; bars: (string | null)[] | null }
+export type AlertRec = { title: string; message: string; prev: boolean; last: boolean };
+export interface Out { plots: PlotRec[]; lines: LineRec[]; marks: MarkRec[]; fills: FillRec[]; bg: (string | null)[] | null; bars: (string | null)[] | null; draws: Draw[]; max: Record<Draw["kind"], number>; alerts: AlertRec[]; fired: string[] }
 
 export interface Group { idx: Int32Array; first: Uint8Array; last: Uint8Array; lastOf: number[]; firstOf: number[] }
 export interface SecRt { inline: boolean; key: string; la: boolean; gaps: boolean; lower: boolean; n: number; vals: Map<string, Value[]> | null; grp: Group | null }
@@ -91,7 +113,7 @@ export const truthy = (v: Value | undefined): boolean => v === true || (typeof v
 export const isNa = (v: Value | undefined): boolean => v === undefined || (typeof v === "number" && v !== v);
 
 export const describe = (v: Value | undefined): string =>
-  typeof v === "number" ? "number" : typeof v === "boolean" ? "true/false value" : typeof v === "string" ? "string" : v instanceof PArr ? "array" : v instanceof Ref ? "plot" : Array.isArray(v) ? "tuple" : "missing value";
+  typeof v === "number" ? "number" : typeof v === "boolean" ? "true/false value" : typeof v === "string" ? "string" : v instanceof PArr ? "array" : v instanceof Ref ? "plot" : v instanceof Draw ? v.kind : Array.isArray(v) ? "tuple" : "missing value";
 
 export function num(v: Value | undefined, line: number): number {
   if (typeof v === "number") return v;

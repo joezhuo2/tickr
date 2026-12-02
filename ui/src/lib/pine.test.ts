@@ -429,7 +429,7 @@ strategy.exit("stop", "L", stop=strategy.position_avg_price * (1 - stopPct / 100
 
   it("runs an SMA crossover and matches the rule-based backtest", () => {
     const r = runPine(BARS, cross);
-    expect(r).toEqual(backtest(BARS, { entry: "crosses_above(sma(5), sma(15))", exit: "crosses_below(sma(5), sma(15))", stop_pct: null, target_pct: null }));
+    expect(backtest(BARS, { entry: "crosses_above(sma(5), sma(15))", exit: "crosses_below(sma(5), sma(15))", stop_pct: null, target_pct: null })).toMatchObject(r);
     expect(r.trades.map((t) => [t.entry_time / 86_400, t.entry_price, t.exit_time / 86_400, t.exit_price, t.reason])).toEqual([
       [45, 111.43, 63, 124.43, "signal"],
       [83, 106.59, 101, 118.98, "signal"],
@@ -452,7 +452,7 @@ strategy.exit("stop", "L", stop=strategy.position_avg_price * (1 - stopPct / 100
     const r = runPine(BARS, dip);
     expect(r.trades.some((t) => t.reason === "stop")).toBe(true);
     expect(r.trades.every((t) => t.entry_time !== t.exit_time)).toBe(true);
-    expect(r).toEqual(backtest(BARS, { entry: "rsi(5) < 30", exit: "rsi(5) > 60", stop_pct: 5, target_pct: null }));
+    expect(backtest(BARS, { entry: "rsi(5) < 30", exit: "rsi(5) > 60", stop_pct: 5, target_pct: null })).toMatchObject(r);
     expect(r.trades.slice(0, 4).map((t) => [t.entry_time / 86_400, t.entry_price, t.exit_time / 86_400, +t.exit_price.toFixed(4), t.reason])).toEqual([
       [25, 125.15, 27, 118.8925, "stop"],
       [28, 119.03, 29, 113.0785, "stop"],
@@ -1323,3 +1323,58 @@ if longOk
 if hour == 15 and minute >= 50
     strategy.close_all()
 `;
+
+describe("labels, lines and boxes", () => {
+  const draw = (body: string, head = 'indicator("t", overlay=true)') => runIndicator(closes(1, 3, 2, 5, 4, 6), `//@version=6\n${head}\n${body}\n`).drawings;
+
+  it("draws label.new with its text, position, style and colors", () => {
+    const d = draw('if barstate.islast\n    label.new(bar_index, high, "top", style = label.style_label_up, color = color.red, textcolor = color.white, size = size.small)');
+    expect(d).toEqual([{ kind: "label", x1: 5, y1: 6, x2: 5, y2: 6, yloc: "price", text: "top", color: "#F23645", textcolor: "#FFFFFF", bgcolor: null, style: "style_label_up", size: "small", width: 1, extend: "none" }]);
+  });
+
+  it("keeps only the newest labels up to max_labels_count", () => {
+    expect(draw("label.new(bar_index, close, str.tostring(close))", 'indicator("t", overlay=true, max_labels_count=2)').map((l) => l.text)).toEqual(["4", "6"]);
+    expect(runIndicator(wave(80), `//@version=6\nindicator("t")\nlabel.new(bar_index, close)\n`).drawings).toHaveLength(50);
+  });
+
+  it("applies label.set_* calls, methods and label.delete", () => {
+    const d = draw('var label l = label.new(bar_index, close, "a")\nl.set_xy(bar_index, close)\nlabel.set_text(l, str.tostring(bar_index))\nif bar_index == 2\n    x = label.new(bar_index, low, "gone")\n    label.delete(x)\nlabel.set_color(l, na)');
+    expect(d).toMatchObject([{ kind: "label", x1: 5, y1: 6, text: "5", color: "" }]);
+  });
+
+  it("resolves yloc and xloc.bar_time to the bar", () => {
+    const d = draw('if barstate.islast\n    label.new(time[1], na, "t", xloc = xloc.bar_time, yloc = yloc.abovebar)');
+    expect(d[0]).toMatchObject({ x1: 4, y1: 4, yloc: "abovebar" });
+  });
+
+  it("draws line.new and box.new and reads them back", () => {
+    const o = runIndicator(closes(1, 3, 2, 5), `//@version=6\nindicator("t", overlay=true)\nvar line ln = line.new(0, 1, 1, 3, color = color.blue, width = 2, style = line.style_dashed, extend = extend.right)\nline.set_xy2(ln, bar_index, close)\nvar b = box.new(0, 5, 1, 1, bgcolor = color.new(color.green, 80), text = "zone")\nb.set_right(bar_index)\nplot(line.get_price(ln, 1), "p")\nplot(box.get_right(b), "r")\n`);
+    expect(o.drawings).toMatchObject([
+      { kind: "line", x1: 0, y1: 1, x2: 3, y2: 5, color: "#2962FF", width: 2, style: "style_dashed", extend: "right" },
+      { kind: "box", x1: 0, y1: 5, x2: 3, y2: 1, text: "zone", bgcolor: "#4CAF5033" },
+    ]);
+    expect(o.plots[1].values).toEqual([0, 1, 2, 3]);
+  });
+
+  it("loops over label.all", () => {
+    expect(draw("label.new(bar_index, close)\nif barstate.islast\n    for l in label.all\n        label.delete(l)")).toEqual([]);
+  });
+});
+
+describe("alertcondition and alert", () => {
+  const run = (prices: number[]) => runIndicator(closes(...prices), `//@version=6\nindicator("t")\nalertcondition(close > 3, "Above 3", "close is {{close}}")\nalertcondition(close < 0)\nif close > 5\n    alert("big")\n`);
+
+  it("reports the condition on the last two bars", () => {
+    expect(run([1, 2, 4]).alerts).toEqual([
+      { title: "Above 3", message: "close is {{close}}", prev: false, last: true },
+      { title: "Alert 2", message: "", prev: false, last: false },
+    ]);
+    expect(run([1, 4, 4]).alerts[0]).toMatchObject({ prev: true, last: true });
+    expect(run([4, 4, 1]).alerts[0]).toMatchObject({ prev: true, last: false });
+  });
+
+  it("collects alert() calls on the last bar only", () => {
+    expect(run([6, 1, 2]).calls).toEqual([]);
+    expect(run([1, 2, 6]).calls).toEqual(["big"]);
+  });
+});

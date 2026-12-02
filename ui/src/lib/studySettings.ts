@@ -1,46 +1,68 @@
 export const PIVOT_TYPES = ["classic", "fibonacci", "camarilla", "woodie"] as const;
 export type PivotType = (typeof PIVOT_TYPES)[number];
 
-interface Field { label: string; def: number; min: number; max: number; step: number }
+export const SOURCES = ["close", "open", "high", "low", "hl2", "hlc3", "ohlc4"] as const;
+
+interface Field { label: string; def: number; min: number; max: number; step: number; options?: readonly string[] }
 
 const len = (def: number, label = "Length"): Field => ({ label, def, min: 1, max: 500, step: 1 });
+const source: Field = { label: "Source", def: 0, min: 0, max: SOURCES.length - 1, step: 1, options: SOURCES };
 
 export const SETTING_FIELDS = {
   stoch: { k: len(14, "%K"), smooth: len(3, "Smoothing"), d: len(3, "%D") },
   ichimoku: { conversion: len(9, "Conversion"), base: len(26, "Base"), spanB: len(52, "Span B"), displacement: len(26, "Displacement") },
   supertrend: { length: len(10, "ATR period"), multiplier: { label: "Multiplier", def: 3, min: 0.5, max: 10, step: 0.1 } },
-  keltner: { ema: len(20, "EMA length"), atr: len(10, "ATR length"), multiplier: { label: "Multiplier", def: 2, min: 0.5, max: 10, step: 0.1 } },
+  keltner: { ema: len(20, "EMA length"), atr: len(10, "ATR length"), multiplier: { label: "Multiplier", def: 2, min: 0.5, max: 10, step: 0.1 }, source },
   donchian: { length: len(20) },
   cci: { length: len(20) },
   willr: { length: len(14) },
   mfi: { length: len(14) },
-  sma: { length: len(20) },
-  ema: { length: len(20) },
-  wma: { length: len(20) },
-  hma: { length: len(20) },
-  vwma: { length: len(20) },
+  sma: { length: len(20), source },
+  ema: { length: len(20), source },
+  wma: { length: len(20), source },
+  hma: { length: len(20), source },
+  vwma: { length: len(20), source },
   zigzag: { percent: { label: "Reversal %", def: 5, min: 0.1, max: 50, step: 0.1 } },
-  linreg: { length: { label: "Length", def: 100, min: 2, max: 500, step: 1 }, deviations: { label: "Deviations", def: 2, min: 0.5, max: 5, step: 0.1 } },
-  stochrsi: { rsi: len(14, "RSI length"), stoch: len(14, "Stoch length"), k: len(3, "%K"), d: len(3, "%D") },
+  linreg: { length: { label: "Length", def: 100, min: 2, max: 500, step: 1 }, deviations: { label: "Deviations", def: 2, min: 0.5, max: 5, step: 0.1 }, source },
+  stochrsi: { rsi: len(14, "RSI length"), stoch: len(14, "Stoch length"), k: len(3, "%K"), d: len(3, "%D"), source },
   aroon: { length: len(25) },
   cmf: { length: len(20) },
-  roc: { length: len(9) },
-  rsi_study: { length: len(14) },
-  macd_study: { fast: len(12, "Fast"), slow: len(26, "Slow"), signal: len(9, "Signal") },
+  roc: { length: len(9), source },
+  rsi_study: { length: len(14), source },
+  macd_study: { fast: len(12, "Fast"), slow: len(26, "Slow"), signal: len(9, "Signal"), source },
   psar: { step: { label: "Step", def: 0.02, min: 0.001, max: 1, step: 0.001 }, max: { label: "Max", def: 0.2, min: 0.01, max: 1, step: 0.01 } },
+  atr: { length: len(14) },
+  adx: { length: len(14) },
+  dmi: { length: len(14) },
+  bbpct: { length: len(20), multiplier: { label: "Multiplier", def: 2, min: 0.5, max: 5, step: 0.1 }, source },
+  bbw: { length: len(20), multiplier: { label: "Multiplier", def: 2, min: 0.5, max: 5, step: 0.1 }, source },
+  ao: { fast: len(5, "Fast"), slow: len(34, "Slow") },
+  trix: { length: len(18), source },
+  tsi: { long: len(25, "Long"), short: len(13, "Short"), signal: len(13, "Signal"), source },
+  vortex: { length: { label: "Length", def: 14, min: 2, max: 500, step: 1 } },
+  chop: { length: { label: "Length", def: 14, min: 2, max: 500, step: 1 } },
+  hv: { length: { label: "Length", def: 10, min: 2, max: 500, step: 1 }, periods: { label: "Bars per year", def: 252, min: 1, max: 100000, step: 1 }, source },
+  ad: {},
+  dema: { length: len(20), source },
+  tema: { length: len(20), source },
+  kama: { length: len(10), fast: len(2, "Fast"), slow: len(30, "Slow"), source },
+  alligator: { jaw: len(13, "Jaw"), teeth: len(8, "Teeth"), lips: len(5, "Lips"), jawShift: { label: "Jaw shift", def: 8, min: 0, max: 100, step: 1 }, teethShift: { label: "Teeth shift", def: 5, min: 0, max: 100, step: 1 }, lipsShift: { label: "Lips shift", def: 3, min: 0, max: 100, step: 1 } },
+  fractals: { periods: { label: "Periods", def: 2, min: 1, max: 20, step: 1 } },
+  correl: { length: { label: "Length", def: 20, min: 2, max: 500, step: 1 }, symbol: { label: "Compare #", def: 1, min: 1, max: 8, step: 1 }, source },
 } as const;
 
 export type SettingGroup = keyof typeof SETTING_FIELDS;
 
 export const STUDY_TIMEFRAMES = ["5m", "15m", "30m", "60m", "4h", "1d", "1wk", "1mo"] as const;
-export const NO_TIMEFRAME: readonly SettingGroup[] = ["ichimoku", "zigzag", "linreg"];
+export const NO_TIMEFRAME: readonly SettingGroup[] = ["ichimoku", "zigzag", "linreg", "alligator", "fractals", "correl"];
+export const CHAINABLE: readonly SettingGroup[] = ["sma", "ema", "wma", "hma", "dema", "tema", "kama"];
 export const MAX_EXTRAS = 24;
 
-export interface StudyInstance { key: string; study: SettingGroup; params: Record<string, number>; tf: string }
+export interface StudyInstance { key: string; study: SettingGroup; params: Record<string, number>; tf: string; input?: string }
 
 export type StudySettings = {
   [G in SettingGroup]: { [F in keyof (typeof SETTING_FIELDS)[G]]: number };
-} & { pivotType: PivotType; timeframes: Partial<Record<SettingGroup, string>>; extras: StudyInstance[]; showPoc: boolean; vpArea: number };
+} & { pivotType: PivotType; timeframes: Partial<Record<SettingGroup, string>>; inputs: Partial<Record<SettingGroup, string>>; extras: StudyInstance[]; showPoc: boolean; vpArea: number };
 
 export const SETTING_LABELS: Record<SettingGroup, string> = {
   stoch: "Stochastic",
@@ -65,6 +87,24 @@ export const SETTING_LABELS: Record<SettingGroup, string> = {
   rsi_study: "RSI",
   macd_study: "MACD",
   psar: "Parabolic SAR",
+  atr: "ATR",
+  adx: "ADX",
+  dmi: "DMI",
+  bbpct: "Bollinger %B",
+  bbw: "Bollinger width",
+  ao: "Awesome Oscillator",
+  trix: "TRIX",
+  tsi: "TSI",
+  vortex: "Vortex",
+  chop: "Choppiness",
+  hv: "Historical volatility",
+  ad: "Accumulation/Distribution",
+  dema: "DEMA",
+  tema: "TEMA",
+  kama: "KAMA",
+  alligator: "Alligator",
+  fractals: "Fractals",
+  correl: "Correlation",
 };
 
 const isGroup = (g: unknown): g is SettingGroup => typeof g === "string" && Object.hasOwn(SETTING_FIELDS, g);
@@ -81,6 +121,12 @@ function cleanGroup(group: SettingGroup, v: unknown): Record<string, number> {
   return out;
 }
 
+function cleanInput(group: SettingGroup, v: unknown, self: string): string | undefined {
+  return CHAINABLE.includes(group) && typeof v === "string" && v !== self && /^[a-z_]+(-\d+)?$/.test(v) ? v : undefined;
+}
+
+const withInput = (input: string | undefined) => (input ? { input } : {});
+
 function cleanTimeframe(group: SettingGroup, tf: unknown): string {
   return !NO_TIMEFRAME.includes(group) && STUDY_TIMEFRAMES.includes(tf as (typeof STUDY_TIMEFRAMES)[number]) ? (tf as string) : "chart";
 }
@@ -92,12 +138,17 @@ export function cleanSettings(v: unknown): StudySettings {
   out.pivotType = PIVOT_TYPES.includes(o.pivotType as PivotType) ? o.pivotType : "classic";
   const tfs = (o.timeframes && typeof o.timeframes === "object" ? o.timeframes : {}) as Record<string, unknown>;
   out.timeframes = Object.fromEntries(Object.entries(tfs).filter(([g]) => isGroup(g)).map(([g, tf]) => [g, cleanTimeframe(g as SettingGroup, tf)]).filter(([, tf]) => tf !== "chart"));
+  const inputs = (o.inputs && typeof o.inputs === "object" ? o.inputs : {}) as Record<string, unknown>;
+  out.inputs = Object.fromEntries(Object.entries(inputs).flatMap(([g, x]) => {
+    const input = isGroup(g) ? cleanInput(g, x, g) : undefined;
+    return input ? [[g, input]] : [];
+  }));
   const seen = new Set<string>();
   out.extras = (Array.isArray(o.extras) ? o.extras : []).flatMap((x): StudyInstance[] => {
     if (!x || typeof x !== "object" || !isGroup(x.study) || typeof x.key !== "string") return [];
-    if (!new RegExp(`^${x.study}-([2-9]|[1-9]\d+)$`).test(x.key) || seen.has(x.key)) return [];
+    if (!new RegExp(`^${x.study}-([2-9]|[1-9]\\d+)$`).test(x.key) || seen.has(x.key)) return [];
     seen.add(x.key);
-    return [{ key: x.key, study: x.study, params: cleanGroup(x.study, x.params), tf: cleanTimeframe(x.study, x.tf) }];
+    return [{ key: x.key, study: x.study, params: cleanGroup(x.study, x.params), tf: cleanTimeframe(x.study, x.tf), ...withInput(cleanInput(x.study, x.input, x.key)) }];
   }).slice(0, MAX_EXTRAS);
   out.vpArea = typeof o.vpArea === "number" && Number.isFinite(o.vpArea) ? Math.min(95, Math.max(50, Math.round(o.vpArea))) : 70;
   out.showPoc = typeof o.showPoc === "boolean" ? o.showPoc : true;
@@ -107,7 +158,7 @@ export function cleanSettings(v: unknown): StudySettings {
 export const defaultSettings = (): StudySettings => cleanSettings(null);
 
 export function studyInstances(on: Partial<Record<string, boolean>>, s: StudySettings): StudyInstance[] {
-  const first = (Object.keys(SETTING_FIELDS) as SettingGroup[]).filter((g) => on[g]).map((g) => ({ key: g, study: g, params: s[g] as Record<string, number>, tf: s.timeframes[g] ?? "chart" }));
+  const first = (Object.keys(SETTING_FIELDS) as SettingGroup[]).filter((g) => on[g]).map((g) => ({ key: g, study: g, params: s[g] as Record<string, number>, tf: s.timeframes[g] ?? "chart", ...withInput(s.inputs[g]) }));
   return [...first, ...s.extras];
 }
 
@@ -115,4 +166,14 @@ export function nextKey(study: SettingGroup, s: StudySettings): string {
   let n = 2;
   while (s.extras.some((x) => x.key === `${study}-${n}`)) n++;
   return `${study}-${n}`;
+}
+
+export function instanceLabel(key: string): string {
+  const [g, n] = key.split("-");
+  return isGroup(g) ? `${SETTING_LABELS[g]}${n ? ` ${n}` : ""}` : key;
+}
+
+export function paramText(inst: StudyInstance): string {
+  const parts = Object.entries(SETTING_FIELDS[inst.study]).map(([k, f]: [string, Field]) => (f.options ? (inst.params[k] ? f.options[inst.params[k]] : "") : String(inst.params[k])));
+  return [...parts, inst.input ? `on ${instanceLabel(inst.input)}` : ""].filter(Boolean).join(" ");
 }

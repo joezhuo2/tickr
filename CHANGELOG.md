@@ -6,6 +6,165 @@ All notable changes to tickr are listed here. The format follows
 
 ## [Unreleased]
 
+## [0.12.2] - 2026-12-01
+
+### Added
+- **Indicators overlay:** search every study, Analyze layer and Pine script
+  by name or category (Trend, Momentum, Volume, Volatility, Levels,
+  Patterns, Fundamentals, Scripts), switch them on, star favorites and edit
+  settings, copies and timeframe in one place. Open it from the toolbar,
+  Technicals, command search (`indicators`) or a hotkey you assign.
+- **Legend controls:** hover an indicator's name on the chart to hide it
+  without removing it, open its settings, or remove it. Works for studies
+  and Pine scripts.
+- **Indicator templates:** templates now save your studies, their settings
+  and which Pine scripts are on, as well as the Analyze layers. Rename them
+  from the Indicators overlay.
+- **Rating by timeframe:** Technicals shows the Analyze rating for 5m, 1h,
+  1D and 1W side by side, loaded only while the panel is open and cached per
+  symbol.
+- **Right-click price menu:** right-click the chart or price axis, or click
+  the **+** that appears when you hover the price axis, to add a price alert,
+  add a level, start a simulated paper buy or sell limit or stop order at
+  that price, or copy the price.
+- **More chart display options:** Settings > Chart has session-break lines
+  on intraday charts, an inverted price scale, high and low labels on the
+  price axis, and chart times in UTC or any named time zone. The scale menu
+  has a new **100** scale indexed to the first visible candle.
+- **Fundamentals panes:** the Revenue, EPS and P/E studies plot quarterly
+  revenue, quarterly EPS and price over trailing-twelve-month EPS as step
+  lines under the price, lined up with each report date.
+- **Up to eight charts:** a **Grid** menu next to 1 / Side / Stack offers 3
+  to 8 charts (1+2, columns, rows, 2×2, 1+3, 1+4, 3×2, 1+6, 4×2), each extra
+  chart with its own symbol, range and interval. Crosshairs and Sync link all
+  of them, and the grid and each chart's settings are remembered.
+- **Scroll back on extra charts:** dragging an extra chart past its first
+  candle loads older candles, as on the main chart.
+- **Spread and ratio symbols:** type `NVDA/SPY` for a ratio or `AAPL-MSFT`
+  for a spread to chart the pair as candles on the main or any extra chart.
+  Real tickers with a dash such as BRK-B still open as themselves; news,
+  alerts, paper trading and other single-symbol panels say they need one
+  real symbol.
+- **Named chart layouts:** save the whole chart setup (symbol, range,
+  interval, chart type, studies and panes, the chart grid and Pine scripts
+  on or off) under a name, then load, rename, overwrite or delete it from
+  the toolbar or with `layout <name>` and `save layout <name>` in the
+  command search. Layouts are included in Backup.
+- **More studies:** Studies adds ATR, ADX, DMI (+DI/-DI), Bollinger %B,
+  Bollinger width, Awesome Oscillator, TRIX, TSI, Vortex, Choppiness index,
+  historical volatility, Accumulation/Distribution and Correlation in their
+  own panes, and DEMA, TEMA, KAMA, Alligator and Williams fractals over the
+  price. Correlation measures the symbol against one of the Compare symbols.
+- **Study source and chaining:** studies that read one price have a
+  **Source** setting (close, open, high, low, hl2, hlc3 or ohlc4). A moving
+  average can also take another study as its source, for example a 9 SMA of
+  RSI drawn inside the RSI pane.
+- **New drawing tools:** the More list adds Fib circles, Fib arcs, Fib
+  channel, Gann box, Schiff and modified Schiff pitchforks, trend angle, info
+  line, triangle, arc, curve, ABCD and three drives patterns, bars pattern
+  and price label.
+- **Select several drawings:** Shift-click drawings, or Shift-drag a box
+  around them, then drag to move them together, press Delete to remove them,
+  or restyle them all at once.
+- **Eraser and stay-in-tool:** the eraser deletes any drawing you click or
+  drag across, and Ctrl+Z brings it back. **Stay in tool** keeps the drawing
+  tool armed after each drawing.
+- **Hotkeys for every drawing tool:** each tool in the More list, and the
+  eraser, has a hotkey you can set in Settings > Hotkeys > Draw. They are
+  unbound by default.
+- **Pine labels, lines and boxes:** `label.new`, `line.new` and `box.new`,
+  with their `set_*`, `get_*`, `delete` and `copy` calls, draw on the chart.
+  Each kind keeps its newest 50 unless `max_labels_count`, `max_lines_count`
+  or `max_boxes_count` say otherwise, and the Style tab can hide each kind.
+- **Several Pine scripts at once:** indicator scripts live in a saved list,
+  and every script that is on draws at the same time, with its own inputs,
+  style, pane or overlay and legend entry. Your v0.12.1 script and its
+  settings move into the list automatically.
+- **Pine editor overlay:** the Scripts category of the Indicators overlay
+  opens a full Pine editor with the saved list on the left (new, rename,
+  duplicate, delete, on/off) and the code, errors and Settings on the right.
+  The Strategy panel can load a strategy from the list and save it back.
+- **Pine alerts:** arm any `alertcondition` (or the script's `alert()`
+  calls) for the current chart. It fires like a chart alert when the
+  condition turns true on the latest bar, while tickr is running.
+- **Pine scripts in Backup:** Backup exports and restores your saved Pine
+  scripts with their inputs and styles, and the strategy script. Older
+  backups still restore.
+- **Stop-limit and trailing-stop paper orders:** the paper ticket can place
+  stop-limit orders and trailing stops that trail by an amount or a percent.
+  They fill bar by bar in replay and from live prices like the other
+  simulated orders.
+- **Paper account performance:** the paper account shows an equity curve and
+  stats: return, win rate, profit factor, max drawdown, average win and loss,
+  and Sharpe.
+- **Backtest costs and sizing:** rule-based backtests take commission and
+  slippage in the same form as the paper account, a starting capital, and
+  position sizes as a percent of equity, a fixed cash amount or a fixed
+  number of shares.
+- **Long and short in one backtest:** pick **Long and short** to give shorts
+  their own entry and exit rules; an opposite entry reverses the position.
+- **Monthly returns and trade export:** backtest results include a monthly
+  returns table, and the trade list exports as CSV.
+- **Alpaca paper trading:** with Alpaca keys saved, the Paper view can send
+  orders to your Alpaca paper account instead of the local simulation, and
+  shows that account's equity, cash, buying power, positions and open
+  orders. tickr only ever talks to Alpaca's paper trading host, never live
+  trading, and only sends an order when you press the ticket's button.
+- **Multi-symbol backtests:** run the same strategy over a typed list of
+  symbols or your watchlist and compare one row per symbol with a total.
+- **Tray rotation and top mover:** the tray icon can cycle through your
+  watchlist on a timer, or show whichever watchlist symbol is moving most
+  today. Set it under Settings > Display > Tray or from the tray menu; it is
+  off by default.
+- **Switch symbols from the tray:** right-click the tray icon and pick any
+  watchlist symbol under **Switch symbol**.
+- **Floating ticker:** a small always-on-top strip shows your watchlist
+  prices and changes. Drag it anywhere and it reopens there; turn it on from
+  the tray menu or Settings.
+- **Scheduled backup:** tickr can save a backup to a folder you choose, such
+  as a OneDrive folder, every day or week, keeping the newest files you ask
+  for.
+- **Live chart windows:** with Alpaca keys, extra chart windows update from
+  the live trade stream instead of every 15 seconds, and go back to polling
+  if the stream drops.
+- **Type to search:** with the chart focused, typing a letter or digit that
+  is not a hotkey opens the symbol search with it already filled in. Most
+  letters are hotkeys by default; unbind one in Settings to type it straight
+  into search.
+- **Per-symbol chart memory:** Settings > Chart > Sessions has **Remember
+  interval and type per symbol**. When it is on, each symbol opens with the
+  candle interval and chart type it last had (the last 200 symbols are
+  kept). It is off by default.
+- **Zen mode:** F11 (rebindable) or the `zen` command hides everything but
+  the chart and makes the window fullscreen. Esc or F11 leaves it.
+- **Save chart image:** the chart's export buttons and the `save image`
+  command save the chart as a PNG file, next to the existing copy to
+  clipboard.
+
+### Changed
+- **Technicals panel:** Analyze results now open in the right dock, like
+  Analysts, so the chart keeps its full height. Indicator settings moved to
+  the Indicators overlay.
+- **One RSI, MACD and moving average list:** Analyze no longer draws its own
+  RSI, MACD and moving averages. Any you had on become RSI, MACD, SMA or EMA
+  studies with the same lengths; their custom colors are not kept. The
+  Analyze score is unchanged.
+- **Toolbar:** Options, Ownership, Market, Events and News are icon buttons
+  in the same group as Technicals, Analysts and the other panels, and
+  extended hours, Replay, Practice and the new Indicators button sit in that
+  group too. Each has a themed tooltip with its hotkey.
+
+### Fixed
+- The chart's future time axis skips US market holidays and ends half-days
+  early, and **Snooze until next open** skips market holidays and long
+  weekends.
+- Compare lines refresh on the same cadence as the main chart instead of
+  going stale after loading.
+- Do not disturb and the daily digest follow a daylight saving change as it
+  happens instead of after the next window load.
+- Extra copies of a study numbered 10 and above are no longer dropped when
+  study settings are loaded.
+
 ## [0.12.1] - 2026-12-01
 
 ### Added
