@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { untrack } from "svelte";
+  import { tick, untrack } from "svelte";
   import type { Report } from "../lib/backtest";
   import { STAGES, type SavedStrategy } from "../lib/strategyLib";
   import { patchStrategy, saveStrategy } from "../lib/strategyLib.svelte";
@@ -7,7 +7,7 @@
   import { trackStrategy, tracked } from "../lib/workflow.svelte";
 
   type Form = Partial<Omit<SavedStrategy, "id" | "created">>;
-  let { report, form, onbacktest, onaudit }: { report: Report | null; form: () => Form; onbacktest: () => void; onaudit: () => void } = $props();
+  let { report, form, onbacktest, onaudit, onsweep }: { report: Report | null; form: () => Form; onbacktest: () => void; onaudit: () => void; onsweep?: () => void } = $props();
 
   const s = $derived(tracked());
   const sig = $derived(JSON.stringify(form()));
@@ -69,7 +69,11 @@
     confirming = false;
   }
 
-  const toSweep = () => document.querySelector('[aria-label="Parameter sweep"]')?.scrollIntoView({ behavior: "smooth", block: "start" });
+  const toSweep = async () => {
+    onsweep?.();
+    await tick();
+    document.querySelector('[aria-label="Parameter sweep"]')?.scrollIntoView({ behavior: "smooth", block: "start" });
+  };
   const at = $derived(s ? STAGES.indexOf(s.stage) : -1);
 </script>
 
