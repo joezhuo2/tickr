@@ -841,9 +841,8 @@ if ta.crossunder(fast, slow)
 
 <style>
   .backtest {
-    flex: 0 1 auto;
-    max-height: 56%;
-    min-height: 120px;
+    flex: 1 1 auto;
+    min-height: 0;
     overflow: auto;
     overscroll-behavior: contain;
     border-top: 1px solid var(--faint);
