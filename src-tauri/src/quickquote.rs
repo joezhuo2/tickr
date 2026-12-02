@@ -1,5 +1,3 @@
-//! Quick quote popup behind its own global hotkey. It never loads the main window.
-
 use std::sync::Arc;
 
 use tauri::{AppHandle, Manager, State, WebviewUrl, WebviewWindowBuilder, Window, WindowEvent};
@@ -14,7 +12,6 @@ pub fn matches(app: &AppHandle, shortcut: &Shortcut) -> bool {
     !accel.is_empty() && crate::hotkey::parse(&accel).is_ok_and(|sc| sc == *shortcut)
 }
 
-/// Rejects the same keys for the show/hide and quick quote hotkeys.
 pub fn check(main: &str, quote: &str) -> Result<(), String> {
     if quote.is_empty() {
         return Ok(());
@@ -26,7 +23,6 @@ pub fn check(main: &str, quote: &str) -> Result<(), String> {
     Ok(())
 }
 
-/// Like `hotkey::swap`, where an empty accelerator means no hotkey.
 pub fn swap(app: &AppHandle, old: &str, new: &str) -> Result<(), String> {
     if new.is_empty() {
         if let Ok(sc) = crate::hotkey::parse(old) {
