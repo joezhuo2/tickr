@@ -18,6 +18,7 @@ pub mod calendar;
 pub mod commands;
 pub mod connections;
 pub mod crash;
+pub mod csvchart;
 pub mod earnings;
 pub mod events;
 pub mod financials;

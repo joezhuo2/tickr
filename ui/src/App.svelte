@@ -47,6 +47,7 @@
   import { pineEditor, pineScripts, setPineScripts } from "./lib/pineStore.svelte";
   import NotAvailable from "./NotAvailable.svelte";
   import { isDerivativeMarket } from "./lib/instrument";
+  import { isCsvSymbol, needsLive } from "./lib/csvSymbol";
   import Technicals from "./Technicals.svelte";
   import Watchlist from "./Watchlist.svelte";
   import {
@@ -438,12 +439,14 @@
     ready = true;
     loadChart();
     if (!persist) void pollOwn();
-    if (!logoKnown) loadLogo();
-    if (!analystKnown) loadAnalyst();
-    loadEarnings();
-    loadRatingChanges();
-    loadStats();
-    loadNews();
+    if (!csv) {
+      if (!logoKnown) loadLogo();
+      if (!analystKnown) loadAnalyst();
+      loadEarnings();
+      loadRatingChanges();
+      loadStats();
+      loadNews();
+    }
     loadPaper();
     invoke("practice_runs").then((runs) => (practiceRuns = Practice.sortRuns(runs)), console.warn);
   }
@@ -483,6 +486,7 @@
   let polledAt = 0;
 
   async function pollOwn() {
+    if (csv) return;
     const sym = symbol;
     try {
       const next = await ownQuote(sym);
@@ -501,7 +505,8 @@
     if (symbol && !isCombo(symbol)) invoke("open_chart_window", { symbol }).catch(console.warn);
   }
 
-  const pair = $derived(isCombo(symbol));
+  const csv = $derived(isCsvSymbol(symbol));
+  const pair = $derived(isCombo(symbol) || csv);
   const quote = $derived(pair ? (chart && chart.meta.symbol === symbol ? comboQuote(chart) : null) : qs.quote && qs.quote.symbol === symbol ? qs.quote : null);
   const PAIR_BLOCKED: Record<string, string> = { news: "News", analysts: "Analyst ratings", earnings: "Earnings", stats: "Stats and financials", options: "Options", ownership: "Ownership data" };
 
@@ -1207,8 +1212,9 @@
     paperError = null;
     paperNotice = null;
     if (!account) return false;
-    if (isCombo(req.symbol)) {
-      paperError = "Paper trading needs one real symbol, not a spread or ratio";
+    const offline = isCombo(req.symbol) || !replay ? needsLive(req.symbol, "Paper trading needs") : null;
+    if (offline) {
+      paperError = offline;
       return false;
     }
     let r: Paper.Outcome;
@@ -1576,7 +1582,9 @@
       const combo = parseCombo(next);
       const text = next.trim().toUpperCase().replace(/\s+/g, "");
       let both = combo?.op === "/";
-      if (!both) {
+      const offline = isCsvSymbol(next);
+      if (offline) qs = { quote: null, error: null, updated_at: Date.now() / 1000 };
+      else if (!both) {
         try {
           qs = persist ? await invoke<QuoteState>("set_symbol", { symbol: next }) : await ownQuote(next);
         } catch (e) {
@@ -1602,7 +1610,7 @@
       financialsSym = "";
       financialsError = null;
       options = undefined;
-      if (both) {
+      if (both || offline) {
         news = [];
         return null;
       }
@@ -1668,7 +1676,7 @@
   }
 
   function toggleWatched(next: string) {
-    if (isCombo(next) && !watchlist.includes(next)) return;
+    if (needsLive(next, "") && !watchlist.includes(next)) return;
     saveWatchlist(watchlist.includes(next) ? watchlist.filter((s) => s !== next) : [...watchlist, next]);
   }
 
@@ -2086,7 +2094,7 @@
         return symbol === before.symbol && range === before.range && interval === before.interval ? null : () => restoreChart(before);
       }
       case "alert": {
-        if (isCombo(c.symbol)) return "Price alerts need one real symbol, not a spread or ratio";
+        if (needsLive(c.symbol, "Price alerts need")) return needsLive(c.symbol, "Price alerts need");
         const before = alerts;
         try {
           alerts = await invoke<PriceAlert[]>("add_alert", { symbol: c.symbol, kind: c.alert, direction: c.direction, level: c.level, recurring: false, cooldownMins: 15, regularOnly: false });
@@ -2097,7 +2105,7 @@
         return added ? async () => (alerts = await invoke<PriceAlert[]>("delete_alert", { id: added.id })) : null;
       }
       case "chart_alert": {
-        if (isCombo(c.symbol)) return "Indicator alerts need one real symbol, not a spread or ratio";
+        if (needsLive(c.symbol, "Indicator alerts need")) return needsLive(c.symbol, "Indicator alerts need");
         const r = addChartAlert(c.symbol, chart?.interval ?? "", c.expr, c.expr, null);
         if ("error" in r) return r.error;
         return () => setChartAlerts(chartAlerts.list.filter((a) => a.id !== r.id));
@@ -2180,6 +2188,7 @@
         return () => saveChartExtended(before);
       }
       case "watch": {
+        if (c.on && isCsvSymbol(c.symbol)) return "The watchlist needs live data, not an imported CSV";
         if (c.on && isCombo(c.symbol)) return "The watchlist needs real symbols, not a spread or ratio";
         if (watchlist.includes(c.symbol) === c.on) return null;
         const undo = watchSnapshot();
@@ -2500,7 +2509,7 @@
     syncOffset();
     if (!boot) invoke<Init>("get_init").then(apply);
     const un = listen<QuoteState>("quote", (e) => {
-      if (!persist && e.payload.quote?.symbol !== symbol) return;
+      if ((!persist || csv) && e.payload.quote?.symbol !== symbol) return;
       if (!persist && e.payload.quote?.delay_secs === 0) liveAt = Date.now();
       qs = e.payload;
       finishQuote?.(e.payload.error ?? undefined);
@@ -2758,7 +2767,7 @@
               {/each}
             </select>
             <Layouts bind:this={layoutsView} capture={captureSetup} onapply={applySetup} disabled={!!practice} />
-            <button class="icon" title="Open {symbol} in a new window ({keyLabel(keybinds.new_window)})" aria-label="Open in new window" disabled={!!replay || pair} onclick={openWindow}>
+            <button class="icon" title="Open {symbol} in a new window ({keyLabel(keybinds.new_window)})" aria-label="Open in new window" disabled={!!replay || (pair && !csv)} onclick={openWindow}>
               <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M14 4h6v6M20 4l-8 8M18 14v4a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h4" /></svg>
             </button>
           </div>
@@ -2829,7 +2838,7 @@
         {/if}
             {#snippet panel()}
             {#if pair && view in PAIR_BLOCKED}
-              <NotAvailable {symbol} what={`${PAIR_BLOCKED[view]} (spreads and ratios chart only)`} />
+              <NotAvailable {symbol} what={`${PAIR_BLOCKED[view]} (${csv ? "imported CSV data" : "spreads and ratios"} chart only)`} />
             {:else if view === "technicals"}
               <Technicals
                 analysis={techAnalysis}
@@ -3075,7 +3084,7 @@
             <h2>Alerts</h2>
             <button class="close" aria-label="Close" onclick={() => (alertsOpen = false)}>×</button>
           </header>
-          <Alerts {symbol} {quote} {alerts} blocked={pair ? `Price alerts need one real symbol; ${symbol} is a spread or ratio.` : null} onchange={(next) => (alerts = next)} onopen={(s) => { alertsOpen = false; openWatched(s); }} interval={chart?.interval ?? ""} drawings={drawings[symbol.toUpperCase()] ?? []} onnote={(id) => { alertsOpen = false; view = "chart"; void tick().then(() => chartView?.showNote(id)); }} />
+          <Alerts {symbol} {quote} {alerts} blocked={csv ? `Price alerts need live data; ${symbol} is an imported CSV.` : pair ? `Price alerts need one real symbol; ${symbol} is a spread or ratio.` : null} onchange={(next) => (alerts = next)} onopen={(s) => { alertsOpen = false; openWatched(s); }} interval={chart?.interval ?? ""} drawings={drawings[symbol.toUpperCase()] ?? []} onnote={(id) => { alertsOpen = false; view = "chart"; void tick().then(() => chartView?.showNote(id)); }} />
         </div>
       </div>
     {/if}

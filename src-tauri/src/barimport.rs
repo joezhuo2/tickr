@@ -5,7 +5,7 @@ use std::time::SystemTime;
 use serde::{Deserialize, Serialize};
 use crate::alpaca::{new_york_offset, regular_bar};
 use crate::barcache;
-use crate::quote::{Candle, Meta};
+use crate::quote::{Candle, Meta, SearchHit};
 use crate::state::lock;
 
 pub const INTERVALS: [(&str, i64); 3] = [("1m", 60), ("5m", 300), ("15m", 900)];
@@ -14,6 +14,7 @@ pub const MAX_ROWS: usize = 3_000_000;
 pub const WINDOW: usize = 2_000;
 pub const CHART_CAP: usize = 5_000;
 pub const RANGE_CAP: usize = 1_000_000;
+pub const CSV_PREFIX: &str = "CSV:";
 const PREFIX: &str = "import";
 const INDEX: &str = "index.json";
 const DAY: i64 = 86_400;
@@ -271,9 +272,20 @@ pub fn bucket(t: i64, secs: i64, source: &str) -> i64 {
 }
 
 pub fn resample(bars: &[Candle], secs: i64, source: &str) -> Vec<Candle> {
+    fold(bars, |t| bucket(t, secs, source))
+}
+
+pub fn daily(bars: &[Candle]) -> Vec<Candle> {
+    fold(bars, |t| {
+        let off = new_york_offset(t);
+        (t + off).div_euclid(DAY) * DAY - off + 34_200
+    })
+}
+
+fn fold(bars: &[Candle], bucket: impl Fn(i64) -> i64) -> Vec<Candle> {
     let mut out: Vec<Candle> = Vec::new();
     for b in bars {
-        let t = bucket(b.t, secs, source);
+        let t = bucket(b.t);
         match out.last_mut() {
             Some(x) if x.t == t => {
                 x.h = x.h.max(b.h);
@@ -297,6 +309,33 @@ pub fn series(dir: &Path, symbol: &str, interval: &str, source: &str, extended: 
         }
     }
     Vec::new()
+}
+
+pub fn csv_name(symbol: &str) -> Option<&str> {
+    let s = symbol.trim();
+    s.get(..CSV_PREFIX.len()).filter(|p| p.eq_ignore_ascii_case(CSV_PREFIX)).map(|_| s[CSV_PREFIX.len()..].trim())
+}
+
+pub fn csv_series(dir: &Path, name: &str, interval: &str, source: &str, extended: bool, memo: &Memo) -> Vec<Candle> {
+    if interval == "1d" { daily(&series(dir, name, "60m", source, false, memo)) } else { series(dir, name, interval, source, extended, memo) }
+}
+
+pub fn csv_hits(imports: &[Series], q: &str) -> Vec<SearchHit> {
+    let up = q.trim().to_uppercase();
+    let q = up.strip_prefix(CSV_PREFIX).unwrap_or(&up);
+    let all = q.is_empty() || (up.len() >= 3 && CSV_PREFIX.starts_with(up.as_str()));
+    let mut out: Vec<SearchHit> = Vec::new();
+    for s in imports.iter().filter(|s| all || s.symbol.contains(q)) {
+        let symbol = format!("{CSV_PREFIX}{}", s.symbol);
+        match out.last_mut() {
+            Some(h) if h.symbol == symbol => {
+                h.name.push_str(", ");
+                h.name.push_str(&s.interval);
+            }
+            _ => out.push(SearchHit { symbol, name: format!("{} imported candles: {}", s.symbol, s.interval), exchange: String::new(), kind: "CSV import".into(), quote_type: String::new(), currency: "USD".into() }),
+        }
+    }
+    out
 }
 
 pub fn chart_tail(bars: &[Candle], range: &str) -> Vec<Candle> {
@@ -492,6 +531,30 @@ mod tests {
         let half = resample(&five, 1800, "yahoo");
         assert_eq!(half.len(), 32);
         assert!(half.iter().all(|c| c.t.rem_euclid(1800) == 0 && c.v == 60.0));
+    }
+
+    #[test]
+    fn csv_symbols_name_imports_and_aggregate_days() {
+        assert_eq!(csv_name("csv:qqq "), Some("qqq"));
+        assert_eq!(csv_name("CSV:BRK.B"), Some("BRK.B"));
+        assert_eq!(csv_name("QQQ"), None);
+        assert_eq!(csv_name("é"), None);
+        let s = |symbol: &str, interval: &str| Series { symbol: symbol.into(), interval: interval.into(), stats: None };
+        let imports = [s("QQQ", "1m"), s("QQQ", "5m"), s("SPY", "5m")];
+        let hits = csv_hits(&imports, "qq");
+        assert_eq!(hits.len(), 1);
+        assert_eq!((hits[0].symbol.as_str(), hits[0].name.as_str(), hits[0].kind.as_str()), ("CSV:QQQ", "QQQ imported candles: 1m, 5m", "CSV import"));
+        assert_eq!(csv_hits(&imports, "csv").len(), 2);
+        assert_eq!(csv_hits(&imports, "CSV:sp")[0].symbol, "CSV:SPY");
+        assert!(csv_hits(&imports, "AAPL").is_empty());
+        let open = ny("2024-07-10 09:30:00-04:00");
+        let bars: Vec<_> = (0..2).flat_map(|d| (0..13).map(move |h| k(open + d * DAY + h * 1800, 10.0 + d as f64))).collect();
+        let days = daily(&bars);
+        assert_eq!(days.iter().map(|c| c.t).collect::<Vec<_>>(), [open, open + DAY]);
+        assert_eq!((days[0].v, days[1].c), (130.0, 11.0));
+        let tmp = tempfile::tempdir().unwrap();
+        barcache::write(tmp.path(), "import_QQQ_5m", &bars).unwrap();
+        assert_eq!(csv_series(tmp.path(), "QQQ", "1d", "yahoo", true, &Memo::default()).len(), 2);
     }
 
     #[test]
