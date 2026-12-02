@@ -7,6 +7,17 @@ All notable changes to tickr are listed here. The format follows
 ## [Unreleased]
 
 ### Added
+- **Right-click price menu:** right-click the chart or price axis, or click
+  the **+** that appears when you hover the price axis, to add a price alert,
+  add a level, start a simulated paper buy or sell limit or stop order at
+  that price, or copy the price.
+- **More chart display options:** Settings > Chart has session-break lines
+  on intraday charts, an inverted price scale, high and low labels on the
+  price axis, and chart times in UTC or any named time zone. The scale menu
+  has a new **100** scale indexed to the first visible candle.
+- **Fundamentals panes:** the Revenue, EPS and P/E studies plot quarterly
+  revenue, quarterly EPS and price over trailing-twelve-month EPS as step
+  lines under the price, lined up with each report date.
 - **More studies:** Studies adds ATR, ADX, DMI (+DI/-DI), Bollinger %B,
   Bollinger width, Awesome Oscillator, TRIX, TSI, Vortex, Choppiness index,
   historical volatility, Accumulation/Distribution and Correlation in their
