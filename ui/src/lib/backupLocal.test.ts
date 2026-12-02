@@ -112,4 +112,22 @@ describe("backup local state", () => {
     expect(JSON.parse(dst.getItem("tickr.heatmapPrefs")!)).toEqual(l.heatmap_prefs);
     expect(parseLocal(JSON.stringify({ local: { screen_options: { universe: "dow" } } })).screen_options!.universe).toBe("watchlist");
   });
+
+  it("round-trips the backtest run history", () => {
+    const run = { id: 1, time: 2, symbol: "AAPL", bars: 3, from: 0, to: 60, mode: "rules", params: { entry: "close > 1" }, metrics: { total_return: 1, profit_factor: null, sharpe: null, max_drawdown: 0, win_rate: null, count: 0 }, curve: [{ t: 0, equity: 1, drawdown: 0 }], pinned: true };
+    const l = parseLocal(withLocal("{}", fake({ "tickr.backtestRuns": JSON.stringify([run]) })));
+    expect(l.backtest_runs).toEqual([run]);
+    const dst = fake();
+    applyLocal(dst, l);
+    expect(JSON.parse(dst.getItem("tickr.backtestRuns")!)).toEqual([run]);
+  });
+
+  it("round-trips saved strategies", () => {
+    const src = fake({ "tickr.strategies": JSON.stringify([{ id: 2, name: "Tuned", mode: "pine", pine: "x", inputs: { len: 30 }, stage: "optimize" }]) });
+    const l = parseLocal(withLocal("{}", src));
+    expect(l.strategies).toMatchObject([{ id: 2, name: "Tuned", inputs: { len: 30 }, stage: "optimize" }]);
+    const dst = fake();
+    applyLocal(dst, l);
+    expect(JSON.parse(dst.getItem("tickr.strategies")!)).toEqual(l.strategies);
+  });
 });

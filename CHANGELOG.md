@@ -6,6 +6,95 @@ All notable changes to tickr are listed here. The format follows
 
 ## [Unreleased]
 
+## [0.12.5] - 2026-12-02
+
+### Added
+- **Sharpe heatmap at 1,024 runs:** a two-parameter sweep runs a 32 × 32 grid
+  out of the box (the default sweep limit is now 1,024). A **32 × 32 grid**
+  link spreads both ranges, the heatmap has its own metric picker that starts
+  on Sharpe, large grids switch to compact cells with a hover readout, and it
+  says how many combinations were tested.
+- **Best configuration card:** after a sweep, a card shows the winning
+  parameters by Sharpe with return, drawdown and trades. **Apply best** fills
+  the strategy and runs it again; **Save as variant** stores it under a name,
+  and a **Saved variants** picker loads or deletes them.
+- **Tune any Pine input:** every numeric Pine input can be swept, with default
+  ranges from its `minval`, `maxval` and `step`. True/false and options inputs
+  can be swept too.
+- **More metrics:** a grid under the backtest results shows Sortino,
+  expectancy, average win and loss, payoff ratio, largest win and loss, win
+  and losing streaks, average hold, exposure, CAGR, Calmar and recovery
+  factor, for rules and Pine strategies.
+- **Monte Carlo:** reruns your trades 500, 1,000 or 5,000 times, resampled or
+  shuffled, and shows the 95th-percentile profit, worst-case and
+  95th-percentile drawdown, the chance of ending at a loss, a percentile table
+  and a fan chart. It warns below 30 trades.
+- **Out-of-sample check:** splits the candles (70% in-sample by default) and
+  puts in-sample and out-of-sample results side by side with an efficiency
+  ratio.
+- **Walk-forward:** runs the strategy over rolling or anchored folds. If you
+  picked sweep ranges, each fold first picks its best settings in-sample. You
+  get a per-fold table and the stitched out-of-sample equity curve.
+- **Backtest run history:** every backtest is kept in a Runs table with what
+  changed against a pinned baseline and each metric's change. Runs can be
+  pinned, labelled, deleted or loaded back into the form, and are included in
+  backups.
+- **Compare runs:** tick two to six runs to overlay their equity and drawdown
+  curves, with a legend and a hover readout.
+- **Strategy filters:** stack independent entry filters on a rules strategy,
+  such as RSI under 70, close above the 200-bar SMA, volume above its average,
+  an ATR volatility floor or a session window. Each can be switched on and
+  off and set to long, short or both; a line shows how many entries the
+  filters removed. Filter numbers can be swept, and `volume_sma(n)` is new in
+  strategy expressions.
+- **Futures backtests:** futures symbols such as `ES=F`, or imported CSVs
+  named after a contract, are tested as contracts: stop-loss and take-profit
+  in ticks, size in whole contracts or by risk percent, profit from the
+  contract's point value and commission per contract. Unknown instruments
+  take a tick size and point value by hand.
+- **Tick data import:** the market data import accepts tick files (timestamp,
+  price and optional size) and builds 1-minute candles as the file streams
+  in, so long histories from a data vendor can be backtested.
+- **AI Strategist chat:** describe a strategy in plain English and keep
+  refining it in a chat. Each proposal is a strategy card with instrument,
+  side, entry, exit, parameters, stop, target, risk:reward, size and a
+  one-line rationale. **Run backtest** fills the form from the card and runs
+  it, **Edit params** turns its numbers into fields, and **Save** adds it to
+  your saved strategies.
+- **AI optimizer:** the AI tunes your parameters instead of you typing
+  ranges. It changes a few values, runs the backtest, reads the results and
+  repeats, logging its reason at every step. Pick a goal and up to 30 steps,
+  then apply the best step. Works for rules and Pine strategies.
+- **Strategy audit and grading:** an Audit runs an out-of-sample split and a
+  Monte Carlo test, checks trade count, overfitting, parameter fragility,
+  profit concentration, profit factor, Sharpe, drawdown and costs, and grades
+  the strategy Fail, Bronze, Silver, Gold or Platinum with the top warnings
+  stated plainly.
+- **Staged research workflow:** a stepper at the top of the Backtest drawer
+  takes a saved strategy through build → backtest → optimize → audit → ready,
+  with a hint for what unlocks the next stage. **Mark ready** activates the
+  strategy.
+- **Strategy dashboard:** a new Tools panel lists every saved strategy with
+  its stage and grade. Active strategies are re-run on their own symbol and
+  show P&L, day, week and month change, drawdown and trades, combined into
+  one portfolio equity curve.
+
+### Changed
+- **Backtest results in tabs:** the results are grouped into Report, Optimize
+  and Robustness.
+- **Stock overview:** the Alerts bell next to the watchlist star is gone; open
+  Alerts from the bell next to Settings, the command palette or its hotkey.
+- **Panel rail:** the right rail is slightly wider so the Symbol, Market and
+  Tools headings fit.
+
+### Fixed
+- **Chart price and time readouts:** the crosshair price tag, its **+**
+  button and the crosshair date tag now follow the app theme instead of a
+  light box.
+- **Date pickers:** date and time fields (Go to date, Backtest dates, alert
+  expiry, quiet hours and others) match the app's inputs and follow the
+  active theme, including a custom background colour.
+
 ## [0.12.4] - 2026-12-02
 
 ### Added

@@ -22,12 +22,12 @@ export interface Prefs {
   hover_peek: boolean;
 }
 
-export const DEFAULT_PREFS: Prefs = { max_candles: 20_000, live_candles: true, refresh_secs: 60, sweep_runs: 400, compare_max: 4, pattern_min_bars: 20, symbol_memory: false, session_breaks: false, invert_scale: false, hilo_labels: false, axis_zone: "", clock: "system", date_order: "system", home_currency: "", adjusted: false, grid: true, watermark: false, hover_peek: true };
+export const DEFAULT_PREFS: Prefs = { max_candles: 20_000, live_candles: true, refresh_secs: 60, sweep_runs: 1024, compare_max: 4, pattern_min_bars: 20, symbol_memory: false, session_breaks: false, invert_scale: false, hilo_labels: false, axis_zone: "", clock: "system", date_order: "system", home_currency: "", adjusted: false, grid: true, watermark: false, hover_peek: true };
 
 export const PREF_OPTIONS = {
   max_candles: [10_000, 20_000, 50_000, 100_000, 200_000],
   refresh_secs: [15, 30, 60, 120, 300],
-  sweep_runs: [100, 400, 1000, 2500],
+  sweep_runs: [100, 400, 1024, 2500],
   compare_max: [2, 4, 6, 8],
   pattern_min_bars: [10, 20, 30, 50],
 } as const;

@@ -37,7 +37,7 @@
 <style>
   .rail {
     flex: none;
-    width: 40px;
+    width: 48px;
     display: flex;
     flex-direction: column;
     gap: 10px;

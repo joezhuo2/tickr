@@ -67,7 +67,7 @@ function str(v: unknown, what: string, max: number): string {
 
 const absent = (v: unknown) => v === undefined || v === null;
 
-function exprSyntax(): string {
+export function exprSyntax(): string {
   const fns = Object.entries(FUNCTIONS).map(([n, f]) => `${n}(${f.defs.join(", ")})`).join(", ");
   return [
     `Expression syntax: values ${PRICE_FIELDS.join(", ")}, ${DERIVED.join(", ")} (time is HHMM exchange time);`,

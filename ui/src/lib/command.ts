@@ -8,7 +8,7 @@ import { STUDIES, type StudyId } from "./studies";
 import { check } from "./strategy";
 import { RANGES, intervalLabel, parseInterval, type AlertKind, type ChartMode, type ChartScale, type Overlays } from "./types";
 
-export type Panel = "news" | "options" | "ownership" | "earnings" | "analysts" | "stats" | "market" | "events" | "watchlist" | "technicals" | "paper" | "backtest" | "screener" | "alerts" | "portfolio";
+export type Panel = "news" | "options" | "ownership" | "earnings" | "analysts" | "stats" | "market" | "events" | "watchlist" | "technicals" | "paper" | "backtest" | "dashboard" | "screener" | "alerts" | "portfolio";
 export type AppAction = "second_chart" | "layouts" | "new_window" | "refresh" | "toggle_overview" | "analyze" | "practice" | "tour" | "zen" | "save_image" | "indicators" | "export_ics" | "shortcuts" | "why_moving" | "whats_new";
 export type Toggle = { type: "overlay"; key: keyof Overlays } | { type: "study"; id: StudyId };
 
@@ -71,6 +71,7 @@ const PANELS: Record<string, { panel: Panel; label: string }> = {
   paper: { panel: "paper", label: "Paper trading" },
   strategy: { panel: "backtest", label: "Strategy" },
   backtest: { panel: "backtest", label: "Strategy backtest" },
+  dashboard: { panel: "dashboard", label: "Strategy dashboard" },
   screener: { panel: "screener", label: "Screener" },
   portfolio: { panel: "portfolio", label: "Portfolio" },
   holdings: { panel: "portfolio", label: "Portfolio" },

@@ -128,4 +128,6 @@ export function applyCustom(root: HTMLElement, c: Custom) {
     else root.style.removeProperty(name);
   }
   if (scheme) root.dataset.theme = scheme;
+  const bg = vars["--bg"];
+  root.style.colorScheme = bg ? (luminance(bg) < 0.3 ? "dark" : "light") : "";
 }

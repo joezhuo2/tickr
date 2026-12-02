@@ -40,6 +40,7 @@ export const FUNCTIONS = {
   supertrend: { defs: [10, 3], whole: 1, run: (c, a) => nums(supertrend(c, a[0], a[1]).value) },
   donchian_high: { defs: [20], whole: 1, run: (c, a) => nums(donchian(c, a[0]).upper) },
   donchian_low: { defs: [20], whole: 1, run: (c, a) => nums(donchian(c, a[0]).lower) },
+  volume_sma: { defs: [20], whole: 1, run: (c, a) => sma(c.map((x) => x.v), a[0]) },
 } satisfies Record<string, Fn>;
 
 export type FnName = keyof typeof FUNCTIONS;

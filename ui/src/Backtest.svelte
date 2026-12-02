@@ -1,16 +1,40 @@
 <script lang="ts">
+  import { untrack } from "svelte";
   import { num, price, signed } from "./lib/format";
   import { buildCondition, check, DEFAULT_CLOCK, type Condition, type Operand, type SessionClock } from "./lib/strategy";
-  import { prefs } from "./lib/prefsStore.svelte";
+  import { prefs, setPref } from "./lib/prefsStore.svelte";
+  import { PREF_OPTIONS } from "./lib/prefs";
   import { backtest, DEFAULT_SIZING, grid, MAX_RUNS, MAX_SYMBOLS, monthlyReturns, parameters, parseSymbols, sizingError, slowRun, sweepRow, symbolRows, thin, toRow, tradesCsv, withParam, type ExitReason, type Param, type PositionSizing, type Range, type Report, type Rules, type SweepRow } from "./lib/backtest";
   import { cashError, costsError, DEFAULT_COSTS, DEFAULT_STARTING_CASH, LIMITS, type Costs } from "./lib/paper";
   import { checkPine, pineInputs, pineKind, runPine, type PineContext, type PineInputs } from "./lib/pine";
-  import { record, sweepable } from "./lib/pineStyle";
+  import { record } from "./lib/pineStyle";
+  import { axisText, axisValue, defaultRange, pineAxes, ruleAxes, spread, type Axis } from "./lib/sweepTune";
+  import { pendingLoad, saveStrategy, strategies } from "./lib/strategyLib.svelte";
+  import type { SavedStrategy } from "./lib/strategyLib";
+  import BestConfig from "./backtest/BestConfig.svelte";
+  import SweepHeatmap from "./backtest/SweepHeatmap.svelte";
+  import SavedVariants from "./backtest/SavedVariants.svelte";
   import PineSettings from "./PineSettings.svelte";
   import AiAsk from "./AiAsk.svelte";
+  import Strategist from "./backtest/Strategist.svelte";
+  import type { StrategyCard } from "./lib/strategist";
+  import Filters from "./backtest/Filters.svelte";
+  import { applyFilters, filtered, filtersError, restoreFilters, withFilterParam, type Filter } from "./lib/filters";
+  import WalkForward from "./backtest/WalkForward.svelte";
+  import MoreMetrics from "./backtest/MoreMetrics.svelte";
+  import MonteCarlo from "./backtest/MonteCarlo.svelte";
+  import AiOptimizer from "./backtest/AiOptimizer.svelte";
+  import Futures from "./backtest/Futures.svelte";
+  import { futuresRules, readSetup, setupError } from "./lib/futures";
   import { parseStrategy, strategyPrompt, type AiStrategy } from "./lib/aiAssist";
   import { addPineScript, pineScripts } from "./lib/pineStore.svelte";
   import type { Candle } from "./lib/types";
+  import RunTable from "./backtest/RunTable.svelte";
+  import { hashSource, paramsInputs, paramsRules, pineParams, rulesParams, type RunEntry, type RunParams } from "./lib/runLog";
+  import { recordRun } from "./lib/runLog.svelte";
+  import Audit from "./backtest/Audit.svelte";
+  import Workflow from "./backtest/Workflow.svelte";
+  import { markOptimized, recordGrade, trackStrategy } from "./lib/workflow.svelte";
 
   let {
     report,
@@ -119,7 +143,10 @@ if ta.crossunder(fast, slow)
   let capital = $state<number>(typeof saved.capital === "number" && !cashError(saved.capital) ? saved.capital : DEFAULT_STARTING_CASH);
   let costs = $state<Costs>(saved.costs && typeof saved.costs === "object" && !costsError({ ...DEFAULT_COSTS, ...saved.costs }) ? { ...DEFAULT_COSTS, ...saved.costs } : { ...DEFAULT_COSTS });
   let sizing = $state<PositionSizing>(saved.sizing && ["percent", "cash", "qty"].includes(saved.sizing.mode) && !sizingError(saved.sizing) ? { ...saved.sizing } : { ...DEFAULT_SIZING });
+  let filters = $state<Filter[]>(restoreFilters(saved.filters));
+  let ran = $state.raw<Rules | null>(null);
   let symbolText = $state(typeof saved.symbols === "string" ? saved.symbols : "");
+  let fut = $state(readSetup((saved as Record<string, unknown>).futures));
   let mode = $state<"rules" | "pine">(saved.mode === "pine" ? "pine" : "rules");
   let script = $state(typeof saved.pine === "string" ? saved.pine : PINE_EXAMPLE);
   let inputs = $state.raw<PineInputs>(record(saved.inputs) as PineInputs);
@@ -141,7 +168,7 @@ if ta.crossunder(fast, slow)
   const pine = $derived(mode === "pine");
   const scriptError = $derived(pine ? checkPine(script) : null);
 
-  function load(): Partial<Rules> & { mode?: unknown; pine?: unknown; inputs?: unknown; from?: unknown; to?: unknown; symbols?: unknown } {
+  function load(): Partial<Rules> & { mode?: unknown; pine?: unknown; inputs?: unknown; from?: unknown; to?: unknown; symbols?: unknown; filters?: unknown } {
     try {
       const v = JSON.parse(localStorage.getItem(STORAGE_KEY) ?? "{}");
       return v && typeof v === "object" ? v : {};
@@ -173,6 +200,14 @@ if ta.crossunder(fast, slow)
     formError = null;
   }
 
+  function runCard(c: StrategyCard): string | null {
+    fillFromAi(c);
+    sizing = { ...c.sizing };
+    formError = rulesError();
+    if (!formError) commit(current());
+    return formError;
+  }
+
   function pctOk(v: number | null): boolean {
     return v == null || (Number.isFinite(v) && v > 0 && v < 100);
   }
@@ -196,6 +231,9 @@ if ta.crossunder(fast, slow)
     if (exitError) return `Exit: ${exitError}`;
     if (shortEntryError) return `Short entry: ${shortEntryError}`;
     if (shortExitError) return `Short exit: ${shortExitError}`;
+    if (filtersError(filters)) return filtersError(filters);
+    const futError = setupError(fut, symbol);
+    if (futError) return futError;
     if (!pctOk(stop)) return "Stop-loss must be between 0 and 100%";
     if (!pctOk(target)) return "Take-profit must be between 0 and 100%";
     return cashError(Number(capital)) ?? sizingError({ ...sizing, value: Number(sizing.value) }) ?? costsError(numericCosts());
@@ -217,20 +255,41 @@ if ta.crossunder(fast, slow)
       capital: Number(capital),
       costs: numericCosts(),
       sizing: { mode: sizing.mode, value: Number(sizing.value) },
+      ...futuresRules(fut, symbol),
     };
   }
 
   function commit(rules: Rules) {
     try {
-      localStorage.setItem(STORAGE_KEY, JSON.stringify({ ...rules, short_entry: shortEntry, short_exit: shortExit, mode, pine: script, inputs, from, to, symbols: symbolText }));
+      localStorage.setItem(STORAGE_KEY, JSON.stringify({ ...rules, short_entry: shortEntry, short_exit: shortExit, mode, pine: script, inputs, from, to, symbols: symbolText, filters, futures: fut, stop_pct: stop ?? null, target_pct: target ?? null, sizing }));
     } catch {}
-    const run = { rules: pine ? script : rules, inputs, from, to };
+    const applied = applyFilters(rules, filters);
+    pendingRun = { mode, params: pine ? pineParams(script, inputs) : rulesParams(applied), prev: report };
+    const run = { rules: pine ? script : applied, inputs, from, to };
+    ran = !pine && filtered(rules, filters) ? rules : null;
     if (!slowRun(bars, pine)) return onrun(run);
     painting = true;
     requestAnimationFrame(() => setTimeout(() => { onrun(run); painting = false; }));
   }
 
+  let pendingRun: { mode: "rules" | "pine"; params: RunParams; prev: Report | null } | null = null;
+  $effect(() => {
+    if (!report || busy || !pendingRun || report === pendingRun.prev) return;
+    recordRun({ symbol, report, candles, mode: pendingRun.mode, params: pendingRun.params });
+    pendingRun = null;
+  });
+
+  function loadRun(r: RunEntry) {
+    mode = r.mode;
+    if (r.mode === "pine") return void (inputs = paramsInputs(script, r.params));
+    const x = paramsRules(r.params);
+    filters = filters.map((f) => ({ ...f, on: false }));
+    (entry = x.entry), (exit = x.exit), (entryStop = x.entry_stop ?? ""), (side = x.side ?? "long"), (shortEntry = x.short_entry ?? ""), (shortExit = x.short_exit ?? "");
+    (stop = x.stop_pct), (target = x.target_pct), (capital = x.capital ?? capital), (sizing = x.sizing ?? sizing), (costs = x.costs ?? costs);
+  }
+
   let painting = $state(false);
+  let auditor = $state<ReturnType<typeof Audit>>();
   let waited = $state(false);
   $effect(() => {
     if (!busy) return void (waited = false);
@@ -297,7 +356,7 @@ if ta.crossunder(fast, slow)
       try {
         const bars = await loadBars(sym, from, to);
         if (!bars.length) out.push({ symbol: sym, report: null, error: "No candles in that range" });
-        else out.push({ symbol: sym, report: pine ? runPine(bars, source, inputs, ctx ? { ...ctx, symbol: sym } : undefined) : backtest(bars, rules, clock), error: null });
+        else out.push({ symbol: sym, report: pine ? runPine(bars, source, inputs, ctx ? { ...ctx, symbol: sym } : undefined) : backtest(bars, applyFilters(rules, filters), clock), error: null });
       } catch (e) {
         out.push({ symbol: sym, report: null, error: e instanceof Error ? e.message : String(e) });
       }
@@ -311,7 +370,20 @@ if ta.crossunder(fast, slow)
     const runs = (multi ?? []).flatMap((r) => (r.report ? [{ symbol: r.symbol, report: r.report }] : []));
     if (runs.length) download(tradesCsv(runs), `tickr-backtest-symbols-${new Date().toISOString().slice(0, 10)}.csv`);
   }
+  const TABS = [
+    { id: "report", label: "Report" },
+    { id: "optimize", label: "Optimize" },
+    { id: "robust", label: "Robustness" },
+  ] as const;
+  let tab = $state<(typeof TABS)[number]["id"]>("report");
   const mixed = $derived(!!report?.trades.some((t) => t.side));
+  const runner = $derived.by(() => {
+    const rules = applyFilters(current(), filters);
+    const [source, inp, isPine, axes] = [script, inputs, pine, params];
+    const tuned = (o: Record<string, number>) => Object.fromEntries(Object.entries(o).map(([id, v]) => [id, axisValue(axes.find((a) => a.id === id) ?? { id, label: id, value: v }, v)]));
+    return (bars: readonly Candle[], o: Record<string, number> = {}): Report =>
+      isPine ? runPine(bars, source, { ...inp, ...tuned(o) }, ctx) : backtest(bars, Object.entries(o).reduce((acc, [id, v]) => withParam(acc, id, v), rules), clock);
+  });
 
   function track(e: PointerEvent) {
     const r = (e.currentTarget as HTMLElement).getBoundingClientRect();
@@ -328,13 +400,14 @@ if ta.crossunder(fast, slow)
   ] as const;
   type Metric = (typeof METRICS)[number]["key"];
 
-  const params = $derived(pine ? sweepable(pineInputs(script), inputs) : parameters(current()));
+  const params = $derived(pine ? pineAxes(pineInputs(script), inputs) : ruleAxes(parameters(applyFilters(current(), filters))));
   let pickA = $state("");
   let pickB = $state("");
   let rangeA = $state<Range>({ from: 0, to: 0, step: 1 });
   let rangeB = $state<Range>({ from: 0, to: 0, step: 1 });
-  let swept = $state<{ params: Param[]; rows: SweepRow[]; skipped: number } | null>(null);
+  let swept = $state<{ params: Axis[]; rows: SweepRow[]; skipped: number } | null>(null);
   let sweeping = $state(false);
+  let sweepDone = $state(0);
   let sortKey = $state<Metric>("total_return");
   let sortDesc = $state(true);
 
@@ -349,51 +422,48 @@ if ta.crossunder(fast, slow)
       return x == null || y == null ? (x == null ? 1 : 0) - (y == null ? 1 : 0) : sortDesc ? y - x : x - y;
     });
   });
-  const heat = $derived.by(() => {
-    if (!swept || swept.params.length !== 2) return null;
-    const finite = swept.rows.map((r) => r[sortKey]).filter((v): v is number => v != null && Number.isFinite(v));
-    const lo = Math.min(...finite);
-    const hi = Math.max(...finite);
-    const key = (v: number[]) => `${v[0]}|${v[1]}`;
-    const cells = new Map(swept.rows.map((r) => [key(r.values), r]));
-    const ys = [...new Set(swept.rows.map((r) => r.values[0]))];
-    const xs = [...new Set(swept.rows.map((r) => r.values[1]))];
-    const shade = (v: number | null) => {
-      if (v == null) return "";
-      const t = hi === lo ? 0.5 : (Math.min(v, hi) - lo) / (hi - lo);
-      const good = sortKey === "max_drawdown" ? 1 - t : t;
-      return `background: color-mix(in srgb, var(${good >= 0.5 ? "--up" : "--down"}) ${Math.round(Math.abs(good - 0.5) * 140)}%, transparent)`;
-    };
-    return { xs, ys, rows: ys.map((y) => xs.map((x) => cells.get(key([y, x])))), shade };
-  });
-
   function pickParam(which: "A" | "B", id: string) {
-    const v = params.find((p) => p.id === id)?.value ?? 0;
-    const range = { from: v, to: v * 2, step: Math.max(1, Math.round(v / 5)) };
+    const axis = params.find((p) => p.id === id);
+    const range = axis ? defaultRange(axis) : { from: 0, to: 0, step: 1 };
     if (which === "A") (pickA = id), (rangeA = range);
     else (pickB = id), (rangeB = range);
   }
 
   async function sweep() {
-    const base = current();
+    const base = applyFilters(current(), filters);
     const source = pine ? script : null;
     const ids = chosen;
     const used = params.filter((p) => ids.includes(p.id));
     const ordered = ids.map((id) => used.find((p) => p.id === id)!);
     sweeping = true;
+    sweepDone = 0;
     swept = { params: ordered, rows: [], skipped: 0 };
     const rows: SweepRow[] = [];
     let skipped = 0;
+    let paused = performance.now();
     for (const [i, values] of plan.points.entries()) {
       try {
-        rows.push(source == null ? sweepRow(candles, base, ids, values, clock) : toRow(runPine(candles, source, { ...inputs, ...Object.fromEntries(ids.map((id, k) => [id, values[k]])) }, ctx), values));
+        rows.push(source == null ? sweepRow(candles, base, ids, values, clock) : toRow(runPine(candles, source, { ...inputs, ...Object.fromEntries(ordered.map((p, k) => [p.id, axisValue(p, values[k])])) }, ctx), values));
       } catch {
         skipped++;
       }
-      if (i % 10 === 9) await new Promise((r) => setTimeout(r));
+      if (performance.now() - paused > 40) {
+        sweepDone = i + 1;
+        await new Promise((r) => setTimeout(r));
+        paused = performance.now();
+      }
     }
     swept = { params: ordered, rows, skipped };
     sweeping = false;
+  }
+
+  const raise = $derived(PREF_OPTIONS.sweep_runs.find((n) => n >= plan.total && n > prefs.sweep_runs));
+
+  function spread32() {
+    const a = params.find((p) => p.id === pickA);
+    const b = params.find((p) => p.id === pickB);
+    if (a) rangeA = spread(rangeA, 32, a);
+    if (b) rangeB = spread(rangeB, 32, b);
   }
 
   function sortBy(key: Metric) {
@@ -401,20 +471,66 @@ if ta.crossunder(fast, slow)
     else (sortKey = key), (sortDesc = true);
   }
 
-  function applyRow(row: SweepRow) {
-    if (!swept) return;
+  function applyRow(row: SweepRow, axes = swept?.params) {
+    if (!axes) return;
+    markOptimized();
     if (pine) {
-      inputs = { ...inputs, ...Object.fromEntries(swept.params.map((p, i) => [p.id, row.values[i]])) };
+      inputs = tunedInputs(row, axes);
       return commit(current());
     }
-    const rules = swept.params.reduce((acc, p, i) => withParam(acc, p.id, row.values[i]), current());
+    const next = axes.reduce((acc, p, i) => withFilterParam(acc.rules, acc.filters, p.id, row.values[i]), { rules: current(), filters });
+    const rules = next.rules;
+    filters = next.filters;
     entry = rules.entry;
     entryStop = rules.entry_stop ?? "";
     exit = rules.exit;
-    stop = rules.stop_pct;
-    target = rules.target_pct;
+    if (rules.contract) fut = { ...fut, stop_ticks: rules.stop_ticks ?? null, target_ticks: rules.target_ticks ?? null };
+    else (stop = rules.stop_pct), (target = rules.target_pct);
     commit(rules);
   }
+
+  function tunedInputs(row: SweepRow, axes = swept?.params ?? []): PineInputs {
+    return { ...inputs, ...Object.fromEntries(axes.map((p, i) => [p.id, axisValue(p, row.values[i])])) };
+  }
+
+  function tunedRules(row: SweepRow): Rules {
+    return (swept?.params ?? []).reduce((acc, p, i) => withParam(acc, p.id, row.values[i]), applyFilters(current(), filters));
+  }
+
+  function saveVariant(name: string, row: SweepRow): string {
+    const id = saveStrategy({ name, symbol, mode, rules: pine ? null : tunedRules(row), pine: pine ? script : "", inputs: pine ? tunedInputs(row) : {}, from, to, stage: "optimize", stats: { total_return: row.total_return, sharpe: row.sharpe, max_drawdown: row.max_drawdown, count: row.count } });
+    return strategies.list.find((s) => s.id === id)?.name ?? name;
+  }
+
+  function loadVariant(s: SavedStrategy) {
+    trackStrategy(s.id);
+    mode = s.mode;
+    from = s.from;
+    to = s.to;
+    swept = null;
+    formError = null;
+    if (s.mode !== "pine") filters = filters.map((f) => ({ ...f, on: false }));
+    if (s.mode === "pine") {
+      script = s.pine;
+      inputs = { ...s.inputs };
+      return;
+    }
+    const r = s.rules;
+    if (!r) return;
+    fillFromAi({ entry: r.entry, exit: r.exit, entry_stop: r.entry_stop ?? "", side: r.side ?? "long", short_entry: r.short_entry ?? "", short_exit: r.short_exit ?? "", stop_pct: r.stop_pct, target_pct: r.target_pct });
+    if (r.capital != null) capital = r.capital;
+    if (r.costs) costs = { ...r.costs };
+    const counted = r.sizing?.mode === "contracts" || r.sizing?.mode === "risk";
+    if (r.sizing && !counted) sizing = { ...r.sizing };
+    fut = r.contract ? { on: true, tick: r.contract.tick, point: r.contract.point, stop_ticks: r.stop_ticks ?? null, target_ticks: r.target_ticks ?? null, sizing: r.sizing?.mode === "risk" ? "risk" : "contracts", size: counted ? r.sizing!.value : fut.size } : { ...fut, on: false };
+  }
+
+  $effect(() => {
+    const s = pendingLoad.strategy;
+    if (!s) return;
+    pendingLoad.strategy = null;
+    untrack(() => loadVariant(s));
+  });
 
   function show(key: Metric, v: number | null | undefined): string {
     if (v == null || Number.isNaN(v)) return "–";
@@ -430,6 +546,7 @@ if ta.crossunder(fast, slow)
   <div class="head">
     <h2>Strategy backtest</h2>
     <label>Written as <select aria-label="Strategy type" bind:value={mode} onchange={() => ((formError = null), (swept = null))}><option value="rules">Rules</option><option value="pine">Pine Script</option></select></label>
+    <SavedVariants onload={loadVariant} />
     <label title="First day to test, in exchange time. Empty starts at the first candle on the chart.">From <input class="date" type="date" bind:value={from} max={to || undefined} /></label>
     <label title="Last day to test, in exchange time. Empty ends at the last candle on the chart.">To <input class="date" type="date" bind:value={to} min={from || undefined} /></label>
     {#if from || to}<button type="button" class="link" onclick={() => (from = to = "")}>Use chart candles</button>{/if}
@@ -437,6 +554,7 @@ if ta.crossunder(fast, slow)
       {#if busy}Loading candles…{:else if bars}{num(bars, 0)} candles, {when(candles[0].t)} to {when(candles[bars - 1].t)}{:else}No candles in that range{/if}
     </span>
   </div>
+  <Workflow {report} form={() => ({ symbol, mode, rules: pine ? null : applyFilters(current(), filters), pine: pine ? script : "", inputs: pine ? inputs : {}, from, to })} onbacktest={() => { formError = pine ? scriptError : rulesError(); if (!formError) commit(current()); }} onaudit={() => { tab = "robust"; auditor?.run(); }} onsweep={() => (tab = "optimize")} />
   <p class="note">
     {#if from || to}Dates outside the chart load candles at the chart's interval from imported CSVs, cached history and the data provider when you run.{:else}With no dates the test follows the candles on the chart, including history you scroll back to. Pick dates to test any span, such as years of imported CSV candles.{/if}
     {#if pine}Orders fill at the next bar's open; stop and limit orders fill inside the bar, the stop first.{:else}Long, short, or both with separate short rules. Signals fill at the next bar's open, or at the entry stop price when one is set. Slippage moves signal, stop and end fills against you; take-profits fill at their price.{/if}
@@ -456,9 +574,11 @@ if ta.crossunder(fast, slow)
     {#if savedAs}<span class="note" role="status">Saved as {savedAs}</span>{/if}
   </form>
   <p id="pine-error" class="error" role="status">{scriptError ?? ""}</p>
+  {#if filters.some((f) => f.on)}<p class="note">Entry filters apply to rule strategies only; they do not gate Pine strategy.entry calls.</p>{/if}
   <p class="note">Pine v5 and v6: if / else, for, while and switch, your own functions, tuples, arrays, strings, var, the history operator x[n], every input.* type (open Settings for them as fields and toggles), time, session and timeframe values, request.security on this symbol at a higher timeframe, and the ta.*, math.*, str.*, array.* and color.* libraries. Strategies: strategy.entry, order, exit, close, close_all and cancel with market, stop, limit and trailing orders, quantities, pyramiding, commission and slippage. With no default_qty_type each order commits the full equity. Indent blocks with four spaces. Labels, lines, boxes, tables and alerts are accepted but draw nothing; types, methods, enums, libraries, matrices, maps and other symbols in request.security are reported with their line.</p>
   {:else}
   <AiAsk label="Describe a strategy" placeholder="e.g. buy when RSI drops under 30, sell above 70, 5% stop" system={strategyPrompt()} parse={parseStrategy} onfill={fillFromAi} />
+  <Strategist {symbol} interval={ctx?.interval} {busy} onrun={runCard} />
   <div class="builder" role="group" aria-label="Condition builder">
     {@render operand(left, (o) => (left = o), "Left")}
     <select aria-label="Condition" bind:value={op}>
@@ -481,6 +601,7 @@ if ta.crossunder(fast, slow)
       <label class="expr" title="Opens a short at the next bar's open; while long, it closes the long and reverses">Short entry <input class:bad={!!shortEntryError} bind:value={shortEntry} spellcheck="false" aria-invalid={!!shortEntryError} /></label>
       <label class="expr">Short exit <input class:bad={!!shortExitError} bind:value={shortExit} spellcheck="false" placeholder="optional" aria-invalid={!!shortExitError} /></label>
     {/if}
+    <Filters bind:filters {ran} {report} {candles} {clock} />
     <label>Stop-loss % <input type="number" min="0" max="100" step="any" placeholder="none" bind:value={stop} /></label>
     <label>Take-profit % <input type="number" min="0" max="100" step="any" placeholder="none" bind:value={target} /></label>
     <button type="submit" class="run" disabled={busy}>Run backtest</button>
@@ -496,6 +617,7 @@ if ta.crossunder(fast, slow)
       <label>Slippage bps <input type="number" min="0" max={LIMITS.maxBps} step="any" bind:value={costs.slippage_bps} /></label>
     </div>
   </form>
+  <Futures bind:setup={fut} {symbol} />
   {#if side === "both" && entryStop.trim()}<p class="note">With long and short, the entry stop price applies to long entries only.</p>{/if}
   {#if shortEntryError}<p class="note">Short entry: {shortEntryError}</p>{/if}
   {#if entryError}<p class="note">Entry: {entryError}</p>{/if}
@@ -505,7 +627,7 @@ if ta.crossunder(fast, slow)
     Opening range breakout:
     <button type="button" class="link" onclick={() => { entry = "time >= 945 and time < 1100"; entryStop = "or_high(15)"; exit = "close < or_low(15) or time >= 1555"; }}>use ORB example</button>
   </p>
-  <p class="note">Use close, open, high, low, volume, sma(n), ema(n), rsi(n), atr(n), wma(n), hma(n), vwma(n), macd(fast, slow, signal), macd_signal(…), macd_hist(…), bb_upper(n, k), bb_mid(n, k), bb_lower(n, k), stoch_k(n, smooth, d), stoch_d(…), stochrsi(rsi, stoch, k, d), cci(n), mfi(n), willr(n), adx(n), aroon_up(n), aroon_down(n), cmf(n), roc(n), supertrend(n, multiplier), donchian_high(n), donchian_low(n) (left-out numbers use the study defaults, so macd() is 12, 26, 9), vwap, time (exchange HHMM, 945 = 9:45), or_high(minutes), or_low(minutes), day_high, day_low, prev_high, prev_low, prev_close, crosses_above(a, b), crosses_below(a, b), + − * /, &gt; &lt; &gt;= &lt;= ==, and, or, not.</p>
+  <p class="note">Use close, open, high, low, volume, sma(n), ema(n), rsi(n), atr(n), wma(n), hma(n), vwma(n), macd(fast, slow, signal), macd_signal(…), macd_hist(…), bb_upper(n, k), bb_mid(n, k), bb_lower(n, k), stoch_k(n, smooth, d), stoch_d(…), stochrsi(rsi, stoch, k, d), cci(n), mfi(n), willr(n), adx(n), aroon_up(n), aroon_down(n), cmf(n), roc(n), supertrend(n, multiplier), donchian_high(n), donchian_low(n), volume_sma(n) (left-out numbers use the study defaults, so macd() is 12, 26, 9), vwap, time (exchange HHMM, 945 = 9:45), or_high(minutes), or_low(minutes), day_high, day_low, prev_high, prev_low, prev_close, crosses_above(a, b), crosses_below(a, b), + − * /, &gt; &lt; &gt;= &lt;= ==, and, or, not.</p>
   {/if}
   {#if formError ?? error}<p class="error" role="alert">{formError ?? error}</p>{/if}
 
@@ -529,6 +651,11 @@ if ta.crossunder(fast, slow)
       <div><span title="Mean over standard deviation of per-bar equity returns, annualized by the chart's bars per calendar year; no risk-free rate">Sharpe (per-bar, annualized)</span><strong>{show("sharpe", report.sharpe)}</strong></div>
     </div>
     <p class="note">{report.side === "short" ? "Short: entries sell and exits buy back, the stop-loss sits above the entry and the take-profit below, and a trade gains when the price falls. " : ""}{pine ? "Returns compound each trade at full size. " : "Trade returns are on each position's cost after commission and slippage; the curve is account equity. "}Buy and hold runs from the first close to the last close. Sharpe uses per-bar returns of the marked-to-market equity curve, annualized from the bars per year on the chart, with no risk-free rate.</p>
+    <div class="seg" role="tablist" aria-label="Backtest result sections">
+      {#each TABS as t (t.id)}<button type="button" role="tab" aria-selected={tab === t.id} class:on={tab === t.id} onclick={() => (tab = t.id)}>{t.label}</button>{/each}
+    </div>
+    <div role="tabpanel" aria-label="Report" hidden={tab !== "report"}>
+    <MoreMetrics {report} {currency} />
     {#if shape && point}
       <section aria-label="Equity curve">
         <h3>Equity curve</h3>
@@ -565,60 +692,6 @@ if ta.crossunder(fast, slow)
         </table>
       </section>
     {/if}
-    <section aria-label="Parameter sweep">
-      <h3>Parameter sweep</h3>
-      {#if params.length}
-        <div class="sweep">
-          {@render picker("A", pickA, rangeA, (r) => (rangeA = r))}
-          {@render picker("B", pickB, rangeB, (r) => (rangeB = r))}
-          <button type="button" disabled={sweeping || !plan.points.length || !bars} onclick={sweep}>{sweeping ? "Sweeping…" : `Run sweep${plan.points.length ? ` (${plan.points.length})` : ""}`}</button>
-        </div>
-        {#if plan.capped}<p class="error" role="alert">That grid is {num(plan.total, 0)} runs; the limit is {num(prefs.sweep_runs, 0)}. Narrow a range, raise a step, or raise the limit in Settings.</p>{/if}
-        {#if swept && !sweeping}
-          {#if swept.skipped}<p class="note">{swept.skipped} of {swept.rows.length + swept.skipped} runs were skipped because the rules failed with those values.</p>{/if}
-          {#if heat}
-            <p class="note">Heatmap of {METRICS.find((m) => m.key === sortKey)?.label}: rows {swept.params[0].label}, columns {swept.params[1].label}. Click a cell to apply it.</p>
-            <table class="heat" aria-label="Sweep heatmap">
-              <thead><tr><th></th>{#each heat.xs as x (x)}<th>{x}</th>{/each}</tr></thead>
-              <tbody>
-                {#each heat.rows as cells, i (i)}
-                  <tr>
-                    <th>{heat.ys[i]}</th>
-                    {#each cells as c, j (j)}
-                      <td style={heat.shade(c?.[sortKey] ?? null)}>
-                        {#if c}<button type="button" class="cell" title="Apply {heat.ys[i]}, {heat.xs[j]}" onclick={() => applyRow(c)}>{show(sortKey, c[sortKey])}</button>{:else}–{/if}
-                      </td>
-                    {/each}
-                  </tr>
-                {/each}
-              </tbody>
-            </table>
-          {/if}
-          <table aria-label="Sweep results">
-            <thead>
-              <tr>
-                {#each swept.params as p (p.id)}<th>{p.label}</th>{/each}
-                {#each METRICS as m (m.key)}
-                  <th aria-sort={sortKey === m.key ? (sortDesc ? "descending" : "ascending") : "none"}>
-                    <button type="button" class="link" onclick={() => sortBy(m.key)}>{m.label}{sortKey === m.key ? (sortDesc ? " ↓" : " ↑") : ""}</button>
-                  </th>
-                {/each}
-              </tr>
-            </thead>
-            <tbody>
-              {#each sorted as row, i (i)}
-                <tr class="pick" tabindex="0" title="Apply these parameters" onclick={() => applyRow(row)} onkeydown={(e) => e.key === "Enter" && applyRow(row)}>
-                  {#each row.values as v, j (j)}<td>{v}</td>{/each}
-                  {#each METRICS as m (m.key)}<td class={m.key === "total_return" ? tone(row.total_return) : ""}>{show(m.key, row[m.key])}</td>{/each}
-                </tr>
-              {/each}
-            </tbody>
-          </table>
-        {/if}
-      {:else}
-        <p class="muted">{pine ? "The script has no input.int or input.float with a plain number to sweep." : "The rules contain no numbers to sweep."}</p>
-      {/if}
-    </section>
     <section aria-label="Backtest trades">
       <h3>Trades {#if report.trades.length}<button type="button" class="link" onclick={exportTrades}>Export CSV</button>{/if}</h3>
       {#if report.trades.length}
@@ -642,7 +715,63 @@ if ta.crossunder(fast, slow)
         <p class="muted">No trades: the entry condition never fired.</p>
       {/if}
     </section>
+    </div>
+    <div role="tabpanel" aria-label="Optimize" hidden={tab !== "optimize"}>
+    <section aria-label="Parameter sweep">
+      <h3>Parameter sweep</h3>
+      {#if params.length}
+        <div class="sweep">
+          {@render picker("A", pickA, rangeA, (r) => (rangeA = r))}
+          {@render picker("B", pickB, rangeB, (r) => (rangeB = r))}
+          <button type="button" disabled={sweeping || !plan.points.length || !bars} onclick={sweep}>{sweeping ? `Sweeping ${num(sweepDone, 0)} of ${num(plan.points.length, 0)}…` : `Run sweep${plan.points.length ? ` (${num(plan.points.length, 0)})` : ""}`}</button>
+          {#if chosen.length === 2}<button type="button" class="link" disabled={sweeping} title="Spread each numeric range over 32 values: 1,024 combinations for two numeric parameters" onclick={spread32}>32 × 32 grid</button>{/if}
+        </div>
+        {#if plan.capped}<p class="error" role="alert">That grid is {num(plan.total, 0)} runs; the limit is {num(prefs.sweep_runs, 0)}. Narrow a range, raise a step, or raise the limit{#if raise}: <button type="button" class="link" onclick={() => setPref("sweep_runs", raise)}>raise it to {num(raise, 0)}</button>{:else} in Settings{/if}.</p>{/if}
+        {#if swept && !sweeping}
+          {#if swept.skipped}<p class="note">{swept.skipped} of {swept.rows.length + swept.skipped} runs were skipped because the rules failed with those values.</p>{/if}
+          <BestConfig params={swept.params} rows={swept.rows} skipped={swept.skipped} onapply={applyRow} onsave={saveVariant} />
+          {#if swept.params.length === 2 && swept.rows.length}<SweepHeatmap params={swept.params} rows={swept.rows} metrics={METRICS} {show} onapply={applyRow} />{/if}
+          <table aria-label="Sweep results">
+            <thead>
+              <tr>
+                {#each swept.params as p (p.id)}<th>{p.label}</th>{/each}
+                {#each METRICS as m (m.key)}
+                  <th aria-sort={sortKey === m.key ? (sortDesc ? "descending" : "ascending") : "none"}>
+                    <button type="button" class="link" onclick={() => sortBy(m.key)}>{m.label}{sortKey === m.key ? (sortDesc ? " ↓" : " ↑") : ""}</button>
+                  </th>
+                {/each}
+              </tr>
+            </thead>
+            <tbody>
+              {#each sorted as row, i (i)}
+                <tr class="pick" tabindex="0" title="Apply these parameters" onclick={() => applyRow(row)} onkeydown={(e) => e.key === "Enter" && applyRow(row)}>
+                  {#each row.values as v, j (j)}<td>{axisText(swept.params[j], v)}</td>{/each}
+                  {#each METRICS as m (m.key)}<td class={m.key === "total_return" ? tone(row.total_return) : ""}>{show(m.key, row[m.key])}</td>{/each}
+                </tr>
+              {/each}
+            </tbody>
+          </table>
+        {/if}
+      {:else}
+        <p class="muted">{pine ? "The script has no numeric, true/false or options input to sweep." : "The rules contain no numbers to sweep."}</p>
+      {/if}
+    </section>
+    <section aria-label="AI optimizer">
+      <h3>AI optimizer</h3>
+      <AiOptimizer {params} {runner} {candles} metrics={METRICS} {show} onapply={applyRow} />
+    </section>
+    </div>
+    <div role="tabpanel" aria-label="Robustness" hidden={tab !== "robust"}>
+    <MonteCarlo {report} />
+    <section aria-label="Out-of-sample">
+      <h3>Out-of-sample</h3>
+      <WalkForward {candles} run={runner} {when} sweep={{ params: chosen.map((id) => params.find((p) => p.id === id)!), points: plan.points, total: plan.total }} />
+    </section>
+    <Audit bind:this={auditor} {report} {candles} {runner} costs={pine ? null : numericCosts()} sweep={swept && !sweeping ? swept.rows : null} ongrade={recordGrade} />
+    </div>
   {/if}
+
+  <RunTable scriptHash={hashSource(script)} onload={loadRun} />
 
   {#if loadBars}
     <section aria-label="Multi-symbol backtest">
@@ -732,6 +861,32 @@ if ta.crossunder(fast, slow)
     margin: 0;
     font-size: 14px;
     font-weight: 600;
+  }
+  .seg {
+    display: inline-flex;
+    margin: 10px 0 2px;
+    background: var(--surface);
+    border: 1px solid var(--faint);
+    border-radius: 7px;
+    padding: 2px;
+  }
+  .seg button {
+    border: 0;
+    background: none;
+    padding: 2px 12px;
+    border-radius: 5px;
+    cursor: pointer;
+    color: var(--muted);
+    font: inherit;
+  }
+  .seg button.on {
+    background: var(--bg);
+    color: var(--text);
+    box-shadow: 0 1px 2px rgba(0, 0, 0, 0.15);
+  }
+  .seg button:focus-visible {
+    outline: 2px solid var(--accent);
+    outline-offset: 1px;
   }
   h3 {
     margin: 10px 0 4px;
@@ -955,17 +1110,6 @@ if ta.crossunder(fast, slow)
     text-decoration: none;
     font-weight: 500;
   }
-  .heat {
-    width: auto;
-    margin: 4px 0 8px;
-  }
-  .heat th {
-    padding-right: 10px;
-  }
-  .heat td {
-    padding: 0;
-    text-align: center;
-  }
   .account {
     display: flex;
     flex-wrap: wrap;
@@ -984,12 +1128,5 @@ if ta.crossunder(fast, slow)
   }
   .total td {
     border-top: 1px solid var(--faint);
-  }
-  .cell {
-    width: 100%;
-    border: 0;
-    border-radius: 0;
-    background: none;
-    padding: 3px 8px;
   }
 </style>

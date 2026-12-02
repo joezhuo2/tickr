@@ -474,6 +474,7 @@ pub struct Keybinds {
     pub ownership: String,
     pub screener: String,
     pub portfolio: String,
+    pub dashboard: String,
     pub shortcuts: String,
 }
 
@@ -586,6 +587,7 @@ impl Default for Keybinds {
             ownership: String::new(),
             screener: String::new(),
             portfolio: String::new(),
+            dashboard: String::new(),
             shortcuts: "?".into(),
         }
     }

@@ -153,6 +153,7 @@ describe("study functions", () => {
       ["supertrend(5, 2)", supertrend(c, 5, 2).value],
       ["donchian_high(5)", donchian(c, 5).upper],
       ["donchian_low(5)", donchian(c, 5).lower],
+      ["volume_sma(3)", sma(c.map((x) => x.v), 3)],
     ];
     for (const [src, want] of pairs) expect(num(src), src).toEqual(nums(want));
     expect(num("macd_signal()").filter(Number.isFinite).length).toBe(c.length - 33);

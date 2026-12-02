@@ -55,6 +55,7 @@
   import NotAvailable from "./NotAvailable.svelte";
   import { isDerivativeMarket } from "./lib/instrument";
   import { isCsvSymbol, needsLive } from "./lib/csvSymbol";
+  import { importText } from "./lib/tickImport";
   import { LINK_EVENT, frameThrottle, readLink } from "./lib/windowLink";
   import Technicals from "./Technicals.svelte";
   import Watchlist from "./Watchlist.svelte";
@@ -120,6 +121,7 @@
   import * as Paper from "./lib/paper";
   import { brokerAvailable } from "./lib/broker";
   import BacktestView from "./Backtest.svelte";
+  import StrategyDashboard from "./backtest/Dashboard.svelte";
   import { clockFor } from "./lib/strategy";
   import * as Backtest from "./lib/backtest";
   import { runPine, type PineInputs } from "./lib/pine";
@@ -900,7 +902,7 @@
     try {
       for (const file of files) {
         try {
-          const r = await invoke<{ symbol: string; interval: string; bars: number }>("import_bars", { name: file.name, text: await file.text() });
+          const r = await invoke<{ symbol: string; interval: string; bars: number }>("import_bars", { name: file.name, text: await importText(file) });
           done.push(`${r.symbol} ${r.interval} (${r.bars.toLocaleString()} bars)`);
           interval = r.interval;
         } catch (e) {
@@ -2068,6 +2070,7 @@
     portfolio: () => flip("portfolio"),
     paper: () => flip("paper"),
     backtest: () => flip("backtest"),
+    dashboard: () => flip("dashboard"),
     replay: toggleReplay,
     practice: togglePractice,
   };
@@ -2162,7 +2165,7 @@
   }
 
   const CHART_VIEWS: RefreshView[] = ["chart", "technicals", "paper", "backtest"];
-  const REPLAY_BLOCKED: Panel[] = ["news", "options", "ownership", "market", "events", "analysts", "earnings", "stats", "backtest", "portfolio"];
+  const REPLAY_BLOCKED: Panel[] = ["news", "options", "ownership", "market", "events", "analysts", "earnings", "stats", "backtest", "dashboard", "portfolio"];
 
   async function openPanel(panel: Panel): Promise<string | null> {
     if (practice) return "Exit practice first";
@@ -2642,6 +2645,7 @@
       case "ownership":
       case "screener":
       case "portfolio":
+      case "dashboard":
         if (e.repeat) break;
         if (view === action) view = "chart";
         else void openPanel(action);
@@ -2778,9 +2782,6 @@
         onstar={() => {
           if (!practice) toggleStar();
         }}
-        alertsOn={alertsOpen}
-        alertCount={alerts.filter((a) => a.symbol === (practice?.symbol ?? symbol)).length}
-        onalerts={replay || practice ? undefined : () => (alertsOpen = !alertsOpen)}
         replay={replayHeader}
       />
       <!-- svelte-ignore a11y_no_noninteractive_tabindex, a11y_no_noninteractive_element_interactions -->
@@ -3215,6 +3216,10 @@
             {:else if view === "backtest"}
               <div class="below" transition:expand>
               <BacktestView report={backtestReport} candles={backtestCandles} busy={backtestBusy} error={backtestOut.error ?? backtestNote} ctx={pineContext} clock={mainChart ? clockFor(mainChart.meta) : undefined} currency={mainChart?.meta.currency ?? "USD"} when={chartWhen} symbol={mainChart?.meta.symbol ?? symbol} {watchlist} loadBars={backtestBarsFor} onrun={(run) => { backtestBars = null; backtestRun = run; }} />
+              </div>
+            {:else if view === "dashboard"}
+              <div class="below" transition:expand>
+              <StrategyDashboard loadBars={backtestBarsFor} ctx={pineContext} clock={mainChart ? clockFor(mainChart.meta) : undefined} currency={mainChart?.meta.currency ?? "USD"} when={chartWhen} onbacktest={() => (view = "backtest")} />
               </div>
             {/if}
             </div>
