@@ -2,27 +2,34 @@
   import { num, price, signed } from "./lib/format";
   import { buildCondition, check, DEFAULT_CLOCK, type Condition, type Operand, type SessionClock } from "./lib/strategy";
   import { prefs } from "./lib/prefsStore.svelte";
-  import { grid, MAX_RUNS, parameters, sweepRow, toRow, withParam, type ExitReason, type Param, type Range, type Report, type Rules, type Side, type SweepRow } from "./lib/backtest";
-  import { checkPine, pineParameters, runPine, withInput } from "./lib/pine";
+  import { grid, MAX_RUNS, parameters, sweepRow, thin, toRow, withParam, type ExitReason, type Param, type Range, type Report, type Rules, type Side, type SweepRow } from "./lib/backtest";
+  import { checkPine, pineInputs, runPine, type PineContext, type PineInputs } from "./lib/pine";
+  import { record, sweepable } from "./lib/pineStyle";
+  import PineSettings from "./PineSettings.svelte";
   import type { Candle } from "./lib/types";
 
   let {
     report,
-    bars,
     candles,
+    busy = false,
+    error = null,
+    ctx,
     clock = DEFAULT_CLOCK,
     currency,
     when,
     onrun,
   }: {
     report: Report | null;
-    bars: number;
     candles: readonly Candle[];
+    busy?: boolean;
+    error?: string | null;
+    ctx?: PineContext;
     clock?: SessionClock;
     currency: string;
     when: (t: number) => string;
-    onrun: (rules: Rules | string) => void;
+    onrun: (run: { rules: Rules | string; inputs: PineInputs; from: string; to: string }) => void;
   } = $props();
+  const bars = $derived(candles.length);
 
   const STORAGE_KEY = "tickr.backtest";
   const KINDS: { id: Operand["kind"]; label: string; period?: number }[] = [
@@ -99,6 +106,10 @@ if ta.crossunder(fast, slow)
   let side = $state<Side>(saved.side === "short" ? "short" : "long");
   let mode = $state<"rules" | "pine">(saved.mode === "pine" ? "pine" : "rules");
   let script = $state(typeof saved.pine === "string" ? saved.pine : PINE_EXAMPLE);
+  let inputs = $state.raw<PineInputs>(record(saved.inputs) as PineInputs);
+  let from = $state(typeof saved.from === "string" ? saved.from : "");
+  let to = $state(typeof saved.to === "string" ? saved.to : "");
+  let settings = $state(false);
   let left = $state<Operand>({ kind: "close", n: 0 });
   let op = $state<Condition>(">");
   let right = $state<Operand>({ kind: "sma", n: 50 });
@@ -111,7 +122,7 @@ if ta.crossunder(fast, slow)
   const pine = $derived(mode === "pine");
   const scriptError = $derived(pine ? checkPine(script) : null);
 
-  function load(): Partial<Rules> & { mode?: unknown; pine?: unknown } {
+  function load(): Partial<Rules> & { mode?: unknown; pine?: unknown; inputs?: unknown; from?: unknown; to?: unknown } {
     try {
       const v = JSON.parse(localStorage.getItem(STORAGE_KEY) ?? "{}");
       return v && typeof v === "object" ? v : {};
@@ -138,11 +149,6 @@ if ta.crossunder(fast, slow)
   function runScript(e: SubmitEvent) {
     e.preventDefault();
     formError = scriptError;
-    try {
-      if (!formError) runPine(candles, script);
-    } catch (err) {
-      formError = err instanceof Error ? err.message : String(err);
-    }
     if (!formError) commit(current());
   }
 
@@ -159,9 +165,9 @@ if ta.crossunder(fast, slow)
 
   function commit(rules: Rules) {
     try {
-      localStorage.setItem(STORAGE_KEY, JSON.stringify({ ...rules, mode, pine: script }));
+      localStorage.setItem(STORAGE_KEY, JSON.stringify({ ...rules, mode, pine: script, inputs, from, to }));
     } catch {}
-    onrun(pine ? script : rules);
+    onrun({ rules: pine ? script : rules, inputs, from, to });
   }
 
   function tone(v: number): string {
@@ -172,7 +178,7 @@ if ta.crossunder(fast, slow)
   const EH = 110;
   const DH = 36;
   let hover = $state<number | null>(null);
-  const curve = $derived(report?.curve ?? []);
+  const curve = $derived(thin(report?.curve ?? [], 1200).points);
   const shape = $derived.by(() => {
     const n = curve.length;
     if (n < 2) return null;
@@ -203,7 +209,7 @@ if ta.crossunder(fast, slow)
   ] as const;
   type Metric = (typeof METRICS)[number]["key"];
 
-  const params = $derived(pine ? pineParameters(script) : parameters(current()));
+  const params = $derived(pine ? sweepable(pineInputs(script), inputs) : parameters(current()));
   let pickA = $state("");
   let pickB = $state("");
   let rangeA = $state<Range>({ from: 0, to: 0, step: 1 });
@@ -261,7 +267,7 @@ if ta.crossunder(fast, slow)
     let skipped = 0;
     for (const [i, values] of plan.points.entries()) {
       try {
-        rows.push(source == null ? sweepRow(candles, base, ids, values, clock) : toRow(runPine(candles, ids.reduce((src, id, k) => withInput(src, id, values[k]), source)), values));
+        rows.push(source == null ? sweepRow(candles, base, ids, values, clock) : toRow(runPine(candles, source, { ...inputs, ...Object.fromEntries(ids.map((id, k) => [id, values[k]])) }, ctx), values));
       } catch {
         skipped++;
       }
@@ -279,7 +285,7 @@ if ta.crossunder(fast, slow)
   function applyRow(row: SweepRow) {
     if (!swept) return;
     if (pine) {
-      script = swept.params.reduce((src, p, i) => withInput(src, p.id, row.values[i]), script);
+      inputs = { ...inputs, ...Object.fromEntries(swept.params.map((p, i) => [p.id, row.values[i]])) };
       return commit(current());
     }
     const rules = swept.params.reduce((acc, p, i) => withParam(acc, p.id, row.values[i]), current());
@@ -305,21 +311,27 @@ if ta.crossunder(fast, slow)
   <div class="head">
     <h2>Strategy backtest</h2>
     <label>Written as <select aria-label="Strategy type" bind:value={mode} onchange={() => ((formError = null), (swept = null))}><option value="rules">Rules</option><option value="pine">Pine Script</option></select></label>
-    {#if pine}
-      <span class="muted">A Pine Script strategy, on the {num(bars, 0)} candles on the chart. Orders fill at the next bar's open; strategy.exit stops and limits fill inside the bar, the stop first. Every trade uses the full equity, so quantities are ignored; no costs.</span>
-    {:else}
-      <span class="muted">Long or short, on the {num(bars, 0)} candles on the chart. Signals fill at the next bar's open, or at the entry stop price when one is set; no costs.</span>
-    {/if}
+    <label title="First day to test, in exchange time. Empty starts at the first candle on the chart.">From <input class="date" type="date" bind:value={from} max={to || undefined} /></label>
+    <label title="Last day to test, in exchange time. Empty ends at the last candle on the chart.">To <input class="date" type="date" bind:value={to} min={from || undefined} /></label>
+    {#if from || to}<button type="button" class="link" onclick={() => (from = to = "")}>Use chart candles</button>{/if}
+    <span class="muted" role="status">
+      {#if busy}Loading candles…{:else if bars}{num(bars, 0)} candles, {when(candles[0].t)} to {when(candles[bars - 1].t)}{:else}No candles in that range{/if}
+    </span>
   </div>
+  <p class="note">
+    {#if from || to}Dates outside the chart load candles at the chart's interval from imported CSVs, cached history and the data provider when you run.{:else}With no dates the test follows the candles on the chart, including history you scroll back to. Pick dates to test any span, such as years of imported CSV candles.{/if}
+    {#if pine}Orders fill at the next bar's open; stop and limit orders fill inside the bar, the stop first.{:else}Long or short. Signals fill at the next bar's open, or at the entry stop price when one is set; no costs.{/if}
+  </p>
 
   {#if pine}
   <form class="pine" onsubmit={runScript} aria-label="Pine Script strategy">
     <textarea aria-label="Pine Script" class:bad={!!scriptError} bind:value={script} rows="14" spellcheck="false" autocapitalize="off" autocomplete="off" aria-invalid={!!scriptError} aria-describedby="pine-error"></textarea>
-    <button type="submit" class="run" disabled={!bars || !!scriptError}>Run backtest</button>
-    <button type="button" onclick={() => (script = PINE_EXAMPLE)}>Load example</button>
+    <button type="submit" class="run" disabled={busy || !!scriptError}>Run backtest</button>
+    <button type="button" disabled={!!scriptError} title="Inputs of this script, as toggles and fields" onclick={() => (settings = true)}>Settings…{Object.keys(inputs).length ? ` (${Object.keys(inputs).length} changed)` : ""}</button>
+    <button type="button" onclick={() => { script = PINE_EXAMPLE; inputs = {}; }}>Load example</button>
   </form>
   <p id="pine-error" class="error" role="status">{scriptError ?? ""}</p>
-  <p class="note">Supported subset of Pine v5 and v6: strategy(), input.int / float / bool / source, variables with =, := and var, if / else blocks, the history operator x[n], na and nz, + − * / %, comparisons, and / or / not, the ?: operator, open high low close volume time bar_index hl2 hlc3 ohlc4, ta.sma ema rma wma stdev change mom roc stoch rsi atr highest lowest crossover crossunder macd bb, math.abs max min avg round floor ceil sqrt pow log exp sign, strategy.entry, close, close_all and exit (stop, limit), strategy.position_size and position_avg_price. Indent blocks with four spaces. plot, alert and other drawing calls are ignored; anything else is reported with its line.</p>
+  <p class="note">Pine v5 and v6: if / else, for, while and switch, your own functions, tuples, arrays, strings, var, the history operator x[n], every input.* type (open Settings for them as fields and toggles), time, session and timeframe values, request.security on this symbol at a higher timeframe, and the ta.*, math.*, str.*, array.* and color.* libraries. Strategies: strategy.entry, order, exit, close, close_all and cancel with market, stop, limit and trailing orders, quantities, pyramiding, commission and slippage. With no default_qty_type each order commits the full equity. Indent blocks with four spaces. Labels, lines, boxes, tables and alerts are accepted but draw nothing; types, methods, enums, libraries, matrices, maps and other symbols in request.security are reported with their line.</p>
   {:else}
   <div class="builder" role="group" aria-label="Condition builder">
     {@render operand(left, (o) => (left = o), "Left")}
@@ -341,7 +353,7 @@ if ta.crossunder(fast, slow)
     <label class="expr">Exit <input class:bad={!!exitError} bind:value={exit} spellcheck="false" placeholder="optional" aria-invalid={!!exitError} /></label>
     <label>Stop-loss % <input type="number" min="0" max="100" step="any" placeholder="none" bind:value={stop} /></label>
     <label>Take-profit % <input type="number" min="0" max="100" step="any" placeholder="none" bind:value={target} /></label>
-    <button type="submit" class="run" disabled={!bars}>Run backtest</button>
+    <button type="submit" class="run" disabled={busy}>Run backtest</button>
   </form>
   {#if entryError}<p class="note">Entry: {entryError}</p>{/if}
   {#if stopError}<p class="note">Entry stop price: {stopError}</p>{/if}
@@ -352,7 +364,7 @@ if ta.crossunder(fast, slow)
   </p>
   <p class="note">Use close, open, high, low, volume, sma(n), ema(n), rsi(n), atr(n), wma(n), hma(n), vwma(n), macd(fast, slow, signal), macd_signal(…), macd_hist(…), bb_upper(n, k), bb_mid(n, k), bb_lower(n, k), stoch_k(n, smooth, d), stoch_d(…), stochrsi(rsi, stoch, k, d), cci(n), mfi(n), willr(n), adx(n), aroon_up(n), aroon_down(n), cmf(n), roc(n), supertrend(n, multiplier), donchian_high(n), donchian_low(n) (left-out numbers use the study defaults, so macd() is 12, 26, 9), vwap, time (exchange HHMM, 945 = 9:45), or_high(minutes), or_low(minutes), day_high, day_low, prev_high, prev_low, prev_close, crosses_above(a, b), crosses_below(a, b), + − * /, &gt; &lt; &gt;= &lt;= ==, and, or, not.</p>
   {/if}
-  {#if formError}<p class="error" role="alert">{formError}</p>{/if}
+  {#if formError ?? error}<p class="error" role="alert">{formError ?? error}</p>{/if}
 
   {#if report}
     <div class="stats" role="group" aria-label="Backtest results">
@@ -464,6 +476,10 @@ if ta.crossunder(fast, slow)
     </section>
   {/if}
 </div>
+
+{#if settings}
+  <PineSettings title="Strategy" {script} kind="strategy" {inputs} onapply={(next) => { inputs = next; settings = false; swept = null; if (!scriptError) commit(current()); }} onclose={() => (settings = false)} />
+{/if}
 
 {#snippet picker(name: "A" | "B", id: string, range: Range, set: (r: Range) => void)}
   <div class="pickrow">
@@ -590,6 +606,9 @@ if ta.crossunder(fast, slow)
   }
   .n {
     width: 56px;
+  }
+  .date {
+    width: auto;
   }
   input.bad,
   textarea.bad {

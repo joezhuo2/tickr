@@ -3,6 +3,7 @@
   import { addInstance, changeSettings, removeInstance, studies, studySettings, toggleStudy } from "./lib/studyStore.svelte";
   import { checkPine } from "./lib/pine";
   import { pine, setPine } from "./lib/pineStore.svelte";
+  import PineSettings from "./PineSettings.svelte";
   import { MAX_EXTRAS, NO_TIMEFRAME, PIVOT_TYPES, SETTING_FIELDS, SETTING_LABELS, STUDY_TIMEFRAMES, type PivotType, type SettingGroup } from "./lib/studySettings";
   import { biasLabel, biasTone, direction, fullTime, num, price, signed, upside } from "./lib/format";
   import type { Analysis, Direction, Overlays, Target, IndicatorConfig, IndicatorPreset } from "./lib/types";
@@ -12,6 +13,8 @@
   import { patternInfo } from "./lib/patternInfo";
 
   const pineError = $derived(checkPine(pine.script, "indicator"));
+  const pineChanged = $derived(Object.keys(pine.inputs).length + Object.keys(pine.styles).length);
+  let pineSettings = $state(false);
 
   let {
     analysis,
@@ -299,10 +302,14 @@
   <details class="pine">
     <summary>Pine Script indicator</summary>
     <label><input type="checkbox" checked={pine.on} onchange={(e) => setPine({ on: e.currentTarget.checked })} /> Draw on the chart</label>
+    <button type="button" class="pine-settings" disabled={!!pineError} title="Inputs and style of this script, as toggles and fields" onclick={() => (pineSettings = true)}>Settings…{pineChanged ? ` (${pineChanged} changed)` : ""}</button>
     <textarea aria-label="Pine Script indicator" rows="10" spellcheck="false" autocapitalize="off" autocomplete="off" aria-invalid={!!pineError} aria-describedby="pine-indicator-error" value={pine.script} oninput={(e) => setPine({ script: e.currentTarget.value })}></textarea>
     <p id="pine-indicator-error" class="pine-error" role="status">{pineError ?? ""}</p>
-    <p class="muted">An indicator() script in the same Pine v5 / v6 subset as the Backtest panel, plus plot() lines, histograms and columns, hline(), and color.* / color.new / color.rgb. overlay=true draws on the price; otherwise it gets its own pane. Each plot uses one color; fill, plotshape, bgcolor and labels are ignored. Strategies run in the Backtest panel.</p>
+    <p class="muted">Pine v5 and v6: if / else, for, while and switch, your own functions, tuples, arrays, strings, var, the history operator x[n], every input.* type (open Settings for them as fields and toggles), time, session and timeframe values, request.security on this symbol at a higher timeframe, and the ta.*, math.*, str.*, array.* and color.* libraries. Draws plot (lines, steps, areas, histograms, columns, circles and crosses with per-bar colors), hline, fill, plotshape, plotchar, plotarrow, bgcolor and barcolor. overlay=true draws on the price; otherwise the script gets its own pane. Settings holds the inputs and each drawn item's visibility and color. Labels, lines, boxes and tables draw nothing. A strategy() script also draws here; it is tested in the Strategy panel.</p>
   </details>
+  {#if pineSettings}
+    <PineSettings title="Pine Script indicator" script={pine.script} kind="indicator" inputs={pine.inputs} styles={pine.styles} onapply={(inputs, styles) => { setPine({ inputs, styles }); pineSettings = false; }} onclose={() => (pineSettings = false)} />
+  {/if}
   <details class="indicator-settings" open={settingsOpen} ontoggle={(e) => rememberSettings(e.currentTarget.open)}>
     <summary>Indicator settings</summary>
     <fieldset disabled={saving}>
@@ -402,6 +409,8 @@
   .pine { margin-top: 8px; font-size: 12px; }
   .pine textarea { display: block; box-sizing: border-box; width: 100%; margin: 6px 0 0; padding: 4px 7px; resize: vertical; font: 12px ui-monospace, monospace; tab-size: 4; white-space: pre; color: var(--text); background: var(--surface); border: 1px solid var(--faint); border-radius: 6px; }
   .pine textarea[aria-invalid="true"] { border-color: var(--down); }
+  .pine-settings { margin-left: 10px; padding: 2px 8px; font: inherit; color: var(--text); background: var(--surface); border: 1px solid var(--faint); border-radius: 6px; cursor: pointer; }
+  .pine-settings:disabled { opacity: 0.5; cursor: default; }
   .pine-error { min-height: 1em; margin: 4px 0; color: var(--down); }
   .studies legend { padding: 0 4px; color: var(--muted); font-size: 11px; }
   .indicator-settings { margin-top: 6px; }
