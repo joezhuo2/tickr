@@ -36,6 +36,8 @@
   import { aggregateChart, withTick } from "./lib/aggregate";
   import { prefs, stream } from "./lib/prefsStore.svelte";
   import Settings from "./Settings.svelte";
+  import PineEditor from "./PineEditor.svelte";
+  import { pineEditor } from "./lib/pineStore.svelte";
   import NotAvailable from "./NotAvailable.svelte";
   import { isDerivativeMarket } from "./lib/instrument";
   import Technicals from "./Technicals.svelte";
@@ -2119,7 +2121,7 @@
   }
 
   async function onKey(e: KeyboardEvent) {
-    if (!ready || settingsOpen || tourOpen) return;
+    if (!ready || settingsOpen || tourOpen || pineEditor.open) return;
     const typing = e.target instanceof Element && !!e.target.closest("input, textarea, select, [contenteditable]");
     // The chart marks Esc handled when it only clears its crosshair, so zen checks before defaultPrevented.
     if (zen && e.key === "Escape" && !searchOpen && !alertsOpen && !typing && !e.ctrlKey && !e.altKey && !e.metaKey) {
@@ -2887,6 +2889,9 @@
     {/if}
     {#if settingsOpen}
       <Settings bind:custom bind:theme bind:textSize bind:palette bind:refreshMode extended={chartExtended} shade={shadeSessions} timeZone={chartTimeZone} onextended={saveChartExtended} onshade={saveShadeSessions} ontimezone={saveChartTimeZone} bind:hotkey bind:error={hotkeyError} {defaultHotkey} bind:keybinds bind:dots {indicators} onindicators={saveIndicators} jump={settingsJump} ontour={() => { settingsOpen = false; settingsJump = null; tourOpen = true; }} onclose={() => { settingsOpen = false; settingsJump = null; }} />
+    {/if}
+    {#if pineEditor.open}
+      <PineEditor {symbol} interval={chart?.interval ?? ""} onclose={() => (pineEditor.open = false)} />
     {/if}
     {#if tourOpen}
       <Tour {hotkey} onclose={() => { tourOpen = false; invoke("set_tour_seen").catch(console.warn); }} />

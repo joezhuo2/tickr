@@ -32,8 +32,9 @@
   import { AUTOSCALE_STUDIES, CENTERED_STUDIES, PANE_STUDIES, instanceOutputs, obv, pivotPeriod, pivots, studyTimeframe, type Series } from "./lib/studies";
   import { removeInstance, studies, studySettings as ss } from "./lib/studyStore.svelte";
   import { runIndicator, type PineFill, type PineIndicator } from "./lib/pine";
-  import { shown, tint as pineTint } from "./lib/pineStyle";
-  import { pine } from "./lib/pineStore.svelte";
+  import { shown, tint as pineTint, type PineStyles } from "./lib/pineStyle";
+  import { pineScripts } from "./lib/pineStore.svelte";
+  import { paneOf } from "./lib/pineScripts";
   import { SETTING_LABELS, paramText, studyInstances, type StudyInstance } from "./lib/studySettings";
   import { displayCandles, isOhlc, isReshaped, type Brick } from "./lib/charttypes";
   import { typeSettings } from "./lib/typeStore.svelte";
@@ -150,11 +151,15 @@
   const computed = $derived.by(() => instanceOutputs(studyInstances(studies, ss), candles, chart?.interval, frame, compareAligned.map((x) => x.aligned)).map((x) => ({ ...x, htf: !x.parent && !!studyTimeframe(x.inst.tf, chart?.interval) })));
   const byKey = $derived(new Map(computed.filter((x) => !x.parent && PANE_STUDIES.includes(x.inst.study)).map((x) => [x.inst.key, x])));
   const overlayStudies = $derived(computed.filter((x) => !PANE_STUDIES.includes(x.parent?.study ?? x.inst.study)));
-  const pineOut = $derived.by((): PineIndicator | null => {
-    if (!pine.on || !candles.length) return null;
-    try { return runIndicator(candles, pine.script, pine.inputs, { symbol: chart?.meta.symbol, interval: chart?.interval, timezone: chart?.meta.timezone }); } catch { return null; }
+  const pineOuts = $derived.by(() => {
+    if (!candles.length) return [];
+    const ctx = { symbol: chart?.meta.symbol, interval: chart?.interval, timezone: chart?.meta.timezone };
+    return pineScripts.list.filter((s) => s.on).flatMap((s) => {
+      try { return [{ pane: paneOf(s.id) as PaneId, name: s.name, styles: s.styles, out: runIndicator(candles, s.source, s.inputs, ctx) }]; } catch { return []; }
+    });
   });
-  const layout = $derived(withPanes(panes, [...byKey.keys()] as PaneId[]));
+  const pineIn = (id: PaneId) => pineOuts.find((p) => p.pane === id && !p.out.overlay);
+  const layout = $derived(withPanes(panes, [...byKey.keys(), ...pineOuts.map((p) => p.pane)] as PaneId[]));
   const studyLegend = (inst: StudyInstance) => `${SETTING_LABELS[inst.study]} ${paramText(inst)}${inst.tf !== "chart" && studyTimeframe(inst.tf, chart?.interval) ? ` ${inst.tf}` : ""}`;
   const TINTS = ["--ma-1", "--ma-2", "--accent", "--rsi"];
   const tint = (inst: StudyInstance, base: number) => TINTS[(base + Math.max(0, Number(inst.key.split("-")[1] ?? 1) - 1)) % TINTS.length];
@@ -309,7 +314,7 @@
   }
   const rsiOn = $derived(!!show?.rsi);
   const macdOn = $derived(!!show?.macd);
-  const paneOn = (id: PaneId) => (id === "rsi" ? rsiOn : id === "macd" ? macdOn : id === "obv" ? !!onBalance : id === "seasonality" ? !!seasonStats : id === "pine" ? !!pineOut && !pineOut.overlay : byKey.has(id));
+  const paneOn = (id: PaneId) => (/^pine(-\d+)?$/.test(id) ? !!pineIn(id) : id === "rsi" ? rsiOn : id === "macd" ? macdOn : id === "obv" ? !!onBalance : id === "seasonality" ? !!seasonStats : byKey.has(id));
   const shownPanes = $derived(visibleGroups(layout.groups, paneOn));
   const leftAxis = $derived(panes.left !== "off" || shownPanes.some((g) => g.length > 1));
   let maxPane = $state<Slot | null>(null);
@@ -1331,7 +1336,7 @@
   }
 
   function drawStudies(ctx: CanvasRenderingContext2D, g: Geo, v: (name: string) => string) {
-    if (g.n === 0 || !(overlayStudies.length || pivotLevels || sessionKeys || pineOut?.overlay)) return;
+    if (g.n === 0 || !(overlayStudies.length || pivotLevels || sessionKeys || pineOuts.some((p) => p.out.overlay))) return;
     const at = hover != null && candles[hover] ? hover : g.i1;
     const right = width - PAD.r;
     ctx.save();
@@ -1472,14 +1477,14 @@
         legend(legendText(name, [r.value[at]]), v(col));
       }
     }
-    if (pineOut?.overlay) legend(legendText(pineOut.title, pineValues(pineOut, at)), drawPine(ctx, g, v, pineOut, g.y, PAD.t, g.priceH));
+    for (const p of pineOuts) if (p.out.overlay) legend(legendText(p.name, pineValues(p.out, at, p.styles)), drawPine(ctx, g, v, p.out, g.y, PAD.t, g.priceH, p.styles));
     ctx.restore();
     if (lx > PAD.l + 4) legendY += 12;
     ctx.font = `11px ${v("--font")}`;
   }
 
-  function pineValues(out: PineIndicator, at: number): (number | null)[] {
-    return out.plots.filter((p, k) => p.linewidth > 0 && shown(pine.styles, `plot:${k}`)).map((p) => p.values[at]);
+  function pineValues(out: PineIndicator, at: number, st: PineStyles): (number | null)[] {
+    return out.plots.filter((p, k) => p.linewidth > 0 && shown(st, `plot:${k}`)).map((p) => p.values[at]);
   }
 
   function pineShape(ctx: CanvasRenderingContext2D, shape: string, x: number, y: number, r: number) {
@@ -1503,8 +1508,7 @@
   }
 
   // shortcut: barcolor repaints candle bodies only and opaque fills are softened because they draw over the candles, draw them under the price when exact TradingView layering matters
-  function drawPine(ctx: CanvasRenderingContext2D, g: Geo, v: (name: string) => string, out: PineIndicator, y: (val: number) => number, top: number, h: number): string {
-    const st = pine.styles;
+  function drawPine(ctx: CanvasRenderingContext2D, g: Geo, v: (name: string) => string, out: PineIndicator, y: (val: number) => number, top: number, h: number, st: PineStyles): string {
     const a = Math.max(0, g.i0);
     const b = Math.min(candles.length - 1, g.i1);
     const soft = (c: string) => (c.length === 7 ? 0.25 : 1);
@@ -1622,8 +1626,115 @@
         if (m.text) ctx.fillText(m.text, g.x(pt.i), py + (above ? -r - 7 : r + 7));
       }
     });
+    if (out.drawings.length) pineDrawings(ctx, g, v, out, y, top, h, st);
     ctx.restore();
     return first ?? v("--ma-1");
+  }
+
+  function pineDrawings(ctx: CanvasRenderingContext2D, g: Geo, v: (name: string) => string, out: PineIndicator, y: (val: number) => number, top: number, h: number, st: PineStyles) {
+    const left = PAD.l;
+    const right = width - PAD.r;
+    const accent = v("--accent");
+    const font = (size: string) => ({ tiny: 8, small: 10, large: 14, huge: 18 } as Record<string, number>)[size] ?? 11;
+    const dash = (style: string) => ctx.setLineDash(style.endsWith("dashed") ? [6, 4] : style.endsWith("dotted") ? [2, 3] : []);
+    const reach = (x1: number, y1: number, x2: number, y2: number, extend: string): [number, number, number, number] => {
+      if (x1 === x2 || extend === "none") return [x1, y1, x2, y2];
+      const k = (y2 - y1) / (x2 - x1);
+      const [ax, ay, bx, by] = x1 < x2 ? [x1, y1, x2, y2] : [x2, y2, x1, y1];
+      const l = extend === "left" || extend === "both" ? left : ax;
+      const r = extend === "right" || extend === "both" ? right : bx;
+      return [l, ay + k * (l - ax), r, by + k * (r - bx)];
+    };
+    ctx.save();
+    ctx.beginPath();
+    ctx.rect(left, top, right - left, h);
+    ctx.clip();
+    for (const d of out.drawings) {
+      if (!shown(st, `draw:${d.kind}`) || !Number.isFinite(d.x1) || !Number.isFinite(d.y1)) continue;
+      const x1 = g.x(d.x1);
+      const y1 = y(d.y1);
+      if (d.kind === "line" || d.kind === "box") {
+        if (!Number.isFinite(d.x2) || !Number.isFinite(d.y2)) continue;
+        const x2 = g.x(d.x2);
+        const y2 = y(d.y2);
+        ctx.lineWidth = d.width;
+        ctx.strokeStyle = d.color ?? accent;
+        dash(d.style);
+        if (d.kind === "line") {
+          if (d.color === "") continue;
+          const [ax, ay, bx, by] = reach(x1, y1, x2, y2, d.extend);
+          ctx.beginPath();
+          ctx.moveTo(ax, ay);
+          ctx.lineTo(bx, by);
+          ctx.stroke();
+          continue;
+        }
+        const l = d.extend === "left" || d.extend === "both" ? left : Math.min(x1, x2);
+        const r = d.extend === "right" || d.extend === "both" ? right : Math.max(x1, x2);
+        const t = Math.min(y1, y2);
+        const bh = Math.abs(y2 - y1);
+        if (d.bgcolor !== "") {
+          ctx.fillStyle = d.bgcolor ?? accent;
+          ctx.globalAlpha = d.bgcolor == null ? 0.2 : 1;
+          ctx.fillRect(l, t, r - l, bh);
+          ctx.globalAlpha = 1;
+        }
+        if (d.color !== "" && d.width > 0) ctx.strokeRect(l, t, r - l, bh);
+        if (d.text) {
+          ctx.font = `${font(d.size)}px ${v("--font")}`;
+          ctx.fillStyle = d.textcolor || v("--text");
+          ctx.textAlign = "center";
+          ctx.textBaseline = "middle";
+          ctx.fillText(d.text, (l + r) / 2, t + bh / 2);
+        }
+        continue;
+      }
+      if (x1 < left - 200 || x1 > right + 200) continue;
+      const size = font(d.size);
+      const style = d.style.replace(/^style_/, "");
+      const lines = d.text ? d.text.split("\n") : [];
+      ctx.font = `${size}px ${v("--font")}`;
+      ctx.textAlign = "center";
+      ctx.textBaseline = "middle";
+      ctx.setLineDash([]);
+      const fill = d.color ?? "#2962FF";
+      if (!style.startsWith("label") && style !== "none" && style !== "text_outline") {
+        const r = size / 2;
+        ctx.fillStyle = ctx.strokeStyle = fill || accent;
+        const up = style.endsWith("up");
+        const py = d.yloc === "abovebar" ? y1 - r - 4 : d.yloc === "belowbar" ? y1 + r + 4 : y1;
+        if (fill) pineShape(ctx, style === "arrowup" ? "triangleup" : style === "arrowdown" ? "triangledown" : style, x1, py, r);
+        ctx.fillStyle = d.textcolor || v("--text");
+        lines.forEach((s, k) => ctx.fillText(s, x1, up ? py + r + 4 + size * (k + 0.5) : py - r - 4 - size * (lines.length - k - 0.5)));
+        continue;
+      }
+      const lh = size + 2;
+      const w = Math.max(0, ...lines.map((s) => ctx.measureText(s).width)) + 8;
+      const bh = lines.length * lh + 4;
+      const pin = style === "none" || style === "text_outline" || style === "label_center" ? 0 : 5;
+      let cx = x1;
+      let cy = y1;
+      if (style === "label_down") cy = y1 - pin - bh / 2;
+      else if (style === "label_up") cy = y1 + pin + bh / 2;
+      else if (style === "label_left") cx = x1 + pin + w / 2;
+      else if (style === "label_right") cx = x1 - pin - w / 2;
+      if (style !== "none" && style !== "text_outline" && fill) {
+        ctx.fillStyle = fill;
+        ctx.beginPath();
+        ctx.roundRect(cx - w / 2, cy - bh / 2, w, bh, 3);
+        if (pin) {
+          const [ex, ey] = style === "label_down" ? [0, bh / 2] : style === "label_up" ? [0, -bh / 2] : style === "label_left" ? [-w / 2, 0] : [w / 2, 0];
+          const vertical = ex === 0;
+          ctx.moveTo(cx + ex + (vertical ? -pin : 0), cy + ey + (vertical ? 0 : -pin));
+          ctx.lineTo(x1, y1);
+          ctx.lineTo(cx + ex + (vertical ? pin : 0), cy + ey + (vertical ? 0 : pin));
+        }
+        ctx.fill();
+      }
+      ctx.fillStyle = d.textcolor || (style === "none" || style === "text_outline" || !fill ? v("--text") : "#FFFFFF");
+      lines.forEach((s, k) => ctx.fillText(s, cx, cy - bh / 2 + 2 + lh * (k + 0.5)));
+    }
+    ctx.restore();
   }
 
   function leftLabel(t: number, g: Geo) {
@@ -1645,15 +1756,19 @@
       return { y: (val) => top + h * (0.92 - ((val - lo) / span) * 0.84), ticks: [[hi, volume(hi)], [lo, volume(lo)]] };
     }
     if (id === "seasonality") return { y: () => top + h / 2, ticks: [] };
-    if (id === "pine" && pineOut) {
+    const pp = pineIn(id);
+    if (pp) {
+      const pineOut = pp.out;
+      const st = pp.styles;
       let lo = Infinity, hi = -Infinity;
       const fit = (val: number | null) => { if (val != null) { lo = Math.min(lo, val); hi = Math.max(hi, val); } };
       pineOut.plots.forEach((p, k) => {
-        if (!shown(pine.styles, `plot:${k}`) || !(p.linewidth > 0)) return;
+        if (!shown(st, `plot:${k}`) || !(p.linewidth > 0)) return;
         for (let i = Math.max(0, g.i0); i <= g.i1; i++) fit(p.values[i]);
         if (p.bars || p.style === "area") fit(p.histbase);
       });
-      pineOut.lines.forEach((l, k) => shown(pine.styles, `line:${k}`) && fit(l.price));
+      pineOut.lines.forEach((l, k) => shown(st, `line:${k}`) && fit(l.price));
+      for (const d of pineOut.drawings) if (shown(st, `draw:${d.kind}`) && Math.max(d.x1, d.x2) >= g.i0 && Math.min(d.x1, d.x2) <= g.i1) [d.y1, d.y2].forEach((val) => Number.isFinite(val) && fit(val));
       for (const m of pineOut.marks) if (m.location === "absolute") for (const pt of m.points) if (pt.i >= g.i0 && pt.i <= g.i1) fit(pt.price);
       if (!(hi > lo)) [lo, hi] = Number.isFinite(lo) ? [lo - 1, lo + 1] : [0, 1];
       const label = (t: number): [number, string] => [t, String(+t.toPrecision(4))];
@@ -1797,9 +1912,10 @@
         line(c.r.value, v(tint(c.inst, 1)));
         legend += `  ${legendText(studyLegend(c.inst), [c.r.value[at]], 2)}`;
       }
-    } else if (id === "pine" && pineOut) {
-      col = drawPine(ctx, g, v, pineOut, y, top, h);
-      legend = legendText(pineOut.title, pineValues(pineOut, at), 2);
+    } else if (pineIn(id)) {
+      const p = pineIn(id)!;
+      col = drawPine(ctx, g, v, p.out, y, top, h, p.styles);
+      legend = legendText(p.name, pineValues(p.out, at, p.styles), 2);
     } else if (id === "obv" && onBalance) {
       col = v("--accent");
       ctx.strokeStyle = col;
@@ -1854,7 +1970,7 @@
 
   $effect(() => {
     // Redraw when any of these change.
-    void [rr.reward, computed, pineOut, pine.styles, onBalance, pivotLevels, sessionKeys, redrawKey, list, preview, selected, tool, groupIds, marquee, groupMoved, erasing, hideDrawings, orderLines, orderDrag, candles, mode, width, height, hover, linkedIndex, geo, sessions, shadeSessions, timeZone, analysis, show && { ...show }, earningsAt, ratingsAt, newsAt, dividendsAt, splitsAt, fillMarks, highlight];
+    void [rr.reward, computed, pineOuts, onBalance, pivotLevels, sessionKeys, redrawKey, list, preview, selected, tool, groupIds, marquee, groupMoved, erasing, hideDrawings, orderLines, orderDrag, candles, mode, width, height, hover, linkedIndex, geo, sessions, shadeSessions, timeZone, analysis, show && { ...show }, earningsAt, ratingsAt, newsAt, dividendsAt, splitsAt, fillMarks, highlight];
     draw();
   });
 

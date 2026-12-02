@@ -1,4 +1,5 @@
 import { timeToIndex } from "./drawing";
+import { runIndicator, type PineIndicator, type PineInputs } from "./pine";
 import { futureTimes, type Clock } from "./session";
 import { check, evaluate, parse, type SessionClock } from "./strategy";
 import { MAX_FUTURE } from "./viewport";
@@ -21,6 +22,28 @@ export interface ChartAlert {
   fired_at: number | null;
   snooze_until?: number | null;
   expires_at?: number | null;
+  pine?: PineCondition | null;
+}
+
+export interface PineCondition { script: number; cond: string }
+export const ALERT_CALLS = "alert()";
+type PineSource = (id: number) => { source: string; inputs: PineInputs } | null;
+let pineSource: PineSource = () => null;
+
+export function setPineSource(f: PineSource) {
+  pineSource = f;
+}
+
+export function pineFires(out: Pick<PineIndicator, "alerts" | "calls">, cond: string): boolean {
+  if (cond === ALERT_CALLS) return out.calls.length > 0;
+  const a = out.alerts.find((x) => x.title === cond);
+  return !!a && a.last && !a.prev;
+}
+
+function pineHolds(p: PineCondition, candles: readonly Candle[], interval: string): boolean {
+  const s = pineSource(p.script);
+  if (!s || candles.length < 2) return false;
+  try { return pineFires(runIndicator(candles, s.source, s.inputs, { interval }), p.cond); } catch { return false; }
 }
 
 export const MAX_CHART_ALERTS = 50;
@@ -53,7 +76,8 @@ export function lineBroken(line: LineSpec, candles: readonly Candle[], interval 
   return line.direction === "above" ? before <= prev && after > now : before >= prev && after < now;
 }
 
-export function holds(alert: Pick<ChartAlert, "expr" | "line">, candles: readonly Candle[], clock?: SessionClock, interval = ""): boolean {
+export function holds(alert: Pick<ChartAlert, "expr" | "line" | "pine">, candles: readonly Candle[], clock?: SessionClock, interval = ""): boolean {
+  if (alert.pine) return pineHolds(alert.pine, candles, interval);
   if (alert.line) return lineBroken(alert.line, candles, interval, clock);
   if (!alert.expr || candles.length < 2 || check(alert.expr)) return false;
   const hits = evaluate(parse(alert.expr), candles, clock);
