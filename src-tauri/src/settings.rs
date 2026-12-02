@@ -451,6 +451,7 @@ pub struct Keybinds {
     pub toggle_volume_profile: String,
     pub zen_mode: String,
     pub indicators: String,
+    pub shortcuts: String,
 }
 
 impl Default for Keybinds {
@@ -543,6 +544,7 @@ impl Default for Keybinds {
             toggle_volume_profile: "9".into(),
             zen_mode: "F11".into(),
             indicators: String::new(),
+            shortcuts: "?".into(),
         }
     }
 }
@@ -1146,6 +1148,7 @@ mod tests {
         assert_eq!([&s.keybinds.toggle_opening_range, &s.keybinds.toggle_levels, &s.keybinds.toggle_volume_ma, &s.keybinds.toggle_volume_profile], ["6", "7", "8", "9"]);
         assert_eq!(s.keybinds.zen_mode, "F11");
         assert_eq!(s.keybinds.indicators, "");
+        assert_eq!(s.keybinds.shortcuts, "?");
         assert!(!s.dots.news);
         assert!(s.dots.earnings && s.dots.analysts);
     }

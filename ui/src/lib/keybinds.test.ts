@@ -51,6 +51,7 @@ const BASE: Omit<Keybinds, MoreToolAction> = {
   toggle_volume_profile: "9",
   zen_mode: "F11",
   indicators: "",
+  shortcuts: "?",
 };
 
 const DEFAULTS: Keybinds = { ...BASE, draw_eraser: "", ...(Object.fromEntries(MORE_TOOLS.map((m) => [`draw_${m.tool}`, ""])) as Record<`draw_${MoreTool}`, string>) };

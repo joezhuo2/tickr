@@ -339,6 +339,7 @@ export interface Keybinds extends Record<MoreToolAction, string> {
   previous_symbol: string;
   zen_mode: string;
   indicators: string;
+  shortcuts: string;
 }
 
 export interface Impact {

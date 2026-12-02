@@ -67,6 +67,7 @@ export const ACTIONS: { id: Action; label: string; category: Category }[] = [
   { id: "previous_symbol", label: "Previous symbol", category: "general" },
   { id: "settings", label: "Toggle Settings", category: "general" },
   { id: "zen_mode", label: "Toggle zen mode (fullscreen chart)", category: "general" },
+  { id: "shortcuts", label: "Keyboard shortcuts", category: "general" },
 ];
 
 export const DEFAULT_KEYBINDS: Keybinds = {
@@ -119,6 +120,7 @@ export const DEFAULT_KEYBINDS: Keybinds = {
   toggle_volume_profile: "9",
   zen_mode: "F11",
   indicators: "",
+  shortcuts: "?",
 };
 
 export function moreToolFor(action: Action): Tool | null {
@@ -158,13 +160,13 @@ export function rebind(binds: Keybinds, id: Action, key: string): Keybinds {
 
 const DRAW_ACTIONS = ACTIONS.filter((a) => a.category === "draw").map((a) => a.id);
 
-const REPLAY_ACTIONS = new Set<Action>([...DRAW_ACTIONS, "chart_mode", "chart_scale", "chart_interval", "chart_replay", "practice", "range", "refresh", "technicals", "paper", "analyze", "toggle_opening_range", "toggle_levels", "toggle_volume_ma", "toggle_volume_profile", "search", "previous_symbol", "watchlist", "add_watchlist", "settings", "side_panel", "chart_split", "zen_mode", "indicators"]);
+const REPLAY_ACTIONS = new Set<Action>([...DRAW_ACTIONS, "chart_mode", "chart_scale", "chart_interval", "chart_replay", "practice", "range", "refresh", "technicals", "paper", "analyze", "toggle_opening_range", "toggle_levels", "toggle_volume_ma", "toggle_volume_profile", "search", "previous_symbol", "watchlist", "add_watchlist", "settings", "side_panel", "chart_split", "zen_mode", "indicators", "shortcuts"]);
 
 export function replayAllows(action: Action): boolean {
   return REPLAY_ACTIONS.has(action);
 }
 
-const PRACTICE_ACTIONS = new Set<Action>(["chart_mode", "chart_scale", "practice", "technicals", "analyze", "settings", "side_panel", ...DRAW_ACTIONS]);
+const PRACTICE_ACTIONS = new Set<Action>(["chart_mode", "chart_scale", "practice", "technicals", "analyze", "settings", "side_panel", "shortcuts", ...DRAW_ACTIONS]);
 
 export function practiceAllows(action: Action): boolean {
   return PRACTICE_ACTIONS.has(action);
