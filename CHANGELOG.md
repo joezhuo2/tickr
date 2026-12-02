@@ -25,6 +25,25 @@ All notable changes to tickr are listed here. The format follows
 - **Zone alerts:** alert when a candle closes into or out of a box (its price
   range) or a channel drawing. Like line alerts, they follow the drawing when
   it is moved and pause if it is deleted.
+- **Screener universes:** the Screener runs on Nasdaq 100, Russell 1000,
+  Crypto (32 major coins) and Forex (24 pairs), as well as Watchlist and
+  S&P 500.
+- **Screener pattern filter:** match any of 35 candlestick patterns or any
+  chart pattern (head and shoulders, double bottom, flags, triangles, fair
+  value gaps and others) found on the latest bars. The AI **Describe a
+  screen** box understands pattern requests.
+- **Intraday screens:** a screen can evaluate its rules on 1h, 15m or 5m
+  candles instead of daily bars.
+- **Screener auto-refresh and match alerts:** re-run the screen every 1, 5 or
+  15 minutes while it is open, and turn on **Alert on new match** to be
+  notified when a refresh finds a symbol that newly matches. The first run
+  only sets the baseline.
+- **Screener loading skeleton:** placeholder rows show while the screener
+  loads.
+- **Heatmap indexes and metrics:** pick the index (S&P 500, Nasdaq 100,
+  Russell 1000 or Crypto), size tiles by market cap, day change, 1W, 1M or
+  volume, and color them by day change, 1W, 1M or volume. Screener options
+  and heatmap choices are remembered and kept in Backup.
 - **Portfolio:** a new panel in the rail's Market group for the shares you
   really own. Enter lots (symbol, shares, cost per share, purchase date);
   several lots of one symbol roll up into one row with average cost. Each
