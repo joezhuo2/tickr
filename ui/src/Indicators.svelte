@@ -418,7 +418,6 @@
   input[type="color"] {
     width: 28px;
     height: 22px;
-    padding: 0;
   }
   input[type="checkbox"] {
     accent-color: var(--accent);

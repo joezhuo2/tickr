@@ -699,14 +699,14 @@
       <span>Main color</span>
       <span class="keys">
         {#if custom.main}<button class="link" onclick={() => setCustom({ main: "" })}>Reset</button>{/if}
-        <button class="color" aria-label="Choose the main color" onclick={() => (picking = "main")}><span style:background={shown("main")}></span>{custom.main || "Theme default"}</button>
+        <button class="color color-box" aria-label="Choose the main color" onclick={() => (picking = "main")}><span style:background={shown("main")}></span>{custom.main || "Theme default"}</button>
       </span>
     </div>
     <div class="row">
       <span>Sub color</span>
       <span class="keys">
         {#if custom.sub}<button class="link" onclick={() => setCustom({ sub: "" })}>Reset</button>{/if}
-        <button class="color" aria-label="Choose the sub color" onclick={() => (picking = "sub")}><span style:background={shown("sub")}></span>{custom.sub || "Theme default"}</button>
+        <button class="color color-box" aria-label="Choose the sub color" onclick={() => (picking = "sub")}><span style:background={shown("sub")}></span>{custom.sub || "Theme default"}</button>
       </span>
     </div>
     <p class="hint">Main is the accent on buttons, links and highlights. Sub is the background; text, panels and borders are derived from it, and a sub color decides light or dark on its own, overriding Theme.</p>
@@ -736,7 +736,7 @@
           <span>{t.label}</span>
           <span class="keys">
             {#if custom.colors[t.name]}<button class="link" onclick={() => setToken(t.name, "")}>Reset</button>{/if}
-            <button class="color" aria-label="Choose the {t.label.toLowerCase()} color" onclick={() => (picking = t.name)}><span style:background={custom.colors[t.name] || `var(--${t.name})`}></span>{custom.colors[t.name] || "Theme default"}</button>
+            <button class="color color-box" aria-label="Choose the {t.label.toLowerCase()} color" onclick={() => (picking = t.name)}><span style:background={custom.colors[t.name] || `var(--${t.name})`}></span>{custom.colors[t.name] || "Theme default"}</button>
           </span>
         </div>
       {/each}

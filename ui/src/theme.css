@@ -536,6 +536,45 @@ select:disabled {
   background: color-mix(in srgb, var(--accent), #000 12%);
 }
 
+:root input[type="color"],
+:root .color-box {
+  border: 1px solid var(--faint);
+  border-radius: 6px;
+  cursor: pointer;
+  transition:
+    border-color var(--motion-fast) var(--ease-out),
+    box-shadow var(--motion-fast) var(--ease-out);
+}
+:root input[type="color"] {
+  padding: 2px;
+  background: var(--surface);
+}
+:root input[type="color"]::-webkit-color-swatch-wrapper {
+  padding: 0;
+}
+:root input[type="color"]::-webkit-color-swatch {
+  border: 0;
+  border-radius: 4px;
+}
+:root input[type="color"]::-moz-color-swatch {
+  border: 0;
+  border-radius: 4px;
+}
+:root input[type="color"]:hover:not(:disabled),
+:root .color-box:hover:not(:disabled) {
+  border-color: var(--muted);
+}
+:root input[type="color"]:focus-visible,
+:root .color-box:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 1px;
+}
+:root input[type="color"]:disabled,
+:root .color-box:disabled {
+  opacity: 0.5;
+  cursor: default;
+}
+
 @media (prefers-reduced-motion: reduce) {
   .mi-tip,
   .mi-menu,

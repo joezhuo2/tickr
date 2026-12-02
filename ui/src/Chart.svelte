@@ -3489,7 +3489,7 @@
       {@const def = drawingStyles.defaults[d.kind]}
       <div class="drawing-tools drawing-style" role="toolbar" aria-label="Drawing style">
         {#each DRAWING_COLORS as color}
-          <button class="swatch" aria-label={color ? `Color ${color}` : "Default color"} aria-pressed={(d.color ?? "") === color} disabled={drawingBusy} style:--swatch={color || "var(--muted)"} onclick={() => restyle({ color })}></button>
+          <button class="swatch color-box" aria-label={color ? `Color ${color}` : "Default color"} aria-pressed={(d.color ?? "") === color} disabled={drawingBusy} style:--swatch={color || "var(--muted)"} onclick={() => restyle({ color })}></button>
         {/each}
         <select aria-label="Line width" title="Line width" value={d.width || 1} disabled={drawingBusy} onchange={(e) => restyle({ width: clampWidth(Number(e.currentTarget.value)) })}>
           {#each WIDTHS as w}<option value={w}>{w}px</option>{/each}
@@ -3615,7 +3615,7 @@
       <!-- svelte-ignore a11y_autofocus -->
       <textarea aria-label="Note text" rows="5" maxlength={NOTE_MAX} autofocus bind:value={noteEdit.text} onkeydown={(e) => { if (e.key === "Escape") { e.stopPropagation(); noteEdit = null; } }}></textarea>
       <div class="note-actions">
-        <button aria-label="Note color" title="Note color" class="swatch" style:--swatch={noteEdit.color || "var(--accent)"} onclick={() => (notePicking = true)}></button>
+        <button aria-label="Note color" title="Note color" class="swatch color-box" style:--swatch={noteEdit.color || "var(--accent)"} onclick={() => (notePicking = true)}></button>
         <button onclick={saveNote} disabled={drawingBusy || !noteEdit.text.trim()}>Save</button>
         {#if noteEdit.id != null}<button onclick={deleteNote} disabled={drawingBusy}>Delete</button>{/if}
         <button onclick={() => (noteEdit = null)}>Close</button>

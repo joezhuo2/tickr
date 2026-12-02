@@ -259,7 +259,6 @@
   input[type="color"] {
     width: 34px;
     height: 22px;
-    padding: 1px;
   }
   .wide,
   textarea {
