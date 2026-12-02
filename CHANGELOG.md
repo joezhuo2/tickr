@@ -6,6 +6,54 @@ All notable changes to tickr are listed here. The format follows
 
 ## [Unreleased]
 
+### Added
+- **Sharpe heatmap at 1,024 runs:** a two-parameter sweep runs a 32 × 32 grid
+  out of the box (the default sweep limit is now 1,024). A **32 × 32 grid**
+  link spreads both ranges, the heatmap has its own metric picker that starts
+  on Sharpe, large grids switch to compact cells with a hover readout, and it
+  says how many combinations were tested.
+- **Best configuration card:** after a sweep, a card shows the winning
+  parameters by Sharpe with return, drawdown and trades. **Apply best** fills
+  the strategy and runs it again; **Save as variant** stores it under a name,
+  and a **Saved variants** picker loads or deletes them.
+- **Tune any Pine input:** every numeric Pine input can be swept, with default
+  ranges from its `minval`, `maxval` and `step`. True/false and options inputs
+  can be swept too.
+- **More metrics:** a grid under the backtest results shows Sortino,
+  expectancy, average win and loss, payoff ratio, largest win and loss, win
+  and losing streaks, average hold, exposure, CAGR, Calmar and recovery
+  factor, for rules and Pine strategies.
+- **Monte Carlo:** reruns your trades 500, 1,000 or 5,000 times, resampled or
+  shuffled, and shows the 95th-percentile profit, worst-case and
+  95th-percentile drawdown, the chance of ending at a loss, a percentile table
+  and a fan chart. It warns below 30 trades.
+- **Out-of-sample check:** splits the candles (70% in-sample by default) and
+  puts in-sample and out-of-sample results side by side with an efficiency
+  ratio.
+- **Walk-forward:** runs the strategy over rolling or anchored folds. If you
+  picked sweep ranges, each fold first picks its best settings in-sample. You
+  get a per-fold table and the stitched out-of-sample equity curve.
+- **Backtest run history:** every backtest is kept in a Runs table with what
+  changed against a pinned baseline and each metric's change. Runs can be
+  pinned, labelled, deleted or loaded back into the form, and are included in
+  backups.
+- **Compare runs:** tick two to six runs to overlay their equity and drawdown
+  curves, with a legend and a hover readout.
+- **Strategy filters:** stack independent entry filters on a rules strategy,
+  such as RSI under 70, close above the 200-bar SMA, volume above its average,
+  an ATR volatility floor or a session window. Each can be switched on and
+  off and set to long, short or both; a line shows how many entries the
+  filters removed. Filter numbers can be swept, and `volume_sma(n)` is new in
+  strategy expressions.
+- **Futures backtests:** futures symbols such as `ES=F`, or imported CSVs
+  named after a contract, are tested as contracts: stop-loss and take-profit
+  in ticks, size in whole contracts or by risk percent, profit from the
+  contract's point value and commission per contract. Unknown instruments
+  take a tick size and point value by hand.
+- **Tick data import:** the market data import accepts tick files (timestamp,
+  price and optional size) and builds 1-minute candles as the file streams
+  in, so long histories from a data vendor can be backtested.
+
 ## [0.12.4] - 2026-12-02
 
 ### Added
