@@ -1,3 +1,4 @@
+import { commissionFor, DEFAULT_COSTS, DEFAULT_STARTING_CASH, slipped, type Costs } from "./paper";
 import { DEFAULT_CLOCK, evaluate, parse, values, type SessionClock } from "./strategy";
 import type { Candle } from "./types";
 
@@ -8,10 +9,28 @@ export interface Rules {
   exit: string;
   stop_pct: number | null;
   target_pct: number | null;
-  side?: Side;
+  side?: Side | "both";
+  short_entry?: string;
+  short_exit?: string;
+  capital?: number;
+  costs?: Costs;
+  sizing?: PositionSizing;
 }
 
 export type Side = "long" | "short";
+
+export interface PositionSizing {
+  mode: "percent" | "cash" | "qty";
+  value: number;
+}
+
+export const DEFAULT_SIZING: PositionSizing = { mode: "percent", value: 100 };
+
+export function sizingError(s: PositionSizing): string | null {
+  if (!Number.isFinite(s.value) || s.value <= 0) return "Position size must be a positive number";
+  if (s.mode === "percent" && s.value > 100) return "Percent of equity must be at most 100";
+  return null;
+}
 
 export type ExitReason = "signal" | "stop" | "target" | "end";
 
@@ -23,6 +42,8 @@ export interface Trade {
   return_pct: number;
   reason: ExitReason;
   side?: Side;
+  qty?: number;
+  pnl?: number;
 }
 
 export interface Report {
@@ -65,48 +86,75 @@ export function sharpe(curve: readonly CurvePoint[]): number | null {
 }
 
 export function backtest(candles: readonly Candle[], rules: Rules, clock: SessionClock = DEFAULT_CLOCK): Report {
-  const entry = evaluate(parse(rules.entry), candles, clock);
-  const exit = rules.exit.trim() ? evaluate(parse(rules.exit), candles, clock) : candles.map(() => false);
+  const signals = (text: string | undefined) => (text?.trim() ? evaluate(parse(text), candles, clock) : candles.map(() => false));
+  const both = rules.side === "both";
+  const short = rules.side === "short";
+  const entry = signals(rules.entry);
+  const exit = signals(rules.exit);
+  const none = candles.map(() => false);
+  const enter = { 1: short ? none : entry, [-1]: short ? entry : both ? signals(rules.short_entry) : none } as Record<number, boolean[]>;
+  const leave = { 1: short ? none : exit, [-1]: short ? exit : both ? signals(rules.short_exit) : none } as Record<number, boolean[]>;
   const level = rules.entry_stop?.trim() ? values(parse(rules.entry_stop, "num"), candles, clock) : null;
+  const leveled = short ? -1 : 1;
+  const costs = rules.costs ?? DEFAULT_COSTS;
+  const sizing = rules.sizing ?? DEFAULT_SIZING;
+  const capital = rules.capital ?? DEFAULT_STARTING_CASH;
   const trades: Trade[] = [];
-  let pos: { t: number; price: number } | null = null;
-  let pending = false;
-  let equity = 1;
+  let pos = null as { dir: 1 | -1; t: number; price: number; qty: number; comm: number } | null;
+  let pending = null as { close: boolean; open: 1 | -1 | 0 } | null;
+  let cash = capital;
   let peak = 1;
   const curve: CurvePoint[] = [];
+  const side = (dir: number, opening: boolean) => ((dir > 0) === opening ? "buy" : "sell");
 
-  const short = rules.side === "short";
+  const open = (t: number, raw: number, dir: 1 | -1) => {
+    const price = slipped(side(dir, true), raw, costs.slippage_bps);
+    const qty = sizing.mode === "qty" ? sizing.value : sizing.mode === "cash" ? sizing.value / price : (cash * sizing.value) / 100 / price;
+    if (!(qty > 0) || !Number.isFinite(qty)) return;
+    const comm = commissionFor(costs, qty, price);
+    cash -= dir * qty * price + comm;
+    pos = { dir, t, price, qty, comm };
+  };
   const close = (t: number, price: number, reason: ExitReason) => {
-    const r = short ? 1 - price / pos!.price : price / pos!.price - 1;
-    trades.push({ entry_time: pos!.t, entry_price: pos!.price, exit_time: t, exit_price: price, return_pct: r * 100, reason });
-    equity *= 1 + r;
+    const p = pos!;
+    const comm = commissionFor(costs, p.qty, price);
+    const r = (p.dir > 0 ? price / p.price - 1 : 1 - price / p.price) - (p.comm + comm) / (p.qty * p.price);
+    cash += p.dir * p.qty * price - comm;
+    trades.push({ entry_time: p.t, entry_price: p.price, exit_time: t, exit_price: price, return_pct: r * 100, reason, qty: p.qty, pnl: r * p.qty * p.price, ...(both ? { side: p.dir > 0 ? ("long" as const) : ("short" as const) } : {}) });
     pos = null;
   };
 
   for (let i = 0; i < candles.length; i++) {
     const c = candles[i];
     if (pending) {
-      if (pos) close(c.t, c.o, "signal");
-      else if (!level) pos = { t: c.t, price: c.o };
-      else if (short ? c.l <= level[i - 1] : c.h >= level[i - 1]) pos = { t: c.t, price: short ? Math.min(c.o, level[i - 1]) : Math.max(c.o, level[i - 1]) };
-      pending = false;
+      if (pending.close && pos) close(c.t, slipped(side(pos.dir, false), c.o, costs.slippage_bps), "signal");
+      const dir = pending.open;
+      if (dir && !pos) {
+        if (!level || dir !== leveled) open(c.t, c.o, dir);
+        else if (dir < 0 ? c.l <= level[i - 1] : c.h >= level[i - 1]) open(c.t, dir < 0 ? Math.min(c.o, level[i - 1]) : Math.max(c.o, level[i - 1]), dir);
+      }
+      pending = null;
     }
     if (pos) {
-      const dir = short ? -1 : 1;
-      const stop = rules.stop_pct != null ? pos.price * (1 - (dir * rules.stop_pct) / 100) : null;
-      const target = rules.target_pct != null ? pos.price * (1 + (dir * rules.target_pct) / 100) : null;
-      if (stop != null && (short ? c.h >= stop : c.l <= stop)) close(c.t, short ? Math.max(c.o, stop) : Math.min(c.o, stop), "stop");
-      else if (target != null && (short ? c.l <= target : c.h >= target)) close(c.t, short ? Math.min(c.o, target) : Math.max(c.o, target), "target");
+      const { dir, price } = pos;
+      const stop = rules.stop_pct != null ? price * (1 - (dir * rules.stop_pct) / 100) : null;
+      const target = rules.target_pct != null ? price * (1 + (dir * rules.target_pct) / 100) : null;
+      if (stop != null && (dir < 0 ? c.h >= stop : c.l <= stop)) close(c.t, slipped(side(dir, false), dir < 0 ? Math.max(c.o, stop) : Math.min(c.o, stop), costs.slippage_bps), "stop");
+      else if (target != null && (dir < 0 ? c.l <= target : c.h >= target)) close(c.t, dir < 0 ? Math.min(c.o, target) : Math.max(c.o, target), "target");
     }
-    if (i < candles.length - 1) pending = pos ? exit[i] : entry[i];
-    const marked = pos ? equity * (short ? 2 - c.c / pos.price : c.c / pos.price) : equity;
+    if (i < candles.length - 1) {
+      if (pos && enter[-pos.dir][i]) pending = { close: true, open: pos.dir > 0 ? -1 : 1 };
+      else if (pos) pending = leave[pos.dir][i] ? { close: true, open: 0 } : null;
+      else pending = enter[1][i] ? { close: false, open: 1 } : enter[-1][i] ? { close: false, open: -1 } : null;
+    }
+    const marked = (pos ? cash + pos.dir * pos.qty * c.c : cash) / capital;
     peak = Math.max(peak, marked);
     curve.push({ t: c.t, equity: marked, drawdown: 1 - marked / peak });
   }
 
   const last = candles[candles.length - 1];
-  if (pos) close(last.t, last.c, "end");
-  return summarize(short ? "short" : "long", trades, curve, candles, equity);
+  if (pos) close(last.t, slipped(side(pos.dir, false), last.c, costs.slippage_bps), "end");
+  return summarize(short ? "short" : "long", trades, curve, candles, cash / capital);
 }
 
 export function summarize(side: Side, trades: Trade[], curve: CurvePoint[], candles: readonly Candle[], equity: number): Report {
@@ -229,4 +277,73 @@ export function thin<T>(points: readonly T[], max: number): { points: T[]; strid
   const out = points.filter((_, i) => i % stride === 0);
   if ((points.length - 1) % stride) out.push(points[points.length - 1]);
   return { points: out, stride };
+}
+
+export interface MonthRow {
+  year: number;
+  months: (number | null)[];
+  total: number;
+}
+
+export function monthlyReturns(curve: readonly CurvePoint[], gmtoffset = 0): MonthRow[] {
+  const rows = new Map<number, MonthRow>();
+  const put = (key: number, r: number) => {
+    const year = Math.floor(key / 12);
+    const row = rows.get(year) ?? { year, months: Array<number | null>(12).fill(null), total: 0 };
+    row.months[key % 12] = r * 100;
+    row.total = ((1 + row.total / 100) * (1 + r) - 1) * 100;
+    rows.set(year, row);
+  };
+  let key: number | null = null;
+  let base = 1;
+  let last = 1;
+  for (const p of curve) {
+    const d = new Date((p.t + gmtoffset) * 1000);
+    const k = d.getUTCFullYear() * 12 + d.getUTCMonth();
+    if (key != null && k !== key) {
+      put(key, last / base - 1);
+      base = last;
+    }
+    key = k;
+    last = p.equity;
+  }
+  if (key != null) put(key, last / base - 1);
+  return [...rows.values()].sort((a, b) => a.year - b.year);
+}
+
+export function tradesCsv(runs: readonly { symbol: string; report: Report }[]): string {
+  const iso = (t: number) => new Date(t * 1000).toISOString();
+  const rows = runs.flatMap(({ symbol, report }) =>
+    report.trades.map((t) => [symbol, t.side ?? report.side, iso(t.entry_time), t.entry_price, iso(t.exit_time), t.exit_price, t.qty ?? "", t.pnl ?? "", t.return_pct, t.reason].join(",")),
+  );
+  return ["symbol,side,entry_time,entry_price,exit_time,exit_price,qty,pnl,return_pct,reason", ...rows].join("\n");
+}
+
+export const MAX_SYMBOLS = 50;
+
+export function parseSymbols(text: string): string[] {
+  return [...new Set(text.toUpperCase().split(/[\s,;]+/).filter((s) => /^[A-Z0-9.\-^=_]{1,32}$/.test(s)))].slice(0, MAX_SYMBOLS);
+}
+
+export type SymbolRow = Omit<SweepRow, "values"> & { symbol: string; error: string | null };
+
+export function symbolRows(runs: readonly { symbol: string; report: Report | null; error?: string | null }[]): { rows: SymbolRow[]; total: SymbolRow } {
+  const rows = runs.map(({ symbol, report, error }): SymbolRow => {
+    if (!report) return { symbol, error: error ?? "No candles", total_return: 0, profit_factor: null, sharpe: null, max_drawdown: 0, win_rate: null, count: 0 };
+    const { values: _, ...row } = toRow(report, []);
+    return { symbol, error: null, ...row };
+  });
+  const done = runs.flatMap((r) => (r.report ? [r.report] : []));
+  const returns = done.flatMap((r) => r.trades.map((t) => t.return_pct));
+  const total: SymbolRow = {
+    symbol: "Total",
+    error: null,
+    total_return: done.length ? done.reduce((s, r) => s + r.total_return, 0) / done.length : 0,
+    profit_factor: profitFactor(returns),
+    sharpe: null,
+    max_drawdown: done.reduce((m, r) => Math.max(m, r.max_drawdown), 0),
+    win_rate: returns.length ? (returns.filter((r) => r > 0).length / returns.length) * 100 : null,
+    count: returns.length,
+  };
+  return { rows, total };
 }
