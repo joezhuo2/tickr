@@ -84,7 +84,6 @@
     type RatingChange,
     type StatSection,
     type WatchDates,
-    type WatchQuote,
   } from "./lib/types";
   import { actionFor, bindKey, keyLabel, nextGroupTab, overlayFor, practiceAllows, replayAllows } from "./lib/keybinds";
   import ReplayBar from "./ReplayBar.svelte";
@@ -99,6 +98,8 @@
   import * as Backtest from "./lib/backtest";
   import { runPine, type PineInputs } from "./lib/pine";
   import { fullTime } from "./lib/format";
+  import { collectLocal } from "./lib/backupLocal";
+  import { shouldPoll } from "./lib/ticker";
   import { chartPatternKinds, overlayVisibility, shouldAnalyze, toggleOverlay } from "./lib/indicators";
   import { detectChartPatterns } from "./lib/chartPatterns";
   import { applyDisplay } from "./lib/display";
@@ -437,12 +438,13 @@
   }
 
   async function ownQuote(next: string): Promise<QuoteState> {
-    const [w] = await invoke<WatchQuote[]>("get_watch_quotes", { symbols: [next] });
-    if (!w?.quote) throw w?.error ?? `No quote for ${next}`;
-    return { quote: w.quote, error: null, updated_at: Date.now() / 1000 };
+    polledAt = Date.now();
+    return invoke<QuoteState>("chart_quote", { symbol: next });
   }
 
-  // shortcut: chart windows poll Yahoo every 15 s instead of joining the backend poller and stream, extend those to several symbols if windows need tick-level quotes
+  let liveAt = 0;
+  let polledAt = 0;
+
   async function pollOwn() {
     const sym = symbol;
     try {
@@ -2277,6 +2279,7 @@
     if (!boot) invoke<Init>("get_init").then(apply);
     const un = listen<QuoteState>("quote", (e) => {
       if (!persist && e.payload.quote?.symbol !== symbol) return;
+      if (!persist && e.payload.quote?.delay_secs === 0) liveAt = Date.now();
       qs = e.payload;
       finishQuote?.(e.payload.error ?? undefined);
       tickChart();
@@ -2303,9 +2306,26 @@
     const onFocus = () => invoke<Init>("get_init").then(syncShared).catch(console.warn);
     window.addEventListener("focus", onFocus);
     const poll = persist ? undefined : setInterval(() => {
-      if (refreshMode !== "low_power" || !document.hidden) void pollOwn();
+      if ((refreshMode !== "low_power" || !document.hidden) && shouldPoll(dataProvider.stream?.kind === "live", liveAt, polledAt, Date.now())) void pollOwn();
     }, 15_000);
+    const unChartQuote = persist ? undefined : listen<QuoteState>("chart-quote", (e) => {
+      if (e.payload.quote?.symbol !== symbol) return;
+      liveAt = Date.now();
+      qs = e.payload;
+      tickChart();
+      refreshChart();
+    });
+    const unTraySymbol = persist ? listen<string>("tray-symbol", (e) => { if (e.payload !== symbol) void pickSymbol(e.payload); }) : undefined;
+    const saveLocal = () => { if (persist) invoke("set_backup_local", { local: collectLocal(localStorage) }).catch(console.warn); };
+    const onHidden = () => { if (document.hidden) saveLocal(); };
+    saveLocal();
+    document.addEventListener("visibilitychange", onHidden);
+    window.addEventListener("blur", saveLocal);
     return () => {
+      unChartQuote?.then((f) => f());
+      unTraySymbol?.then((f) => f());
+      document.removeEventListener("visibilitychange", onHidden);
+      window.removeEventListener("blur", saveLocal);
       stopChartAlerts();
       window.removeEventListener("focus", onFocus);
       clearInterval(poll);
