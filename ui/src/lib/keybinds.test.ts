@@ -69,6 +69,7 @@ const BASE: Omit<Keybinds, MoreToolAction> = {
   stats: "F2",
   ownership: "",
   screener: "",
+  portfolio: "",
   shortcuts: "?",
 };
 
@@ -219,7 +220,7 @@ describe("groupActions", () => {
   });
   it("keeps actions in their declared order within a group", () => {
     const panels = groupActions().find((g) => g.id === "panels")!;
-    expect(panels.actions.map((a) => a.id)).toEqual(["technicals", "analyze", "analysts", "earnings", "alerts", "market", "events", "news", "options", "paper", "backtest", "stats", "ownership", "screener"]);
+    expect(panels.actions.map((a) => a.id)).toEqual(["technicals", "analyze", "analysts", "earnings", "alerts", "market", "events", "news", "options", "paper", "backtest", "stats", "ownership", "screener", "portfolio"]);
   });
   it("orders the groups with General first and gives drawing tools their own group", () => {
     expect(CATEGORIES.map((c) => c.id)).toEqual(["general", "chart", "draw", "indicators", "panels", "options", "watchlist"]);
@@ -303,7 +304,7 @@ describe("toolbar and panel hotkeys", () => {
   it("gives extended hours and Stats free F keys and leaves the rest unbound", () => {
     expect(actionFor(DEFAULTS, "F4")).toBe("extended_hours");
     expect(actionFor(DEFAULTS, "F2")).toBe("stats");
-    for (const id of ["go_to_date", "compare", "reset_zoom", "layouts", "save_image", "magnet", "object_tree", "ownership", "screener"] as const) expect(DEFAULTS[id]).toBe("");
+    for (const id of ["go_to_date", "compare", "reset_zoom", "layouts", "save_image", "magnet", "object_tree", "ownership", "screener", "portfolio"] as const) expect(DEFAULTS[id]).toBe("");
   });
   it("keeps defaults off keys the webview, the OS or symbol typing already use", () => {
     const taken = ["F1", "F3", "F5", "F6", "F7", "F10", "F12", "0", " ", "Escape", "Tab", "Enter", "ArrowLeft", "ArrowRight"];
@@ -315,7 +316,7 @@ describe("toolbar and panel hotkeys", () => {
     expect(isChartHotkey("stats")).toBe(false);
     expect(CHART_HOTKEYS.every((id) => ACTIONS.some((a) => a.id === id))).toBe(true);
     for (const id of ["reset_zoom", "auto_scale", "magnet", "hide_drawings"] as const) expect([replayAllows(id), practiceAllows(id)]).toEqual([true, true]);
-    for (const id of ["extended_hours", "go_to_date", "compare", "layouts", "stats", "ownership", "screener"] as const) expect([replayAllows(id), practiceAllows(id)]).toEqual([false, false]);
+    for (const id of ["extended_hours", "go_to_date", "compare", "layouts", "stats", "ownership", "screener", "portfolio"] as const) expect([replayAllows(id), practiceAllows(id)]).toEqual([false, false]);
     expect(replayAllows("save_image")).toBe(true);
   });
   it("adds the hotkey to a title only when bound", () => {

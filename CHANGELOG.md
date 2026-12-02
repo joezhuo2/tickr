@@ -6,6 +6,92 @@ All notable changes to tickr are listed here. The format follows
 
 ## [Unreleased]
 
+## [0.12.4] - 2026-12-02
+
+### Added
+- **Alert webhooks:** any alert that fires can also be posted to Discord
+  (webhook URL), Telegram (bot token and chat id) or ntfy (topic URL), each
+  with a **Send test** button. URLs and tokens are stored in `.env.local` like
+  the Alpaca keys, not in settings or backups, and a failed post never blocks
+  the desktop notification.
+- **Alert sound:** choose None, Chime, Bell, Beep or Alarm, with a preview.
+  The sounds are generated in the app and stay silent during Do not disturb.
+- **Alert history:** the last 200 alerts that fired, with time, symbol, what
+  triggered and price. Click a symbol to open its chart; the list can be
+  cleared.
+- **Group alerts:** one alert covers every symbol in a watchlist group and
+  follows the group as symbols are added or removed. Each symbol fires on its
+  own and counts toward the 50-alert limit.
+- **Zone alerts:** alert when a candle closes into or out of a box (its price
+  range) or a channel drawing. Like line alerts, they follow the drawing when
+  it is moved and pause if it is deleted.
+- **Screener universes:** the Screener runs on Nasdaq 100, Russell 1000,
+  Crypto (32 major coins) and Forex (24 pairs), as well as Watchlist and
+  S&P 500.
+- **Screener pattern filter:** match any of 35 candlestick patterns or any
+  chart pattern (head and shoulders, double bottom, flags, triangles, fair
+  value gaps and others) found on the latest bars. The AI **Describe a
+  screen** box understands pattern requests.
+- **Intraday screens:** a screen can evaluate its rules on 1h, 15m or 5m
+  candles instead of daily bars.
+- **Screener auto-refresh and match alerts:** re-run the screen every 1, 5 or
+  15 minutes while it is open, and turn on **Alert on new match** to be
+  notified when a refresh finds a symbol that newly matches. The first run
+  only sets the baseline.
+- **Screener loading skeleton:** placeholder rows show while the screener
+  loads.
+- **Heatmap indexes and metrics:** pick the index (S&P 500, Nasdaq 100,
+  Russell 1000 or Crypto), size tiles by market cap, day change, 1W, 1M or
+  volume, and color them by day change, 1W, 1M or volume. Screener options
+  and heatmap choices are remembered and kept in Backup.
+- **Portfolio:** a new panel in the rail's Market group for the shares you
+  really own. Enter lots (symbol, shares, cost per share, purchase date);
+  several lots of one symbol roll up into one row with average cost. Each
+  holding shows last price, market value, day P&L, unrealized P&L against cost
+  basis and its weight, with a totals row per currency. Dividends show what
+  you received since each lot's purchase date, trailing-12-month income and
+  yield on cost. Holdings are kept in Backup, and `Open Portfolio` can be
+  bound under Settings > Hotkeys.
+- **Watchlist order, flags, dividers and notes:** a new **Order** sort lets
+  you drag rows or move them with Alt+Up and Alt+Down, saved for All and for
+  each group. Flag a symbol with one of six colors from the row menu
+  (right-click or ⋯), then sort or filter by flag. Add named section dividers
+  between rows, and give any symbol a short note that shows in its tooltip.
+  All of it is kept in Backup.
+- **Watchlist sparklines:** each row shows the last month's daily closes, in
+  the list and in the table's new Trend column.
+- **Watchlist import and export:** export the current list as text (one symbol
+  per line) or CSV (symbol, flag, note), and import from pasted text or a
+  .txt/.csv file. Duplicates and invalid symbols are skipped and counted.
+- **Options T+0 curve:** the strategy payoff chart draws a dashed
+  **Today (T+0)** curve beside the at-expiry line: the theoretical profit or
+  loss if the price moved today, priced per leg with Black-Scholes from that
+  leg's implied volatility.
+- **Net Greeks and probability of profit:** the strategy summary shows net
+  Delta, Gamma, Theta per day and Vega per vol point for the whole position,
+  and the probability of profit at expiry (lognormal price from
+  at-the-money IV).
+- **Chart pattern history:** Chart patterns in Technicals lists patterns
+  newest first with when each formed, and collapses and expands like Signals,
+  with its count shown while collapsed and its state remembered.
+- **Backtest loading skeleton:** placeholder stats, equity curve and trade
+  rows appear while a long backtest runs or its candles load; quick runs do
+  not flash.
+- **Bottom panel animations:** Paper, Backtest, Replay and Practice slide open
+  and closed like the side panels. The system reduced-motion setting turns
+  this off.
+
+### Changed
+- **Alerts is an overlay:** Alerts opens over the app like Settings, with
+  Alerts, History and Delivery tabs, instead of in the bottom section. Its
+  button is a bell at the bottom left, next to Settings, and it left the panel
+  rail. The Alerts hotkey and the `alerts` command still open it.
+- **Roomier right dock:** Symbol and Market panels have more space between
+  their text and the dock edges.
+- **Themed buttons and color boxes:** buttons in the Indicators overlay, the
+  Pine editor and script settings, and every color box that opens the color
+  picker, now follow the theme with hover, press and focus states.
+
 ## [0.12.3] - 2026-12-02
 
 ### Added

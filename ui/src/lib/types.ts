@@ -19,7 +19,7 @@ export interface ChartLayout {
   range: string;
   interval: string;
 }
-export type WatchlistSortKey = "change" | "price" | "volume";
+export type WatchlistSortKey = "change" | "price" | "volume" | "manual" | "flag";
 export type WatchlistSortDir = "desc" | "asc";
 export type WatchlistView = "cards" | "heatmap" | "table";
 export interface WatchlistColumns {
@@ -70,6 +70,8 @@ export interface ScreenRow {
   score: number | null;
   bias: Bias | null;
   error: string | null;
+  patterns?: string[];
+  bars?: Candle[];
 }
 export interface ScreenFundamentals {
   symbol: string;
@@ -359,6 +361,7 @@ export interface Keybinds extends Record<MoreToolAction, string> {
   stats: string;
   ownership: string;
   screener: string;
+  portfolio: string;
   shortcuts: string;
 }
 
@@ -530,6 +533,9 @@ export interface HeatQuote {
   price: number;
   change_pct: number;
   market_cap: number;
+  volume?: number | null;
+  perf_1w?: number | null;
+  perf_1m?: number | null;
 }
 
 export interface Market {

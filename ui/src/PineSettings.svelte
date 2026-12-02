@@ -105,8 +105,8 @@
     <footer>
       <button type="button" class="link" onclick={() => { draft = {}; look = {}; }}>Reset to defaults</button>
       <span class="gap"></span>
-      <button type="button" onclick={onclose}>Cancel</button>
-      <button type="submit" class="ok">Ok</button>
+      <button type="button" class="btn" onclick={onclose}>Cancel</button>
+      <button type="submit" class="btn primary">Ok</button>
     </footer>
   </form>
   </div>
@@ -259,7 +259,6 @@
   input[type="color"] {
     width: 34px;
     height: 22px;
-    padding: 1px;
   }
   .wide,
   textarea {
@@ -292,10 +291,5 @@
   }
   .gap {
     flex: 1;
-  }
-  .ok {
-    background: var(--accent);
-    border-color: var(--accent);
-    color: white;
   }
 </style>

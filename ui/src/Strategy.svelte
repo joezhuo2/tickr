@@ -7,10 +7,13 @@
     analyze,
     cleanLegs,
     makeLeg,
+    netGreeks,
     payoffCurve,
     presetLegs,
     priceRange,
+    probabilityOfProfit,
     saveStrategy,
+    t0Curve,
     type Leg,
     type PresetId,
     type PriceMode,
@@ -34,6 +37,10 @@
   const H = 300;
   const PAD = { l: 62, r: 14, t: 16, b: 30 };
   const SLOT_COLORS = ["var(--ma-1)", "var(--ma-2)", "var(--ma-4)"];
+  const MODEL = "Black-Scholes from each leg's implied volatility (at-the-money IV when missing) and time to its expiry, 4% risk-free rate, no dividends.";
+  const GREEKS_TIP = `Net for the whole position: contracts × ${MULTIPLIER}, short legs negative, shares count as delta. Theta is per day, vega per 1 vol point. ${MODEL}`;
+  const POP_TIP = "Chance the position is profitable at the nearest expiry, assuming a lognormal price with at-the-money IV and a 4% risk-free drift, no dividends.";
+  const TODAY_TIP = `Theoretical profit and loss today if the price moved now. ${MODEL}`;
 
   let name = $state("");
   let preset = $state<{ ids: string; label: string } | null>(null);
@@ -45,6 +52,9 @@
   const available = $derived(new Map(PRESETS.map((p) => [p.id, presetLegs(p.id, chain, spot, mode) !== null])));
   const clean = $derived(cleanLegs(legs));
   const info = $derived(analyze(clean));
+  const market = $derived({ spot, chain, expiry: options.expiry });
+  const net0 = $derived(netGreeks(clean, market));
+  const pop = $derived(probabilityOfProfit(clean, market));
   const shown = $derived(saved.filter((s) => s.visible));
   const full = $derived(saved.length >= MAX_SAVED);
 
@@ -57,7 +67,8 @@
     ].filter((s) => s.legs.length > 0);
     if (sets.length === 0) return null;
     const curves = sets.map((s) => ({ ...s, points: payoffCurve(s.legs, range.lo, range.hi) }));
-    const values = [0, ...curves.flatMap((c) => c.points.map((p) => p.y))];
+    const today = clean.length ? t0Curve(clean, range.lo, range.hi, market) : null;
+    const values = [0, ...curves.flatMap((c) => c.points.map((p) => p.y)), ...(today ?? []).map((p) => p.y)];
     let lo = Math.min(...values);
     let hi = Math.max(...values);
     if (hi - lo < 1e-9) {
@@ -77,6 +88,7 @@
     const zero = sy(0);
     return {
       curves: curves.map((c) => ({ ...c, d: path(c.points) })),
+      today: today ? path(today) : null,
       area: current
         ? `${path(current.points)} L${sx(range.hi).toFixed(1)} ${zero.toFixed(1)} L${sx(range.lo).toFixed(1)} ${zero.toFixed(1)} Z`
         : null,
@@ -103,12 +115,13 @@
   const evensText = (list: number[]) => (list.length ? list.map((v) => num(v, 2)).join(", ") : "—");
   const legName = (l: Leg) =>
     l.kind === "stock" ? `Shares ×${MULTIPLIER}` : `${l.strike} ${l.kind === "call" ? "Call" : "Put"}`;
+  const greek = (v: number, digits: number) => `${v < 0 ? "−" : ""}${num(Math.abs(v), digits)}`;
   const net = (v: number) => ({ label: v > 0 ? "Net debit" : v < 0 ? "Net credit" : "Net cost", value: usd(Math.abs(v)) });
 
   function applyPreset(id: PresetId, label: string) {
     const made = presetLegs(id, chain, spot, mode);
     if (!made) return;
-    legs = made.map((l) => makeLeg(l));
+    legs = made.map((l) => makeLeg({ ...l, expiry: options.expiry }));
     preset = { ids: idKey(legs), label };
   }
 
@@ -124,7 +137,7 @@
   }
 
   function load(s: SavedStrategy) {
-    legs = s.legs.map((l) => makeLeg({ kind: l.kind, side: l.side, strike: l.strike, quantity: l.quantity, price: l.price }));
+    legs = s.legs.map((l) => makeLeg({ kind: l.kind, side: l.side, strike: l.strike, quantity: l.quantity, price: l.price, expiry: l.expiry, iv: l.iv }));
     preset = null;
   }
 
@@ -192,6 +205,28 @@
         <dt>Break-even</dt>
         <dd>{evensText(info.breakEvens)}</dd>
       </div>
+      <div>
+        <dt title={POP_TIP}>Prob. of profit</dt>
+        <dd>{pop == null ? "—" : `${num(pop * 100, 1)}%`}</dd>
+      </div>
+      {#if net0}
+        <div>
+          <dt title={GREEKS_TIP}>Delta</dt>
+          <dd>{greek(net0.delta, 2)}</dd>
+        </div>
+        <div>
+          <dt title={GREEKS_TIP}>Gamma</dt>
+          <dd>{greek(net0.gamma, 3)}</dd>
+        </div>
+        <div>
+          <dt title={GREEKS_TIP}>Theta /day</dt>
+          <dd class:up={net0.theta > 0} class:down={net0.theta < 0}>{usd(net0.theta)}</dd>
+        </div>
+        <div>
+          <dt title={GREEKS_TIP}>Vega /vol pt</dt>
+          <dd>{usd(net0.vega)}</dd>
+        </div>
+      {/if}
     </dl>
   {/if}
 
@@ -201,8 +236,11 @@
         {#each view.curves as c (c.key)}
           <span class="key"><i style="background: {c.color}"></i>{c.name}</span>
         {/each}
+        {#if view.today}
+          <span class="key" title={TODAY_TIP}><i class="dash"></i>Current today (T+0)</span>
+        {/if}
       </figcaption>
-      <svg viewBox="0 0 {W} {H}" role="img" aria-label="Profit and loss at expiration by underlying price">
+      <svg viewBox="0 0 {W} {H}" role="img" aria-label="Profit and loss at expiration and today by underlying price">
         <defs>
           <clipPath id="payoff-gain"><rect x={PAD.l} y={view.top} width={view.iw} height={Math.max(0, view.zero - view.top)} /></clipPath>
           <clipPath id="payoff-loss"><rect x={PAD.l} y={view.zero} width={view.iw} height={Math.max(0, view.bottom - view.zero)} /></clipPath>
@@ -231,6 +269,9 @@
         {#each view.curves as c (c.key)}
           <path class="line" d={c.d} stroke={c.color}><title>{c.name}</title></path>
         {/each}
+        {#if view.today}
+          <path class="line today" d={view.today}><title>Current today (T+0)</title></path>
+        {/if}
         {#each view.evens as e (e.v)}
           <circle class="even" cx={e.at} cy={view.zero} r="4"><title>Break-even {num(e.v, 2)}</title></circle>
         {/each}
@@ -455,6 +496,19 @@
     stroke-width: 2;
     stroke-linejoin: round;
     stroke-linecap: round;
+  }
+  .today {
+    stroke: var(--text);
+    stroke-width: 1.5;
+    stroke-dasharray: 5 4;
+    opacity: 0.8;
+  }
+  .key i.dash {
+    width: 12px;
+    height: 0;
+    border-radius: 0;
+    border-top: 2px dashed var(--text);
+    opacity: 0.8;
   }
   .even {
     fill: var(--bg);

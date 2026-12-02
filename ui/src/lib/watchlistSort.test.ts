@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { byGain } from "./format";
 import { DEFAULT_WATCHLIST_SORT, nextSort, sortSymbols } from "./watchlistSort";
+import type { WatchlistSortKey } from "./types";
 
 const rows: Record<string, { price?: number; change?: number | null; volume?: number | null }> = {
   A: { price: 10, change: 1.5, volume: 500 },
@@ -9,7 +10,7 @@ const rows: Record<string, { price?: number; change?: number | null; volume?: nu
   D: { price: 50, change: 4, volume: 900 },
   E: { price: 1, change: 0, volume: 100 },
 };
-const value = (s: string, key: "price" | "change" | "volume") => rows[s][key];
+const value = (s: string, key: WatchlistSortKey) => (rows[s] as Record<string, number | null | undefined>)[key];
 const symbols = ["A", "B", "C", "D", "E"];
 
 describe("sortSymbols", () => {
@@ -48,5 +49,8 @@ describe("nextSort", () => {
     const once = nextSort({ key: "price", dir: "desc" }, "price");
     expect(once).toEqual({ key: "price", dir: "asc" });
     expect(nextSort(once, "price")).toEqual({ key: "price", dir: "desc" });
+  });
+  it("keeps the manual order without a direction flip", () => {
+    expect(nextSort({ key: "manual", dir: "desc" }, "manual")).toEqual({ key: "manual", dir: "desc" });
   });
 });

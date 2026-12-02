@@ -8,7 +8,7 @@ export interface Greeks {
   vega: number;
 }
 
-function cdf(x: number): number {
+export function cdf(x: number): number {
   const t = 1 / (1 + 0.2316419 * Math.abs(x));
   const d = 0.3989422804014327 * Math.exp((-x * x) / 2);
   const p = d * t * (0.31938153 + t * (-0.356563782 + t * (1.781477937 + t * (-1.821255978 + t * 1.330274429))));
@@ -34,4 +34,14 @@ export function greeks(kind: "call" | "put", spot: number | null, strike: number
     theta: theta / 365,
     vega: (spot * pdf * root) / 100,
   };
+}
+
+export function bsPrice(kind: "call" | "put", spot: number, strike: number, years: number, iv: number, rate = RISK_FREE): number {
+  if (!(spot > 0)) return kind === "put" ? strike * Math.exp(-rate * Math.max(0, years)) : 0;
+  if (!(years > 0) || !(iv > 0) || !(strike > 0)) return Math.max(kind === "call" ? spot - strike : strike - spot, 0);
+  const root = Math.sqrt(years);
+  const d1 = (Math.log(spot / strike) + (rate + (iv * iv) / 2) * years) / (iv * root);
+  const d2 = d1 - iv * root;
+  const disc = strike * Math.exp(-rate * years);
+  return kind === "call" ? spot * cdf(d1) - disc * cdf(d2) : disc * cdf(-d2) - spot * cdf(-d1);
 }

@@ -9,6 +9,7 @@ pub mod barcache;
 pub mod barimport;
 pub mod broker;
 pub mod alerts;
+pub mod alert_center;
 pub mod alert_events;
 pub mod alert_tray;
 pub mod econ_alerts;
@@ -40,6 +41,7 @@ pub mod paper;
 pub mod paper_journal;
 pub mod assist;
 pub mod poller;
+pub mod portfolio;
 pub mod practice;
 pub mod quote;
 pub mod quickquote;
@@ -52,7 +54,9 @@ pub mod state;
 pub mod ticker;
 pub mod tray;
 pub mod trayicon;
+pub mod universe;
 pub mod updater;
+pub mod watchmeta;
 pub mod window;
 
 use std::sync::Arc;
@@ -139,6 +143,15 @@ pub fn run() {
             commands::set_interval,
             commands::set_drawings,
             commands::send_notification,
+            alert_center::get_alert_center,
+            alert_center::set_alert_sound,
+            alert_center::clear_alert_history,
+            alert_center::add_webhook,
+            alert_center::delete_webhook,
+            alert_center::test_webhook,
+            alert_center::add_group_alert,
+            alert_center::set_group_alert_enabled,
+            alert_center::delete_group_alert,
             commands::get_older,
             commands::get_dividends,
             commands::clear_bar_cache,
@@ -196,9 +209,12 @@ pub fn run() {
             commands::set_watchlist_sort,
             commands::set_watchlist_view,
             commands::set_watchlist_columns,
+            watchmeta::get_watch_meta,
+            watchmeta::set_watch_meta,
             commands::get_watch_quotes,
             commands::get_screener_data,
             commands::get_sp500_symbols,
+            universe::get_universe_symbols,
             commands::get_screener_fundamentals,
             commands::set_screen_columns,
             commands::get_iv_ranks,
@@ -239,6 +255,8 @@ pub fn run() {
             backup::set_backup_schedule,
             backup::run_backup_now,
             backup::set_backup_local,
+            portfolio::get_portfolio,
+            portfolio::set_portfolio,
             stream::chart_quote,
             chartwin::set_chart_view,
         ])

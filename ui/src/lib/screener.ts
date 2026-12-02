@@ -1,4 +1,5 @@
 import { num, signed } from "./format";
+import { CHART_PATTERN_INFO, CHART_PATTERN_KINDS, PATTERN_INFO, PATTERN_KINDS } from "./patternInfo";
 import type { SavedScreen, ScreenFundamentals, ScreenItem, ScreenOp, ScreenRow, ScreenRule } from "./types";
 
 export const SMA_LENGTHS = [20, 50, 200];
@@ -21,6 +22,17 @@ export const SECTORS = [
   "Utilities",
 ];
 
+export interface Choice {
+  value: string;
+  label: string;
+}
+
+export const PATTERN_CHOICES: Choice[] = [
+  ...PATTERN_KINDS.map((k) => ({ value: k, label: PATTERN_INFO[k].name })),
+  ...CHART_PATTERN_KINDS.map((k) => ({ value: k, label: CHART_PATTERN_INFO[k].name })),
+];
+const SECTOR_CHOICES: Choice[] = SECTORS.map((s) => ({ value: s, label: s }));
+
 export type FieldGroup = "Price & volume" | "Performance" | "Technical" | "Fundamentals";
 export const FIELD_GROUPS: FieldGroup[] = ["Price & volume", "Performance", "Technical", "Fundamentals"];
 
@@ -34,7 +46,8 @@ export interface FieldDef {
   signed?: boolean;
   text?: boolean;
   fund?: boolean;
-  get: (r: ScreenItem) => number | string | null | undefined;
+  options?: Choice[];
+  get: (r: ScreenItem) => number | string | string[] | null | undefined;
 }
 
 function vsSma(length: number): (r: ScreenItem) => number | null {
@@ -73,6 +86,7 @@ export const FIELDS: FieldDef[] = [
   { key: "rsi", label: `RSI ${RSI_LENGTH}`, group: "Technical", unit: "", digits: 0, start: 30, get: (r) => r.rsi },
   ...SMA_LENGTHS.map((n) => pct(`vs_sma${n}`, `Price vs SMA ${n} %`, "Technical", vsSma(n))),
   { key: "macd_hist", label: "MACD histogram", group: "Technical", unit: "", digits: 2, start: 0, signed: true, get: (r) => r.macd_hist },
+  { key: "pattern", label: "Pattern", group: "Technical", unit: "", digits: 0, start: 0, text: true, options: PATTERN_CHOICES, get: (r) => r.patterns ?? [] },
   { key: "market_cap", label: "Market cap (B)", group: "Fundamentals", unit: "B", digits: 1, start: 10, fund: true, get: (r) => (r.market_cap == null ? null : r.market_cap / 1e9) },
   { key: "pe", label: "P/E", group: "Fundamentals", unit: "", digits: 1, start: 20, fund: true, get: (r) => r.pe },
   { key: "eps", label: "EPS", group: "Fundamentals", unit: "", digits: 2, start: 0, fund: true, get: (r) => r.eps },
@@ -80,7 +94,7 @@ export const FIELDS: FieldDef[] = [
   { key: "revenue_growth", label: "Revenue growth %", group: "Fundamentals", unit: "%", digits: 1, start: 10, signed: true, fund: true, get: (r) => r.revenue_growth },
   { key: "profit_margin", label: "Profit margin %", group: "Fundamentals", unit: "%", digits: 1, start: 10, signed: true, fund: true, get: (r) => r.profit_margin },
   { key: "beta", label: "Beta", group: "Fundamentals", unit: "", digits: 2, start: 1, fund: true, get: (r) => r.beta },
-  { key: "sector", label: "Sector", group: "Fundamentals", unit: "", digits: 0, start: 0, text: true, fund: true, get: (r) => r.sector },
+  { key: "sector", label: "Sector", group: "Fundamentals", unit: "", digits: 0, start: 0, text: true, fund: true, options: SECTOR_CHOICES, get: (r) => r.sector },
 ];
 
 export const DEFAULT_COLUMNS = ["price", "change", "rsi"];
@@ -108,6 +122,7 @@ export function mergeItems(rows: ScreenRow[], funds: Map<string, ScreenFundament
 
 export function formatField(def: FieldDef, item: ScreenItem): string {
   const v = def.get(item);
+  if (Array.isArray(v)) return v.length ? v.map((k) => def.options?.find((o) => o.value === k)?.label ?? k).join(", ") : "—";
   if (v == null || (typeof v === "number" && !Number.isFinite(v))) return "—";
   if (typeof v === "string") return v;
   return `${def.signed ? signed(v, def.digits) : num(v, def.digits)}${def.unit}`;
@@ -164,6 +179,7 @@ export function matchesRule(row: ScreenItem, rule: ScreenRule): boolean {
   if (!def) return false;
   const actual = def.get(row);
   if (def.text) {
+    if (Array.isArray(actual)) return (r.values ?? []).some((v) => actual.includes(v));
     if (typeof actual !== "string") return false;
     const key = actual.toLowerCase();
     return (r.values ?? []).some((v) => v.toLowerCase() === key);
@@ -186,7 +202,10 @@ export type SortDir = "asc" | "desc";
 export function sortItems<T extends ScreenItem>(items: T[], key: string | null, dir: SortDir): T[] {
   if (!key) return items;
   const def = fieldOf(key);
-  const read = (r: T) => (key === "symbol" ? r.symbol : def?.get(r));
+  const read = (r: T) => {
+    const v = key === "symbol" ? r.symbol : def?.get(r);
+    return Array.isArray(v) ? (v.length ? v.join(", ") : null) : v;
+  };
   const sign = dir === "asc" ? 1 : -1;
   const known = (v: unknown): v is number | string => typeof v === "string" || finite(v);
   return [...items].sort((a, b) => {

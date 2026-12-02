@@ -57,6 +57,8 @@ describe("parseScreen", () => {
     expect(err(parseScreen('{"rules":[{"kind":"price","op":"above","value":10,"script":"x"}]}'))).toMatch(/unknown field "script"/);
     expect(err(parseScreen('{"rules":[{"kind":"price","op":"above","value":10,"value2":20}]}'))).toMatch(/second value/);
     expect(err(parseScreen('{"rules":[{"kind":"sector","op":"is","values":["Mars"]}]}'))).toMatch(/unknown sector/);
+    expect(ok(parseScreen('{"rules":[{"kind":"pattern","op":"any","values":["Hammer","double_bottom"]}]}'))).toEqual([{ kind: "pattern", op: "any", value: 0, values: ["hammer", "double_bottom"] }]);
+    expect(err(parseScreen('{"rules":[{"kind":"pattern","op":"is","values":["moon"]}]}'))).toMatch(/unknown pattern/);
     expect(err(parseScreen('{"rules":[{"kind":"sector","op":"is","values":["Energy","Utilities"]}]}'))).toMatch(/not a valid rule/);
     expect(err(parseScreen('{"rules":[],"extra":1}'))).toMatch(/unknown field "extra"/);
     expect(err(parseScreen('{"rules":[]}'))).toMatch(/could not express/);

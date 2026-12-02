@@ -12,7 +12,7 @@
   import { getCurrentWindow } from "@tauri-apps/api/window";
   import { onMount, tick, untrack } from "svelte";
   import Analysts from "./Analysts.svelte";
-  import Alerts from "./Alerts.svelte";
+  import AlertsOverlay from "./AlertsOverlay.svelte";
   import ChartView from "./Chart.svelte";
   import ChartSkeleton from "./ChartSkeleton.svelte";
   import EarningsView from "./Earnings.svelte";
@@ -116,6 +116,7 @@
   import * as Practice from "./lib/practice";
   import * as Quiz from "./lib/quiz";
   import PaperView from "./Paper.svelte";
+  import PortfolioView from "./Portfolio.svelte";
   import * as Paper from "./lib/paper";
   import { brokerAvailable } from "./lib/broker";
   import BacktestView from "./Backtest.svelte";
@@ -132,7 +133,7 @@
   import { refreshOutcome, type RefreshView } from "./lib/refresh";
   import { nextOffsetChange } from "./lib/quiet";
   import { chartNote, chartSegment, chartTime, classifyChart, classifyQuote, delayLabel, localOffset, quoteNote, quoteSegment, quoteStatus, quoteTime, sourceName } from "./lib/freshness";
-  import { paneIn, sideIn } from "./lib/motion";
+  import { expand, paneIn, sideIn } from "./lib/motion";
   import { displayOffset, isIntraday } from "./lib/session";
   import { emptyHistory, goBack, goForward, previous, pushRecent, visit, type History, type Move } from "./lib/history";
   import { DEFAULT_EVENT_FILTER, localDay, weekRange, type EventsTab } from "./lib/calendar";
@@ -339,6 +340,7 @@
   let refreshStatus = $state<ReturnType<typeof refreshOutcome> | null>(null);
   let watchlistView: Watchlist | undefined = $state();
   let ownershipView: OwnershipView | undefined = $state();
+  let portfolioView: PortfolioView | undefined = $state();
   let eventsView: EventsView | undefined = $state();
   let chartView: ChartView | undefined = $state();
   let finishQuote: ((error?: string) => void) | undefined;
@@ -1913,6 +1915,7 @@
       case "options": panelDone = loadOptions(options?.expiry ?? undefined, true); break;
       case "ownership": panelDone = Promise.resolve(ownershipView?.refresh()); break;
       case "watchlist": panelDone = watchlistView?.refresh() ?? Promise.resolve(); break;
+      case "portfolio": panelDone = portfolioView?.refresh() ?? Promise.resolve(); break;
       default: panelDone = chartDone;
     }
     const panelError = (await Promise.all([panelDone, quoteDone, chartDone]))[0];
@@ -2012,7 +2015,7 @@
     else if (syncHover?.source === source) syncHover = null;
   }
 
-  const DOCKABLE = new Set(["technicals", "watchlist", "analysts", "earnings", "stats", "market", "events", "options", "ownership", "news"]);
+  const DOCKABLE = new Set(["technicals", "watchlist", "analysts", "earnings", "stats", "market", "events", "options", "ownership", "news", "portfolio"]);
   const DOCK_MIN = 280;
 
   function stored(key: string): string | null {
@@ -2062,11 +2065,11 @@
     events: toggleEvents,
     screener: () => (view === "watchlist" ? flip("watchlist") : void openPanel("screener")),
     watchlist: toggleWatchRail,
+    portfolio: () => flip("portfolio"),
     paper: () => flip("paper"),
     backtest: () => flip("backtest"),
     replay: toggleReplay,
     practice: togglePractice,
-    alerts: () => (alertsOpen = !alertsOpen),
   };
 
   function railOn(id: RailId): boolean {
@@ -2074,7 +2077,6 @@
     if (id === "watchlist") return watchShown;
     if (id === "replay") return !!replay && !practice;
     if (id === "practice") return !!practice || practiceOpen;
-    if (id === "alerts") return alertsOpen;
     return view === id;
   }
 
@@ -2082,7 +2084,7 @@
     if (id === "technicals" || id === "practice") return false;
     if (id === "paper" || id === "watchlist") return !!practice;
     if (id === "replay") return !!practice || (!replay && !canStartReplay);
-    if (id === "screener" || id === "alerts") return !!replay || !!practice;
+    if (id === "screener") return !!replay || !!practice;
     return !!replay;
   }
 
@@ -2160,7 +2162,7 @@
   }
 
   const CHART_VIEWS: RefreshView[] = ["chart", "technicals", "paper", "backtest"];
-  const REPLAY_BLOCKED: Panel[] = ["news", "options", "ownership", "market", "events", "analysts", "earnings", "stats", "backtest"];
+  const REPLAY_BLOCKED: Panel[] = ["news", "options", "ownership", "market", "events", "analysts", "earnings", "stats", "backtest", "portfolio"];
 
   async function openPanel(panel: Panel): Promise<string | null> {
     if (practice) return "Exit practice first";
@@ -2639,6 +2641,7 @@
       case "stats":
       case "ownership":
       case "screener":
+      case "portfolio":
         if (e.repeat) break;
         if (view === action) view = "chart";
         else void openPanel(action);
@@ -2935,7 +2938,7 @@
                 }}
               />
             {:else if view === "watchlist"}
-              <Watchlist bind:this={watchlistView} screenKey={keybinds.screener} {refreshMode} symbols={watchlist} {groups} current={symbol} sort={watchlistSort} view={watchlistLayout} columns={watchlistColumns} {screens} {screenColumns} bind:tab={groupTab} onopen={openWatched} onstar={toggleWatched} ongroups={saveGroups} onsort={saveSort} onview={saveWatchlistLayout} oncolumns={saveWatchlistColumns} onsavescreen={saveScreen} ondeletescreen={deleteScreen} onscreencolumns={saveScreenColumns} />
+              <Watchlist bind:this={watchlistView} screenKey={keybinds.screener} {refreshMode} symbols={watchlist} {groups} current={symbol} sort={watchlistSort} view={watchlistLayout} columns={watchlistColumns} {screens} {screenColumns} bind:tab={groupTab} onopen={openWatched} onstar={toggleWatched} onwatchlist={saveWatchlist} ongroups={saveGroups} onsort={saveSort} onview={saveWatchlistLayout} oncolumns={saveWatchlistColumns} onsavescreen={saveScreen} ondeletescreen={deleteScreen} onscreencolumns={saveScreenColumns} />
             {:else if view === "analysts" && isDerivativeMarket(symbol)}
               <NotAvailable {symbol} what="Analyst ratings" />
             {:else if view === "earnings" && isDerivativeMarket(symbol)}
@@ -2987,6 +2990,8 @@
               <OptionsView {symbol} {options} error={optionsError} onretry={() => loadOptions(options?.expiry ?? undefined)} onexpiry={loadOptions} bind:side={optionsSide} />
             {:else if view === "ownership"}
               <OwnershipView bind:this={ownershipView} {symbol} />
+            {:else if view === "portfolio"}
+              <PortfolioView bind:this={portfolioView} {refreshMode} onopen={openWatched} />
             {:else if view === "news"}
               <News {symbol} {groups} bind:scope={newsScope} articles={news} {feed}
                 emptyScope={feedSymbols.length === 0} error={newsScope === "symbol" ? newsError : feedError}
@@ -3117,6 +3122,7 @@
             </div>
             <div class="drawer">
             {#if replay && replayBars.length}
+              <div class="below bar" transition:expand>
               <ReplayBar
                 practice={!!practice}
                 state={replay}
@@ -3133,8 +3139,10 @@
                 onspeed={(speed) => replayUpdate((s) => Replay.setSpeed(s, speed))}
                 onexit={exitReplay}
               />
+              </div>
             {/if}
             {#if practice || practiceOpen}
+              <div class="below bar" transition:expand>
               <PracticeView
                 setup={practiceSetup}
                 {groups}
@@ -3174,9 +3182,10 @@
                 ondelete={deletePracticeRun}
                 onannotate={annotatePracticeRun}
               />
+              </div>
             {/if}
-            {#if !alertsOpen && view === "paper"}
-              <div class="below">
+            {#if view === "paper"}
+              <div class="below" transition:expand>
               {#if paperAccount}
                 <PaperView
                   account={paperAccount}
@@ -3203,18 +3212,9 @@
                 <div class="msg">{paperError ?? "Loading the simulated account…"}</div>
               {/if}
               </div>
-            {:else if !alertsOpen && view === "backtest"}
-              <div class="below">
+            {:else if view === "backtest"}
+              <div class="below" transition:expand>
               <BacktestView report={backtestReport} candles={backtestCandles} busy={backtestBusy} error={backtestOut.error ?? backtestNote} ctx={pineContext} clock={mainChart ? clockFor(mainChart.meta) : undefined} currency={mainChart?.meta.currency ?? "USD"} when={chartWhen} symbol={mainChart?.meta.symbol ?? symbol} {watchlist} loadBars={backtestBarsFor} onrun={(run) => { backtestBars = null; backtestRun = run; }} />
-              </div>
-            {/if}
-            {#if alertsOpen}
-              <div class="drawer-alerts" role="region" aria-label="Alerts">
-                <header>
-                  <h2>Alerts</h2>
-                  <button class="close" aria-label="Close alerts" title={keyTip("Close alerts", keybinds.alerts)} onclick={() => (alertsOpen = false)}>×</button>
-                </header>
-                <Alerts {symbol} {quote} {alerts} blocked={csv ? `Price alerts need live data; ${symbol} is an imported CSV.` : pair ? `Price alerts need one real symbol; ${symbol} is a spread or ratio.` : null} onchange={(next) => (alerts = next)} onopen={(s) => { alertsOpen = false; openWatched(s); }} interval={chart?.interval ?? ""} drawings={drawings[symbol.toUpperCase()] ?? []} onnote={(id) => { alertsOpen = false; view = "chart"; void tick().then(() => chartView?.showNote(id)); }} />
               </div>
             {/if}
             </div>
@@ -3228,7 +3228,7 @@
               <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 5l7 7-7 7" /></svg>
             </button>
           </header>
-          <Watchlist bind:this={watchlistView} {refreshMode} symbols={watchlist} {groups} current={symbol} sort={watchlistSort} view={watchlistLayout} columns={watchlistColumns} {screens} {screenColumns} bind:tab={groupTab} onopen={(s) => { if (s !== symbol) void pickSymbol(s); }} onstar={toggleWatched} ongroups={saveGroups} onsort={saveSort} onview={saveWatchlistLayout} oncolumns={saveWatchlistColumns} onsavescreen={saveScreen} ondeletescreen={deleteScreen} onscreencolumns={saveScreenColumns} />
+          <Watchlist bind:this={watchlistView} {refreshMode} symbols={watchlist} {groups} current={symbol} sort={watchlistSort} view={watchlistLayout} columns={watchlistColumns} {screens} {screenColumns} bind:tab={groupTab} onopen={(s) => { if (s !== symbol) void pickSymbol(s); }} onstar={toggleWatched} onwatchlist={saveWatchlist} ongroups={saveGroups} onsort={saveSort} onview={saveWatchlistLayout} oncolumns={saveWatchlistColumns} onsavescreen={saveScreen} ondeletescreen={deleteScreen} onscreencolumns={saveScreenColumns} />
         </aside>
       {/if}
       <PanelRail groups={railGroups} onpick={(id) => RAIL_PICK[id]()} />
@@ -3243,6 +3243,9 @@
       {delayText}
       settingsOn={settingsOpen}
       onsettings={() => (settingsOpen = !settingsOpen)}
+      alertsOn={alertsOpen}
+      alertsTitle={keyTip("Alerts", keybinds.alerts)}
+      onalerts={replay || practice ? undefined : () => (alertsOpen = !alertsOpen)}
       {refreshing}
       {refreshStatus}
       onrefresh={refresh}
@@ -3250,6 +3253,9 @@
     {#if shortcutsOpen}<ShortcutSheet {keybinds} onclose={() => (shortcutsOpen = false)} />{/if}
     {#if settingsOpen}
       <Settings bind:custom bind:theme bind:textSize bind:palette bind:refreshMode extended={chartExtended} shade={shadeSessions} timeZone={chartTimeZone} onextended={saveChartExtended} onshade={saveShadeSessions} ontimezone={saveChartTimeZone} bind:hotkey bind:error={hotkeyError} {defaultHotkey} bind:keybinds bind:dots {indicators} onindicators={saveIndicators} jump={settingsJump} ontour={() => { settingsOpen = false; settingsJump = null; tourOpen = true; }} onclose={() => { settingsOpen = false; settingsJump = null; }} />
+    {/if}
+    {#if alertsOpen}
+      <AlertsOverlay {symbol} {quote} {alerts} {groups} closeTitle={keyTip("Close alerts", keybinds.alerts)} onclose={() => (alertsOpen = false)} blocked={csv ? `Price alerts need live data; ${symbol} is an imported CSV.` : pair ? `Price alerts need one real symbol; ${symbol} is a spread or ratio.` : null} onchange={(next) => (alerts = next)} onopen={(s) => { alertsOpen = false; openWatched(s); }} interval={chart?.interval ?? ""} drawings={drawings[symbol.toUpperCase()] ?? []} onnote={(id) => { alertsOpen = false; view = "chart"; void tick().then(() => chartView?.showNote(id)); }} />
     {/if}
     {#if indicatorsPanel.open}
       <Indicators config={indicators ?? null} presets={indicatorPresets} onsave={saveIndicators} onsavepreset={savePreset} ondeletepreset={deletePreset} onrenamepreset={renamePreset} onclose={() => (indicatorsPanel.open = false)} />
@@ -3369,9 +3375,19 @@
     stroke-linecap: round;
     stroke-linejoin: round;
   }
-  .below,
   .drawer {
     display: contents;
+  }
+  .below {
+    flex: 0 1 auto;
+    min-height: 0;
+    max-height: 56%;
+    display: flex;
+    flex-direction: column;
+  }
+  .below.bar {
+    flex: none;
+    max-height: none;
   }
   .dock-grip {
     flex: none;
@@ -3381,27 +3397,15 @@
     cursor: col-resize;
     touch-action: none;
   }
-  .drawer-alerts {
-    flex: 0 1 auto;
-    max-height: 56%;
-    min-height: 160px;
-    display: flex;
-    flex-direction: column;
-    border-top: 1px solid var(--faint);
-    padding-top: 8px;
-  }
-  .drawer-alerts header,
   .watch-rail header {
     display: flex;
     align-items: center;
     justify-content: space-between;
   }
-  .drawer-alerts h2,
   .watch-rail h2 {
     margin: 0;
     font-size: 13px;
   }
-  .drawer-alerts .close,
   .watch-rail .close {
     border: 0;
     background: none;
@@ -3410,7 +3414,6 @@
     color: var(--muted);
     cursor: pointer;
   }
-  .drawer-alerts .close:hover,
   .watch-rail .close:hover {
     color: var(--text);
   }
@@ -3431,7 +3434,7 @@
   }
   aside.watch-rail :global(.grid) {
     grid-template-columns: minmax(0, 1fr);
-    grid-auto-rows: 64px;
+    --row-h: 64px;
   }
   aside.watch-rail :global(.sort) {
     flex-wrap: wrap;
@@ -3477,6 +3480,7 @@
     display: flex;
     flex-direction: column;
     overflow: hidden;
+    padding: 0 8px;
   }
   @media (max-width: 860px) {
     .chart-col.docked,

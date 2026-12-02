@@ -133,6 +133,8 @@ pub enum WatchlistSortKey {
     Change,
     Price,
     Volume,
+    Manual,
+    Flag,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, Default)]
@@ -471,6 +473,7 @@ pub struct Keybinds {
     pub stats: String,
     pub ownership: String,
     pub screener: String,
+    pub portfolio: String,
     pub shortcuts: String,
 }
 
@@ -582,6 +585,7 @@ impl Default for Keybinds {
             stats: "F2".into(),
             ownership: String::new(),
             screener: String::new(),
+            portfolio: String::new(),
             shortcuts: "?".into(),
         }
     }
@@ -785,6 +789,7 @@ pub struct Settings {
     pub watchlist_columns: WatchlistColumns,
     pub screens: Vec<SavedScreen>,
     pub screen_columns: Vec<String>,
+    pub watch_meta: crate::watchmeta::WatchMeta,
     pub event_filter: EventFilter,
     /// Look for new releases in the background.
     pub auto_update: bool,
@@ -797,6 +802,7 @@ pub struct Settings {
     pub alerts: Vec<crate::alerts::PriceAlert>,
     pub quiet: crate::notify::Quiet,
     pub alert_mode: crate::alert_tray::AlertMode,
+    pub alert_center: crate::alert_center::AlertCenter,
     /// Most recently viewed symbols, newest first.
     pub recent_symbols: Vec<String>,
     pub recent_intervals: Vec<String>,
@@ -809,6 +815,7 @@ pub struct Settings {
     pub mini_ticker_geometry: Option<Geometry>,
     pub backup_schedule: crate::backup::Schedule,
     pub paper_alpaca: bool,
+    pub portfolio: Vec<crate::portfolio::Lot>,
     pub chart_windows: Vec<crate::chartwin::ChartWindow>,
 }
 
@@ -868,6 +875,7 @@ impl Default for Settings {
             watchlist_columns: WatchlistColumns::default(),
             screens: Vec::new(),
             screen_columns: Vec::new(),
+            watch_meta: Default::default(),
             event_filter: EventFilter::default(),
             auto_update: true,
             keybinds: Keybinds::default(),
@@ -877,6 +885,7 @@ impl Default for Settings {
             alerts: Vec::new(),
             quiet: crate::notify::Quiet::default(),
             alert_mode: crate::alert_tray::AlertMode::default(),
+            alert_center: crate::alert_center::AlertCenter::default(),
             recent_symbols: Vec::new(),
             recent_intervals: Vec::new(),
             save_crash_reports: false,
@@ -887,6 +896,7 @@ impl Default for Settings {
             mini_ticker_geometry: None,
             backup_schedule: crate::backup::Schedule::default(),
             paper_alpaca: false,
+            portfolio: Vec::new(),
             chart_windows: Vec::new(),
         }
     }

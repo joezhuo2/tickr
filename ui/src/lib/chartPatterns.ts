@@ -307,3 +307,7 @@ export function detectChartPatterns(candles: readonly Candle[], kinds: readonly 
   }
   return kept.sort((a, b) => a.start - b.start || a.end - b.end);
 }
+
+export function patternHistory(patterns: readonly ChartPattern[]): ChartPattern[] {
+  return [...patterns].sort((a, b) => b.end - a.end || b.start - a.start);
+}

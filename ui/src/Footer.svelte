@@ -13,6 +13,9 @@
     delayText,
     settingsOn,
     onsettings,
+    alertsOn = false,
+    alertsTitle = "Alerts",
+    onalerts,
     refreshing,
     refreshStatus,
     onrefresh,
@@ -27,6 +30,9 @@
     delayText: string | null;
     settingsOn: boolean;
     onsettings: () => void;
+    alertsOn?: boolean;
+    alertsTitle?: string;
+    onalerts?: () => void;
     refreshing: boolean;
     refreshStatus: { text: string; error: boolean } | null;
     onrefresh: () => void;
@@ -46,6 +52,9 @@
         d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"
       />
     </svg>
+  </button>
+  <button class="gear bell" class:on={alertsOn} aria-pressed={alertsOn} title={alertsTitle} aria-label="Alerts" disabled={!onalerts} onclick={() => onalerts?.()}>
+    <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 16V11a6 6 0 0 1 12 0v5l1.5 2h-15zM10 20.5a2 2 0 0 0 4 0" /></svg>
   </button>
   <button class="link credit" onclick={() => invoke("open_logo_credit").catch(console.warn)}>Logos by Elbstream</button>
   {#if error}<span class="error" title={error}>{error}</span>{/if}
@@ -90,8 +99,12 @@
     background: var(--bg);
     color: var(--text);
   }
-  .gear.on svg {
+  .gear.on:not(.bell) svg {
     transform: rotate(45deg);
+  }
+  .bell:disabled {
+    opacity: 0.4;
+    cursor: default;
   }
   .gear svg {
     width: 100%;

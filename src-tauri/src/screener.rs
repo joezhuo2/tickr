@@ -4,6 +4,7 @@ use std::sync::{Arc, Mutex};
 use serde::Serialize;
 use tokio::sync::Semaphore;
 
+use crate::analysis::patterns::{Pattern, PatternKind};
 use crate::analysis::{indicators, Bias, RSI_LEN};
 use crate::fundamentals::Fundamentals;
 use crate::quote::Candle;
@@ -20,6 +21,26 @@ const BASE_SLACK: i64 = 4 * DAY;
 const MACD: (usize, usize, usize) = (12, 26, 9);
 const ATR_LEN: usize = 14;
 const RVOL_LEN: usize = 20;
+const INTRADAY: [(&str, &str); 3] = [("5m", "5d"), ("15m", "1mo"), ("1h", "3mo")];
+const PATTERN_BARS: usize = 150;
+const RECENT_PATTERN: usize = 3;
+
+pub fn timeframe(interval: &str) -> Option<(&'static str, &'static str)> {
+    if interval == INTERVAL {
+        return Some((INTERVAL, RANGE));
+    }
+    INTRADAY.iter().find(|(i, _)| *i == interval).copied()
+}
+
+pub fn recent_patterns(patterns: &[Pattern], bars: usize) -> Vec<PatternKind> {
+    let mut out: Vec<PatternKind> = Vec::new();
+    for p in patterns.iter().filter(|p| p.end + RECENT_PATTERN >= bars) {
+        if !out.contains(&p.kind) {
+            out.push(p.kind);
+        }
+    }
+    out
+}
 
 #[derive(Debug, Clone, Default, PartialEq, Serialize)]
 pub struct ScreenRow {
@@ -48,6 +69,10 @@ pub struct ScreenRow {
     #[serde(skip)]
     pub rv_range: Option<(f64, f64)>,
     pub error: Option<String>,
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub patterns: Vec<PatternKind>,
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub bars: Vec<Candle>,
 }
 
 fn base_back(candles: &[Candle], days: i64) -> Option<&Candle> {
@@ -106,6 +131,8 @@ impl ScreenRow {
             bias: None,
             rv_range: crate::ivrank::rv_range(&closes),
             error: None,
+            patterns: Vec::new(),
+            bars: candles[candles.len().saturating_sub(PATTERN_BARS)..].to_vec(),
         }
     }
 }
@@ -251,6 +278,44 @@ mod tests {
         close(row.gap_pct, 1.0 / 498.0 * 100.0);
         assert!(row.atr_pct.unwrap() > 0.0);
         assert!(row.macd_hist.is_some());
+    }
+
+    #[test]
+    fn timeframes_map_intervals_to_ranges() {
+        assert_eq!(timeframe("1d"), Some(("1d", "1y")));
+        assert_eq!(timeframe("5m"), Some(("5m", "5d")));
+        assert_eq!(timeframe("15m"), Some(("15m", "1mo")));
+        assert_eq!(timeframe("1h"), Some(("1h", "3mo")));
+        assert_eq!(timeframe("1m"), None);
+        assert_eq!(timeframe(""), None);
+    }
+
+    #[test]
+    fn recent_patterns_keep_unique_kinds_near_the_last_bar() {
+        use crate::analysis::{patterns::Trend, Direction};
+        let p = |kind: PatternKind, end: usize| Pattern {
+            kind,
+            name: "",
+            direction: Direction::Bullish,
+            start: end,
+            end,
+            t: 0,
+            trend: Trend::Down,
+            context_ok: true,
+            strength: 1.0,
+            limited: false,
+        };
+        let found = [p(PatternKind::Doji, 10), p(PatternKind::Hammer, 97), p(PatternKind::Doji, 99), p(PatternKind::Hammer, 98)];
+        assert_eq!(recent_patterns(&found, 100), [PatternKind::Hammer, PatternKind::Doji]);
+        assert!(recent_patterns(&found[..1], 100).is_empty());
+    }
+
+    #[test]
+    fn rows_keep_only_the_latest_bars() {
+        let row = ScreenRow::from_candles("UP".into(), &bars((1..=300).map(f64::from)));
+        assert_eq!(row.bars.len(), PATTERN_BARS);
+        assert_eq!(row.bars.last().map(|c| c.c), Some(300.0));
+        assert_eq!(ScreenRow::from_candles("S".into(), &bars([1.0, 2.0])).bars.len(), 2);
     }
 
     #[test]

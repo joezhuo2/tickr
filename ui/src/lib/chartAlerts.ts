@@ -11,6 +11,12 @@ export interface LineSpec {
   direction: "above" | "below";
 }
 
+export interface ZoneSpec {
+  kind: "box" | "channel";
+  points: DrawingPoint[];
+  on: "enter" | "exit";
+}
+
 export interface ChartAlert {
   id: number;
   symbol: string;
@@ -24,6 +30,7 @@ export interface ChartAlert {
   expires_at?: number | null;
   pine?: PineCondition | null;
   drawing?: number | null;
+  zone?: ZoneSpec | null;
 }
 
 export interface PineCondition { script: number; cond: string }
@@ -78,8 +85,34 @@ export function lineBroken(line: LineSpec, candles: readonly Candle[], interval 
   return line.direction === "above" ? before <= prev && after > now : before >= prev && after < now;
 }
 
-export function holds(alert: Pick<ChartAlert, "expr" | "line" | "pine">, candles: readonly Candle[], clock?: SessionClock, interval = ""): boolean {
+export function zoneBounds(zone: Pick<ZoneSpec, "kind" | "points">, times: number[], i: number): [number, number] | null {
+  const [a, b, c] = zone.points;
+  if (!a || !b) return null;
+  if (zone.kind === "box") return [Math.min(a.price, b.price), Math.max(a.price, b.price)];
+  if (!c) return null;
+  const base = lineValue({ a, b }, times, i);
+  const atC = lineValue({ a, b }, times, timeToIndex(times, c.t));
+  if (base == null || atC == null) return null;
+  const other = base + c.price - atC;
+  return [Math.min(base, other), Math.max(base, other)];
+}
+
+export function zoneCrossed(zone: ZoneSpec, candles: readonly Candle[], interval = "", clock: Clock = { gmtoffset: 0 }): boolean {
+  const n = candles.length;
+  if (n < 2) return false;
+  const past = candles.map((c) => c.t);
+  const times = [...past, ...futureTimes(past, interval, clock, MAX_FUTURE)];
+  const prev = zoneBounds(zone, times, n - 2);
+  const now = zoneBounds(zone, times, n - 1);
+  if (!prev || !now) return false;
+  const inside = (p: number, [lo, hi]: [number, number]) => p >= lo && p <= hi;
+  const [before, after] = [inside(candles[n - 2].c, prev), inside(candles[n - 1].c, now)];
+  return zone.on === "enter" ? !before && after : before && !after;
+}
+
+export function holds(alert: Pick<ChartAlert, "expr" | "line" | "pine" | "zone">, candles: readonly Candle[], clock?: SessionClock, interval = ""): boolean {
   if (alert.pine) return pineHolds(alert.pine, candles, interval);
+  if (alert.zone) return zoneCrossed(alert.zone, candles, interval, clock);
   if (alert.line) return lineBroken(alert.line, candles, interval, clock);
   if (!alert.expr || candles.length < 2 || check(alert.expr)) return false;
   const hits = evaluate(parse(alert.expr), candles, clock);

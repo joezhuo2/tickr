@@ -11,6 +11,13 @@
   import { keyTip } from "./lib/keybinds";
   import { homePrice } from "./lib/fxStore.svelte";
   import { peek } from "./lib/peek.svelte";
+  import Sparkline from "./Sparkline.svelte";
+  import WatchDivider from "./WatchDivider.svelte";
+  import WatchIO from "./WatchIO.svelte";
+  import WatchRowMenu from "./WatchRowMenu.svelte";
+  import { reorder } from "./lib/reorder";
+  import { FLAGS, composeRows, decomposeRows, flagColor, flagLabel, flagRank, importMessage, mergeImported, moveItem, nextDividerId, planImport, renameList, rowKey, withDividers, withFlag, withNote, type WatchDivider as Divider, type WatchFlag, type WatchRow } from "./lib/watchMeta";
+  import { loadWatchMeta, saveWatchMeta, sparks, wantSparks, watchMeta } from "./lib/watchMetaStore.svelte";
 
   let {
     symbols,
@@ -26,6 +33,7 @@
     tab = $bindable(),
     onopen,
     onstar,
+    onwatchlist,
     ongroups,
     onsort,
     onview,
@@ -48,6 +56,7 @@
     tab: string | null;
     onopen: (symbol: string) => void;
     onstar: (symbol: string) => void;
+    onwatchlist: (symbols: string[]) => Promise<void> | void;
     ongroups: (groups: Group[]) => void;
     onsort: (sort: WatchlistSort) => void;
     onview: (view: WatchlistView) => void;
@@ -101,6 +110,8 @@
       input.value = group.name;
       return;
     }
+    const moved = renameList(meta, group.name, name);
+    if (moved !== meta) saveWatchMeta(moved);
     ongroups(groups.map((g) => (g.name === group.name ? { ...g, name } : g)));
     tab = shownTab = name;
   }
@@ -112,6 +123,8 @@
 
   function remove() {
     if (!group) return;
+    const dropped = renameList(meta, group.name, null);
+    if (dropped !== meta) saveWatchMeta(dropped);
     ongroups(groups.filter((g) => g.name !== group.name));
     pick(null);
   }
@@ -125,10 +138,85 @@
   const order = $derived(
     sortSymbols(
       shown,
-      (s, key) => (key === "volume" ? quotes[s]?.quote?.volume : key === "price" ? moves[s]?.price : moves[s]?.pct),
+      (s, key) => (key === "manual" ? undefined : key === "flag" ? flagRank(meta.flags[s]) : key === "volume" ? quotes[s]?.quote?.volume : key === "price" ? moves[s]?.price : moves[s]?.pct),
       sort,
     ),
   );
+
+  loadWatchMeta();
+  const meta = $derived(watchMeta.value);
+  const listKey = $derived(group?.name ?? "");
+  let flagFilter = $state<WatchFlag | "">("");
+  let menu = $state<{ symbol: string; x: number; y: number } | null>(null);
+  let editDivider = $state<number | null>(null);
+  let io = $state(false);
+  let gridH = $state(0);
+  const filtered = $derived(flagFilter ? order.filter((s) => meta.flags[s] === flagFilter) : order);
+  const canReorder = $derived(sort.key === "manual" && !flagFilter && !editing);
+  const rows = $derived<WatchRow[]>(canReorder ? composeRows(order, meta.dividers[listKey]) : filtered.map((symbol) => ({ kind: "symbol", symbol })));
+
+  function setOrder(next: string[]) {
+    if (group) {
+      const name = group.name;
+      ongroups(groups.map((g) => (g.name === name ? { ...g, symbols: next } : g)));
+    } else void onwatchlist(next);
+  }
+
+  function setDividers(next: Divider[]) {
+    if (JSON.stringify(next) !== JSON.stringify(meta.dividers[listKey] ?? [])) saveWatchMeta(withDividers(meta, listKey, next));
+  }
+
+  function moveRow(from: number, to: number) {
+    const next = decomposeRows(moveItem(rows, from, to));
+    if (next.symbols.join() !== order.join()) setOrder(next.symbols);
+    setDividers(next.dividers);
+  }
+
+  function moveSymbol(symbol: string, step: -1 | 1) {
+    const i = rows.findIndex((r) => r.kind === "symbol" && r.symbol === symbol);
+    if (i >= 0 && i + step >= 0 && i + step < rows.length) moveRow(i, i + step);
+  }
+
+  function addDivider(symbol: string) {
+    const id = nextDividerId(meta);
+    setDividers([...(meta.dividers[listKey] ?? []), { id, name: "Section", before: symbol }]);
+    editDivider = id;
+    flagFilter = "";
+    menu = null;
+    if (sort.key !== "manual") onsort({ key: "manual", dir: "desc" });
+  }
+
+  function renameDivider(id: number, name: string) {
+    editDivider = null;
+    setDividers((meta.dividers[listKey] ?? []).map((d) => (d.id === id ? { ...d, name } : d)));
+  }
+
+  function removeDivider(id: number) {
+    editDivider = null;
+    setDividers((meta.dividers[listKey] ?? []).filter((d) => d.id !== id));
+  }
+
+  function openMenu(e: MouseEvent, symbol: string) {
+    if (editing) return;
+    e.preventDefault();
+    const r = (e.currentTarget as HTMLElement).getBoundingClientRect();
+    menu = e.button === 2 ? { symbol, x: e.clientX, y: e.clientY } : { symbol, x: r.left, y: r.bottom };
+  }
+
+  async function importList(text: string): Promise<string> {
+    const plan = planImport(group ? group.symbols : symbols, text);
+    const add = plan.add.map((r) => r.symbol);
+    if (add.length) {
+      const missing = add.filter((s) => !symbols.includes(s));
+      if (missing.length) await onwatchlist([...symbols, ...missing]);
+      if (group) {
+        const name = group.name;
+        ongroups(groups.map((g) => (g.name === name ? { ...g, symbols: [...g.symbols, ...add.filter((s) => !g.symbols.includes(s))] } : g)));
+      }
+      if (plan.add.some((r) => r.flag || r.note)) saveWatchMeta(mergeImported(meta, plan.add));
+    }
+    return importMessage(add.length, plan.duplicates, plan.invalid);
+  }
 
   const mapOn = $derived(view === "heatmap" && !editing && !screening);
   let mapW = $state(0);
@@ -197,12 +285,14 @@
     const refresh = () => {
       if (refreshMode === "low_power" && document.hidden) return;
       if (refreshMode === "balanced" || !loading) load(symbols);
+      void wantSparks(symbols);
     };
     const onVisible = () => {
       if (refreshMode === "low_power" && !document.hidden && Date.now() - loadedAt > REFRESH_MS) refresh();
     };
     untrack(() => {
       if (refreshMode !== "low_power" || !document.hidden) load(symbols);
+      void wantSparks(symbols);
     });
     const t = setInterval(refresh, REFRESH_MS);
     document.addEventListener("visibilitychange", onVisible);
@@ -217,7 +307,8 @@
   <div class="empty">
     <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3.5l2.6 5.3 5.9.9-4.3 4.1 1 5.8L12 16.9l-5.2 2.7 1-5.8-4.3-4.1 5.9-.9z" /></svg>
     <p>No starred stocks yet.</p>
-    <p class="hint">Click the star next to a ticker to add it here.</p>
+    <p class="hint">Click the star next to a ticker to add it here, or import a list.</p>
+    <WatchIO symbols={[]} {meta} label="Watchlist" onimport={importList} />
   </div>
 {:else}
   <div class="tabs jelly" role="tablist">
@@ -261,7 +352,8 @@
   {#if !shown.length}
     <div class="empty">
       <p>No stocks in {group?.name} yet.</p>
-      <p class="hint">Click Edit to pick some from your starred stocks.</p>
+      <p class="hint">Click Edit to pick some from your starred stocks, or import a list.</p>
+      <WatchIO symbols={[]} {meta} label={group?.name ?? "Watchlist"} onimport={importList} />
     </div>
   {:else}
     <div class="sort">
@@ -272,10 +364,17 @@
             <button
               class:on
               aria-pressed={on}
-              aria-label={on ? `${k.label}, sorted ${sort.dir === "desc" ? "high to low" : "low to high"}` : `Sort by ${k.label}`}
+              aria-label={k.key === "manual" ? (on ? "Your order; drag or Alt+arrow keys to move rows" : "Sort by your order") : on ? `${k.label}, sorted ${sort.dir === "desc" ? "high to low" : "low to high"}` : `Sort by ${k.label}`}
+              title={k.key === "manual" ? "Your order: drag rows, or Alt+↑/↓ to move" : undefined}
               onclick={() => onsort(nextSort(sort, k.key))}
-            >{k.label}{on ? (sort.dir === "desc" ? " ↓" : " ↑") : ""}</button>
+            >{k.label}{on && k.key !== "manual" ? (sort.dir === "desc" ? " ↓" : " ↑") : ""}</button>
           {/each}
+          {#if flagFilter || Object.keys(meta.flags).length}
+            <select class="flagsel" aria-label="Filter by flag" title="Filter by flag" bind:value={flagFilter}>
+              <option value="">All flags</option>
+              {#each FLAGS as f (f.id)}<option value={f.id}>{f.label}</option>{/each}
+            </select>
+          {/if}
         </span>
       {/if}
       {#if !editing}
@@ -283,13 +382,34 @@
           <button class:on={tableOn} aria-pressed={tableOn} onclick={() => toggleView("table")}>Table</button>
           <button class:on={mapOn} aria-pressed={mapOn} onclick={() => toggleView("heatmap")}>Heatmap</button>
           <button class:on={screening} aria-pressed={screening} title={keyTip("Screen the watchlist", screenKey)} onclick={() => (screening = !screening)}>Screen</button>
+          <button class:on={io} aria-pressed={io} title="Import or export symbols as text or CSV" onclick={() => (io = !io)}>Import</button>
         </span>
       {/if}
     </div>
+    {#if io && !editing}
+      <WatchIO symbols={filtered} {meta} label={group?.name ?? "Watchlist"} onimport={importList} />
+    {/if}
     {#if screening && !editing}
       <Screener symbols={order} {screens} columns={screenColumns} starred={symbols} {onopen} {onstar} onsave={onsavescreen} ondelete={ondeletescreen} oncolumns={onscreencolumns} />
     {:else if tableOn}
-      <WatchTable symbols={order} {quotes} {moves} {current} {columns} {onopen} {oncolumns} />
+      <WatchTable
+        symbols={order}
+        {rows}
+        {quotes}
+        {moves}
+        {current}
+        {columns}
+        flags={meta.flags}
+        notes={meta.notes}
+        reorderable={canReorder}
+        {editDivider}
+        {onopen}
+        {oncolumns}
+        onmove={moveRow}
+        onmenu={(symbol, x, y) => (menu = { symbol, x, y })}
+        onrenamedivider={renameDivider}
+        onremovedivider={removeDivider}
+      />
     {:else if mapOn}
       <div class="map" bind:clientWidth={mapW} bind:clientHeight={mapH}>
         {#each tiles as t (t.id)}
@@ -309,21 +429,40 @@
         {/each}
       </div>
     {:else}
-      <div class="grid" class:editing>
-        {#each order as symbol (symbol)}
+      <div
+        class="grid"
+        class:editing
+        bind:clientHeight={gridH}
+        style="--fill-h: {Math.max(48, (gridH - 24) / 4)}px"
+        use:reorder={{ enabled: canReorder, onmove: moveRow }}
+      >
+        {#each rows as row, i (rowKey(row))}
+          {#if row.kind === "divider"}
+            {@const d = row.divider}
+            <div class="divider" data-row={i}>
+              <WatchDivider name={d.name} editing={editDivider === d.id} onrename={(n) => renameDivider(d.id, n)} onremove={() => removeDivider(d.id)} />
+            </div>
+          {:else}
+          {@const symbol = row.symbol}
           {@const w = quotes[symbol]}
           {@const q = w?.quote}
+          {@const flag = meta.flags[symbol]}
+          {@const note = meta.notes[symbol]}
+          {@const spark = sparks[symbol]}
+          <div class="cell" class:flagged={!!flag} data-row={i} style:--flag={flagColor(flag)}>
           <button
             class="card"
             class:current={symbol === current && !editing}
             class:in={editing && group?.symbols.includes(symbol)}
             aria-pressed={editing ? !!group?.symbols.includes(symbol) : undefined}
-            title={w?.error && !q ? w.error : q?.name || symbol}
+            title={`${w?.error && !q ? w.error : q?.name || symbol}${flag ? `\n${flagLabel(flag)} flag` : ""}${note ? `\n${note}` : ""}`}
             onclick={() => (editing ? toggle(symbol) : onopen(symbol))}
+            oncontextmenu={(e) => openMenu(e, symbol)}
           >
             <span class="top">
               <span class="sym" use:peek={symbol}>{symbol}</span>
               {#if q}<span class="dot {q.session}"></span>{/if}
+              {#if note}<span class="note" aria-label="Note: {note}">✎</span>{/if}
               {#if q && sort.key === "volume"}<span class="vol">{volume(q.volume)}</span>{/if}
             </span>
             {#if q}
@@ -342,11 +481,33 @@
               <span class="sk" style="width: 70%; height: 11px; margin-top: 3px"></span>
               <span class="sk" style="width: 80%; height: 16px; margin-top: auto"></span>
             {/if}
+            {#if spark && spark.length >= 2}<span class="spark"><Sparkline values={spark} width={48} height={18} /></span>{/if}
           </button>
+          {#if !editing}<button class="more no-drag" title="Flag, note and divider" aria-label="{symbol} options" onclick={(e) => openMenu(e, symbol)}>⋯</button>{/if}
+          </div>
+          {/if}
         {/each}
       </div>
     {/if}
   {/if}
+{/if}
+{#if menu}
+  {@const s = menu.symbol}
+  {#key menu}
+  <WatchRowMenu
+    symbol={s}
+    x={menu.x}
+    y={menu.y}
+    flag={meta.flags[s]}
+    note={meta.notes[s] ?? ""}
+    canMove={canReorder}
+    onflag={(f) => saveWatchMeta(withFlag(meta, s, f))}
+    onnote={(n) => saveWatchMeta(withNote(meta, s, n))}
+    onmove={(step) => moveSymbol(s, step)}
+    ondivider={() => addDivider(s)}
+    onclose={() => (menu = null)}
+  />
+  {/key}
 {/if}
 
 <style>
@@ -506,12 +667,86 @@
     overscroll-behavior: contain;
     display: grid;
     grid-template-columns: repeat(3, minmax(0, 1fr));
-    /* Four rows fill the view; more scroll. */
-    grid-auto-rows: calc((100% - 3 * var(--gap)) / 4);
+    grid-auto-rows: auto;
+    --row-h: var(--fill-h);
     gap: var(--gap);
     padding-bottom: 2px;
   }
+  .grid:global(.reordering) {
+    user-select: none;
+    cursor: grabbing;
+  }
+  .grid :global(.dragging) {
+    opacity: 0.45;
+  }
+  .grid :global(.drop-target) {
+    outline: 2px dashed var(--accent);
+    outline-offset: 1px;
+    border-radius: 9px;
+  }
+  .cell {
+    position: relative;
+    min-height: 0;
+    height: var(--row-h);
+  }
+  .divider {
+    grid-column: 1 / -1;
+    display: flex;
+    align-items: center;
+    gap: 4px;
+    height: 22px;
+  }
+  .flagged .card {
+    box-shadow: inset 3px 0 0 var(--flag);
+  }
+  .note {
+    flex: none;
+    color: var(--muted);
+    font-size: 11px;
+  }
+  .spark {
+    position: absolute;
+    right: 9px;
+    bottom: 9px;
+    pointer-events: none;
+  }
+  .more {
+    position: absolute;
+    top: 4px;
+    right: 4px;
+    width: 22px;
+    height: 18px;
+    padding: 0;
+    border: 0;
+    border-radius: 6px;
+    background: var(--bg);
+    color: var(--muted);
+    line-height: 1;
+    cursor: pointer;
+    opacity: 0;
+    transition: opacity var(--motion-fast) var(--ease-out);
+  }
+  .cell:hover .more,
+  .cell:focus-within .more {
+    opacity: 1;
+  }
+  .more:hover {
+    color: var(--text);
+  }
+  .flagsel {
+    margin-left: 4px;
+    padding: 1px 4px;
+    border: 1px solid var(--faint);
+    border-radius: 6px;
+    background: var(--surface);
+    color: var(--text);
+    font: inherit;
+    font-size: 11px;
+  }
   .card {
+    position: relative;
+    width: 100%;
+    height: 100%;
     min-height: 0;
     display: flex;
     flex-direction: column;

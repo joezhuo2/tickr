@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { backtest, dateWindow, grid, markers, mergeBars, monthlyReturns, parameters, parseSymbols, profitFactor, sharpe, sizingError, steps, sweepRow, symbolRows, thin, tradesCsv, withParam, type Rules } from "./backtest";
+import { backtest, dateWindow, grid, markers, mergeBars, monthlyReturns, parameters, parseSymbols, profitFactor, sharpe, slowRun, sizingError, steps, sweepRow, symbolRows, thin, tradesCsv, withParam, type Rules } from "./backtest";
 import type { Candle } from "./types";
 
 const bar = (t: number, o: number, h: number, l: number, c: number): Candle => ({ t, o, h, l, c, v: 1 });
@@ -379,5 +379,15 @@ describe("trade export and multi-symbol runs", () => {
     expect(total.win_rate).toBe(50);
     expect(total.profit_factor).toBeCloseTo(10 / 20);
     expect(total.max_drawdown).toBeCloseTo(20);
+  });
+});
+
+describe("slowRun", () => {
+  it("flags long runs, with Pine slower than rules", () => {
+    expect(slowRun(500, false)).toBe(false);
+    expect(slowRun(500, true)).toBe(false);
+    expect(slowRun(5_000, true)).toBe(true);
+    expect(slowRun(5_000, false)).toBe(false);
+    expect(slowRun(25_000, false)).toBe(true);
   });
 });

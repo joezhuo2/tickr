@@ -118,7 +118,7 @@
 
   function add(c: OptionContract, action: LegSide, kind: "call" | "put") {
     const price = entryPrice(c, action, mode) ?? 0;
-    legs = addLeg(legs, makeLeg({ kind, side: action, strike: c.strike, quantity: 1, price }));
+    legs = addLeg(legs, makeLeg({ kind, side: action, strike: c.strike, quantity: 1, price, expiry: options?.expiry ?? null, iv: c.iv }));
   }
 
   $effect(() => {
