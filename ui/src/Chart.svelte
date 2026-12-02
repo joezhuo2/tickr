@@ -567,6 +567,7 @@
       label: (v: number) => scaleLabel(v, activeScale, base, priceDigits(chart?.meta.symbol, v)),
       plotW,
       priceH,
+      mainH: lay.volTop + volH,
       volTop,
       volH,
       hidePrice: lay.hidePrice,
@@ -739,7 +740,7 @@
     if (g.scale === "log") {
       ctx.save();
       ctx.beginPath();
-      ctx.rect(PAD.l - 4, PAD.t, g.plotW + 8, g.priceH);
+      ctx.rect(PAD.l - 4, PAD.t, g.plotW + 8, g.mainH);
       ctx.clip();
     }
 
@@ -819,7 +820,7 @@
           const ry = boxH / 2 - 1;
           for (let j = 0, n = Math.round((b.h - b.l) / b.box); j < n; j++) {
             const cy = (g.y(b.l + j * b.box) + g.y(b.l + (j + 1) * b.box)) / 2;
-            if (cy < PAD.t - boxH || cy > PAD.t + g.priceH + boxH) continue;
+            if (cy < PAD.t - boxH || cy > PAD.t + g.mainH + boxH) continue;
             if (rising) {
               ctx.moveTo(x - rx, cy - ry);
               ctx.lineTo(x + rx, cy + ry);
@@ -947,7 +948,7 @@
     if (fillMarks.length) {
       ctx.save();
       ctx.beginPath();
-      ctx.rect(PAD.l - 4, PAD.t, g.plotW + 8, g.priceH);
+      ctx.rect(PAD.l - 4, PAD.t, g.plotW + 8, g.mainH);
       ctx.clip();
       ctx.strokeStyle = v("--bg");
       ctx.lineWidth = 1;
@@ -973,7 +974,7 @@
     for (const line of orderLines) {
       const at = orderDrag?.id === line.id ? orderDrag.price : line.price;
       const y = Math.round(g.y(at)) + 0.5;
-      if (y < PAD.t || y > PAD.t + g.priceH) continue;
+      if (y < PAD.t || y > PAD.t + g.mainH) continue;
       const col = v(line.side === "buy" ? "--up" : "--down");
       ctx.strokeStyle = col;
       ctx.lineWidth = orderDrag?.id === line.id ? 2 : 1;
@@ -1130,10 +1131,10 @@
     const a = analysis!;
     const s = show!;
     const right = width - PAD.r;
-    const priceBottom = PAD.t + g.priceH;
+    const priceBottom = PAD.t + g.mainH;
     ctx.save();
     ctx.beginPath();
-    ctx.rect(PAD.l, PAD.t, g.plotW, g.priceH);
+    ctx.rect(PAD.l, PAD.t, g.plotW, g.mainH);
     ctx.clip();
     ctx.lineWidth = 1;
 
@@ -1437,7 +1438,7 @@
     const right = width - PAD.r;
     ctx.save();
     ctx.beginPath();
-    ctx.rect(PAD.l, PAD.t, g.plotW, g.priceH);
+    ctx.rect(PAD.l, PAD.t, g.plotW, g.mainH);
     ctx.clip();
     ctx.font = `10px ${v("--font")}`;
     ctx.textAlign = "left";
@@ -1468,7 +1469,7 @@
     const right = width - PAD.r;
     ctx.save();
     ctx.beginPath();
-    ctx.rect(PAD.l, PAD.t, g.plotW, g.priceH);
+    ctx.rect(PAD.l, PAD.t, g.plotW, g.mainH);
     ctx.clip();
     ctx.font = `10px ${v("--font")}`;
     ctx.textAlign = "left";
@@ -1614,7 +1615,7 @@
       if (!p.out.overlay) continue;
       const key = `pine:${p.id}`;
       if (isHidden(key)) legend(p.name, v("--muted"), key);
-      else legend(legendText(p.name, pineValues(p.out, at, p.styles)), drawPine(ctx, g, v, p.out, g.y, PAD.t, g.priceH, p.styles), key);
+      else legend(legendText(p.name, pineValues(p.out, at, p.styles)), drawPine(ctx, g, v, p.out, g.y, PAD.t, g.mainH, p.styles), key);
     }
     ctx.restore();
     if (lx > PAD.l + 4) legendY += 12;
@@ -1629,7 +1630,7 @@
     const lastI = candles.length - 1;
     ctx.save();
     ctx.beginPath();
-    ctx.rect(PAD.l, PAD.t, g.plotW, g.priceH);
+    ctx.rect(PAD.l, PAD.t, g.plotW, g.mainH);
     ctx.clip();
     ctx.font = `10px ${v("--font")}`;
     let lx = PAD.l + 4;
@@ -2708,7 +2709,7 @@
   }
 
   function inPlot(p: Pixel) {
-    return !geo.hidePrice && p.x >= PAD.l && p.x <= width - PAD.r && p.y >= PAD.t && p.y <= PAD.t + geo.priceH;
+    return !geo.hidePrice && p.x >= PAD.l && p.x <= width - PAD.r && p.y >= PAD.t && p.y <= PAD.t + geo.mainH;
   }
 
   function shapeView(ctx: CanvasRenderingContext2D | null | undefined): ShapeView {
@@ -2855,7 +2856,7 @@
   function extendStroke(p: Pixel) {
     if (!preview || !gesture) return;
     gesture.moved ||= Math.hypot(p.x - gesture.start.x, p.y - gesture.start.y) > 3;
-    const c = { x: Math.max(PAD.l, Math.min(width - PAD.r, p.x)), y: Math.max(PAD.t, Math.min(PAD.t + geo.priceH, p.y)) };
+    const c = { x: Math.max(PAD.l, Math.min(width - PAD.r, p.x)), y: Math.max(PAD.t, Math.min(PAD.t + geo.mainH, p.y)) };
     const from = screen(preview.points[preview.points.length - 1]);
     if (Math.hypot(c.x - from.x, c.y - from.y) < 1 || preview.points.length >= 2000) return;
     const point = anchor(c);
@@ -2972,12 +2973,12 @@
       const wide = !["hline", "trend", "rect", "text", "pen", "arrow", "ellipse", "polyline", "brush"].includes(d.kind);
       const path = stroked(d.kind) || d.kind === "polyline" ? pts : null;
       const box = path ? pathBounds(path) : { minX: Math.min(a.x, b.x), maxX: Math.max(a.x, b.x), minY: Math.min(a.y, b.y), maxY: Math.max(a.y, b.y) };
-      const bottom = PAD.t + geo.priceH, right = width - PAD.r;
+      const bottom = PAD.t + geo.mainH, right = width - PAD.r;
       if (!wide && (box.maxY < PAD.t || box.minY > bottom)) continue;
       if (d.kind !== "hline" && !wide && (box.maxX < PAD.l || box.minX > right)) continue;
       ctx.save();
       ctx.beginPath();
-      ctx.rect(PAD.l, PAD.t, geo.plotW, geo.priceH);
+      ctx.rect(PAD.l, PAD.t, geo.plotW, geo.mainH);
       ctx.clip();
       const sel = isSelected(d.id);
       ctx.strokeStyle = d.color || v(sel ? "--text" : "--muted");
