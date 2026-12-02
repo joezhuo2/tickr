@@ -125,7 +125,8 @@
   import StrategyDashboard from "./backtest/Dashboard.svelte";
   import { clockFor } from "./lib/strategy";
   import * as Backtest from "./lib/backtest";
-  import { runPine, type PineInputs } from "./lib/pine";
+  import type { BacktestDone, BacktestJob } from "./lib/backtestWorker";
+  import type { PineInputs } from "./lib/pine";
   import { fullTime } from "./lib/format";
   import { collectLocal } from "./lib/backupLocal";
   import { shouldPoll } from "./lib/ticker";
@@ -1464,14 +1465,34 @@
     return backtestHeld.candles;
   });
   const pineContext = $derived(mainChart ? { symbol: mainChart.meta.symbol, interval: mainChart.interval, timezone: mainChart.meta.timezone } : undefined);
-  const backtestOut = $derived.by((): { report: Backtest.Report | null; error: string | null } => {
+  let backtestOut = $state.raw<{ report: Backtest.Report | null; error: string | null }>({ report: null, error: null });
+  let backtestRunning = $state(false);
+  let backtestWorker: Worker | undefined;
+  let backtestJob = 0;
+  $effect(() => {
     const run = backtestRun;
-    if (!run || !mainChart || !backtestCandles.length) return { report: null, error: null };
-    try {
-      return { report: typeof run.rules === "string" ? runPine(backtestCandles, run.rules, run.inputs, pineContext) : Backtest.backtest(backtestCandles, run.rules, clockFor(mainChart.meta)), error: null };
-    } catch (e) {
-      return { report: null, error: e instanceof Error ? e.message : String(e) };
-    }
+    const candles = backtestCandles;
+    untrack(() => {
+      const id = ++backtestJob;
+      if (backtestRunning) {
+        backtestWorker?.terminate();
+        backtestWorker = undefined;
+        backtestRunning = false;
+      }
+      if (!run || !mainChart || !candles.length) return void (backtestOut = { report: null, error: null });
+      backtestWorker ??= new Worker(new URL("./lib/backtestWorker.ts", import.meta.url), { type: "module" });
+      backtestWorker.onmessage = (e: MessageEvent<BacktestDone>) => {
+        if (e.data.id !== backtestJob) return;
+        backtestRunning = false;
+        backtestOut = { report: e.data.report, error: e.data.error };
+      };
+      backtestWorker.onerror = (e) => {
+        backtestRunning = false;
+        backtestOut = { report: null, error: e.message || "Backtest failed" };
+      };
+      backtestRunning = true;
+      backtestWorker.postMessage($state.snapshot({ id, candles, rules: run.rules, inputs: run.inputs, ctx: pineContext, clock: clockFor(mainChart.meta) }) as BacktestJob);
+    });
   });
   const backtestReport = $derived(backtestOut.report);
 
@@ -3289,7 +3310,7 @@
     {#if alertsOpen}
       <AlertsOverlay {symbol} {quote} {alerts} {groups} closeTitle={keyTip("Close alerts", keybinds.alerts)} onclose={() => (alertsOpen = false)} blocked={csv ? `Price alerts need live data; ${symbol} is an imported CSV.` : pair ? `Price alerts need one real symbol; ${symbol} is a spread or ratio.` : null} onchange={(next) => (alerts = next)} onopen={(s) => { alertsOpen = false; openWatched(s); }} interval={chart?.interval ?? ""} drawings={drawings[symbol.toUpperCase()] ?? []} onnote={(id) => { alertsOpen = false; view = "chart"; void tick().then(() => chartView?.showNote(id)); }} />
     {/if}
-    <BacktestOverlay open={backtestOpen} closeTitle={keyTip("Close backtest", keybinds.backtest)} onclose={() => (backtestOpen = false)} report={backtestReport} candles={backtestCandles} busy={backtestBusy} error={backtestOut.error ?? backtestNote} ctx={pineContext} clock={mainChart ? clockFor(mainChart.meta) : undefined} currency={mainChart?.meta.currency ?? "USD"} when={chartWhen} symbol={mainChart?.meta.symbol ?? symbol} {watchlist} loadBars={backtestBarsFor} onrun={(run) => { backtestBars = null; backtestRun = run; }} />
+    <BacktestOverlay open={backtestOpen} closeTitle={keyTip("Close backtest", keybinds.backtest)} onclose={() => (backtestOpen = false)} report={backtestReport} candles={backtestCandles} busy={backtestBusy || backtestRunning} running={backtestRunning} error={backtestOut.error ?? backtestNote} ctx={pineContext} clock={mainChart ? clockFor(mainChart.meta) : undefined} currency={mainChart?.meta.currency ?? "USD"} when={chartWhen} symbol={mainChart?.meta.symbol ?? symbol} {watchlist} loadBars={backtestBarsFor} onrun={(run) => { backtestBars = null; backtestRun = run; }} />
     {#if indicatorsPanel.open}
       <Indicators config={indicators ?? null} presets={indicatorPresets} onsave={saveIndicators} onsavepreset={savePreset} ondeletepreset={deletePreset} onrenamepreset={renamePreset} onclose={() => (indicatorsPanel.open = false)} />
     {/if}
