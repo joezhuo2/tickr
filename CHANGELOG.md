@@ -6,7 +6,7 @@ All notable changes to tickr are listed here. The format follows
 
 ## [Unreleased]
 
-## [0.12.3] - 2026-12-01
+## [0.12.3] - 2026-12-02
 
 ### Added
 - **Panel rail:** every panel sits in one rail on the right edge, grouped as
