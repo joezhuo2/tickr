@@ -1,0 +1,42 @@
+import { OVERLAY_TOGGLES } from "./indicators";
+import { STUDIES } from "./studies";
+import type { Overlays } from "./types";
+
+export const INDICATOR_CATEGORIES = ["Trend", "Momentum", "Volume", "Volatility", "Levels", "Patterns", "Scripts"] as const;
+export type IndicatorCategory = (typeof INDICATOR_CATEGORIES)[number];
+export type IndicatorFilter = IndicatorCategory | "All" | "Favorites";
+
+export const ANALYSIS_CATEGORIES: Partial<Record<keyof Overlays, IndicatorCategory>> = {
+  bollinger: "Volatility", vwap: "Volume", opening_range: "Levels", levels: "Levels", volume_ma: "Volume", volume_profile: "Volume",
+  fib: "Levels", targets: "Levels", patterns: "Patterns", chart_patterns: "Patterns",
+};
+
+export interface IndicatorItem { id: string; label: string; category: IndicatorCategory; kind: "study" | "analysis" | "pine" }
+
+export function indicatorCatalog(scripts: readonly { id: number; name: string }[]): IndicatorItem[] {
+  return [
+    ...STUDIES.map((s): IndicatorItem => ({ id: `study:${s.id}`, label: s.label, category: s.category, kind: "study" })),
+    ...OVERLAY_TOGGLES.flatMap((o): IndicatorItem[] => (ANALYSIS_CATEGORIES[o.key] ? [{ id: `analysis:${o.key}`, label: o.label, category: ANALYSIS_CATEGORIES[o.key]!, kind: "analysis" }] : [])),
+    ...scripts.map((s): IndicatorItem => ({ id: `pine:${s.id}`, label: s.name, category: "Scripts", kind: "pine" })),
+  ];
+}
+
+export function filterIndicators(items: readonly IndicatorItem[], query: string, filter: IndicatorFilter, favorites: readonly string[]): IndicatorItem[] {
+  const words = query.trim().toLowerCase().split(/\s+/).filter(Boolean);
+  const fav = new Set(favorites);
+  const shown = items.filter((x) => {
+    if (filter === "Favorites" ? !fav.has(x.id) : filter !== "All" && x.category !== filter) return false;
+    const text = `${x.label} ${x.category} ${x.id.split(":")[1]}`.toLowerCase();
+    return words.every((w) => text.includes(w));
+  });
+  return [...shown.filter((x) => fav.has(x.id)), ...shown.filter((x) => !fav.has(x.id))];
+}
+
+export function flipId(list: readonly string[], id: string, on = !list.includes(id)): string[] {
+  const rest = list.filter((x) => x !== id);
+  return on ? [...rest, id] : rest;
+}
+
+export function cleanIds(v: unknown, max = 500): string[] {
+  return Array.isArray(v) ? [...new Set(v.filter((x): x is string => typeof x === "string" && x.length > 0 && x.length <= 80))].slice(0, max) : [];
+}

@@ -351,7 +351,8 @@ fn history_for(shared: &Shared, symbol: &str, interval: &str) -> Result<Chart, S
 /// Reuses the last fetched chart when it matches, so the analysis covers the
 /// same candles the window shows; fetches otherwise.
 #[tauri::command]
-pub async fn analyze(shared: State<'_, Arc<Shared>>, symbol: String, range: String, interval: String, extended: bool, until: Option<i64>, candles: Option<Vec<Candle>>) -> Result<Analysis, String> {
+#[allow(clippy::too_many_arguments)]
+pub async fn analyze(shared: State<'_, Arc<Shared>>, symbol: String, range: String, interval: String, extended: bool, until: Option<i64>, candles: Option<Vec<Candle>>, secondary: Option<bool>) -> Result<Analysis, String> {
     let revision = shared.revision();
     let cached = if range == quote::PERIOD_RANGE {
         Some(history_for(&shared, &symbol, &interval)?)
@@ -367,7 +368,7 @@ pub async fn analyze(shared: State<'_, Arc<Shared>>, symbol: String, range: Stri
             let c = crate::provider::Provider::current(&shared).fetch_chart(&shared.http, &symbol, &range, &interval, extended).await?;
             let _settings = lock(&shared.settings);
             if shared.revision() != revision { return Err("Market data settings changed; try again".into()); }
-            *lock(&shared.last_chart) = Some(c.clone());
+            if secondary != Some(true) { *lock(&shared.last_chart) = Some(c.clone()); }
             c
         }
     };
@@ -1237,8 +1238,13 @@ pub fn set_indicators(shared: State<'_, Arc<Shared>>, config: IndicatorConfig) -
 }
 
 #[tauri::command]
-pub fn save_indicator_preset(shared: State<'_, Arc<Shared>>, name: String) -> Result<Vec<IndicatorPreset>, String> {
-    Ok(edit_indicators(&shared, |s| s.save_indicator_preset(&name))?.indicator_presets)
+pub fn save_indicator_preset(shared: State<'_, Arc<Shared>>, name: String, extra: Option<serde_json::Value>) -> Result<Vec<IndicatorPreset>, String> {
+    Ok(edit_indicators(&shared, |s| s.save_indicator_template(&name, extra))?.indicator_presets)
+}
+
+#[tauri::command]
+pub fn rename_indicator_preset(shared: State<'_, Arc<Shared>>, from: String, to: String) -> Result<Vec<IndicatorPreset>, String> {
+    Ok(edit_indicators(&shared, |s| s.rename_indicator_preset(&from, &to))?.indicator_presets)
 }
 
 #[tauri::command]

@@ -17,7 +17,6 @@ export function toggleOverlay(c: IndicatorConfig, key: keyof Overlays, visible: 
 }
 
 export const OVERLAY_TOGGLES: { key: keyof Overlays; label: string }[] = [
-  { key: "mas", label: "Moving averages" },
   { key: "bollinger", label: "Bollinger bands" },
   { key: "vwap", label: "VWAP" },
   { key: "opening_range", label: "Opening range" },
@@ -28,8 +27,6 @@ export const OVERLAY_TOGGLES: { key: keyof Overlays; label: string }[] = [
   { key: "targets", label: "Targets" },
   { key: "patterns", label: "Patterns" },
   { key: "chart_patterns", label: "Chart patterns" },
-  { key: "rsi", label: "RSI pane" },
-  { key: "macd", label: "MACD pane" },
 ];
 
 export function chartPatternKinds(c: IndicatorConfig): ChartPatternKind[] {
