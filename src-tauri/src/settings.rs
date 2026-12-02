@@ -862,7 +862,7 @@ impl Settings {
 
     pub fn save_indicator_template(&mut self, name: &str, extra: Option<serde_json::Value>) -> Result<(), String> {
         let name = validate_preset_name(name)?;
-        if extra.as_ref().is_some_and(|x| !x.is_object() || x.to_string().len() > MAX_TEMPLATE_EXTRA) { return Err("Template studies are too large".into()); }
+        if extra.as_ref().is_some_and(|x| !x.is_object() || x.to_string().len() > MAX_TEMPLATE_EXTRA) { return Err("Template studies must be an object of at most 64 KB".into()); }
         let mut presets = self.indicator_presets.clone();
         let preset = IndicatorPreset { name: name.clone(), config: self.indicators.clone(), extra };
         if let Some(p) = presets.iter_mut().find(|p| p.name == name) { *p = preset; }
