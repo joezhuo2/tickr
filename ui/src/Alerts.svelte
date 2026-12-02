@@ -1,6 +1,9 @@
 <script lang="ts">
   import ChartAlerts from "./ChartAlerts.svelte";
   import SnoozeMenu from "./SnoozeMenu.svelte";
+  import AiAsk from "./AiAsk.svelte";
+  import { alertPrompt, parseAlerts, type AiAlert } from "./lib/aiAssist";
+  import { PRESETS } from "./lib/chartAlerts";
   import { invoke } from "@tauri-apps/api/core";
   import { ALERT_FILTERS, addedAlert, alertCounts, alertStatus, dormancy, emptyMessage, fireTime, isEventKind, kindLevelError, levelNoun, levelUnit, toggleLabel, triggerInfo, usesLevel, visibleAlerts, type AlertFilter } from "./lib/alerts";
   import { localInputToEpoch } from "./lib/snooze";
@@ -29,6 +32,8 @@
   let expires = $state("");
   let busy = $state(false);
   let error = $state<string | null>(null);
+  let aiAlerts = $state<AiAlert[]>([]);
+  let chartExpr = $state(PRESETS[0].expr);
 
   const labels: Record<AlertKind, [string, string]> = {
     price: ["At or above", "At or below"],
@@ -100,6 +105,17 @@
       filter = "all";
       startEdit(copy);
     }
+  }
+
+  function useAi(a: AiAlert) {
+    if (a.symbol && a.symbol !== symbol.toUpperCase()) onopen(a.symbol);
+    if (a.type === "condition") chartExpr = a.expr;
+    else {
+      kind = a.kind;
+      direction = a.direction;
+      level = usesLevel(a.kind) ? a.level : undefined;
+    }
+    error = null;
   }
 
   function add(e: SubmitEvent) {
@@ -186,6 +202,20 @@
     <button class="add" type="submit" disabled={busy}>Add alert</button>
   </form>
   {/if}
+  {#if !blocked}
+    <AiAsk label="Describe an alert" placeholder="e.g. tell me when NVDA crosses 150 or RSI drops under 30" system={alertPrompt()} parse={parseAlerts} onfill={(list) => (aiAlerts = list)} />
+    {#if aiAlerts.length}
+      <ul class="ai" aria-label="Alerts suggested by AI">
+        {#each aiAlerts as a, i (i)}
+          {@const what = `${a.symbol ?? symbol}: ${a.type === "condition" ? a.expr : alertSummary({ ...a, reference: null })}`}
+          <li>
+            <span>{what}{a.type === "condition" ? " (indicator alert)" : a.kind === "price" ? ` (${a.direction === "above" ? "at or above" : "at or below"})` : ""}</span>
+            <button type="button" title="Fill the alert form with this; nothing is added until you press Add" aria-label={`Fill the form with ${what}`} onclick={() => useAi(a)}>Fill form</button>
+          </li>
+        {/each}
+      </ul>
+    {/if}
+  {/if}
   {#if error}<p class="error" role="alert">{error}</p>{/if}
   <p class="hint">Armed symbols are checked about every 15 seconds while tickr is running, even with the window closed. The first price after arming or restarting establishes a baseline; trailing alerts check a stop reached while tickr was closed. Allow tickr notifications in your system settings.</p>
   {#if alerts.length}
@@ -261,7 +291,7 @@
       {/each}
     </ul>
   {/if}
-  <ChartAlerts {symbol} {interval} {drawings} />
+  <ChartAlerts {symbol} {interval} {drawings} bind:expr={chartExpr} />
   {#if notesOf(drawings).length}
     <section aria-label="Notes">
       <h3>Notes on {symbol}</h3>
@@ -278,6 +308,8 @@
   .alerts { flex: 1; min-height: 0; overflow: auto; overscroll-behavior: contain; padding: 14px 10px 8px 4px; }
   h3 { margin: 16px 0 8px; font-size: 13px; }
   .notes { margin: 0; padding: 0; list-style: none; }
+  ul.ai { margin: 0 0 8px; }
+  ul.ai li { padding: 6px 0; }
   .notes button { display: flex; align-items: center; gap: 6px; width: 100%; text-align: left; }
   .notes .dot { flex: none; width: 8px; height: 8px; border-radius: 50%; }
   .notes .when { margin-left: auto; color: var(--muted); font-size: 11px; }

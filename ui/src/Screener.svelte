@@ -1,6 +1,8 @@
 <script lang="ts">
   import { invoke } from "@tauri-apps/api/core";
   import { untrack } from "svelte";
+  import AiAsk from "./AiAsk.svelte";
+  import { parseScreen, screenPrompt } from "./lib/aiAssist";
   import { direction } from "./lib/format";
   import { publishSp500 } from "./lib/breadthStore.svelte";
   import {
@@ -310,6 +312,8 @@
       {/each}
     </div>
   {/if}
+
+  <AiAsk label="Describe a screen" placeholder="e.g. large caps down 3% on high volume" system={screenPrompt()} parse={parseScreen} onfill={(list) => { drafts = list.map(toDraft); saveError = null; }} />
 
   <div class="rules">
     {#each drafts as d, i (d.id)}

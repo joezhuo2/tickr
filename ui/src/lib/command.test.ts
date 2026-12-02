@@ -126,6 +126,8 @@ describe("navigation", () => {
     expect(cmd("Refresh")).toEqual({ kind: "action", action: "refresh" });
     expect(cmd("toggle overview")).toEqual({ kind: "action", action: "toggle_overview" });
     expect(cmd("analyze")).toEqual({ kind: "action", action: "analyze" });
+    expect(cmd("why is it moving?")).toEqual({ kind: "action", action: "why_moving" });
+    expect(cmd("why moving")).toEqual({ kind: "action", action: "why_moving" });
     expect(cmd("practice")).toEqual({ kind: "action", action: "practice" });
     expect(cmd("indicators")).toEqual({ kind: "action", action: "indicators" });
     expect(cmd("export ics")).toEqual({ kind: "action", action: "export_ics" });
