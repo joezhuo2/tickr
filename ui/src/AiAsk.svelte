@@ -17,7 +17,7 @@
   let ready = $state<boolean | null>(null);
 
   $effect(() => {
-    invoke<AiConfigLike>("get_ai_config").then((c) => (ready = aiReady(c)), () => (ready = false));
+    invoke<AiConfigLike>("get_ai_config").then((c) => (ready = aiReady(c, "ask")), () => (ready = false));
   });
 
   async function ask(e: SubmitEvent) {
@@ -28,7 +28,7 @@
     error = null;
     done = null;
     try {
-      const r = await invoke<{ content: string; model: string }>("ai_ask", { system, user: q });
+      const r = await invoke<{ content: string; model: string }>("ai_ask", { feature: "ask", system, user: q });
       const p = parse(r.content);
       if (p.ok) {
         onfill(p.value);

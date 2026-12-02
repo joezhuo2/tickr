@@ -153,7 +153,7 @@ fn with_redaction<T>(app: &AppHandle, f: impl FnOnce(&ai::AiConfig, &dyn Fn(&str
 fn report(app: &AppHandle, shared: &Shared) -> ConnectionsReport {
     with_redaction(app, |cfg, sanitize| {
         let health = lock(&shared.connections).clone();
-        let off = !cfg.configured(ai::Feature::News) && !cfg.configured(ai::Feature::Events);
+        let off = !cfg.any_configured();
         let stream = match &*lock(&shared.stream_status) {
             Status::Off => "off".into(), Status::Connecting => "connecting".into(),
             Status::Live => "live".into(), Status::Retrying => "retrying".into(),
@@ -196,7 +196,7 @@ pub async fn retry_connection(app: AppHandle, shared: State<'_, Arc<Shared>>, se
         }
         "ai" => {
             let cfg = ai::load_config(&ai::env_path());
-            if cfg.configured(ai::Feature::News) || cfg.configured(ai::Feature::Events) {
+            if cfg.any_configured() {
                 if let Some(model) = ai::test_models(&cfg).first() {
                     let result = ai::chat(&shared.http, &cfg, ai::test_body(model), Duration::from_secs(20)).await.and_then(|body| ai::reply_content(&body));
                     lock(&shared.connections).ai.record(&result, now_secs());

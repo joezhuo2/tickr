@@ -23,6 +23,7 @@
   import { openIndicators } from "./lib/indicatorStore.svelte";
   import type { Quiet } from "./lib/types";
   import type { ChartTimeZone, ConnectionsReport, ServiceStatus, AiConfig, AiTestResult, DataProvider, Dots, Keybinds, RefreshMode, Theme, TextSize, Palette } from "./lib/types";
+  import { AI_FEATURES } from "./lib/types";
 
   let {
     custom = $bindable(),
@@ -119,7 +120,7 @@
   }
 
 
-  let ai = $state<AiConfig>({ enabled: true, base_url: "", model: "", news_model: "", events_model: "", api_key: "", has_key: false });
+  let ai = $state<AiConfig>({ enabled: true, base_url: "", model: "", news_model: "", events_model: "", ask_model: "", why_model: "", strategist_model: "", optimizer_model: "", api_key: "", has_key: false });
   let aiStatus = $state<{ text: string; ok: boolean } | null>(null);
   let aiTesting = $state(false);
   let aiResults = $state<AiTestResult[]>([]);
@@ -391,7 +392,7 @@
       aiStatus = {
         ok: true,
         text:
-          !ready(ai.events_model) || (ai.enabled && !ready(ai.news_model))
+          AI_FEATURES.some((f) => (f.id !== "news" || ai.enabled) && !ready(ai[`${f.id}_model`]))
             ? "Saved. Base URL and a model are needed to use AI."
             : ai.enabled
               ? "Saved."
@@ -1084,14 +1085,12 @@
       <span>Model</span>
       <input class="field" type="text" placeholder="gpt-4o-mini" spellcheck="false" bind:value={ai.model} onchange={saveAi} />
     </label>
-    <label class="row">
-      <span>News model</span>
-      <input class="field" type="text" placeholder="Same as Model" spellcheck="false" bind:value={ai.news_model} onchange={saveAi} />
-    </label>
-    <label class="row">
-      <span>Events model</span>
-      <input class="field" type="text" placeholder="Same as Model" spellcheck="false" bind:value={ai.events_model} onchange={saveAi} />
-    </label>
+    {#each AI_FEATURES as f (f.id)}
+      <label class="row">
+        <span>{f.label}</span>
+        <input class="field" type="text" placeholder="Same as Model" spellcheck="false" bind:value={ai[`${f.id}_model`]} onchange={saveAi} />
+      </label>
+    {/each}
     <label class="row">
       <span>API key</span>
       <span class="keys">

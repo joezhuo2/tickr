@@ -444,9 +444,24 @@ export interface AiConfig {
   model: string;
   news_model: string;
   events_model: string;
+  ask_model: string;
+  why_model: string;
+  strategist_model: string;
+  optimizer_model: string;
   api_key: string;
   has_key: boolean;
 }
+
+export type AiFeature = "news" | "events" | "ask" | "why" | "strategist" | "optimizer";
+
+export const AI_FEATURES: { id: AiFeature; label: string }[] = [
+  { id: "news", label: "News model" },
+  { id: "events", label: "Events model" },
+  { id: "ask", label: "Ask AI model" },
+  { id: "why", label: "Why it's moving model" },
+  { id: "strategist", label: "Strategist model" },
+  { id: "optimizer", label: "Optimizer model" },
+];
 
 /** Tone of a headline, from sentiment.rs. */
 export type Sentiment = "positive" | "negative" | "neutral";
