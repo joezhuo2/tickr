@@ -2266,7 +2266,7 @@
     const d = duration("slow");
     const t0 = performance.now();
     const step = (now: number) => {
-      if (glided && view !== glided) return;
+      if (glided && (view.start !== glided.start || view.count !== glided.count)) return;
       const t = d ? Math.min(1, (now - t0) / d) : 1;
       view = lerpView(from, to, cubicOut(t));
       glided = view;
