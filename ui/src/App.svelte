@@ -3477,6 +3477,7 @@
     display: flex;
     flex-direction: column;
     overflow: hidden;
+    padding: 0 8px;
   }
   @media (max-width: 860px) {
     .chart-col.docked,
