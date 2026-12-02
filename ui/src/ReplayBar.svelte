@@ -1,5 +1,6 @@
 <script lang="ts">
   import { SPEEDS, isAtEnd, isSpeed, type ReplayState, type Speed } from "./lib/replay";
+  import DateInput from "./DateInput.svelte";
 
   let {
     state,
@@ -41,7 +42,7 @@
   {#if !practice}
     <label>
       <span>Start</span>
-      <input
+      <DateInput
         type={intraday ? "datetime-local" : "date"}
         aria-label="Replay start"
         value={start}
@@ -111,7 +112,6 @@
     gap: 4px;
     color: var(--muted);
   }
-  input,
   select {
     background: var(--bg);
     color: var(--text);
