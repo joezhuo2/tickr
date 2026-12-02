@@ -132,7 +132,7 @@
   import { refreshOutcome, type RefreshView } from "./lib/refresh";
   import { nextOffsetChange } from "./lib/quiet";
   import { chartNote, chartSegment, chartTime, classifyChart, classifyQuote, delayLabel, localOffset, quoteNote, quoteSegment, quoteStatus, quoteTime, sourceName } from "./lib/freshness";
-  import { paneIn, sideIn } from "./lib/motion";
+  import { expand, paneIn, sideIn } from "./lib/motion";
   import { displayOffset, isIntraday } from "./lib/session";
   import { emptyHistory, goBack, goForward, previous, pushRecent, visit, type History, type Move } from "./lib/history";
   import { DEFAULT_EVENT_FILTER, localDay, weekRange, type EventsTab } from "./lib/calendar";
@@ -3117,6 +3117,7 @@
             </div>
             <div class="drawer">
             {#if replay && replayBars.length}
+              <div class="below bar" transition:expand>
               <ReplayBar
                 practice={!!practice}
                 state={replay}
@@ -3133,8 +3134,10 @@
                 onspeed={(speed) => replayUpdate((s) => Replay.setSpeed(s, speed))}
                 onexit={exitReplay}
               />
+              </div>
             {/if}
             {#if practice || practiceOpen}
+              <div class="below bar" transition:expand>
               <PracticeView
                 setup={practiceSetup}
                 {groups}
@@ -3174,9 +3177,10 @@
                 ondelete={deletePracticeRun}
                 onannotate={annotatePracticeRun}
               />
+              </div>
             {/if}
             {#if !alertsOpen && view === "paper"}
-              <div class="below">
+              <div class="below" transition:expand>
               {#if paperAccount}
                 <PaperView
                   account={paperAccount}
@@ -3204,7 +3208,7 @@
               {/if}
               </div>
             {:else if !alertsOpen && view === "backtest"}
-              <div class="below">
+              <div class="below" transition:expand>
               <BacktestView report={backtestReport} candles={backtestCandles} busy={backtestBusy} error={backtestOut.error ?? backtestNote} ctx={pineContext} clock={mainChart ? clockFor(mainChart.meta) : undefined} currency={mainChart?.meta.currency ?? "USD"} when={chartWhen} symbol={mainChart?.meta.symbol ?? symbol} {watchlist} loadBars={backtestBarsFor} onrun={(run) => { backtestBars = null; backtestRun = run; }} />
               </div>
             {/if}
@@ -3369,9 +3373,19 @@
     stroke-linecap: round;
     stroke-linejoin: round;
   }
-  .below,
   .drawer {
     display: contents;
+  }
+  .below {
+    flex: 0 1 auto;
+    min-height: 0;
+    max-height: 56%;
+    display: flex;
+    flex-direction: column;
+  }
+  .below.bar {
+    flex: none;
+    max-height: none;
   }
   .dock-grip {
     flex: none;
