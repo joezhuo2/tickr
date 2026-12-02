@@ -21,6 +21,7 @@ export interface SavedStrategy {
   created: number;
   updated: number;
   stats: { total_return: number; sharpe: number | null; max_drawdown: number; count: number } | null;
+  grade: string;
 }
 
 export const MAX_STRATEGIES = 200;
@@ -73,6 +74,7 @@ function cleanOne(v: unknown, id: number, now: number): SavedStrategy {
     created,
     updated: fin(o.updated) ?? created,
     stats: cleanStats(o.stats),
+    grade: str(o.grade, 16),
   };
 }
 
