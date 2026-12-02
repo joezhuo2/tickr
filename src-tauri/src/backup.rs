@@ -239,6 +239,7 @@ fn validate(s: &mut Settings) -> Result<(), String> {
     s.event_filter = s.event_filter.clone().cleaned()?;
     s.watchlist = crate::commands::clean_symbols(std::mem::take(&mut s.watchlist));
     s.groups = crate::commands::clean_groups(std::mem::take(&mut s.groups), &s.watchlist);
+    s.watch_meta = std::mem::take(&mut s.watch_meta).cleaned();
     Ok(())
 }
 

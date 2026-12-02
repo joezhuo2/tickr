@@ -53,6 +53,7 @@ pub mod ticker;
 pub mod tray;
 pub mod trayicon;
 pub mod updater;
+pub mod watchmeta;
 pub mod window;
 
 use std::sync::Arc;
@@ -196,6 +197,8 @@ pub fn run() {
             commands::set_watchlist_sort,
             commands::set_watchlist_view,
             commands::set_watchlist_columns,
+            watchmeta::get_watch_meta,
+            watchmeta::set_watch_meta,
             commands::get_watch_quotes,
             commands::get_screener_data,
             commands::get_sp500_symbols,
