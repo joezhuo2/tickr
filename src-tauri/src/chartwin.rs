@@ -93,10 +93,8 @@ pub fn on_event(win: &Window, ev: &WindowEvent) {
                 w.geometry = Some(g);
             }
         }
-        WindowEvent::CloseRequested { .. } => {
-            if lock(&OPEN).remove(win.label()).is_some() {
-                persist(&win.state::<Arc<Shared>>());
-            }
+        WindowEvent::CloseRequested { .. } if lock(&OPEN).remove(win.label()).is_some() => {
+            persist(&win.state::<Arc<Shared>>());
         }
         _ => {}
     }
