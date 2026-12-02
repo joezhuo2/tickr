@@ -8,9 +8,10 @@
 <script lang="ts">
   import { invoke } from "@tauri-apps/api/core";
   import { biasLabel, biasTone, direction, fullTime, num, price, signed, upside } from "./lib/format";
-  import type { Analysis, Direction, Target, IndicatorConfig } from "./lib/types";
+  import type { Analysis, Direction, Target } from "./lib/types";
   import { alertLevels, type AlertLevel } from "./lib/indicators";
   import { openIndicators } from "./lib/indicatorStore.svelte";
+  import { ANALYSIS_HOME } from "./lib/settingsSearch";
   import { MTF_FRAMES, mtfDue, mtfKey, mtfPut } from "./lib/mtf";
   import type { ChartPattern } from "./lib/chartPatterns";
   import { patternInfo } from "./lib/patternInfo";
@@ -21,7 +22,6 @@
     error,
     bars,
     gmtoffset,
-    config, onsave,
     onanalyze,
     onalert,
     symbol = "",
@@ -36,8 +36,6 @@
     /** Candles in the chart on screen. */
     bars: number;
     gmtoffset: number;
-    config: IndicatorConfig | null;
-    onsave: (config: IndicatorConfig) => Promise<void>;
     onanalyze: () => void;
     onalert?: (level: AlertLevel) => Promise<void>;
     /** Symbol for the multi-timeframe ratings; empty hides them. */
@@ -269,9 +267,7 @@
   {/if}
   <div class="indicator-row">
     <button type="button" title="Turn on and set up indicators, studies, Pine scripts and templates" onclick={() => openIndicators()}>Indicators…</button>
-    {#if config}
-      <label title="Run the analysis whenever the chart loads or refreshes"><input type="checkbox" checked={config.keep_analysis} disabled={saving} onchange={(e) => { const next = { ...config, keep_analysis: e.currentTarget.checked }; void edit(() => onsave(next)); }} /> Auto analyze</label>
-    {/if}
+    <button type="button" title="Auto analyze and the analysis overlays are set in Indicators" onclick={() => openIndicators(ANALYSIS_HOME)}>Auto analyze…</button>
   </div>
   {#if settingsError}<p class="err" role="alert">{settingsError}</p>{/if}
 </div>
@@ -315,8 +311,7 @@
     opacity: 0.6;
     cursor: default;
   }
-  button:focus-visible,
-  input:focus-visible {
+  button:focus-visible {
     outline: 2px solid var(--accent);
     outline-offset: 1px;
   }
@@ -499,12 +494,6 @@
     margin-top: 6px;
     padding-top: 4px;
     border-top: 1px solid var(--faint);
-  }
-  label {
-    display: inline-flex;
-    align-items: center;
-    gap: 4px;
-    cursor: pointer;
   }
   .sr {
     position: absolute;

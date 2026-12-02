@@ -2843,8 +2843,6 @@
                 error={replay ? replayAnalysisError : analysisError}
                 bars={mainChart?.candles.length ?? 0}
                 gmtoffset={analysisOffset}
-                config={indicators ?? null}
-                onsave={saveIndicators}
                 onanalyze={() => runAnalysis()}
                 symbol={replay || practice ? "" : symbol}
                 {chartPatterns}

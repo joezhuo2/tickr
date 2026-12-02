@@ -1,5 +1,7 @@
 import { describe, expect, it } from "vitest";
-import { SETTINGS, matchSettings } from "./settingsSearch";
+import { indicatorCatalog } from "./indicatorCatalog";
+import { OVERLAY_TOGGLES } from "./indicators";
+import { ANALYSIS_HOME, CHART_GROUPS, SETTINGS, matchSettings } from "./settingsSearch";
 
 describe("settings search", () => {
   it("suggests the first settings when the query is empty", () => {
@@ -14,7 +16,7 @@ describe("settings search", () => {
     expect(matchSettings("back up")[0]).toMatchObject({ label: "Back up now", tab: "backup" });
     expect(matchSettings("floating")[0]).toMatchObject({ label: "Floating ticker", tab: "display" });
     expect(matchSettings("zzz")).toEqual([]);
-    expect(matchSettings("auto an")[0]).toMatchObject({ label: "Auto analyze", tab: "chart" });
+    expect(matchSettings("auto an")[0]).toMatchObject({ label: "Auto analyze", indicator: ANALYSIS_HOME });
     expect(matchSettings("head and")[0]).toMatchObject({ label: "Head and shoulders", section: "Chart · Patterns", part: "patterns" });
     expect(matchSettings("maximum candles")[0]).toMatchObject({ tab: "chart", part: "limits" });
   });
@@ -24,5 +26,20 @@ describe("settings search", () => {
     expect(hit).toMatchObject({ tab: "hotkeys", group: "draw" });
     expect(matchSettings("hotkeys", SETTINGS, 5)).toHaveLength(5);
     expect(new Set(SETTINGS.map((e) => `${e.tab} ${e.group ?? ""} ${e.label}`)).size).toBe(SETTINGS.length);
+  });
+
+  it("gives Notifications its own section", () => {
+    expect(matchSettings("do not")[0]).toMatchObject({ label: "Do not disturb", tab: "notifications", section: "Notifications" });
+    expect(matchSettings("digest")[0]).toMatchObject({ label: "Daily digest", tab: "notifications" });
+    expect(CHART_GROUPS.map((g) => g.id)).not.toContain("notifications");
+  });
+
+  it("finds every technical analysis option in its Indicators home", () => {
+    const ids = new Set(indicatorCatalog([]).map((x) => x.id));
+    for (const label of ["Auto analyze", ...OVERLAY_TOGGLES.map((o) => o.label)]) {
+      const hit = SETTINGS.find((e) => e.label === label && e.indicator);
+      expect(hit, label).toBeDefined();
+      expect(ids.has(hit!.indicator!), label).toBe(true);
+    }
   });
 });
