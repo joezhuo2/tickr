@@ -1,3 +1,4 @@
+import { releaseName } from "./econRelease";
 import { priceDigits } from "./instrument";
 import { isIntraday } from "./session";
 import type { Candle, PriceAlert, Sentiment } from "./types";
@@ -302,7 +303,7 @@ export function candlesCsv(candles: Candle[]): string {
   return ["time,open,high,low,close,volume", ...rows].join("\n");
 }
 
-export function alertSummary(a: Pick<PriceAlert, "kind" | "direction" | "level" | "reference">): string {
+export function alertSummary(a: Pick<PriceAlert, "kind" | "direction" | "level" | "reference"> & { symbol?: string }): string {
   const up = a.direction === "above";
   const n = (v: number) => v.toLocaleString("en-US", { maximumFractionDigits: 12 });
   const ref = a.reference == null ? "" : ` ${n(a.reference)}`;
@@ -327,6 +328,8 @@ export function alertSummary(a: Pick<PriceAlert, "kind" | "direction" | "level" 
       return `Relative volume at or above ${n(a.level)}x`;
     case "news":
       return "New headline";
+    case "econ_release":
+      return `${n(a.level)} min before ${releaseName(a.symbol ?? "")}`;
     default:
       return `${up ? "At or above" : "At or below"} ${n(a.level)}`;
   }

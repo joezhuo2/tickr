@@ -33,11 +33,12 @@ pub enum AlertKind {
     MarketClose,
     RelVolume,
     News,
+    EconRelease,
 }
 
 impl AlertKind {
     pub fn is_event(self) -> bool {
-        matches!(self, Self::EarningsDays | Self::DividendDays | Self::MarketOpen | Self::MarketClose | Self::RelVolume | Self::News)
+        matches!(self, Self::EarningsDays | Self::DividendDays | Self::MarketOpen | Self::MarketClose | Self::RelVolume | Self::News | Self::EconRelease)
     }
 
     fn needs_level(self) -> bool {
@@ -228,6 +229,15 @@ pub fn validate(symbol: &str, level: f64, kind: AlertKind, direction: Direction)
     if !kind.needs_level() {
         return Ok(symbol);
     }
+    if kind == AlertKind::EconRelease {
+        if !crate::econ_alerts::known(&symbol) {
+            return Err("Pick an economic release.".into());
+        }
+        if !(level.is_finite() && level.fract() == 0.0 && (1.0..=crate::econ_alerts::MAX_LEAD_MINS).contains(&level)) {
+            return Err("Lead time must be a whole number of minutes from 1 to 1440.".into());
+        }
+        return Ok(symbol);
+    }
     if matches!(kind, AlertKind::EarningsDays | AlertKind::DividendDays) {
         if !(level.is_finite() && level.fract() == 0.0 && (0.0..=365.0).contains(&level)) {
             return Err("Days must be a whole number from 0 to 365.".into());
@@ -404,10 +414,14 @@ pub fn emit(app: &AppHandle, shared: &Shared) {
 /// alerts must not fire from an in-flight quote.
 fn observe(app: &AppHandle, shared: &Shared, symbol: &str, q: &Quote) {
     let changed;
+    let mut fired = false;
     {
         let mut settings = lock(&shared.settings);
+        if settings.alert_mode.paused {
+            return;
+        }
         let mut prices = lock(&shared.alert_prices);
-        let quiet = crate::notify::suppressed(&settings.quiet, now_secs());
+        let quiet = crate::alert_tray::quiet(&settings, now_secs());
         changed = evaluate(
             &mut settings.alerts,
             &mut prices,
@@ -416,9 +430,14 @@ fn observe(app: &AppHandle, shared: &Shared, symbol: &str, q: &Quote) {
             now_secs(),
             |alert, current| {
                 let body = describe(alert, symbol, current, &q.currency);
-                crate::notify::show(app, quiet, format!("tickr · {symbol} price alert"), body)
+                let shown = crate::notify::show(app, quiet, format!("tickr · {symbol} price alert"), body, symbol);
+                fired |= shown;
+                shown
             },
         );
+        if fired {
+            settings.alert_mode.unseen = Some(symbol.to_string());
+        }
         if changed {
             if let Err(e) = settings.save(&shared.settings_path) {
                 log::warn!("save triggered alerts: {e}");
@@ -427,6 +446,9 @@ fn observe(app: &AppHandle, shared: &Shared, symbol: &str, q: &Quote) {
     }
     if changed {
         emit(app, shared);
+    }
+    if fired {
+        crate::tray::update(app, shared);
     }
 }
 
@@ -442,12 +464,13 @@ pub fn observe_selected(app: &AppHandle, shared: &Shared, symbol: &str) {
 /// Reuse the selected symbol's fresh quote; fetch other alert symbols once each,
 /// at most four at a time. Failed requests leave crossing baselines untouched.
 pub async fn poll(app: &AppHandle, shared: &Shared, selected: &str, fresh: Option<&Quote>) {
-    let symbols: HashSet<_> = lock(&shared.settings)
-        .alerts
-        .iter()
-        .filter(|a| a.enabled && !a.kind.is_event())
-        .map(|a| a.symbol.clone())
-        .collect();
+    let symbols: HashSet<_> = {
+        let settings = lock(&shared.settings);
+        if settings.alert_mode.paused {
+            return;
+        }
+        settings.alerts.iter().filter(|a| a.enabled && !a.kind.is_event()).map(|a| a.symbol.clone()).collect()
+    };
     if symbols.contains(selected) {
         if let Some(q) = fresh {
             observe(app, shared, selected, q);
