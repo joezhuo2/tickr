@@ -28,7 +28,8 @@
   import { clamp } from "./lib/viewport";
   import { PANE_STUDIES, instanceOutput, obv, pivotPeriod, pivots, studyTimeframe, type Series } from "./lib/studies";
   import { removeInstance, studies, studySettings as ss } from "./lib/studyStore.svelte";
-  import { runIndicator, type PineIndicator } from "./lib/pine";
+  import { runIndicator, type PineFill, type PineIndicator } from "./lib/pine";
+  import { shown, tint as pineTint } from "./lib/pineStyle";
   import { pine } from "./lib/pineStore.svelte";
   import { SETTING_LABELS, studyInstances, type StudyInstance } from "./lib/studySettings";
   import { displayCandles, isOhlc, isReshaped, type Brick } from "./lib/charttypes";
@@ -72,7 +73,11 @@
     onolder,
     loadTo,
     loadingOlder = false,
+    dockOn = false,
+    ondock,
   }: {
+    dockOn?: boolean;
+    ondock?: () => void;
     onolder?: () => void;
     loadTo?: (t: number, alive: () => boolean) => Promise<GotoResult>;
     loadingOlder?: boolean;
@@ -143,7 +148,7 @@
   const overlayStudies = $derived(computed.filter((x) => !PANE_STUDIES.includes(x.inst.study)));
   const pineOut = $derived.by((): PineIndicator | null => {
     if (!pine.on || !candles.length) return null;
-    try { return runIndicator(candles, pine.script); } catch { return null; }
+    try { return runIndicator(candles, pine.script, pine.inputs, { symbol: chart?.meta.symbol, interval: chart?.interval, timezone: chart?.meta.timezone }); } catch { return null; }
   });
   const layout = $derived(withPanes(panes, [...byKey.keys()] as PaneId[]));
   const studyLegend = (inst: StudyInstance) => `${SETTING_LABELS[inst.study]} ${Object.values(inst.params).join(" ")}${inst.tf !== "chart" && studyTimeframe(inst.tf, chart?.interval) ? ` ${inst.tf}` : ""}`;
@@ -1436,39 +1441,158 @@
         legend(legendText(name, [r.value[at]]), v(col));
       }
     }
-    if (pineOut?.overlay) legend(legendText(pineOut.title, pineOut.plots.map((p) => p.values[at])), drawPine(ctx, g, v, pineOut, g.y));
+    if (pineOut?.overlay) legend(legendText(pineOut.title, pineValues(pineOut, at)), drawPine(ctx, g, v, pineOut, g.y, PAD.t, g.priceH));
     ctx.restore();
     if (lx > PAD.l + 4) legendY += 12;
     ctx.font = `11px ${v("--font")}`;
   }
 
-  function drawPine(ctx: CanvasRenderingContext2D, g: Geo, v: (name: string) => string, out: PineIndicator, y: (val: number) => number): string {
-    ctx.setLineDash([2, 3]);
-    for (const l of out.lines) {
-      ctx.strokeStyle = l.color ?? v("--muted");
+  function pineValues(out: PineIndicator, at: number): (number | null)[] {
+    return out.plots.filter((p, k) => p.linewidth > 0 && shown(pine.styles, `plot:${k}`)).map((p) => p.values[at]);
+  }
+
+  function pineShape(ctx: CanvasRenderingContext2D, shape: string, x: number, y: number, r: number) {
+    ctx.beginPath();
+    if (shape === "cross" || shape === "xcross") {
+      const d = shape === "cross" ? [[r, 0], [0, r]] : [[r, r], [r, -r]];
+      for (const [dx, dy] of d) {
+        ctx.moveTo(x - dx, y - dy);
+        ctx.lineTo(x + dx, y + dy);
+      }
+      return ctx.stroke();
+    }
+    if (shape === "circle") ctx.arc(x, y, r, 0, Math.PI * 2);
+    else if (shape === "square" || shape === "flag" || shape.startsWith("label")) ctx.rect(x - r, y - r, r * 2, r * 2);
+    else {
+      const pts = shape === "diamond" ? [[0, -r], [r, 0], [0, r], [-r, 0]] : shape.endsWith("down") ? [[-r, -r], [r, -r], [0, r]] : [[0, -r], [r, r], [-r, r]];
+      pts.forEach(([dx, dy], k) => (k ? ctx.lineTo(x + dx, y + dy) : ctx.moveTo(x + dx, y + dy)));
+      ctx.closePath();
+    }
+    ctx.fill();
+  }
+
+  // shortcut: barcolor repaints candle bodies only and opaque fills are softened because they draw over the candles, draw them under the price when exact TradingView layering matters
+  function drawPine(ctx: CanvasRenderingContext2D, g: Geo, v: (name: string) => string, out: PineIndicator, y: (val: number) => number, top: number, h: number): string {
+    const st = pine.styles;
+    const a = Math.max(0, g.i0);
+    const b = Math.min(candles.length - 1, g.i1);
+    const soft = (c: string) => (c.length === 7 ? 0.25 : 1);
+    let first: string | null = null;
+    ctx.save();
+    if (out.bg && shown(st, "bg")) {
+      for (let i = a; i <= b; i++) {
+        const c = out.bg[i];
+        if (!c) continue;
+        ctx.globalAlpha = soft(c);
+        ctx.fillStyle = c;
+        const x0 = Math.round(g.x(i) - g.step / 2);
+        ctx.fillRect(x0, top, Math.round(g.x(i) + g.step / 2) - x0, h);
+      }
+    }
+    const band = (p: (i: number) => number | null, q: (i: number) => number | null, color: (i: number) => string | null | undefined) => {
+      for (let i = Math.max(1, a); i <= b; i++) {
+        const c = color(i);
+        const [p0, p1, q0, q1] = [p(i - 1), p(i), q(i - 1), q(i)];
+        if (!c || p0 == null || p1 == null || q0 == null || q1 == null) continue;
+        ctx.globalAlpha = soft(c);
+        ctx.fillStyle = c;
+        ctx.beginPath();
+        ctx.moveTo(g.x(i - 1), y(p0));
+        ctx.lineTo(g.x(i), y(p1));
+        ctx.lineTo(g.x(i), y(q1));
+        ctx.lineTo(g.x(i - 1), y(q0));
+        ctx.fill();
+      }
+    };
+    const side = (r: PineFill["from"]) => ("plot" in r ? (i: number) => out.plots[r.plot]?.values[i] ?? null : () => out.lines[r.line]?.price ?? null);
+    out.fills.forEach((f, k) => {
+      const set = pineTint(st, `fill:${k}`);
+      if (shown(st, `fill:${k}`)) band(side(f.from), side(f.to), (i) => set ?? (f.colors ? f.colors[i] : f.color));
+    });
+    ctx.globalAlpha = 1;
+    out.lines.forEach((l, k) => {
+      if (!shown(st, `line:${k}`)) return;
+      ctx.setLineDash(l.style === "solid" ? [] : l.style === "dotted" ? [2, 3] : [6, 4]);
+      ctx.strokeStyle = pineTint(st, `line:${k}`) ?? l.color ?? v("--muted");
       ctx.beginPath();
       ctx.moveTo(PAD.l, Math.round(y(l.price)) + 0.5);
       ctx.lineTo(width - PAD.r, Math.round(y(l.price)) + 0.5);
       ctx.stroke();
-    }
+    });
     ctx.setLineDash([]);
     out.plots.forEach((p, k) => {
-      const col = p.color ?? v(`--ma-${(k % 5) + 1}`);
-      if (!p.bars) {
-        ctx.strokeStyle = col;
-        return plot(ctx, g, p.values, y);
+      const key = `plot:${k}`;
+      if (!shown(st, key) || !(p.linewidth > 0)) return;
+      const set = pineTint(st, key);
+      const base = set ?? p.color ?? v(`--ma-${(k % 5) + 1}`);
+      const colors = set ? undefined : p.colors;
+      const col = (i: number) => (colors ? colors[i] : base);
+      first ??= base;
+      if (p.bars || p.style === "circles" || p.style === "cross") {
+        const w = p.style === "histogram" ? Math.max(1, Math.min(2, g.step * 0.6)) : Math.max(1, g.step * 0.6);
+        ctx.globalAlpha = p.bars ? 0.6 : 1;
+        for (let i = a; i <= b; i++) {
+          const value = p.values[i];
+          const c = col(i);
+          if (value == null || !c) continue;
+          ctx.fillStyle = ctx.strokeStyle = c;
+          if (p.bars) ctx.fillRect(g.x(i) - w / 2, Math.min(y(value), y(p.histbase)), w, Math.abs(y(value) - y(p.histbase)));
+          else pineShape(ctx, p.style === "cross" ? "cross" : "circle", g.x(i), y(value), 1 + p.linewidth);
+        }
+        ctx.globalAlpha = 1;
+        return;
       }
-      ctx.globalAlpha = 0.5;
-      ctx.fillStyle = col;
-      ctx.beginPath();
-      for (let i = Math.max(0, g.i0); i <= g.i1; i++) {
-        const value = p.values[i];
-        if (value != null) ctx.rect(g.x(i) - g.step * 0.3, Math.min(y(value), y(0)), Math.max(1, g.step * 0.6), Math.abs(y(value) - y(0)));
-      }
-      ctx.fill();
+      if (p.style === "area") band((i) => p.values[i], () => p.histbase, (i) => { const c = col(i); return c ? c.slice(0, 7) : c; });
       ctx.globalAlpha = 1;
+      ctx.lineWidth = p.linewidth;
+      const stepped = p.style === "stepline";
+      if (!colors) {
+        ctx.strokeStyle = base;
+        plot(ctx, g, p.values, y, stepped);
+      } else {
+        const last = Math.min(p.values.length - 1, g.j1 + 1);
+        for (let i = Math.max(1, a); i <= last; ) {
+          let j = i;
+          while (j < last && colors[j + 1] === colors[i]) j++;
+          if (colors[i]) {
+            ctx.strokeStyle = colors[i]!;
+            plot(ctx, { ...g, i0: i, j1: j - 1 }, p.values, y, stepped);
+          }
+          i = j + 1;
+        }
+      }
+      ctx.lineWidth = 1;
     });
-    return out.plots[0]?.color ?? v("--ma-1");
+    if (out.barcolors && out.overlay && shown(st, "barcolor")) {
+      const bw = Math.max(1, g.step * 0.65);
+      for (let i = a; i <= b; i++) {
+        const c = out.barcolors[i];
+        if (!c) continue;
+        ctx.fillStyle = c;
+        ctx.fillRect(g.x(i) - bw / 2, Math.min(y(candles[i].o), y(candles[i].c)), bw, Math.max(1, Math.abs(y(candles[i].o) - y(candles[i].c))));
+      }
+    }
+    ctx.font = `10px ${v("--font")}`;
+    ctx.textAlign = "center";
+    ctx.textBaseline = "middle";
+    out.marks.forEach((m, k) => {
+      const key = `mark:${k}`;
+      if (!shown(st, key)) return;
+      const r = ({ tiny: 3, small: 4, normal: 5, large: 7, huge: 9 } as Record<string, number>)[m.size] ?? 4;
+      for (const pt of m.points) {
+        if (pt.i < a || pt.i > b) continue;
+        const above = m.kind === "arrow" ? pt.up === false : m.location === "abovebar" || m.location === "top";
+        const edge = above ? top + r + 3 : top + h - r - 3;
+        const py = m.location === "absolute" ? (pt.price != null ? y(pt.price) : NaN) : !out.overlay || m.location === "top" || m.location === "bottom" ? edge : above ? y(candles[pt.i].h) - r - 4 : y(candles[pt.i].l) + r + 4;
+        if (!Number.isFinite(py)) continue;
+        ctx.fillStyle = ctx.strokeStyle = pineTint(st, key) ?? pt.color ?? v("--accent");
+        if (m.kind === "char") ctx.fillText(m.shape, g.x(pt.i), py);
+        else pineShape(ctx, m.kind === "arrow" ? (above ? "triangledown" : "triangleup") : m.shape, g.x(pt.i), py, r);
+        if (m.text) ctx.fillText(m.text, g.x(pt.i), py + (above ? -r - 7 : r + 7));
+      }
+    });
+    ctx.restore();
+    return first ?? v("--ma-1");
   }
 
   function leftLabel(t: number, g: Geo) {
@@ -1493,11 +1617,13 @@
     if (id === "pine" && pineOut) {
       let lo = Infinity, hi = -Infinity;
       const fit = (val: number | null) => { if (val != null) { lo = Math.min(lo, val); hi = Math.max(hi, val); } };
-      for (const p of pineOut.plots) {
+      pineOut.plots.forEach((p, k) => {
+        if (!shown(pine.styles, `plot:${k}`) || !(p.linewidth > 0)) return;
         for (let i = Math.max(0, g.i0); i <= g.i1; i++) fit(p.values[i]);
-        if (p.bars) fit(0);
-      }
-      pineOut.lines.forEach((l) => fit(l.price));
+        if (p.bars || p.style === "area") fit(p.histbase);
+      });
+      pineOut.lines.forEach((l, k) => shown(pine.styles, `line:${k}`) && fit(l.price));
+      for (const m of pineOut.marks) if (m.location === "absolute") for (const pt of m.points) if (pt.i >= g.i0 && pt.i <= g.i1) fit(pt.price);
       if (!(hi > lo)) [lo, hi] = Number.isFinite(lo) ? [lo - 1, lo + 1] : [0, 1];
       const label = (t: number): [number, string] => [t, String(+t.toPrecision(4))];
       return { y: (val) => top + h * (0.92 - ((val - lo) / (hi - lo)) * 0.84), ticks: pineOut.lines.length ? pineOut.lines.map((l) => label(l.price)) : [label(hi), label(lo)] };
@@ -1613,8 +1739,8 @@
         legend = legendText(name, [r.value[at]], inst.study === "cmf" ? 3 : inst.study === "roc" ? 2 : 1);
       }
     } else if (id === "pine" && pineOut) {
-      col = drawPine(ctx, g, v, pineOut, y);
-      legend = legendText(pineOut.title, pineOut.plots.map((p) => p.values[at]), 2);
+      col = drawPine(ctx, g, v, pineOut, y, top, h);
+      legend = legendText(pineOut.title, pineValues(pineOut, at), 2);
     } else if (id === "obv" && onBalance) {
       col = v("--accent");
       ctx.strokeStyle = col;
@@ -1669,7 +1795,7 @@
 
   $effect(() => {
     // Redraw when any of these change.
-    void [rr.reward, computed, pineOut, onBalance, pivotLevels, sessionKeys, redrawKey, list, preview, selected, tool, hideDrawings, orderLines, orderDrag, candles, mode, width, height, hover, linkedIndex, geo, sessions, shadeSessions, timeZone, analysis, show && { ...show }, earningsAt, ratingsAt, newsAt, dividendsAt, splitsAt, fillMarks, highlight];
+    void [rr.reward, computed, pineOut, pine.styles, onBalance, pivotLevels, sessionKeys, redrawKey, list, preview, selected, tool, hideDrawings, orderLines, orderDrag, candles, mode, width, height, hover, linkedIndex, geo, sessions, shadeSessions, timeZone, analysis, show && { ...show }, earningsAt, ratingsAt, newsAt, dividendsAt, splitsAt, fillMarks, highlight];
     draw();
   });
 
@@ -2714,11 +2840,11 @@
         <option value="">More</option>
         {#each MORE_TOOLS as item}<option value={item.tool}>{item.label}</option>{/each}
       </select>
-      <button aria-label="Undo" aria-pressed={false} title="Undo (Ctrl+Z); redo (Ctrl+Shift+Z)" disabled={!history.past.length || drawingBusy} onclick={() => { cancelDrawing(); void changeDrawings("undo"); }}>Undo</button>
-      <button aria-label="Delete" aria-pressed={false} title="Delete (Delete / Backspace)" disabled={selected == null || drawingBusy || !!selectedDrawing?.locked} onclick={removeDrawing}>Delete</button>
-      <button aria-label="Magnet" aria-pressed={magnet} title="Magnet: snap new points and dragged endpoints to the open, high, low or close" onclick={toggleMagnet}>Magnet</button>
-      <button aria-label="Hide drawings" aria-pressed={hideDrawings} title="Hide all drawings" onclick={toggleHideDrawings}>Hide</button>
-      <button aria-label="Object tree" aria-pressed={treeOpen} title="List, select, show, hide, lock and delete this chart's drawings" onclick={() => (treeOpen = !treeOpen)}>Objects</button>
+      <button aria-label="Undo" aria-pressed={false} title="Undo (Ctrl+Z); redo (Ctrl+Shift+Z)" disabled={!history.past.length || drawingBusy} onclick={() => { cancelDrawing(); void changeDrawings("undo"); }}><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 14L4 9l5-5M4 9h10a6 6 0 0 1 0 12h-3" /></svg></button>
+      <button aria-label="Delete" aria-pressed={false} title="Delete (Delete / Backspace)" disabled={selected == null || drawingBusy || !!selectedDrawing?.locked} onclick={removeDrawing}><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h16M10 11v6M14 11v6M6 7l1 13h10l1-13M9 7V4h6v3" /></svg></button>
+      <button aria-label="Magnet" aria-pressed={magnet} title="Magnet: snap new points and dragged endpoints to the open, high, low or close" onclick={toggleMagnet}><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 4v8a6 6 0 0 0 12 0V4h-4v8a2 2 0 0 1-4 0V4zM6 8h4M14 8h4" /></svg></button>
+      <button aria-label="Hide drawings" aria-pressed={hideDrawings} title="Hide all drawings" onclick={toggleHideDrawings}><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M2 12s3.6-6 10-6 10 6 10 6-3.6 6-10 6S2 12 2 12zM12 9a3 3 0 1 0 0 6 3 3 0 0 0 0-6zM4 4l16 16" /></svg></button>
+      <button aria-label="Object tree" aria-pressed={treeOpen} title="List, select, show, hide, lock and delete this chart's drawings" onclick={() => (treeOpen = !treeOpen)}><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 6h11M9 12h11M9 18h11M4 6h.01M4 12h.01M4 18h.01" /></svg></button>
     </div>
     {#if tool === "icon" || selectedDrawing?.kind === "icon"}
       <div class="drawing-tools drawing-style" role="toolbar" aria-label="Icon">
@@ -2877,6 +3003,11 @@
       {#if !isFull(view, candles.length)}
         <button title="Reset zoom (double-click)" aria-label="Reset zoom" onclick={resetView}>
           <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5" /></svg>
+        </button>
+      {/if}
+      {#if ondock}
+        <button title="Keep the chart beside the watchlist and panels" aria-label="Dock" aria-pressed={dockOn} onclick={ondock}>
+          <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="5" width="18" height="14" rx="2" /><path d="M14 5v14M6 15l2.5-3 2 2 1.5-2" /></svg>
         </button>
       {/if}
     </div>
@@ -3190,6 +3321,9 @@
   }
   .exports button:hover {
     background: var(--surface);
+    color: var(--text);
+  }
+  .exports button[aria-pressed="true"] {
     color: var(--text);
   }
   .exports svg {

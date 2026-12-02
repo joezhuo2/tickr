@@ -436,11 +436,27 @@ taskbar to keep it visible.
   down, and rising and falling three methods. The three methods patterns are
   continuations, so they count toward the score only when the trend before
   them points the same way.
-- **Pine Script** runs in two places. The Backtest panel takes a `strategy()`
-  script instead of menu rules, and Technicals has an editor for one
-  `indicator()` script whose `plot()` and `hline()` output is drawn on the
-  price (`overlay=true`) or in its own pane. tickr supports a subset of Pine
-  v5 and v6 and reports anything else with its line.
+- **Pine Script** runs in two places. The Strategy panel takes a `strategy()`
+  script instead of menu rules, and Technicals has an editor for one script
+  whose plots, levels, fills, shapes and background colors are drawn on the
+  price (`overlay=true`) or in its own pane. tickr runs Pine v5 and v6 with
+  loops, `switch`, your own functions, tuples, arrays, strings, every
+  `input.*` type, `request.security` on the same symbol at a higher timeframe
+  and most of `ta.*`, `math.*`, `str.*` and `array.*`; strategies can use
+  stop, limit and trailing orders, quantities, commission and slippage.
+  **Settings…** beside a script opens its inputs as fields and toggles, and
+  for the indicator a Style tab to hide or recolor what it draws. Labels,
+  lines, boxes and tables draw nothing; types, methods, libraries, matrices,
+  maps and other symbols are reported with their line.
+- **Imported candles:** Settings > Market data > **Import candles from CSV…**
+  takes 1-, 5- or 15-minute candles (timestamp, open, high, low, close,
+  volume, such as an Alpaca export named `MU_5m.csv`). They fill the chart
+  when you scroll back past the provider's history, also as 30- and 60-minute
+  candles, and so reach bar replay, paper trading, practice and backtests.
+- **Backtest dates:** the Strategy panel's **From** and **To** pick the span
+  to test. Empty dates follow the candles on the chart; with dates, candles at
+  the chart's interval are loaded from imports, cached history and the
+  provider, so a test can cover years of imported intraday candles.
 - **Strategy backtesting** (`.`) runs entry and exit rules over the loaded
   chart. Build conditions from menus or type expressions such as
   `crosses_above(sma(20), sma(50)) and rsi(14) < 70`, using price fields,

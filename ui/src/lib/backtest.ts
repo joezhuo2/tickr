@@ -208,3 +208,25 @@ export function sweepRow(candles: readonly Candle[], rules: Rules, ids: readonly
 export function toRow(r: Report, values: number[]): SweepRow {
   return { values, total_return: r.total_return, profit_factor: r.profit_factor, sharpe: r.sharpe, max_drawdown: r.max_drawdown, win_rate: r.win_rate, count: r.count };
 }
+
+export function dateWindow(from: string, to: string, gmtoffset: number): { start: number; end: number } {
+  const day = (s: string) => Date.parse(`${s}T00:00:00Z`) / 1000 - gmtoffset;
+  const start = from ? day(from) : 0;
+  const end = to ? day(to) + 86_400 : 4_102_444_800;
+  return { start: Number.isFinite(start) ? start : 0, end: Number.isFinite(end) ? end : 4_102_444_800 };
+}
+
+export function mergeBars(fetched: readonly Candle[], chart: readonly Candle[], start: number, end: number): Candle[] {
+  const byTime = new Map<number, Candle>();
+  for (const c of fetched) if (c.t >= start && c.t < end) byTime.set(c.t, c);
+  for (const c of chart) if (c.t >= start && c.t < end) byTime.set(c.t, c);
+  return [...byTime.values()].sort((a, b) => a.t - b.t);
+}
+
+export function thin<T>(points: readonly T[], max: number): { points: T[]; stride: number } {
+  const stride = Math.max(1, Math.ceil((points.length - 1) / Math.max(1, max - 1)));
+  if (stride === 1) return { points: points.slice(), stride };
+  const out = points.filter((_, i) => i % stride === 0);
+  if ((points.length - 1) % stride) out.push(points[points.length - 1]);
+  return { points: out, stride };
+}

@@ -132,6 +132,8 @@ pub fn run() {
             commands::clear_bar_cache,
             commands::import_bars,
             commands::list_bar_imports,
+            commands::delete_bar_import,
+            commands::get_bars,
             commands::set_theme,
             commands::set_text_size,
             commands::set_palette,

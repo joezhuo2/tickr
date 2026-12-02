@@ -6,6 +6,55 @@ All notable changes to tickr are listed here. The format follows
 
 ## [Unreleased]
 
+## [0.12.1] - 2026-12-01
+
+### Added
+- **Imported candles on the chart:** Settings > Market data has **Import
+  candles from CSV…** and a list of imported series with their span and a
+  Remove button. Imported 1-, 5- and 15-minute candles now fill the normal
+  chart when you scroll back past what the provider serves, also as 30- and
+  60-minute candles, so bar replay, paper trading and backtests can use them.
+  With extended hours off, only regular-session candles are used. If the
+  provider cannot be reached, the chart opens from the import.
+- **Backtest date range:** the Strategy panel has **From** and **To** dates.
+  Left empty, the test follows the candles on the chart, including history
+  you scroll back to. With dates, tickr loads candles at the chart's interval
+  from imported CSVs, cached history and the provider, so a strategy can run
+  over years of imported intraday candles.
+- **Pine Script settings screen:** **Settings…** beside a script opens its
+  inputs as fields and toggles, grouped like on TradingView: numbers with
+  their limits and steps, checkboxes, option lists, sources, colors, times,
+  sessions and timeframes. The indicator's screen also has a **Style** tab to
+  hide or recolor each plot, level, shape, fill and background. Values are
+  kept apart from the script text, and **Reset to defaults** clears them.
+- **Much more Pine Script:** `for`, `while` and `switch`, your own functions,
+  tuples from any function, arrays, strings, `var` in blocks, every `input.*`
+  type, time, session and timeframe values, `request.security` on the chart's
+  symbol at a higher timeframe, and most of the `ta.*`, `math.*`, `str.*`,
+  `array.*` and `color.*` libraries. Strategies gain stop, limit and trailing
+  orders, `strategy.order` and `cancel`, quantities, pyramiding, commission
+  and slippage. Indicators draw per-bar colors, steps, areas, circles and
+  crosses, `fill`, `plotshape`, `plotchar`, `plotarrow`, `bgcolor` and
+  `barcolor`, and a `strategy()` script can be drawn on the chart too.
+
+### Changed
+- **Toolbar:** Technicals, Analysts, Earnings, Stats, Paper, Strategy, Replay
+  and Practice are icon buttons with tooltips, the date ranges use the same
+  tab control as the layout buttons, and the price scale (Lin, Log, %) is a
+  dropdown. Undo, Delete, Magnet, Hide and Objects in the drawing bar are
+  icons, and Dock moved to the end of the chart's button strip, after Reset
+  zoom.
+- **Pine Script speed:** scripts run bar by bar with running totals instead of
+  recomputing each window, so a strategy over 200,000 five-minute candles
+  takes about a second. Sweeps change input values instead of rewriting the
+  script.
+- The backtest equity curve is thinned to at most 1,200 points for drawing.
+
+### Not supported in Pine Script
+- Labels, lines, boxes and tables are accepted but draw nothing. Types,
+  methods, enums, libraries, matrices, maps and `request.security` on another
+  symbol or a lower timeframe are reported with their line.
+
 ## [0.12.0] - 2026-12-01
 
 ### Added

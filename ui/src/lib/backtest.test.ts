@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { backtest, grid, markers, parameters, profitFactor, sharpe, steps, sweepRow, withParam, type Rules } from "./backtest";
+import { backtest, dateWindow, grid, markers, mergeBars, parameters, profitFactor, sharpe, steps, sweepRow, thin, withParam, type Rules } from "./backtest";
 import type { Candle } from "./types";
 
 const bar = (t: number, o: number, h: number, l: number, c: number): Candle => ({ t, o, h, l, c, v: 1 });
@@ -219,5 +219,28 @@ describe("short side", () => {
     const gap = backtest([...open, bar(2, 110, 112, 108, 110)], rules({ entry, side: "short", stop_pct: 5 }));
     expect(gap.trades[0]).toMatchObject({ exit_price: 110, reason: "stop" });
     expect(backtest([...open, flat(2, 90)], rules({ entry })).side).toBe("long");
+  });
+});
+
+describe("date range", () => {
+  it("turns exchange dates into an epoch window", () => {
+    expect(dateWindow("2024-01-02", "2024-01-03", -18_000)).toEqual({ start: 1_704_171_600, end: 1_704_344_400 });
+    expect(dateWindow("", "", 0)).toEqual({ start: 0, end: 4_102_444_800 });
+    expect(dateWindow("nope", "2024-01-02", 0).start).toBe(0);
+  });
+
+  it("merges fetched bars with the chart's, the chart winning, inside the window", () => {
+    const merged = mergeBars([flat(1, 1), flat(2, 2), flat(3, 3), flat(9, 9)], [flat(3, 30), flat(4, 40)], 2, 9);
+    expect(merged.map((c) => [c.t, c.c])).toEqual([[2, 2], [3, 30], [4, 40]]);
+  });
+
+  it("thins a long curve but keeps both ends", () => {
+    const all = Array.from({ length: 1001 }, (_, i) => i);
+    const t = thin(all, 101);
+    expect(t.stride).toBe(10);
+    expect(t.points).toHaveLength(101);
+    expect([t.points[0], t.points[100]]).toEqual([0, 1000]);
+    expect(thin([1, 2, 3], 10)).toEqual({ points: [1, 2, 3], stride: 1 });
+    expect(thin(Array.from({ length: 12 }, (_, i) => i), 5).points).toEqual([0, 3, 6, 9, 11]);
   });
 });
