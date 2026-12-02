@@ -13,9 +13,9 @@
   import { openIndicators } from "./lib/indicatorStore.svelte";
   import { ANALYSIS_HOME } from "./lib/settingsSearch";
   import { MTF_FRAMES, mtfDue, mtfKey, mtfPut } from "./lib/mtf";
-  import type { ChartPattern } from "./lib/chartPatterns";
+  import { patternHistory, type ChartPattern } from "./lib/chartPatterns";
   import { patternInfo } from "./lib/patternInfo";
-  import { expand } from "./lib/motion";
+  import FoldSection from "./FoldSection.svelte";
 
   let {
     analysis,
@@ -102,14 +102,6 @@
     if (key === "rvol") return `${num(v, 2)}×`;
     if (key === "sigma") return `${num(v, 2)}%`;
     return price(v, cur);
-  }
-
-  const SIGNALS_KEY = "tickr.technicalsSignalsOpen";
-  let signalsOpen = $state((() => { try { return localStorage.getItem(SIGNALS_KEY) === "1"; } catch { return false; } })());
-
-  function toggleSignals() {
-    signalsOpen = !signalsOpen;
-    try { localStorage.setItem(SIGNALS_KEY, signalsOpen ? "1" : "0"); } catch { /* storage unavailable */ }
   }
 
   let settingsError = $state<string | null>(null);
@@ -214,14 +206,8 @@
       </div>
 
       <div class="col">
-        <h3>
-          <button type="button" class="fold" aria-expanded={signalsOpen} aria-controls="tech-signals" title={signalsOpen ? "Collapse signals" : "Expand signals"} aria-label={`Signals, ${a.signals.length}`} onclick={toggleSignals}>
-            <svg class="chev" class:open={signalsOpen} viewBox="0 0 24 24" aria-hidden="true"><path d="M9 6l6 6-6 6" /></svg>
-            Signals <span class="count">{a.signals.length}</span>
-          </button>
-        </h3>
-        {#if signalsOpen}
-          <ul id="tech-signals" transition:expand>
+        <FoldSection id="tech-signals" label="Signals" count={a.signals.length} storageKey="tickr.technicalsSignalsOpen">
+          <ul>
             {#each a.signals as s, i (i)}
               <li>
                 <span class={tone(s.direction)} aria-label={s.direction}>{mark(s.direction)}</span>
@@ -229,19 +215,20 @@
               </li>
             {/each}
           </ul>
-        {/if}
+        </FoldSection>
         {#if chartPatterns.length}
-          <h3>Chart patterns</h3>
-          <ul>
-            {#each [...chartPatterns].reverse() as p, i (i)}
-              <li>
-                <button class="pat" title={patternInfo(p.kind)?.text} onclick={() => onpattern?.(p)}>
-                  <span class={tone(p.bias)} aria-label={p.bias}>{mark(p.bias)}</span>
-                  {p.name} <small>{p.confirmed ? "confirmed" : "forming"} · quality {Math.round(p.quality * 100)}%</small>
-                </button>
-              </li>
-            {/each}
-          </ul>
+          <FoldSection id="tech-patterns" label="Chart patterns" count={chartPatterns.length} storageKey="tickr.technicalsPatternsOpen">
+            <ul>
+              {#each patternHistory(chartPatterns) as p, i (i)}
+                <li>
+                  <button class="pat" title={patternInfo(p.kind)?.text} onclick={() => onpattern?.(p)}>
+                    <span class={tone(p.bias)} aria-label={p.bias}>{mark(p.bias)}</span>
+                    {p.name} <small>{p.confirmed ? "confirmed" : "forming"} · quality {Math.round(p.quality * 100)}% · {fullTime(p.points[p.points.length - 1].t, gmtoffset, a.interval)}</small>
+                  </button>
+                </li>
+              {/each}
+            </ul>
+          </FoldSection>
         {/if}
       </div>
     </div>
@@ -486,35 +473,6 @@
     padding: 0;
     display: grid;
     gap: 1px;
-  }
-  .fold {
-    display: inline-flex;
-    align-items: center;
-    gap: 4px;
-    padding: 0;
-    border: 0;
-    background: none;
-    color: inherit;
-    font: inherit;
-    text-transform: inherit;
-    letter-spacing: inherit;
-  }
-  .chev {
-    width: 12px;
-    height: 12px;
-    fill: none;
-    stroke: currentColor;
-    stroke-width: 2.5;
-    transition: transform var(--motion-base) var(--ease-out);
-  }
-  .chev.open {
-    transform: rotate(90deg);
-  }
-  .count {
-    padding: 0 5px;
-    border-radius: 8px;
-    background: var(--surface);
-    font-variant-numeric: tabular-nums;
   }
   .lim {
     color: var(--warn-text);

@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { MIN_BARS, detectChartPatterns, pivots } from "./chartPatterns";
+import { MIN_BARS, detectChartPatterns, patternHistory, pivots, type ChartPattern } from "./chartPatterns";
 import { CHART_PATTERN_KINDS } from "./patternInfo";
 import type { Candle } from "./types";
 
@@ -117,5 +117,15 @@ describe("chart patterns", () => {
     expect(ps.every((p, k) => k === 0 || p.high !== ps[k - 1].high)).toBe(true);
     expect(ps.every((p) => p.i + 3 < cs.length)).toBe(true);
     expect(pivots(cs.slice(0, 20), 3).every((p) => p.i < 17)).toBe(true);
+  });
+});
+
+describe("patternHistory", () => {
+  const at = (start: number, end: number) => ({ start, end }) as ChartPattern;
+
+  it("lists the most recently completed pattern first", () => {
+    const list = [at(0, 10), at(5, 30), at(2, 30), at(8, 20)];
+    expect(patternHistory(list).map((p) => [p.start, p.end])).toEqual([[5, 30], [2, 30], [8, 20], [0, 10]]);
+    expect(list[0]).toEqual(at(0, 10));
   });
 });
