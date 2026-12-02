@@ -1,3 +1,5 @@
+import { RISK_FREE, bsPrice, cdf, greeks, type Greeks } from "./greeks";
+
 export const MULTIPLIER = 100;
 export const MAX_SAVED = 3;
 
@@ -12,6 +14,8 @@ export interface Leg {
   strike: number;
   quantity: number;
   price: number;
+  expiry?: number | null;
+  iv?: number | null;
 }
 
 export type LegInput = Omit<Leg, "id">;
@@ -21,6 +25,7 @@ export interface ChainQuote {
   bid: number | null;
   ask: number | null;
   last: number | null;
+  iv?: number | null;
 }
 
 export interface Chain {
@@ -306,4 +311,114 @@ export function saveStrategy(saved: SavedStrategy[], name: string, legs: Leg[]):
   const base = name.trim() || `Strategy ${slot + 1}`;
   const unique = saved.some((s) => s.name === base) ? `${base} (${slot + 1})` : base;
   return [...saved, { slot, name: unique, legs: kept.map((l) => ({ ...l })), visible: true }];
+}
+
+export interface Market {
+  spot: number | null;
+  chain: Chain;
+  expiry: number | null;
+  now?: number;
+  rate?: number;
+}
+
+interface Priced {
+  leg: Leg;
+  iv: number;
+  years: number;
+}
+
+const goodIv = (v: number | null | undefined): v is number => v != null && Number.isFinite(v) && v > 0;
+
+export function atmIv(chain: Chain, spot: number | null): number | null {
+  const strikes = [...chain.calls, ...chain.puts].filter((q) => goodIv(q.iv)).map((q) => q.strike);
+  if (strikes.length === 0) return null;
+  const at = spot != null && spot > 0 ? spot : strikes.reduce((a, b) => a + b, 0) / strikes.length;
+  const near = strikes.reduce((a, b) => (Math.abs(b - at) < Math.abs(a - at) ? b : a));
+  const ivs = [...chain.calls, ...chain.puts].filter((q) => q.strike === near && goodIv(q.iv)).map((q) => q.iv as number);
+  return ivs.reduce((a, b) => a + b, 0) / ivs.length;
+}
+
+function priced(legs: Leg[], m: Market): Priced[] | null {
+  const now = m.now ?? Date.now() / 1000;
+  const atm = atmIv(m.chain, m.spot);
+  const out: Priced[] = [];
+  for (const leg of legs) {
+    if (leg.kind === "stock") {
+      out.push({ leg, iv: 0, years: 0 });
+      continue;
+    }
+    const quote = (leg.kind === "call" ? m.chain.calls : m.chain.puts).find((q) => q.strike === leg.strike);
+    const iv = goodIv(leg.iv) ? leg.iv : goodIv(quote?.iv) ? (quote?.iv as number) : atm;
+    const expiry = leg.expiry ?? m.expiry;
+    if (iv == null || expiry == null) return null;
+    out.push({ leg, iv, years: Math.max(0, (expiry - now) / 86400 / 365) });
+  }
+  return out;
+}
+
+function todayPnl(list: Priced[], underlying: number, rate: number, multiplier: number): number {
+  return list.reduce((sum, { leg, iv, years }) => {
+    const value = leg.kind === "stock" ? underlying : bsPrice(leg.kind, underlying, leg.strike, years, iv, rate);
+    return sum + sign(leg) * leg.quantity * multiplier * (value - leg.price);
+  }, 0);
+}
+
+export function t0Pnl(legs: Leg[], underlying: number, m: Market, multiplier = MULTIPLIER): number | null {
+  const list = priced(legs, m);
+  return list && todayPnl(list, underlying, m.rate ?? RISK_FREE, multiplier);
+}
+
+export function t0Curve(legs: Leg[], lo: number, hi: number, m: Market, steps = 120, multiplier = MULTIPLIER): Point[] | null {
+  const list = priced(legs, m);
+  if (!list || legs.length === 0 || !(hi > lo)) return null;
+  const rate = m.rate ?? RISK_FREE;
+  return Array.from({ length: steps + 1 }, (_, i) => {
+    const x = lo + ((hi - lo) * i) / steps;
+    return { x, y: todayPnl(list, x, rate, multiplier) };
+  });
+}
+
+export function netGreeks(legs: Leg[], m: Market, multiplier = MULTIPLIER): Greeks | null {
+  const list = priced(legs, m);
+  if (!list || legs.length === 0) return null;
+  const total: Greeks = { delta: 0, gamma: 0, theta: 0, vega: 0 };
+  for (const { leg, iv, years } of list) {
+    const size = sign(leg) * leg.quantity * multiplier;
+    if (leg.kind === "stock") {
+      total.delta += size;
+      continue;
+    }
+    const g = greeks(leg.kind, m.spot, leg.strike, years, iv, m.rate ?? RISK_FREE);
+    if (!g) return null;
+    total.delta += size * g.delta;
+    total.gamma += size * g.gamma;
+    total.theta += size * g.theta;
+    total.vega += size * g.vega;
+  }
+  return total;
+}
+
+export function probabilityOfProfit(legs: Leg[], m: Market, multiplier = MULTIPLIER): number | null {
+  const spot = m.spot;
+  const iv = atmIv(m.chain, spot);
+  const list = priced(legs, m);
+  if (!list || legs.length === 0 || iv == null || spot == null || !(spot > 0)) return null;
+  const options = list.filter((p) => p.leg.kind !== "stock");
+  const years = options.length ? Math.min(...options.map((p) => p.years)) : 0;
+  const rate = m.rate ?? RISK_FREE;
+  const below = (x: number) => {
+    if (!(x > 0)) return 0;
+    if (!(years > 0)) return x > spot ? 1 : 0;
+    return cdf((Math.log(x / spot) - (rate - (iv * iv) / 2) * years) / (iv * Math.sqrt(years)));
+  };
+  const evens = analyze(legs, multiplier).breakEvens.filter((b) => b > 0);
+  const edges = [0, ...evens, Infinity];
+  let p = 0;
+  for (let i = 0; i < edges.length - 1; i++) {
+    const a = edges[i];
+    const b = edges[i + 1];
+    const probe = b === Infinity ? a * 1.5 + 1 : (a + b) / 2;
+    if (positionPnl(legs, probe, multiplier) > EPS) p += (b === Infinity ? 1 : below(b)) - below(a);
+  }
+  return Math.min(1, Math.max(0, p));
 }
