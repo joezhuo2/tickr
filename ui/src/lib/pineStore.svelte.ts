@@ -1,26 +1,48 @@
-import type { PineInputs } from "./pine";
-import { record, type PineStyles } from "./pineStyle";
+import { setPineSource } from "./chartAlerts";
+import { addScript, cleanScripts, duplicateScript, migrateScripts, type PineScript } from "./pineScripts";
 
-const KEY = "tickr.pineIndicator";
-const EXAMPLE = `//@version=6
-indicator("Momentum", overlay=false)
-len = input.int(10, "Length")
-plot(ta.roc(close, len), "ROC", color=color.teal, style=plot.style_histogram)
-plot(ta.ema(ta.roc(close, len), 9), "Signal", color=color.orange)
-hline(0)
-`;
+export const SCRIPTS_KEY = "tickr.pineScripts";
+const OLD_KEY = "tickr.pineIndicator";
 
-type Saved = { on: boolean; script: string; inputs: PineInputs; styles: PineStyles };
-
-function load(): Saved {
-  let saved: Record<string, unknown> = {};
-  try { saved = JSON.parse(localStorage.getItem(KEY) ?? "{}") ?? {}; } catch { /* storage unavailable */ }
-  return { on: saved.on === true, script: typeof saved.script === "string" ? saved.script : EXAMPLE, inputs: record(saved.inputs) as PineInputs, styles: record(saved.styles) as PineStyles };
+function read(key: string): unknown {
+  try { return JSON.parse(localStorage.getItem(key) ?? "null"); } catch { return null; }
 }
 
-export const pine = $state(load());
+export const pineScripts = $state<{ list: PineScript[] }>({ list: migrateScripts(read(SCRIPTS_KEY), read(OLD_KEY)) });
+setPineSource((id) => pineScripts.list.find((s) => s.id === id && s.on) ?? null);
 
-export function setPine(patch: Partial<Saved>) {
-  Object.assign(pine, patch);
-  try { localStorage.setItem(KEY, JSON.stringify(pine)); } catch { /* storage unavailable */ }
+export const pineEditor = $state<{ open: boolean; id: number | null }>({ open: false, id: null });
+
+addEventListener("storage", (e) => {
+  if (e.key === SCRIPTS_KEY) pineScripts.list = cleanScripts(read(SCRIPTS_KEY));
+});
+
+export function setPineScripts(list: PineScript[]) {
+  pineScripts.list = list;
+  try { localStorage.setItem(SCRIPTS_KEY, JSON.stringify(list)); } catch { /* storage unavailable */ }
+}
+
+export function updatePineScript(id: number, patch: Partial<Omit<PineScript, "id">>) {
+  setPineScripts(pineScripts.list.map((s) => (s.id === id ? { ...s, ...patch } : s)));
+}
+
+export function addPineScript(s: Partial<Omit<PineScript, "id">> = {}): number {
+  const r = addScript(pineScripts.list, s);
+  setPineScripts(r.list);
+  return r.id;
+}
+
+export function duplicatePineScript(id: number): number {
+  const r = duplicateScript(pineScripts.list, id);
+  setPineScripts(r.list);
+  return r.id;
+}
+
+export function removePineScript(id: number) {
+  setPineScripts(pineScripts.list.filter((s) => s.id !== id));
+}
+
+export function openPineEditor(id?: number) {
+  pineEditor.id = id ?? pineEditor.id ?? pineScripts.list[0]?.id ?? null;
+  pineEditor.open = true;
 }
