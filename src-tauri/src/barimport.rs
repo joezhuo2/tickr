@@ -34,8 +34,10 @@ pub struct Series {
     pub stats: Option<Stats>,
 }
 
+type Held = (String, SystemTime, Arc<Vec<Candle>>);
+
 #[derive(Default)]
-pub struct Memo(Mutex<Option<(String, SystemTime, Arc<Vec<Candle>>)>>);
+pub struct Memo(Mutex<Option<Held>>);
 
 impl Memo {
     pub fn get(&self, dir: &Path, key: &str) -> Arc<Vec<Candle>> {
@@ -238,9 +240,8 @@ pub fn list(dir: &Path) -> Vec<Series> {
     let index = update_index(dir, |index| {
         index.retain(|k, _| found.iter().any(|(s, i)| key(s, i) == *k));
         for (s, i) in &found {
-            let k = key(s, i);
-            if !index.contains_key(&k) {
-                if let Some(st) = stats(&barcache::load(dir, &k)) { index.insert(k, st); }
+            if let std::collections::hash_map::Entry::Vacant(slot) = index.entry(key(s, i)) {
+                if let Some(st) = stats(&barcache::load(dir, slot.key())) { slot.insert(st); }
             }
         }
     });
