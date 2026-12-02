@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { atLatest, center, firstAtOrAfter, clamp, latest, follow, full, isFull, MAX_FUTURE, MIN_BARS, MIN_SHOWN, pan, reveal, RIGHT_MARGIN, visible, zoom } from "./viewport";
+import { atLatest, center, firstAtOrAfter, clamp, latest, lerpView, follow, full, isFull, MAX_FUTURE, MIN_BARS, MIN_SHOWN, pan, reveal, RIGHT_MARGIN, visible, zoom } from "./viewport";
 
 describe("jump to latest", () => {
   it("tells when the last bar is scrolled out of view", () => {
@@ -170,5 +170,15 @@ describe("go to date", () => {
     expect(firstAtOrAfter([10, 20, 30], 20)).toBe(1);
     expect(firstAtOrAfter([10, 20, 30], 99)).toBe(2);
     expect(firstAtOrAfter([10, 20, 30], 1)).toBe(0);
+  });
+});
+
+describe("lerpView", () => {
+  it("eases between two views and lands exactly on the target", () => {
+    const a = { start: 0, count: 100 };
+    const b = { start: 60, count: 40 };
+    expect(lerpView(a, b, 0)).toEqual(a);
+    expect(lerpView(a, b, 0.5)).toEqual({ start: 30, count: 70 });
+    expect(lerpView(a, b, 1)).toBe(b);
   });
 });

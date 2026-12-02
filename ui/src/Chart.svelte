@@ -39,7 +39,8 @@
   import { SETTING_LABELS, paramText, studyInstances, type StudyInstance } from "./lib/studySettings";
   import { displayCandles, isOhlc, isReshaped, type Brick } from "./lib/charttypes";
   import { typeSettings } from "./lib/typeStore.svelte";
-  import { fadeIn } from "./lib/motion";
+  import { duration, fadeIn } from "./lib/motion";
+  import { cubicOut } from "svelte/easing";
   import type { Tool } from "./lib/drawTools";
   import DrawingStrip from "./DrawingStrip.svelte";
   import { patternInfo } from "./lib/patternInfo";
@@ -47,7 +48,7 @@
   import ColorPicker from "./ColorPicker.svelte";
   import { MAIN_PRESETS } from "./lib/display";
   import { NOTE_MAX, noteBar, noteTitle, snapNoteTime } from "./lib/notes";
-  import { atLatest, center, firstAtOrAfter, follow, full, isFull, latest, MAX_FUTURE, pan, reveal, visible, zoom, type View } from "./lib/viewport";
+  import { atLatest, center, firstAtOrAfter, follow, full, isFull, latest, lerpView, MAX_FUTURE, pan, reveal, visible, zoom, type View } from "./lib/viewport";
   import { barAt, viewWindow, windowView, type TimeWindow } from "./lib/chartsync";
   import { saveBlob } from "./lib/download";
   import { fundamentalSeries, type Fundamental } from "./lib/fundamentals";
@@ -2251,10 +2252,31 @@
 
   function jumpLatest() {
     hover = null;
-    view = latest(view, geo.n);
-    emitWindow();
+    glide(latest(view, geo.n));
     wrap?.focus();
   }
+
+  let glideFrame = 0;
+  let glided: View | null = null;
+  function glide(to: View) {
+    cancelAnimationFrame(glideFrame);
+    glided = null;
+    const from = view;
+    const d = duration("slow");
+    const t0 = performance.now();
+    const step = (now: number) => {
+      if (glided && view !== glided) return;
+      const t = d ? Math.min(1, (now - t0) / d) : 1;
+      view = lerpView(from, to, cubicOut(t));
+      glided = view;
+      emitWindow();
+      if (t < 1) glideFrame = requestAnimationFrame(step);
+      else glided = null;
+    };
+    step(t0);
+  }
+
+  $effect(() => () => cancelAnimationFrame(glideFrame));
 
   function cycleLeft() {
     layoutPanes({ ...layout, left: LEFT_SCALES[(LEFT_SCALES.indexOf(panes.left) + 1) % LEFT_SCALES.length] });
@@ -2376,9 +2398,8 @@
 
   function resetView() {
     manual = null;
-    view = full(candles.length);
     hover = null;
-    emitWindow();
+    glide(full(candles.length));
   }
 
   function emitWindow() {
@@ -3378,7 +3399,7 @@
     else if (e.key === "+" || e.key === "=") view = zoom(view, geo.n, 1 / 1.25, anchor);
     else if (e.key === "-") view = zoom(view, geo.n, 1.25, anchor);
     else if (e.key === "0") resetView();
-    else if (e.key === "End") { hover = null; view = latest(view, geo.n); }
+    else if (e.key === "End") { hover = null; glide(latest(view, geo.n)); }
     else return;
     if (hover != null) {
       view = reveal(view, geo.n, hover);
