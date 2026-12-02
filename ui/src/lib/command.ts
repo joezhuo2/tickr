@@ -2,13 +2,14 @@ import { CHART_MODES } from "./charttypes";
 import { parseCombo } from "./combo";
 import { MORE_TOOLS, TOOLS, type Tool } from "./drawTools";
 import { OVERLAY_TOGGLES } from "./indicators";
+import { siteLinks, type LinkSite } from "./links";
 import { matchSettings, type SettingEntry } from "./settingsSearch";
 import { STUDIES, type StudyId } from "./studies";
 import { check } from "./strategy";
 import { RANGES, intervalLabel, parseInterval, type AlertKind, type ChartMode, type ChartScale, type Overlays } from "./types";
 
 export type Panel = "news" | "options" | "ownership" | "earnings" | "analysts" | "stats" | "market" | "events" | "watchlist" | "technicals" | "paper" | "backtest" | "screener" | "alerts";
-export type AppAction = "second_chart" | "layouts" | "new_window" | "refresh" | "toggle_overview" | "analyze" | "practice" | "tour" | "zen" | "save_image" | "indicators";
+export type AppAction = "second_chart" | "layouts" | "new_window" | "refresh" | "toggle_overview" | "analyze" | "practice" | "tour" | "zen" | "save_image" | "indicators" | "export_ics" | "shortcuts" | "why_moving" | "whats_new";
 export type Toggle = { type: "overlay"; key: keyof Overlays } | { type: "study"; id: StudyId };
 
 export type Command =
@@ -32,6 +33,7 @@ export type Command =
   | { kind: "toggle"; toggle: Toggle; label: string; on: boolean | null }
   | { kind: "draw"; tool: Tool; label: string }
   | { kind: "drawings"; op: "hide" | "show" | "delete" }
+  | { kind: "link"; url: string }
   | { kind: "order"; verb: "buy" | "sell" | "short" | "cover"; symbol: string; qty: number; order: "market" | "limit" | "stop"; price: number | null };
 
 export interface CommandRow {
@@ -40,6 +42,7 @@ export interface CommandRow {
   title: string;
   detail: string;
   fill?: string;
+  chain?: { command: Command; title: string }[];
 }
 
 export interface CommandContext {
@@ -70,6 +73,8 @@ const PANELS: Record<string, { panel: Panel; label: string }> = {
   backtest: { panel: "backtest", label: "Strategy backtest" },
   screener: { panel: "screener", label: "Screener" },
   alerts: { panel: "alerts", label: "Alerts" },
+  dnd: { panel: "alerts", label: "Alerts: pause all or do not disturb" },
+  econ: { panel: "alerts", label: "Alerts: economic release" },
 };
 
 const ACTIONS: Record<string, { action: AppAction; title: string; detail: string }> = {
@@ -90,6 +95,26 @@ const ACTIONS: Record<string, { action: AppAction; title: string; detail: string
   "save chart image": { action: "save_image", title: "Save image…", detail: "Saves the chart as a PNG file" },
   indicators: { action: "indicators", title: "Indicators…", detail: "Searches, turns on and sets up indicators, studies, Pine scripts and templates" },
   templates: { action: "indicators", title: "Indicators…", detail: "Saves and applies indicator templates" },
+  "export ics": { action: "export_ics", title: "Export events (.ics)", detail: "Saves the events listed in Events as a calendar file" },
+  "export calendar": { action: "export_ics", title: "Export events (.ics)", detail: "Saves the events listed in Events as a calendar file" },
+  ics: { action: "export_ics", title: "Export events (.ics)", detail: "Saves the events listed in Events as a calendar file" },
+  "keyboard shortcuts": { action: "shortcuts", title: "Keyboard shortcuts", detail: "Lists every hotkey, grouped by area" },
+  shortcuts: { action: "shortcuts", title: "Keyboard shortcuts", detail: "Lists every hotkey, grouped by area" },
+  keybinds: { action: "shortcuts", title: "Keyboard shortcuts", detail: "Lists every hotkey, grouped by area" },
+  "why is it moving": { action: "why_moving", title: "Why is it moving?", detail: "AI summary of today's move from the latest headlines" },
+  "why is it moving?": { action: "why_moving", title: "Why is it moving?", detail: "AI summary of today's move from the latest headlines" },
+  "why moving": { action: "why_moving", title: "Why is it moving?", detail: "AI summary of today's move from the latest headlines" },
+  "what's new": { action: "whats_new", title: "What's new", detail: "Shows the highlights of this version" },
+  "whats new": { action: "whats_new", title: "What's new", detail: "Shows the highlights of this version" },
+  changelog: { action: "whats_new", title: "What's new", detail: "Shows the highlights of this version" },
+};
+
+const SITES: Record<string, { site: LinkSite; label: string }> = {
+  yahoo: { site: "yahoo", label: "Yahoo Finance" },
+  tradingview: { site: "tradingview", label: "TradingView" },
+  tv: { site: "tradingview", label: "TradingView" },
+  sec: { site: "sec", label: "SEC EDGAR" },
+  edgar: { site: "sec", label: "SEC EDGAR" },
 };
 
 const SCALES: Record<string, ChartScale> = { log: "log", linear: "linear", lin: "linear", percent: "percent", "%": "percent", indexed: "indexed", index: "indexed", "100": "indexed" };
@@ -297,6 +322,16 @@ function parseCommand(text: string, tokens: string[], ctx: CommandContext): Comm
   if (tokens.length === 1 && PANELS[w0]) return row({ kind: "panel", panel: PANELS[w0].panel }, "Panel", PANELS[w0].label, `Opens ${PANELS[w0].label}`);
   if (ACTIONS[text]) return row({ kind: "action", action: ACTIONS[text].action }, "Action", ACTIONS[text].title, ACTIONS[text].detail);
 
+  if (SITES[w0] && tokens.length <= 2) {
+    const { site, label } = SITES[w0];
+    if (w1 && !isTicker(w1)) return bad("Link", text, `Use ${w0} or ${w0} nvda`);
+    const symbol = w1 ? upper(w1) : current(ctx);
+    if (!symbol) return bad("Link", `${label} …`, "Open a symbol first or name one");
+    const link = siteLinks(symbol).find((l) => l.site === site);
+    if (!link) return bad("Link", `${label} ${symbol}`, `${label} has no page for ${symbol}`);
+    return row({ kind: "link", url: link.url }, "Link", `${label} ${symbol}`, `Opens ${symbol} on ${label} in your browser`);
+  }
+
   if (w0 === "settings") {
     if (!rest) return row({ kind: "settings", entry: null }, "Settings", "Settings", "Opens Settings");
     const entry = matchSettings(rest, undefined, 1)[0];
@@ -414,7 +449,71 @@ export function normalize(input: string): string {
   return input.trim().toLowerCase().replace(/\s+/g, " ");
 }
 
+export function splitChain(input: string): string[] {
+  const parts: string[] = [];
+  let cur = "";
+  let quote: string | null = null;
+  for (const ch of input) {
+    if (quote) {
+      if (ch === quote) quote = null;
+    } else if (ch === '"' || (ch === "'" && !/\S$/.test(cur))) quote = ch;
+    else if (ch === ";") {
+      parts.push(cur);
+      cur = "";
+      continue;
+    }
+    cur += ch;
+  }
+  parts.push(cur);
+  return parts.map((p) => p.trim()).filter(Boolean);
+}
+
+function chainRow(steps: string[], ctx: CommandContext): CommandRow {
+  const chain: { command: Command; title: string }[] = [];
+  for (const [i, step] of steps.entries()) {
+    const rows = parse(step, ctx);
+    const hit = rows.find((r) => r.command);
+    if (!hit?.command) return bad("Chain", steps.join("; "), `Step ${i + 1} (${step}): ${rows[0]?.detail ?? "no command matches"}`);
+    chain.push({ command: hit.command, title: hit.title });
+  }
+  return { ...row(chain[0].command, "Chain", chain.map((c) => c.title).join(" → "), `Runs ${chain.length} commands in order and stops at the first that fails`), chain };
+}
+
+export async function runChain(chain: readonly { command: Command; title: string }[], run: (command: Command, title: string, more: boolean) => Promise<string | null>): Promise<string | null> {
+  for (const [i, step] of chain.entries()) {
+    const error = await run(step.command, step.title, i < chain.length - 1);
+    if (error) return chain.length > 1 ? `Step ${i + 1} (${step.title}) failed: ${error}` : error;
+  }
+  return null;
+}
+
+export const MAX_COMMAND_HISTORY = 50;
+
+export function rememberCommand(list: readonly string[], text: string): string[] {
+  const t = text.trim();
+  return t ? [t, ...list.filter((x) => x !== t)].slice(0, MAX_COMMAND_HISTORY) : [...list];
+}
+
+export function cleanCommandHistory(v: unknown): string[] {
+  if (!Array.isArray(v)) return [];
+  return v.filter((x): x is string => typeof x === "string" && x.length <= 500).reduceRight<string[]>((list, x) => rememberCommand(list, x), []);
+}
+
+export function recallKey(key: string, q: string, history: readonly string[], at: number, active: number): { at: number; text: string } | null {
+  const recalling = at >= 0 && q === history[at];
+  if (key === "ArrowUp" && (recalling || (!q.trim() && active === 0))) {
+    const next = recalling ? at + 1 : 0;
+    if (next < history.length) return { at: next, text: history[next] };
+    return recalling ? { at, text: q } : null;
+  }
+  if (key === "ArrowDown" && recalling) return at === 0 ? { at: -1, text: "" } : { at: at - 1, text: history[at - 1] };
+  return null;
+}
+
 export function parse(input: string, ctx: CommandContext): CommandRow[] {
+  const steps = splitChain(input);
+  if (steps.length > 1) return [chainRow(steps, ctx)];
+  if (steps.length === 1 && steps[0] !== input.trim()) return parse(steps[0], ctx);
   const text = normalize(input);
   if (!text) return [];
   const tokens = text.split(" ");
@@ -438,6 +537,6 @@ export function parse(input: string, ctx: CommandContext): CommandRow[] {
 
 export function searchable(input: string, rows: readonly CommandRow[]): boolean {
   const text = normalize(input);
-  if (!text) return false;
+  if (!text || text.includes(";")) return false;
   return !text.includes(" ") || rows.every((r) => !r.command);
 }

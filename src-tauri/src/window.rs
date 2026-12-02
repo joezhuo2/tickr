@@ -139,13 +139,9 @@ fn build(app: &AppHandle, label: &str, title: &str, script: &str) -> tauri::Resu
     Ok(win)
 }
 
-pub fn open_chart(app: &AppHandle, symbol: &str) -> tauri::Result<()> {
-    let label = format!("chart-{}", CHARTS.fetch_add(1, Ordering::Relaxed));
-    let script = format!("window.__TICKR_CHART__ = {};", serde_json::to_string(symbol).unwrap_or_else(|_| "null".into()));
-    let win = build(app, &label, &format!("tickr · {symbol}"), &script)?;
-    win.show()?;
-    win.set_focus()?;
-    Ok(())
+pub fn open_chart(app: &AppHandle, view: &crate::chartwin::ChartWindow) -> tauri::Result<WebviewWindow> {
+    let label = format!("{}{}", crate::chartwin::PREFIX, CHARTS.fetch_add(1, Ordering::Relaxed));
+    build(app, &label, &format!("tickr · {}", view.symbol), &crate::chartwin::script(view))
 }
 
 fn create(app: &AppHandle, show: bool) -> tauri::Result<()> {
@@ -257,7 +253,12 @@ pub fn on_event(win: &Window, ev: &WindowEvent) {
         crate::ticker::on_event(win, ev);
         return;
     }
+    if win.label() == crate::quickquote::LABEL {
+        crate::quickquote::on_event(win, ev);
+        return;
+    }
     if win.label() != LABEL {
+        crate::chartwin::on_event(win, ev);
         if matches!(ev, WindowEvent::Destroyed) {
             crate::stream::unwatch_chart(&win.state::<Arc<Shared>>(), win.label());
         }

@@ -6,9 +6,9 @@ describe("prefs", () => {
   it("keeps listed values and falls back to defaults for anything else", () => {
     expect(cleanPrefs(null)).toEqual(DEFAULT_PREFS);
     expect(cleanPrefs("x")).toEqual(DEFAULT_PREFS);
-    const custom = { max_candles: 100_000, live_candles: false, refresh_secs: 15, sweep_runs: 2500, compare_max: 8, pattern_min_bars: 50, symbol_memory: true, session_breaks: true, invert_scale: true, hilo_labels: true, axis_zone: "Asia/Tokyo" };
+    const custom = { max_candles: 100_000, live_candles: false, refresh_secs: 15, sweep_runs: 2500, compare_max: 8, pattern_min_bars: 50, symbol_memory: true, session_breaks: true, invert_scale: true, hilo_labels: true, axis_zone: "Asia/Tokyo", clock: "12", date_order: "dmy", home_currency: "EUR", adjusted: true, grid: false, watermark: true, hover_peek: false };
     expect(cleanPrefs(custom)).toEqual(custom);
-    expect(cleanPrefs({ max_candles: 123, live_candles: "no", refresh_secs: "15", sweep_runs: 1e9, compare_max: -1, pattern_min_bars: NaN, extra: 1, session_breaks: 1, axis_zone: "Nowhere/Land" })).toEqual(DEFAULT_PREFS);
+    expect(cleanPrefs({ max_candles: 123, live_candles: "no", refresh_secs: "15", sweep_runs: 1e9, compare_max: -1, pattern_min_bars: NaN, extra: 1, session_breaks: 1, axis_zone: "Nowhere/Land", clock: "13", date_order: "dym", home_currency: "XXX" })).toEqual(DEFAULT_PREFS);
     expect(cleanPrefs({ max_candles: 50_000 })).toEqual({ ...DEFAULT_PREFS, max_candles: 50_000 });
   });
 

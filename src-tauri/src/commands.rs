@@ -149,6 +149,7 @@ pub fn get_init(shared: State<'_, Arc<Shared>>) -> Init {
 
 #[tauri::command]
 pub async fn get_chart(shared: State<'_, Arc<Shared>>, symbol: String, range: String, interval: String, extended: bool, secondary: Option<bool>) -> Result<Chart, String> {
+    if let Some(name) = barimport::csv_name(&symbol) { return crate::csvchart::chart(shared.inner(), &symbol, name, &range, &interval, extended).await; }
     let revision = shared.revision();
     let chart = match crate::provider::Provider::current(&shared).fetch_chart(&shared.http, &symbol, &range, &interval, extended).await {
         Ok(chart) => chart,
@@ -181,6 +182,7 @@ pub async fn get_history(shared: State<'_, Arc<Shared>>, symbol: String, interva
 #[tauri::command]
 pub async fn get_older(shared: State<'_, Arc<Shared>>, symbol: String, interval: String, start: i64, end: i64, extended: bool) -> Result<Vec<Candle>, String> {
     let symbol = symbol.trim().to_uppercase();
+    if let Some(name) = barimport::csv_name(&symbol) { return crate::csvchart::older(shared.inner(), name, &interval, start, end, extended).await; }
     let provider = crate::provider::Provider::current(&shared);
     let result = provider.fetch_older(&shared.http, &symbol, &interval, start, end, extended).await;
     if !barcache::cacheable(&interval) { return result.map(|(_, candles)| candles); }
@@ -205,9 +207,15 @@ pub async fn get_older(shared: State<'_, Arc<Shared>>, symbol: String, interval:
 }
 
 #[tauri::command]
+pub async fn get_dividends(shared: State<'_, Arc<Shared>>, symbol: String) -> Result<Vec<quote::Dividend>, String> {
+    quote::fetch_chart(&shared.http, &symbol, "max", "1mo", false).await.map(|c| c.dividends)
+}
+
+#[tauri::command]
 pub async fn get_bars(shared: State<'_, Arc<Shared>>, symbol: String, interval: String, start: i64, end: i64, extended: bool) -> Result<Vec<Candle>, String> {
     let symbol = symbol.trim().to_uppercase();
     if end <= start { return Err("bad date range".into()); }
+    if let Some(name) = barimport::csv_name(&symbol) { return crate::csvchart::range(shared.inner(), name, &interval, start, end, extended).await; }
     let provider = crate::provider::Provider::current(&shared);
     let empty = format!("No {interval} bars for {symbol} in that range");
     let Some(secs) = barimport::chart_secs(&interval) else {
@@ -399,7 +407,12 @@ pub async fn search(shared: State<'_, Arc<Shared>>, q: String) -> Result<Vec<Sea
     if q.is_empty() {
         return Ok(vec![]);
     }
-    quote::search(&shared.http, q).await
+    let csv = crate::csvchart::hits(shared.inner(), q).await;
+    match quote::search(&shared.http, q).await {
+        Ok(hits) => Ok([csv, hits].concat()),
+        Err(_) if !csv.is_empty() => Ok(csv),
+        Err(e) => Err(e),
+    }
 }
 
 /// Validates the symbol with a live fetch, then switches to it.
@@ -435,7 +448,7 @@ pub async fn open_chart_window(app: AppHandle, symbol: String) -> Result<(), Str
     if symbol.is_empty() {
         return Err("empty symbol".into());
     }
-    crate::window::open_chart(&app, &symbol).map_err(|e| e.to_string())
+    crate::chartwin::open(&app, crate::chartwin::ChartWindow { symbol, ..Default::default() }, true).map_err(|e| e.to_string())
 }
 
 #[tauri::command]
@@ -559,7 +572,8 @@ pub fn set_chart_layout(shared: State<'_, Arc<Shared>>, layout: ChartLayout) -> 
 
 #[tauri::command]
 pub fn set_hotkey(app: AppHandle, shared: State<'_, Arc<Shared>>, hotkey: String) -> Result<String, String> {
-    let old = lock(&shared.settings).hotkey.clone();
+    let (old, quote) = { let s = lock(&shared.settings); (s.hotkey.clone(), s.quote_hotkey.clone()) };
+    crate::quickquote::check(&hotkey, &quote)?;
     crate::hotkey::swap(&app, &old, &hotkey)?;
     shared.update_settings(|s| s.hotkey = hotkey.clone());
     *lock(&shared.hotkey_error) = None;
@@ -579,6 +593,7 @@ pub fn import_settings(app: AppHandle, shared: State<'_, Arc<Shared>>, text: Str
     next.data_provider = settings.data_provider.clone();
     next.alpaca_feed = settings.alpaca_feed.clone();
     next.geometry = settings.geometry;
+    next.chart_windows = settings.chart_windows.clone();
     next.autostart = settings.autostart;
     next.mini_ticker = settings.mini_ticker;
     next.mini_ticker_geometry = settings.mini_ticker_geometry;
@@ -586,8 +601,13 @@ pub fn import_settings(app: AppHandle, shared: State<'_, Arc<Shared>>, text: Str
     next.paper_alpaca = settings.paper_alpaca;
     let old_hotkey = settings.hotkey.clone();
     crate::hotkey::swap(&app, &old_hotkey, &next.hotkey)?;
+    let old_quote = settings.quote_hotkey.clone();
+    if crate::quickquote::swap(&app, &old_quote, &next.quote_hotkey).is_err() {
+        next.quote_hotkey = old_quote.clone();
+    }
     if let Err(e) = next.save(&shared.settings_path) {
         let _ = crate::hotkey::swap(&app, &next.hotkey, &old_hotkey);
+        let _ = crate::quickquote::swap(&app, &next.quote_hotkey, &old_quote);
         return Err(format!("Could not save imported settings: {e}"));
     }
     *settings = next;
@@ -685,8 +705,12 @@ pub fn clear_ai_key() -> Result<(), String> {
 }
 
 #[tauri::command]
-pub fn send_notification(app: AppHandle, shared: State<'_, Arc<Shared>>, title: String, body: String) -> Result<(), String> {
-    if crate::notify::suppressed(&lock(&shared.settings).quiet, now_secs()) {
+pub fn send_notification(app: AppHandle, shared: State<'_, Arc<Shared>>, title: String, body: String, symbol: Option<String>) -> Result<(), String> {
+    let symbol = symbol.map(|s| s.trim().to_uppercase()).filter(|s| crate::alerts::validate(s, 1.0, crate::alerts::AlertKind::Price, crate::alerts::Direction::Above).is_ok());
+    if let Some(s) = &symbol {
+        crate::alert_tray::record(&app, &shared, s);
+    }
+    if crate::alert_tray::quiet(&lock(&shared.settings), now_secs()) {
         return Ok(());
     }
     notification_permission(&app)?;
@@ -695,6 +719,7 @@ pub fn send_notification(app: AppHandle, shared: State<'_, Arc<Shared>>, title: 
         .builder()
         .title(clip(title, 80))
         .body(clip(body, 240))
+        .extra(crate::alert_tray::SYMBOL_KEY, symbol.unwrap_or_default())
         .show()
         .map_err(|e| e.to_string())
 }
@@ -857,6 +882,21 @@ pub async fn get_heatmap(shared: State<'_, Arc<Shared>>) -> Result<Vec<HeatQuote
 }
 
 #[tauri::command]
+pub async fn get_peers(shared: State<'_, Arc<Shared>>, symbol: String) -> Result<Vec<HeatQuote>, String> {
+    crate::sp500::peers(&shared.analysts, &symbol).await.inspect_err(|e| log::warn!("peers: {e}"))
+}
+
+#[tauri::command]
+pub async fn get_market_calendar(shared: State<'_, Arc<Shared>>, kind: String, date: String, force: Option<bool>) -> Result<Vec<crate::marketcal::MarketDate>, String> {
+    crate::marketcal::dates(&shared.http, &kind, &date, force.unwrap_or(false)).await
+}
+
+#[tauri::command]
+pub async fn get_ipo_calendar(shared: State<'_, Arc<Shared>>, month: String, force: Option<bool>) -> Result<Vec<crate::marketcal::Ipo>, String> {
+    crate::marketcal::ipos(&shared.http, &month, force.unwrap_or(false)).await
+}
+
+#[tauri::command]
 pub async fn get_options(shared: State<'_, Arc<Shared>>, symbol: String, date: Option<i64>) -> Result<Options, String> {
     crate::options::fetch(&shared.analysts, &symbol, date).await.inspect_err(|e| log::warn!("options {symbol}: {e}"))
 }
@@ -988,7 +1028,7 @@ pub(crate) fn clean_symbols(symbols: Vec<String>) -> Vec<String> {
     let mut out: Vec<String> = Vec::with_capacity(symbols.len());
     for s in symbols {
         let s = s.trim().to_uppercase();
-        if !s.is_empty() && !out.contains(&s) {
+        if !s.is_empty() && !out.contains(&s) && barimport::csv_name(&s).is_none() {
             out.push(s);
         }
     }
@@ -1542,7 +1582,7 @@ mod tests {
 
     #[test]
     fn clean_symbols_dedupes_and_normalizes() {
-        let got = clean_symbols(vec![" aapl ".into(), "MSFT".into(), "".into(), "AAPL".into(), "brk-b".into()]);
+        let got = clean_symbols(vec![" aapl ".into(), "MSFT".into(), "".into(), "AAPL".into(), "brk-b".into(), "csv:qqq".into()]);
         assert_eq!(got, ["AAPL", "MSFT", "BRK-B"]);
     }
 

@@ -1,8 +1,10 @@
 <script lang="ts">
   import { chartLayouts, setChartLayouts } from "./lib/layoutStore.svelte";
   import { MAX_NAME, deleteNamed, findNamed, renameNamed, saveNamed, type ChartSetup } from "./lib/layouts";
+  import { keyTip } from "./lib/keybinds";
 
-  let { capture, onapply, disabled = false }: {
+  let { capture, onapply, disabled = false, hotkey = "" }: {
+    hotkey?: string;
     capture: () => ChartSetup;
     onapply: (setup: ChartSetup) => Promise<string | null>;
     disabled?: boolean;
@@ -69,7 +71,7 @@
 </script>
 
 <div class="layouts" bind:this={root}>
-  <button class="icon" class:on={open} aria-expanded={open} title="Chart layouts: save and load the whole chart setup" aria-label="Chart layouts" {disabled} onclick={() => (open ? (open = false) : show())}>
+  <button class="icon" class:on={open} aria-expanded={open} title={keyTip("Chart layouts: save and load the whole chart setup", hotkey)} aria-label="Chart layouts" {disabled} onclick={() => (open ? (open = false) : show())}>
     <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="3" width="7" height="7" rx="1" /><rect x="14" y="3" width="7" height="7" rx="1" /><rect x="3" y="14" width="7" height="7" rx="1" /><path d="M14 17.5h7M17.5 14v7" /></svg>
   </button>
   {#if open}

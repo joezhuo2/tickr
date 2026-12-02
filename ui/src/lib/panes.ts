@@ -5,9 +5,13 @@ export type PaneId = (typeof PANES)[number] | `${string}-${number}`;
 export type Slot = PaneId | "price";
 export const LEFT_SCALES = ["off", "same", "percent"] as const;
 export type LeftScale = (typeof LEFT_SCALES)[number];
-export interface PaneState { groups: Slot[][]; left: LeftScale }
+export interface PaneState { groups: Slot[][]; left: LeftScale; heights?: Record<string, number> }
 
 export const PANE_NAMES: Record<(typeof PANES)[number] | "price", string> = { price: "Price", rsi: "RSI", macd: "MACD", stoch: "Stochastic", obv: "OBV", cci: "CCI", willr: "Williams %R", mfi: "MFI", stochrsi: "Stoch RSI", aroon: "Aroon", cmf: "CMF", roc: "ROC", rsi_study: "RSI study", macd_study: "MACD study", atr: "ATR", adx: "ADX", dmi: "DMI", bbpct: "Bollinger %B", bbw: "Bollinger width", ao: "Awesome Oscillator", trix: "TRIX", tsi: "TSI", vortex: "Vortex", chop: "Choppiness", hv: "Historical volatility", ad: "Accumulation/Distribution", correl: "Correlation", seasonality: "Seasonality", pine: "Pine script", revenue: "Revenue", eps: "EPS", pe: "P/E" };
+
+const MIN_WEIGHT = 0.05;
+const MAX_WEIGHT = 20;
+export const MIN_PANE_PX = 32;
 
 const extraPane = (id: string) => /^([a-z_]+)-(\d+)$/.exec(id);
 
@@ -40,7 +44,9 @@ export function cleanPanes(v: unknown): PaneState {
   const at = groups.findIndex((g) => g.includes("price"));
   const price: Slot[] = ["price", ...(at >= 0 ? groups.splice(at, 1)[0].filter((id) => id !== "price") : [])];
   for (const id of PANES) if (!seen.has(id)) groups.push([id]);
-  return { groups: [price, ...groups], left: LEFT_SCALES.includes(o.left as LeftScale) ? (o.left as LeftScale) : "off" };
+  const given = (o.heights && typeof o.heights === "object" ? o.heights : {}) as Record<string, unknown>;
+  const heights = Object.fromEntries(Object.entries(given).filter(([k, w]) => (known.has(k) || seen.has(k as Slot)) && typeof w === "number" && w >= MIN_WEIGHT && w <= MAX_WEIGHT)) as Record<string, number>;
+  return { groups: [price, ...groups], left: LEFT_SCALES.includes(o.left as LeftScale) ? (o.left as LeftScale) : "off", ...(Object.keys(heights).length ? { heights } : {}) };
 }
 
 export function visibleGroups(groups: readonly (readonly Slot[])[], on: (id: PaneId) => boolean): Slot[][] {
@@ -88,14 +94,41 @@ export function unmerge(state: PaneState, id: Slot): PaneState {
 }
 
 export interface PaneRect { ids: PaneId[]; top: number; h: number }
+export interface PaneSizes { keys: string[]; natural: number[]; sizes: number[] }
 
-export function paneRects(height: number, visible: readonly (readonly Slot[])[], max: Slot | null) {
+export function paneRects(height: number, visible: readonly (readonly Slot[])[], max: Slot | null, heights: Record<string, number> = {}) {
   const overlays = (visible[0] ?? []).filter((id): id is PaneId => id !== "price");
   const subs = visible.slice(1) as PaneId[][];
   const maxed = max && max !== "price" ? subs.find((g) => g.includes(max)) : undefined;
   const base = paneLayout(height, false, false, max === "price" || maxed ? 0 : subs.length);
-  const slots: PaneRect[] = maxed ? [{ ids: maxed, top: 0, h: height }]
-    : max === "price" ? []
-    : subs.map((ids, k) => ({ ids, top: base.extraTops[k], h: base.rsiH }));
-  return { priceH: base.priceH, volTop: base.volTop, volH: base.volH, hidePrice: !!maxed, overlays, slots };
+  if (maxed) return { priceH: base.priceH, volTop: base.volTop, volH: base.volH, hidePrice: true, overlays, slots: [{ ids: maxed, top: 0, h: height }], sizes: null };
+  if (max === "price" || !subs.length) return { priceH: base.priceH, volTop: base.volTop, volH: base.volH, hidePrice: false, overlays, slots: [] as PaneRect[], sizes: null };
+  const tops = [0, ...base.extraTops];
+  const natural = tops.map((t, k) => (tops[k + 1] ?? height) - t);
+  const keys = ["price", ...subs.map((g) => g[0])];
+  const weighted = natural.map((n, k) => n * (heights[keys[k]] ?? 1));
+  const total = weighted.reduce((a, b) => a + b, 0);
+  const custom = keys.some((k) => heights[k] != null);
+  const sizes = custom ? weighted.map((w) => (w / total) * height) : natural;
+  const f = custom ? sizes[0] / natural[0] : 1;
+  let top = sizes[0];
+  const slots = subs.map((ids, k) => {
+    const r = custom ? { ids, top, h: base.rsiH * (sizes[k + 1] / natural[k + 1]) } : { ids, top: base.extraTops[k], h: base.rsiH };
+    top += sizes[k + 1];
+    return r;
+  });
+  return { priceH: base.priceH * f, volTop: base.volTop * f, volH: base.volH * f, hidePrice: false, overlays, slots, sizes: { keys, natural, sizes } as PaneSizes };
+}
+
+export function resizePanes(heights: Record<string, number>, s: PaneSizes, border: number, dy: number): Record<string, number> {
+  const [a, b] = [border - 1, border];
+  if (a < 0 || b >= s.sizes.length) return heights;
+  const pair = s.sizes[a] + s.sizes[b];
+  const min = Math.min(MIN_PANE_PX, pair / 2);
+  const next = [...s.sizes];
+  next[a] = Math.min(pair - min, Math.max(min, s.sizes[a] + dy));
+  next[b] = pair - next[a];
+  const out = { ...heights };
+  s.keys.forEach((k, i) => (out[k] = Math.min(MAX_WEIGHT, Math.max(MIN_WEIGHT, Math.round((next[i] / s.natural[i]) * 1000) / 1000))));
+  return out;
 }

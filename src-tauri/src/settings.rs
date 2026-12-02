@@ -166,6 +166,8 @@ pub struct WatchlistColumns {
     pub rsi: bool,
     pub earnings: bool,
     pub iv_rank: bool,
+    pub range_52w: bool,
+    pub extended: bool,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
@@ -451,6 +453,25 @@ pub struct Keybinds {
     pub toggle_volume_profile: String,
     pub zen_mode: String,
     pub indicators: String,
+    pub extended_hours: String,
+    pub go_to_date: String,
+    pub compare: String,
+    pub reset_zoom: String,
+    pub auto_scale: String,
+    pub left_scale: String,
+    pub layouts: String,
+    pub chart_sync: String,
+    pub save_image: String,
+    pub copy_image: String,
+    pub copy_csv: String,
+    pub magnet: String,
+    pub stay_in_tool: String,
+    pub hide_drawings: String,
+    pub object_tree: String,
+    pub stats: String,
+    pub ownership: String,
+    pub screener: String,
+    pub shortcuts: String,
 }
 
 impl Default for Keybinds {
@@ -543,6 +564,25 @@ impl Default for Keybinds {
             toggle_volume_profile: "9".into(),
             zen_mode: "F11".into(),
             indicators: String::new(),
+            extended_hours: "F4".into(),
+            go_to_date: String::new(),
+            compare: String::new(),
+            reset_zoom: String::new(),
+            auto_scale: String::new(),
+            left_scale: String::new(),
+            layouts: String::new(),
+            chart_sync: String::new(),
+            save_image: String::new(),
+            copy_image: String::new(),
+            copy_csv: String::new(),
+            magnet: String::new(),
+            stay_in_tool: String::new(),
+            hide_drawings: String::new(),
+            object_tree: String::new(),
+            stats: "F2".into(),
+            ownership: String::new(),
+            screener: String::new(),
+            shortcuts: "?".into(),
         }
     }
 }
@@ -722,6 +762,7 @@ pub struct Settings {
     pub chart_time_zone: ChartTimeZone,
     pub chart_layout: ChartLayout,
     pub hotkey: String,
+    pub quote_hotkey: String,
     pub geometry: Option<Geometry>,
     // Tray menu toggles.
     pub show_extended: bool,
@@ -755,6 +796,7 @@ pub struct Settings {
     pub sec_email: String,
     pub alerts: Vec<crate::alerts::PriceAlert>,
     pub quiet: crate::notify::Quiet,
+    pub alert_mode: crate::alert_tray::AlertMode,
     /// Most recently viewed symbols, newest first.
     pub recent_symbols: Vec<String>,
     pub recent_intervals: Vec<String>,
@@ -767,6 +809,7 @@ pub struct Settings {
     pub mini_ticker_geometry: Option<Geometry>,
     pub backup_schedule: crate::backup::Schedule,
     pub paper_alpaca: bool,
+    pub chart_windows: Vec<crate::chartwin::ChartWindow>,
 }
 
 fn seen_by_default() -> bool { true }
@@ -807,6 +850,7 @@ impl Default for Settings {
             chart_time_zone: ChartTimeZone::Exchange,
             chart_layout: ChartLayout::default(),
             hotkey: DEFAULT_HOTKEY.into(),
+            quote_hotkey: String::new(),
             geometry: None,
             show_extended: true,
             show_percent: true,
@@ -832,6 +876,7 @@ impl Default for Settings {
             sec_email: String::new(),
             alerts: Vec::new(),
             quiet: crate::notify::Quiet::default(),
+            alert_mode: crate::alert_tray::AlertMode::default(),
             recent_symbols: Vec::new(),
             recent_intervals: Vec::new(),
             save_crash_reports: false,
@@ -842,6 +887,7 @@ impl Default for Settings {
             mini_ticker_geometry: None,
             backup_schedule: crate::backup::Schedule::default(),
             paper_alpaca: false,
+            chart_windows: Vec::new(),
         }
     }
 }
@@ -1146,6 +1192,9 @@ mod tests {
         assert_eq!([&s.keybinds.toggle_opening_range, &s.keybinds.toggle_levels, &s.keybinds.toggle_volume_ma, &s.keybinds.toggle_volume_profile], ["6", "7", "8", "9"]);
         assert_eq!(s.keybinds.zen_mode, "F11");
         assert_eq!(s.keybinds.indicators, "");
+        assert_eq!((s.keybinds.extended_hours.as_str(), s.keybinds.stats.as_str()), ("F4", "F2"));
+        assert!(s.keybinds.go_to_date.is_empty() && s.keybinds.screener.is_empty());
+        assert_eq!(s.keybinds.shortcuts, "?");
         assert!(!s.dots.news);
         assert!(s.dots.earnings && s.dots.analysts);
     }
@@ -1200,11 +1249,11 @@ mod tests {
         assert_eq!(partial.watchlist_columns, WatchlistColumns { rsi: true, ..WatchlistColumns::default() });
         assert_eq!(
             serde_json::to_value(WatchlistColumns { score: true, iv_rank: true, ..WatchlistColumns::default() }).unwrap(),
-            serde_json::json!({"score": true, "rsi": false, "earnings": false, "iv_rank": true})
+            serde_json::json!({"score": true, "rsi": false, "earnings": false, "iv_rank": true, "range_52w": false, "extended": false})
         );
         let dir = tempfile::tempdir().unwrap();
         let p = dir.path().join("settings.json");
-        let s = Settings { watchlist_view: WatchlistView::Table, watchlist_columns: WatchlistColumns { score: true, rsi: true, earnings: true, iv_rank: true }, ..Settings::default() };
+        let s = Settings { watchlist_view: WatchlistView::Table, watchlist_columns: WatchlistColumns { score: true, rsi: true, earnings: true, iv_rank: true, range_52w: true, extended: true }, ..Settings::default() };
         s.save(&p).unwrap();
         assert_eq!(Settings::load(&p), s);
     }

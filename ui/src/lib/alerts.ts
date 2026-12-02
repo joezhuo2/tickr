@@ -1,4 +1,5 @@
-import { num } from "./format";
+import { leadError } from "./econRelease";
+import { num, stamp } from "./format";
 import type { AlertKind, PriceAlert } from "./types";
 
 export type AlertStatus = "armed" | "triggered" | "paused";
@@ -42,8 +43,7 @@ export function emptyMessage(filter: AlertFilter): string {
 }
 
 export function fireTime(t: number, locale?: string, timeZone?: string): string {
-  return new Date(t * 1000)
-    .toLocaleString(locale, { dateStyle: "medium", timeStyle: "short", timeZone })
+  return stamp(t * 1000, { dateStyle: "medium", timeStyle: "short", timeZone }, locale)
     .replace(/\u202f/g, " ");
 }
 
@@ -77,7 +77,7 @@ export function addedAlert<T extends { id: number }>(before: T[], after: T[]): T
   return after.find((a) => !known.has(a.id));
 }
 
-export const EVENT_KINDS: AlertKind[] = ["earnings_days", "dividend_days", "market_open", "market_close", "rel_volume", "news"];
+export const EVENT_KINDS: AlertKind[] = ["earnings_days", "dividend_days", "market_open", "market_close", "rel_volume", "news", "econ_release"];
 
 export const isEventKind = (kind: AlertKind): boolean => EVENT_KINDS.includes(kind);
 export const usesLevel = (kind: AlertKind): boolean => kind !== "market_open" && kind !== "market_close" && kind !== "news";
@@ -87,17 +87,20 @@ export function levelNoun(kind: AlertKind): string {
   if (kind === "price") return "Price";
   if (kind === "trail_amount") return "Amount";
   if (kind === "rel_volume") return "Relative volume";
+  if (kind === "econ_release") return "Minutes";
   return usesDays(kind) ? "Days" : "Percent";
 }
 
 export function levelUnit(kind: AlertKind): string {
   if (kind === "price" || kind === "trail_amount") return "";
   if (kind === "rel_volume") return "x";
+  if (kind === "econ_release") return "min before";
   return usesDays(kind) ? "days" : "%";
 }
 
 export function kindLevelError(kind: AlertKind, level: number | undefined | null): string | null {
   if (!usesLevel(kind)) return null;
+  if (kind === "econ_release") return leadError(level);
   if (usesDays(kind)) return level != null && Number.isInteger(level) && level >= 0 && level <= 365 ? null : "Enter a whole number of days from 0 to 365.";
   return levelError(level, levelNoun(kind));
 }

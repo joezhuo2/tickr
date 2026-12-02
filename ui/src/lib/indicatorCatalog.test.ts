@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { hasAnalyzeLines, mergeAnalyze } from "./analyzeMerge";
-import { INDICATOR_CATEGORIES, cleanIds, filterIndicators, flipId, indicatorCatalog } from "./indicatorCatalog";
+import { INDICATOR_CATEGORIES, INDICATOR_FILTERS, cleanIds, filterIndicators, flipId, indicatorCatalog } from "./indicatorCatalog";
 import { MTF_FRAMES, mtfDue, mtfKey, mtfPut, type MtfEntry } from "./mtf";
 import { STUDIES, type StudyId } from "./studies";
 import { cleanSettings, defaultSettings, studyInstances } from "./studySettings";
@@ -34,7 +34,19 @@ describe("indicator catalog", () => {
     expect(trend[0].id).toBe("study:kama");
     expect(trend.every((x) => x.category === "Trend")).toBe(true);
     expect(filterIndicators(items, "", "Favorites", ["study:kama", "pine:3"]).map((x) => x.id)).toEqual(["study:kama", "pine:3"]);
-    expect(filterIndicators(items, "momentum rsi", "All", []).map((x) => x.id)).toEqual(["study:stochrsi", "study:rsi_study"]);
+    expect(filterIndicators(items, "momentum rsi", "All", []).map((x) => x.id)).toEqual(["study:stochrsi", "study:rsi_study", "study:divergence"]);
+  });
+
+  it("splits the catalog into active and inactive and keeps search working", () => {
+    const active = new Set(["study:kama", "pine:3", "analysis:vwap"]);
+    expect(INDICATOR_FILTERS.slice(0, 4)).toEqual(["All", "Active", "Inactive", "Favorites"]);
+    expect(filterIndicators(items, "", "Active", ["pine:3"], active).map((x) => x.id)).toEqual(["pine:3", "study:kama", "analysis:vwap"]);
+    expect(filterIndicators(items, "vwap", "Active", [], active).map((x) => x.id)).toEqual(["analysis:vwap"]);
+    const inactive = filterIndicators(items, "", "Inactive", [], active);
+    expect(inactive).toHaveLength(items.length - 3);
+    expect(inactive.some((x) => active.has(x.id))).toBe(false);
+    expect(filterIndicators(items, "", "Active", [])).toEqual([]);
+    expect(filterIndicators(items, "", "Inactive", [])).toHaveLength(items.length);
   });
 
   it("flips ids and cleans saved lists", () => {

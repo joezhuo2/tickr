@@ -1,7 +1,10 @@
 <script lang="ts">
   import { invoke } from "@tauri-apps/api/core";
   import { untrack } from "svelte";
+  import AiAsk from "./AiAsk.svelte";
+  import { parseScreen, screenPrompt } from "./lib/aiAssist";
   import { direction } from "./lib/format";
+  import { publishSp500 } from "./lib/breadthStore.svelte";
   import {
     FIELDS,
     FIELD_GROUPS,
@@ -25,6 +28,7 @@
     type SortDir,
   } from "./lib/screener";
   import type { SavedScreen, ScreenFundamentals, ScreenOp, ScreenRow, ScreenRule } from "./lib/types";
+  import { peek } from "./lib/peek.svelte";
 
   let {
     symbols,
@@ -227,6 +231,7 @@
       return;
     }
     const list = [...pool];
+    const scope = universe;
     if (!list.length) {
       rows = [];
       loading = false;
@@ -244,6 +249,7 @@
           const fresh = new Set(got.map((r) => r.symbol));
           rows = [...got, ...rows.filter((r) => !fresh.has(r.symbol))];
           done = n;
+          if (scope === "sp500") publishSp500(rows, list.length);
         },
       );
     } catch (e) {
@@ -307,6 +313,8 @@
       {/each}
     </div>
   {/if}
+
+  <AiAsk label="Describe a screen" placeholder="e.g. large caps down 3% on high volume" system={screenPrompt()} parse={parseScreen} onfill={(list) => { drafts = list.map(toDraft); saveError = null; }} />
 
   <div class="rules">
     {#each drafts as d, i (d.id)}
@@ -439,7 +447,7 @@
           <tr>
             <th scope="row">
               <button class="star" class:on={starred.includes(r.symbol)} aria-pressed={starred.includes(r.symbol)} aria-label={`${starred.includes(r.symbol) ? "Unstar" : "Star"} ${r.symbol}`} title={starred.includes(r.symbol) ? "Remove from watchlist" : "Add to watchlist"} onclick={() => onstar(r.symbol)}>{starred.includes(r.symbol) ? "★" : "☆"}</button>
-              <button onclick={() => onopen(r.symbol)}>{r.symbol}</button>
+              <button onclick={() => onopen(r.symbol)} use:peek={r.symbol}>{r.symbol}</button>
             </th>
             {#each cols as c (c.key)}
               <td class:text={c.text} class={tone(c, r)}>{cell(c, r)}</td>

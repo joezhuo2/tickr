@@ -10,14 +10,18 @@ pub mod barimport;
 pub mod broker;
 pub mod alerts;
 pub mod alert_events;
+pub mod alert_tray;
+pub mod econ_alerts;
 pub mod notify;
 pub mod analyst;
 pub mod autostart;
 pub mod backup;
 pub mod calendar;
+pub mod chartwin;
 pub mod commands;
 pub mod connections;
 pub mod crash;
+pub mod csvchart;
 pub mod earnings;
 pub mod events;
 pub mod financials;
@@ -27,14 +31,18 @@ pub mod hotkey;
 pub mod ivrank;
 pub mod logo;
 pub mod market;
+pub mod marketcal;
 pub mod options;
 pub mod ownership;
 pub mod sec;
 pub mod news;
 pub mod paper;
+pub mod paper_journal;
+pub mod assist;
 pub mod poller;
 pub mod practice;
 pub mod quote;
+pub mod quickquote;
 pub mod screener;
 pub mod sentiment;
 pub mod settings;
@@ -132,6 +140,7 @@ pub fn run() {
             commands::set_drawings,
             commands::send_notification,
             commands::get_older,
+            commands::get_dividends,
             commands::clear_bar_cache,
             commands::import_bars,
             commands::list_bar_imports,
@@ -176,6 +185,7 @@ pub fn run() {
             commands::get_financials,
             commands::get_market,
             commands::get_heatmap,
+            commands::get_peers,
             commands::get_options,
             commands::get_ownership,
             commands::get_filings,
@@ -199,6 +209,8 @@ pub fn run() {
             commands::open_news,
             commands::get_events,
             commands::get_watch_calendar,
+            commands::get_market_calendar,
+            commands::get_ipo_calendar,
             commands::set_event_filter,
             commands::analyze_event,
             commands::get_paper,
@@ -207,14 +219,28 @@ pub fn run() {
             commands::practice_runs,
             commands::save_practice_run,
             commands::delete_practice_run,
+            paper_journal::get_paper_journal,
+            paper_journal::annotate_paper_trade,
+            paper_journal::add_paper_snapshot,
+            paper_journal::paper_snapshot,
+            paper_journal::delete_paper_snapshot,
+            assist::ai_ask,
             tray::get_tray_options,
             tray::set_tray_mode,
+            alert_tray::get_alert_mode,
+            alert_tray::set_alert_mode,
+            alert_tray::ack_alerts,
             ticker::set_mini_ticker,
+            quickquote::get_quote_hotkey,
+            quickquote::set_quote_hotkey,
+            quickquote::close_quick_quote,
+            quickquote::quick_quote_open,
             backup::get_backup_schedule,
             backup::set_backup_schedule,
             backup::run_backup_now,
             backup::set_backup_local,
             stream::chart_quote,
+            chartwin::set_chart_view,
         ])
         .on_window_event(window::on_event)
         .setup(move |app| {
@@ -231,8 +257,10 @@ pub fn run() {
                 log::warn!("hotkey: {e}");
                 *lock(&shared.hotkey_error) = Some(e);
             }
+            quickquote::register_saved(&handle, &shared);
             autostart::sync(&handle, &shared);
             tray::build(&handle)?;
+            alert_tray::listen_clicks(&handle);
             poller::spawn(handle.clone(), shared.clone());
             poller::spawn_chart_alert_tick(handle.clone(), shared.clone());
             notify::spawn_digest(handle.clone(), shared.clone());
@@ -248,6 +276,7 @@ pub fn run() {
             } else if lock(&shared.settings).background_chart_alerts {
                 window::preload(&handle);
             }
+            chartwin::restore(&handle, &shared);
             Ok(())
         })
         .build(tauri::generate_context!())

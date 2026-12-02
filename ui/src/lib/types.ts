@@ -27,6 +27,8 @@ export interface WatchlistColumns {
   rsi: boolean;
   earnings: boolean;
   iv_rank: boolean;
+  range_52w: boolean;
+  extended: boolean;
 }
 export interface WatchlistSort {
   key: WatchlistSortKey;
@@ -280,7 +282,7 @@ export interface Quiet {
   utc_offset_next: [number, number] | null;
 }
 
-export type AlertKind = "price" | "day_percent" | "armed_percent" | "trail_percent" | "trail_amount" | "earnings_days" | "dividend_days" | "market_open" | "market_close" | "rel_volume" | "news";
+export type AlertKind = "price" | "day_percent" | "armed_percent" | "trail_percent" | "trail_amount" | "earnings_days" | "dividend_days" | "market_open" | "market_close" | "rel_volume" | "news" | "econ_release";
 
 /** A named subset of the watchlist, shown as a tab. */
 export interface Group {
@@ -339,6 +341,25 @@ export interface Keybinds extends Record<MoreToolAction, string> {
   previous_symbol: string;
   zen_mode: string;
   indicators: string;
+  extended_hours: string;
+  go_to_date: string;
+  compare: string;
+  reset_zoom: string;
+  auto_scale: string;
+  left_scale: string;
+  layouts: string;
+  chart_sync: string;
+  save_image: string;
+  copy_image: string;
+  copy_csv: string;
+  magnet: string;
+  stay_in_tool: string;
+  hide_drawings: string;
+  object_tree: string;
+  stats: string;
+  ownership: string;
+  screener: string;
+  shortcuts: string;
 }
 
 export interface Impact {
@@ -700,6 +721,7 @@ declare global {
     /** Injected by the backend before the page loads (window.rs). */
     __TICKR_INIT__?: Init | null;
     __TICKR_CHART__?: string;
+    __TICKR_CHART_VIEW__?: { range: string; interval: string };
     __TICKR_TICKER__?: TickerPayload | null;
   }
 }

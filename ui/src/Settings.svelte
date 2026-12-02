@@ -6,19 +6,21 @@
   import type { BackupSchedule, BackupScheduleStatus, TrayMode, TrayOptions } from "./lib/types";
   import { invoke } from "@tauri-apps/api/core";
   import { saveBlob } from "./lib/download";
-  import { ago } from "./lib/format";
+  import { ago, isoDay } from "./lib/format";
   import { accelerator, display } from "./lib/hotkey";
   import { DEFAULT_KEYBINDS, actionFor, bindKey, groupActions, keybindsCustomized, keyLabel, rebind, type Action, type Category } from "./lib/keybinds";
   import { backdrop, dialog, expand, paneIn } from "./lib/motion";
   import { onMount, tick } from "svelte";
-  import { CHART_GROUPS, matchSettings, type ChartGroup, type SettingEntry } from "./lib/settingsSearch";
-  import { PREF_OPTIONS, STREAM_MS_OPTIONS } from "./lib/prefs";
+  import { ANALYSIS_HOME, CHART_GROUPS, matchSettings, type ChartGroup, type SettingEntry } from "./lib/settingsSearch";
+  import { HOME_CURRENCIES, PREF_OPTIONS, STREAM_MS_OPTIONS } from "./lib/prefs";
   import { prefs, setPref, stream } from "./lib/prefsStore.svelte";
+  import { loadQuoteHotkey, quoteKey, recordQuoteKey, saveQuoteHotkey } from "./lib/quoteHotkey.svelte";
   import { isZone } from "./lib/session";
   import { chartAlerts } from "./lib/chartAlertStore.svelte";
   import { toHhmm, toMinutes } from "./lib/quiet";
   import { rr, setReward } from "./lib/rrStore.svelte";
-  import { OVERLAY_TOGGLES, overlayVisibility, toggleChartPattern, toggleOverlay } from "./lib/indicators";
+  import { toggleChartPattern } from "./lib/indicators";
+  import { openIndicators } from "./lib/indicatorStore.svelte";
   import { CHART_PATTERN_INFO, CHART_PATTERN_KINDS } from "./lib/patternInfo";
   import type { IndicatorConfig, Quiet } from "./lib/types";
   import type { ChartTimeZone, ConnectionsReport, ServiceStatus, AiConfig, AiTestResult, DataProvider, Dots, Keybinds, RefreshMode, Theme, TextSize, Palette } from "./lib/types";
@@ -228,7 +230,7 @@
   let importError = $state(false);
   let importBusy = $state(false);
   let csvInput = $state<HTMLInputElement>();
-  const day = (t: number) => new Date(t * 1000).toISOString().slice(0, 10);
+  const day = (t: number) => isoDay(t);
 
   async function loadBarImports() {
     try {
@@ -436,6 +438,7 @@
   }
 
   let recording = $state<"hotkey" | Action | null>(null);
+  loadQuoteHotkey();
 
   function saveKeybinds(next: Keybinds) {
     recording = null;
@@ -459,6 +462,7 @@
   }
 
   function onKey(e: KeyboardEvent) {
+    if (recordQuoteKey(e)) return;
     if (!recording) {
       if (e.defaultPrevented || e.repeat) return;
       if (e.key === "Escape") {
@@ -510,6 +514,7 @@
     { id: "display", label: "Display" },
     { id: "hotkeys", label: "Hotkeys" },
     { id: "chart", label: "Chart" },
+    { id: "notifications", label: "Notifications" },
     { id: "data", label: "Market data" },
     { id: "ai", label: "AI" },
     { id: "backup", label: "Backup" },
@@ -549,9 +554,15 @@
   let content: HTMLDivElement | undefined = $state();
   const found = $derived(matchSettings(find));
 
+  function openAnalysis(id: string) {
+    onclose();
+    openIndicators(id);
+  }
+
   async function goTo(entry: SettingEntry) {
     findOpen = false;
     find = "";
+    if (entry.indicator) return openAnalysis(entry.indicator);
     tab = entry.tab;
     if (entry.group) keyGroup = entry.group;
     if (entry.part) chartGroup = entry.part;
@@ -743,6 +754,27 @@
       </select>
     </label>
     {#if displayError}<p class="error">{displayError}</p>{/if}
+    <label class="row">
+      <span>Clock</span>
+      <select class="field" value={prefs.clock} onchange={(e) => setPref("clock", e.currentTarget.value as typeof prefs.clock)}>
+        <option value="system">System</option><option value="12">12-hour</option><option value="24">24-hour</option>
+      </select>
+    </label>
+    <label class="row">
+      <span>Date order</span>
+      <select class="field" value={prefs.date_order} onchange={(e) => setPref("date_order", e.currentTarget.value as typeof prefs.date_order)}>
+        <option value="system">System</option><option value="mdy">Month day year</option><option value="dmy">Day month year</option><option value="ymd">Year month day</option>
+      </select>
+    </label>
+    <p class="hint">Applies to chart axes, tooltips, news, alerts, events and trade tables. CSV and calendar exports keep standard formats.</p>
+    <label class="row">
+      <span>Home currency</span>
+      <select class="field" value={prefs.home_currency} onchange={(e) => setPref("home_currency", e.currentTarget.value)}>
+        <option value="">Off</option>
+        {#each HOME_CURRENCIES as c (c)}<option value={c}>{c}</option>{/each}
+      </select>
+    </label>
+    <p class="hint">Shows foreign prices converted beside the native price in the overview and watchlist, at Yahoo exchange rates. Charts, paper trading and backtests stay in the symbol's own currency.</p>
 
     <div class="row">
       <label for="refresh-mode">Background refresh</label>
@@ -752,6 +784,11 @@
       </select>
     </div>
     <p class="hint">Low-power slows updates while the window is hidden, and alerts keep their usual cadence.</p>
+    <label class="row">
+      <span>Hover peek</span>
+      <input type="checkbox" checked={prefs.hover_peek} onchange={(e) => setPref("hover_peek", e.currentTarget.checked)} />
+    </label>
+    <p class="hint">Hovering or focusing a ticker in News, the screener or the watchlist shows its price and a one-month sparkline.</p>
     {#if trayOptions}
       {@const t = trayOptions}
       <h3>Tray</h3>
@@ -799,6 +836,15 @@
       </span>
     </div>
     {#if error}<p class="error">{error}</p>{/if}
+    <div class="row">
+      <span>Quick quote popup</span>
+      <span class="keys">
+        {#if quoteKey.hotkey}<button class="link" onclick={() => saveQuoteHotkey("")}>Clear</button>{/if}
+        <button class="key" class:recording={quoteKey.recording} title="Backspace to clear" onclick={() => (quoteKey.recording = !quoteKey.recording)} onblur={() => (quoteKey.recording = false)}>{quoteKey.recording ? "Press keys…" : quoteKey.hotkey ? display(quoteKey.hotkey) : "Not set"}</button>
+      </span>
+    </div>
+    {#if quoteKey.error}<p class="error">{quoteKey.error}</p>{/if}
+    <p class="hint">Shows a small quote box from anywhere, even with the window closed. Type a ticker and press Enter; Enter again opens its chart.</p>
     <div class="row">
       <span>Reset all keybinds</span>
       <button class="link" disabled={hotkey === defaultHotkey && !keybindsCustomized(keybinds)} onclick={resetKeybinds}>Reset to defaults</button>
@@ -910,6 +956,20 @@
       <input type="checkbox" checked={prefs.hilo_labels} onchange={(e) => setPref("hilo_labels", e.currentTarget.checked)} />
     </label>
     <p class="hint">Inverting puts higher prices at the bottom. High and low labels tag the highest and lowest visible price on the axis. Pick linear, log, percent or indexed to 100 from the scale menu in the chart toolbar.</p>
+    <label class="row">
+      <span>Adjusted prices</span>
+      <input type="checkbox" checked={prefs.adjusted} onchange={(e) => setPref("adjusted", e.currentTarget.checked)} />
+    </label>
+    <p class="hint">Scales candles before each dividend so the chart shows total return, like Yahoo's adjusted close. Prices are split-adjusted either way. Applies to Yahoo charts; Alpaca, imported, practice, spread and ratio candles stay raw.</p>
+    <label class="row">
+      <span>Grid lines</span>
+      <input type="checkbox" checked={prefs.grid} onchange={(e) => setPref("grid", e.currentTarget.checked)} />
+    </label>
+    <label class="row">
+      <span>Watermark</span>
+      <input type="checkbox" checked={prefs.watermark} onchange={(e) => setPref("watermark", e.currentTarget.checked)} />
+    </label>
+    <p class="hint">Grid lines follow the price and time axis labels. The watermark shows the symbol and interval faintly behind the candles and is kept in saved images.</p>
     {:else if chartGroup === "drawings"}
     <h3>Drawings</h3>
     <label class="row">
@@ -932,7 +992,35 @@
       <input type="checkbox" checked={chartAlerts.background} onchange={(e) => { chartAlerts.background = e.currentTarget.checked; invoke("set_background_chart_alerts", { enabled: chartAlerts.background }).catch(console.warn); }} />
     </label>
     <p class="hint">Downloads candles for each symbol and interval with an armed alert about once per bar (at most every 15 minutes) while tickr runs, and keeps the window loaded in memory when it is minimized or closed to the tray.</p>
-    {:else if chartGroup === "notifications"}
+    {:else if indicators}
+      {@const config = indicators}
+      {#if chartGroup === "analysis"}
+      <h3>Technical analysis</h3>
+      <p class="hint">Auto analyze and the analysis overlays (Bollinger bands, VWAP, key levels, Fibonacci, targets, patterns and the rest) live in Indicators, next to their colors and lengths. Auto analyze runs the local analysis whenever a chart loads or refreshes; it never calls the AI.</p>
+      <div class="row">
+        <span>Analysis overlays and Auto analyze</span>
+        <button class="link" onclick={() => openAnalysis(ANALYSIS_HOME)}>Open Indicators</button>
+      </div>
+      {:else}
+      <h3>Chart patterns to detect</h3>
+      <label class="row">
+        <span>Minimum candles for patterns</span>
+        <select class="field" value={prefs.pattern_min_bars} onchange={(e) => setPref("pattern_min_bars", Number(e.currentTarget.value))}>
+          {#each PREF_OPTIONS.pattern_min_bars as n (n)}<option value={n}>{n}</option>{/each}
+        </select>
+      </label>
+      {#each CHART_PATTERN_KINDS as k (k)}
+        <label class="row">
+          <span>{CHART_PATTERN_INFO[k].name}</span>
+          <input type="checkbox" checked={!config.chart_patterns_off.includes(k)} disabled={analysisBusy} onchange={(e) => saveAnalysis(toggleChartPattern(config, k, e.currentTarget.checked))} />
+        </label>
+      {/each}
+      {/if}
+      {#if analysisError}<p class="error">{analysisError}</p>{/if}
+    {/if}
+
+    {/if}
+    {#if tab === "notifications"}
     <h3>Notifications</h3>
     {#if quiet}
       <label class="row">
@@ -962,39 +1050,6 @@
       {/if}
       <p class="hint">One notification with the top watchlist movers, watchlist earnings in the next 5 days and alerts triggered in the last 24 hours. It uses your computer's time zone and follows Do not disturb.</p>
     {/if}
-    {:else if indicators}
-      {@const config = indicators}
-      {#if chartGroup === "analysis"}
-      <h3>Technical analysis</h3>
-      <label class="row">
-        <span>Auto analyze</span>
-        <input type="checkbox" checked={config.keep_analysis} disabled={analysisBusy} onchange={(e) => saveAnalysis({ ...config, keep_analysis: e.currentTarget.checked })} />
-      </label>
-      <p class="hint">Runs the local technical analysis whenever a symbol, range or interval loads, on refresh and when new candles arrive, so you don't need to press Analyze. It never calls the AI. The items below are what the chart shows afterwards.</p>
-      {#each OVERLAY_TOGGLES as o (o.key)}
-        <label class="row">
-          <span>{o.label}</span>
-          <input type="checkbox" checked={overlayVisibility(config)[o.key]} disabled={analysisBusy} onchange={(e) => saveAnalysis(toggleOverlay(config, o.key, e.currentTarget.checked))} />
-        </label>
-      {/each}
-      {:else}
-      <h3>Chart patterns to detect</h3>
-      <label class="row">
-        <span>Minimum candles for patterns</span>
-        <select class="field" value={prefs.pattern_min_bars} onchange={(e) => setPref("pattern_min_bars", Number(e.currentTarget.value))}>
-          {#each PREF_OPTIONS.pattern_min_bars as n (n)}<option value={n}>{n}</option>{/each}
-        </select>
-      </label>
-      {#each CHART_PATTERN_KINDS as k (k)}
-        <label class="row">
-          <span>{CHART_PATTERN_INFO[k].name}</span>
-          <input type="checkbox" checked={!config.chart_patterns_off.includes(k)} disabled={analysisBusy} onchange={(e) => saveAnalysis(toggleChartPattern(config, k, e.currentTarget.checked))} />
-        </label>
-      {/each}
-      {/if}
-      {#if analysisError}<p class="error">{analysisError}</p>{/if}
-    {/if}
-
     {/if}
     {#if tab === "data"}
     <h3>Market data</h3>

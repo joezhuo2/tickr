@@ -62,7 +62,26 @@ pub fn symbols() -> Vec<&'static str> {
 }
 
 pub async fn fetch(analysts: &Analysts) -> Result<Vec<HeatQuote>, String> {
+    quotes(analysts, &constituents()).await
+}
+
+fn sector_rows(symbol: &str) -> Vec<Row> {
     let rows = constituents();
+    let Some(sector) = rows.iter().find(|r| r.0.eq_ignore_ascii_case(symbol)).map(|r| r.2) else {
+        return Vec::new();
+    };
+    rows.into_iter().filter(|r| r.2 == sector).collect()
+}
+
+pub async fn peers(analysts: &Analysts, symbol: &str) -> Result<Vec<HeatQuote>, String> {
+    let rows = sector_rows(symbol.trim());
+    if rows.is_empty() {
+        return Ok(Vec::new());
+    }
+    quotes(analysts, &rows).await
+}
+
+async fn quotes(analysts: &Analysts, rows: &[Row]) -> Result<Vec<HeatQuote>, String> {
     let bodies = try_join_all(rows.chunks(CHUNK).map(|chunk| {
         let symbols = chunk.iter().map(|(s, _, _)| *s).collect::<Vec<_>>().join(",");
         async move { analysts.request(QUOTE_URL, &[("symbols", symbols.as_str())]).await }
@@ -92,6 +111,15 @@ mod tests {
         let all = symbols();
         assert_eq!(all.len(), constituents().len());
         assert!(all.contains(&"AAPL") && all.contains(&"BRK-B"));
+    }
+
+    #[test]
+    fn sector_rows_share_the_symbols_sector() {
+        let rows = sector_rows("aapl");
+        assert!(rows.iter().any(|r| r.0 == "MSFT"));
+        assert!(rows.iter().all(|r| r.2 == "Information Technology"));
+        assert!(!rows.iter().any(|r| r.0 == "JPM"));
+        assert!(sector_rows("NOPE").is_empty());
     }
 
     #[test]

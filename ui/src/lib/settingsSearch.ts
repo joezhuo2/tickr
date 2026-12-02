@@ -1,9 +1,9 @@
 import { TOKENS } from "./display";
 import { groupActions, type Category } from "./keybinds";
-import { OVERLAY_TOGGLES } from "./indicators";
+import { indicatorCatalog } from "./indicatorCatalog";
 import { CHART_PATTERN_INFO, CHART_PATTERN_KINDS } from "./patternInfo";
 
-export type SettingsTab = "display" | "hotkeys" | "chart" | "data" | "ai" | "backup" | "connections";
+export type SettingsTab = "display" | "hotkeys" | "chart" | "notifications" | "data" | "ai" | "backup" | "connections";
 
 export interface SettingEntry {
   label: string;
@@ -11,6 +11,7 @@ export interface SettingEntry {
   tab: SettingsTab;
   group?: Category;
   part?: ChartGroup;
+  indicator?: string;
 }
 
 export const CHART_GROUPS = [
@@ -21,7 +22,6 @@ export const CHART_GROUPS = [
   { id: "drawings", label: "Drawings" },
   { id: "dots", label: "Dots" },
   { id: "alerts", label: "Alerts" },
-  { id: "notifications", label: "Notifications" },
   { id: "analysis", label: "Analysis" },
   { id: "patterns", label: "Patterns" },
 ] as const;
@@ -31,20 +31,26 @@ const entry = (tab: SettingsTab, section: string, labels: string[]): SettingEntr
 const chart = (part: ChartGroup, labels: string[]): SettingEntry[] =>
   labels.map((label) => ({ label, section: `Chart · ${CHART_GROUPS.find((g) => g.id === part)?.label}`, tab: "chart", part }));
 
+const ANALYSIS = indicatorCatalog([]).filter((x) => x.kind === "analysis");
+export const ANALYSIS_HOME = ANALYSIS[0].id;
+
 export const SETTINGS: SettingEntry[] = [
-  ...entry("display", "Display", ["Show tour", "Theme", "Main color", "Sub color", "Font", "Number font", "Text size", "Gain/loss colors", "Background refresh", "Reset all colors", ...TOKENS.map((t) => t.label)]),
+  ...entry("display", "Display", ["Show tour", "Theme", "Main color", "Sub color", "Font", "Number font", "Text size", "Gain/loss colors", "Clock", "Date order", "Home currency", "Background refresh", "Reset all colors", ...TOKENS.map((t) => t.label)]),
   { label: "Show or hide tickr", section: "Hotkeys · General", tab: "hotkeys", group: "general" },
   { label: "Reset all keybinds", section: "Hotkeys · General", tab: "hotkeys", group: "general" },
+  { label: "Quick quote popup", section: "Hotkeys · General", tab: "hotkeys", group: "general" },
+  ...entry("display", "Display", ["Hover peek"]),
   ...groupActions().flatMap((g) => g.actions.map((a) => ({ label: a.label, section: `Hotkeys · ${g.label}`, tab: "hotkeys" as const, group: g.id }))),
   ...chart("sessions", ["Extended-hours candles", "Shade pre-market and after-hours", "Chart times", "Time zone name", "Session break lines", "Remember interval and type per symbol"]),
-  ...chart("scale", ["Invert price scale", "High and low labels"]),
+  ...chart("scale", ["Invert price scale", "High and low labels", "Adjusted prices", "Grid lines", "Watermark"]),
   ...chart("live", ["Live candles", "Chart refresh", "Live update rate"]),
   ...chart("limits", ["Maximum candles to load", "Backtest sweep limit", "Compare overlay limit"]),
   ...chart("drawings", ["R:R reward multiple"]),
   ...chart("dots", ["Earnings", "News", "Analyst ratings"]),
   ...chart("alerts", ["Check indicator and drawing alerts in the background"]),
-  ...chart("notifications", ["Do not disturb", "Daily digest"]),
-  ...chart("analysis", ["Auto analyze", ...OVERLAY_TOGGLES.map((o) => o.label)]),
+  ...entry("notifications", "Notifications", ["Do not disturb", "Daily digest"]),
+  { label: "Auto analyze", section: "Indicators · Technical analysis", tab: "chart", part: "analysis", indicator: ANALYSIS_HOME },
+  ...ANALYSIS.map((x) => ({ label: x.label, section: "Indicators · Technical analysis", tab: "chart" as const, part: "analysis" as const, indicator: x.id })),
   ...chart("patterns", ["Minimum candles for patterns"]),
   ...chart("patterns", CHART_PATTERN_KINDS.map((k) => CHART_PATTERN_INFO[k].name)),
   ...entry("data", "Market data", ["Provider", "Clear cached history", "Import candles from CSV", "SEC contact email"]),

@@ -8,9 +8,13 @@
   import Screener from "./Screener.svelte";
   import WatchTable from "./WatchTable.svelte";
   import AnimatedNumber from "./AnimatedNumber.svelte";
+  import { keyTip } from "./lib/keybinds";
+  import { homePrice } from "./lib/fxStore.svelte";
+  import { peek } from "./lib/peek.svelte";
 
   let {
     symbols,
+    screenKey = "",
     refreshMode,
     groups,
     current,
@@ -31,6 +35,7 @@
     onscreencolumns,
   }: {
     symbols: string[];
+    screenKey?: string;
     refreshMode: RefreshMode;
     groups: Group[];
     /** The symbol shown in the chart, highlighted. */
@@ -153,7 +158,8 @@
     const q = w?.quote;
     if (!q) return w?.error ? `${symbol}: ${w.error}` : symbol;
     const m = moves[symbol];
-    return `${q.name || symbol}: ${price(m.price, q.currency, symbol)} (${m.pct == null ? "—" : `${signed(m.pct)}%`})`;
+    const home = homePrice(m.price, q.currency, symbol);
+    return `${q.name || symbol}: ${price(m.price, q.currency, symbol)}${home ? ` ${home}` : ""} (${m.pct == null ? "—" : `${signed(m.pct)}%`})`;
   }
 
   let loadedAt = 0;
@@ -276,7 +282,7 @@
         <span class="tools">
           <button class:on={tableOn} aria-pressed={tableOn} onclick={() => toggleView("table")}>Table</button>
           <button class:on={mapOn} aria-pressed={mapOn} onclick={() => toggleView("heatmap")}>Heatmap</button>
-          <button class:on={screening} aria-pressed={screening} onclick={() => (screening = !screening)}>Screen</button>
+          <button class:on={screening} aria-pressed={screening} title={keyTip("Screen the watchlist", screenKey)} onclick={() => (screening = !screening)}>Screen</button>
         </span>
       {/if}
     </div>
@@ -316,16 +322,18 @@
             onclick={() => (editing ? toggle(symbol) : onopen(symbol))}
           >
             <span class="top">
-              <span class="sym">{symbol}</span>
+              <span class="sym" use:peek={symbol}>{symbol}</span>
               {#if q}<span class="dot {q.session}"></span>{/if}
               {#if q && sort.key === "volume"}<span class="vol">{volume(q.volume)}</span>{/if}
             </span>
             {#if q}
               <span class="name">{q.name || q.exchange || "—"}</span>
               {@const m = moves[symbol]}
+              {@const home = homePrice(m.price, q.currency, symbol)}
               <span class="line">
                 <span class="px"><AnimatedNumber value={m.price} format={(v) => price(v, q.currency, symbol)} /></span>
                 <span class="chg {direction(m.pct)}">{#if m.pct == null}—{:else}<AnimatedNumber value={m.pct} format={(v) => `${signed(v)}%`} />{/if}</span>
+                {#if home}<span class="home" title="Converted at the latest Yahoo exchange rate">{home}</span>{/if}
               </span>
             {:else if w?.error}
               <span class="name">Unavailable</span>
@@ -557,6 +565,10 @@
     white-space: nowrap;
     overflow: hidden;
     text-overflow: ellipsis;
+  }
+  .home {
+    color: var(--muted);
+    font-size: 11px;
   }
   .line {
     margin-top: auto;

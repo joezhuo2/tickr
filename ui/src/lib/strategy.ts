@@ -85,10 +85,10 @@ export class ParseError extends Error {
 
 type Token = { t: "num" | "id" | "op" | "end"; v: string; pos: number };
 
-const FIELDS: Field[] = ["close", "open", "high", "low", "volume"];
-const INDICATORS: Indicator[] = ["sma", "ema", "rsi", "atr", "or_high", "or_low"];
-const DERIVED: Derived[] = ["time", "vwap", "day_high", "day_low", "prev_high", "prev_low", "prev_close"];
-const MAX_PERIOD = 1000;
+export const FIELDS: Field[] = ["close", "open", "high", "low", "volume"];
+export const INDICATORS: Indicator[] = ["sma", "ema", "rsi", "atr", "or_high", "or_low"];
+export const DERIVED: Derived[] = ["time", "vwap", "day_high", "day_low", "prev_high", "prev_low", "prev_close"];
+export const MAX_PERIOD = 1000;
 
 function tokenize(src: string): Token[] {
   const out: Token[] = [];

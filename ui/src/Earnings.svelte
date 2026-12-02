@@ -1,6 +1,6 @@
 <script lang="ts">
   import { invoke } from "@tauri-apps/api/core";
-  import { direction, fullTime, num, price, quarterLabel, signed, volume } from "./lib/format";
+  import { direction, fullTime, isoDay, num, price, quarterLabel, signed, volume } from "./lib/format";
   import { periodLabel } from "./lib/financials";
   import { averageAbs, expiryAfter, pastMoves, straddle, type Move, type Straddle } from "./lib/optionsStats";
   import type { Chart, Earnings, Options } from "./lib/types";
@@ -107,7 +107,7 @@
         {#if implied.straddle}
           {@const s = implied.straddle}
           <div class="big">±{s.pct.toFixed(1)}%</div>
-          <div class="sub">±{price(s.cost, currency)} from the {num(s.strike)} straddle expiring {new Date(s.expiry * 1000).toISOString().slice(0, 10)}</div>
+          <div class="sub">±{price(s.cost, currency)} from the {num(s.strike)} straddle expiring {isoDay(s.expiry)}</div>
         {:else if u}
           <div class="sub">{impliedError ? `Options unavailable: ${impliedError}` : "No options expiring after the report"}</div>
         {:else}

@@ -23,6 +23,7 @@ export interface ChartAlert {
   snooze_until?: number | null;
   expires_at?: number | null;
   pine?: PineCondition | null;
+  drawing?: number | null;
 }
 
 export interface PineCondition { script: number; cond: string }
@@ -58,6 +59,7 @@ export const PRESETS: { label: string; expr: string }[] = [
 ];
 
 export function lineValue(line: Pick<LineSpec, "a" | "b">, times: number[], i: number): number | null {
+  if (line.a.price === line.b.price) return line.a.price;
   const ia = timeToIndex(times, line.a.t);
   const ib = timeToIndex(times, line.b.t);
   if (ia === ib) return null;

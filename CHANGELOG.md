@@ -6,6 +6,156 @@ All notable changes to tickr are listed here. The format follows
 
 ## [Unreleased]
 
+## [0.12.3] - 2026-12-02
+
+### Added
+- **Panel rail:** every panel sits in one rail on the right edge, grouped as
+  Symbol (Technicals, Analysts, Earnings, Stats, Ownership, Options, News),
+  Market (Market, Events, Screener, Watchlist) and Tools (Paper, Backtest,
+  Replay, Practice, Alerts). Each button shows its hotkey in its tooltip, and
+  Up, Down, Home and End move along the rail.
+- **Drawing strip:** drawing tools moved to a vertical strip on the chart's
+  left edge, grouped into Lines, Fibonacci and Gann, Patterns, Measure, Shapes
+  and Text. Each group shows its last-used tool; hold the button, click its
+  corner or press Right arrow for the rest. Star a tool to pin it to a
+  favorites row, which is kept in Backup.
+- **Persistent watchlist:** the watchlist is a collapsible list on the right
+  that stays open beside the chart and replaces the footer star. Its table
+  view gains optional 52-week range and extended-hours change columns, and the
+  Earnings column shows a badge when earnings are within 14 days.
+- **Keyboard shortcut sheet:** press **?** for every hotkey grouped by area,
+  with a filter box. It also opens from `keyboard shortcuts` in the command
+  search and can be rebound.
+- **More hotkeys:** rebindable hotkeys for extended hours (F4), Stats and
+  financials (F2), Ownership, Screener, chart layouts, chart sync, go to date,
+  compare, reset zoom, auto scale, left scale, save or copy chart image, copy
+  CSV, magnet, stay in tool, hide drawings and the object tree. All are listed
+  in Settings > Hotkeys and in button tooltips; the ones without a default are
+  unset until you assign a key.
+- **Indicators tabs and motion:** the Indicators overlay has **Active** and
+  **Inactive** tabs under All, listing what is and is not on the chart and
+  updating as you toggle. Switching tabs slides the list in the direction you
+  moved.
+- **Collapsible Signals:** the Signals list in Technicals collapses and
+  expands with an animation, shows its count while collapsed, starts collapsed
+  and remembers your choice.
+- **Auto levels and context on the chart:** six new indicators, all off by
+  default: auto support and resistance from swing clusters with touch counts,
+  auto trendlines that price still respects, RSI and MACD divergence marks on
+  the chart and on their panes, an expected move cone from options (1σ and 2σ
+  from at-the-money IV, or the straddle price), insider buys and sells as dots
+  sized by value, and VWAP anchored at the last earnings report and the
+  52-week high.
+- **Adjusted prices:** Settings > Chart > Price scale can show
+  dividend-adjusted candles on Yahoo charts. Alpaca, imported, spread and
+  ratio charts stay raw, and backtests, alerts and Analyze keep using raw
+  prices.
+- **Jump to latest:** a button appears at the chart's bottom-right once you
+  scroll back; it, or End, returns to the newest bar and follows new candles
+  again.
+- **Resize panes:** drag the border between the price chart and RSI, MACD or
+  any other pane, or focus it and use the arrow keys; double-click resets.
+  Heights are kept in layouts and Backup.
+- **Study visibility by interval:** show a study, copy or Pine script only on
+  minute, hour, day or week/month candles, from its settings in the Indicators
+  overlay. Templates keep the choice.
+- **Grid lines and watermark:** turn the chart grid off, or show a faint
+  symbol and interval behind the candles, included in saved images.
+- **CSV as a symbol:** every imported CSV dataset opens as `CSV:<name>` from
+  symbol or command search (type `csv` to list them), with studies, drawings,
+  replay, backtest and a 1D view. These symbols make no quote, news or
+  fundamentals requests and cannot be added to the watchlist, alerts or live
+  paper trading.
+- **Chart windows come back:** chart windows open when you quit reopen on the
+  next launch with their symbol, interval, size and position.
+- **Linked chart windows:** the crosshair follows across chart windows, and a
+  link button beside Open in new window keeps the symbol in sync between
+  linked windows.
+- **Market breadth:** the Market overview shows S&P 500 advancers, decliners
+  and the share of members above their 50-day and 200-day SMA, from the rows
+  the screener loads. Run the screener on the S&P 500 to fill it.
+- **Peers and relative strength:** Stats lists same-sector S&P 500 peers with
+  price, change, market cap and performance against the sector ETF, plus the
+  symbol's relative strength against its SPDR sector ETF over 1M, 3M, 6M and
+  1Y.
+- **Correlation matrix:** a Correlation tab in Market shows the correlation of
+  daily returns across up to 20 watchlist symbols over 60, 120 or 250 days.
+- **Market-wide calendars:** the Events watchlist tab is now **Earnings &
+  dividends** with a Watchlist or Market switch for market-wide earnings and
+  ex-dividend dates by week, and a new **IPOs** tab lists upcoming, priced and
+  filed IPOs by month, both from Nasdaq.
+- **Price statistics:** Stats adds day-of-week and hour-of-day seasonality,
+  gap statistics for gaps of 1% or more (same-day fill rate, share filled and
+  time to fill) and a dividend history chart with trailing 12-month yield.
+- **Performance strip:** the overview shows 1W, 1M, YTD and 1Y returns under
+  the price.
+- **Why is it moving?:** a button in News and the `why is it moving` command
+  give a short AI summary of today's move from the headlines on screen, with
+  the headlines it used, cached for 5 minutes. Uses the AI endpoint you
+  already configured.
+- **Describe it in plain English:** a small AI box in the Screener, Alerts and
+  Strategy backtest turns text such as "large caps down 3% on high volume"
+  into filter rules, alerts or strategy rules. Each reply is strictly checked
+  and only fills the form for you to review; nothing is saved or run for you.
+- **Paper journal:** add tags, notes and chart snapshots to open and closed
+  paper trades. A snapshot is taken at entry while the Paper panel is open;
+  filter by tag and see trades, win rate and P&L per tag.
+- **Hover peek:** hover or tab to a ticker in News, the screener or the
+  watchlist to see its price, day change and a one-month sparkline. Turn it
+  off in Settings > Display.
+- **Command history and chains:** press Up in an empty command search to
+  recall earlier commands, and chain several with `;` (for example `nvda; 1y;
+  rsi`). A chain stops at the first command that fails and says which one.
+- **External links:** open the current symbol on Yahoo Finance, TradingView or
+  SEC EDGAR from the overview, or with `yahoo`, `tv` and `sec` in the command
+  search.
+- **Quick quote:** set a second global hotkey in Settings > Hotkeys to open a
+  small quote box from anywhere, even with the window closed. Type a ticker
+  and press Enter; press Enter again to open its chart.
+- **What's new:** after an update a small card lists the version's highlights
+  with a link to the full release notes. Reopen it with `what's new` in the
+  command search.
+- **Notification clicks:** clicking an alert notification opens tickr on that
+  alert's symbol (on Windows, while the toast is on screen). A tray click does
+  the same while the alert dot shows.
+- **Economic release alerts:** get notified a chosen number of minutes before
+  CPI, PPI, payrolls, FOMC, GDP, PCE, retail sales or jobless claims.
+- **Line alerts follow the drawing:** moving a trendline, ray or level updates
+  its alert, and deleting the drawing pauses the alert. Horizontal levels and
+  rays can now have line alerts.
+- **Tray alert state:** the tray icon shows an orange dot after an alert
+  triggers until you open the window or the Alerts panel. **Pause all alerts**
+  and **Do not disturb** (1 hour, 4 hours, until turned off) are in the tray
+  menu and the Alerts panel; Do not disturb still records triggers.
+- **Calendar export:** Events exports the listed earnings and economic events
+  as an .ics file; importing it again updates events instead of duplicating
+  them. Also `export ics` in the command search.
+- **Home currency:** Settings > Display can show foreign prices converted
+  beside the native price in the overview and watchlist cards, including
+  pence-quoted stocks. Charts, paper trading and backtests stay in native
+  currency.
+- **Clock and date order:** Settings > Display has 12 or 24-hour time and
+  month-day-year, day-month-year or year-month-day dates for chart axes and
+  tooltips, news, alerts, events and trade tables. System keeps the current
+  look.
+
+### Changed
+- **One place per kind of panel:** research panels always open in the dock on
+  the right; Paper, Backtest, Replay, Practice and Alerts open in a drawer
+  under the chart; Indicators, Settings and the Pine editor stay overlays.
+  Alerts is no longer a dialog.
+- **Chart bar:** the bar holds only chart controls (interval, type, scale,
+  Indicators, Compare, extended hours, layout) and collapses into a **More**
+  menu instead of wrapping. Date ranges and Go to date moved under the chart.
+- **Settings homes:** Notifications has its own Settings section. Auto analyze
+  and the Analyze overlays are set only in the Indicators overlay; Settings
+  and Technicals link there, and settings search opens the right item.
+
+### Removed
+- **Dock toggle and footer star:** panels are always docked, so the Dock
+  button is gone, and the watchlist rail replaces the footer star. The drawing
+  toolbar's More menu is replaced by the drawing strip.
+
 ## [0.12.2] - 2026-12-01
 
 ### Added

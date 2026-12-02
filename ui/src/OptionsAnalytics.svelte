@@ -6,7 +6,7 @@
 
 <script lang="ts">
   import { invoke } from "@tauri-apps/api/core";
-  import { num, volume } from "./lib/format";
+  import { isoDay, num, volume } from "./lib/format";
   import { atmIv, maxPain, MIN_UNUSUAL_VOLUME, oiByStrike, smile, unusualActivity } from "./lib/optionsStats";
   import type { Options } from "./lib/types";
 
@@ -16,7 +16,7 @@
   const H = 150;
   const PAD = 24;
 
-  const iso = (t: number) => new Date(t * 1000).toISOString().slice(0, 10);
+  const iso = (t: number) => isoDay(t);
   const pain = $derived(maxPain(options));
   const oi = $derived(oiByStrike(options));
   const curve = $derived(smile(options));

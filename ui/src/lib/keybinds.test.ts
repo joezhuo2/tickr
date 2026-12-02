@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { ACTIONS, DEFAULT_KEYBINDS, keybindsCustomized, moreToolFor, CATEGORIES, actionFor, groupActions, bindKey, keyLabel, nextGroupTab, practiceAllows, rebind, replayAllows, typesToSearch } from "./keybinds";
+import { ACTIONS, CHART_HOTKEYS, DEFAULT_KEYBINDS, isChartHotkey, keyTip, keybindsCustomized, moreToolFor, CATEGORIES, actionFor, groupActions, bindKey, keyLabel, nextGroupTab, practiceAllows, rebind, replayAllows, typesToSearch } from "./keybinds";
 import { MORE_TOOLS, type MoreTool } from "./drawTools";
 import type { Keybinds, MoreToolAction } from "./types";
 
@@ -51,6 +51,25 @@ const BASE: Omit<Keybinds, MoreToolAction> = {
   toggle_volume_profile: "9",
   zen_mode: "F11",
   indicators: "",
+  extended_hours: "F4",
+  go_to_date: "",
+  compare: "",
+  reset_zoom: "",
+  auto_scale: "",
+  left_scale: "",
+  layouts: "",
+  chart_sync: "",
+  save_image: "",
+  copy_image: "",
+  copy_csv: "",
+  magnet: "",
+  stay_in_tool: "",
+  hide_drawings: "",
+  object_tree: "",
+  stats: "F2",
+  ownership: "",
+  screener: "",
+  shortcuts: "?",
 };
 
 const DEFAULTS: Keybinds = { ...BASE, draw_eraser: "", ...(Object.fromEntries(MORE_TOOLS.map((m) => [`draw_${m.tool}`, ""])) as Record<`draw_${MoreTool}`, string>) };
@@ -200,13 +219,13 @@ describe("groupActions", () => {
   });
   it("keeps actions in their declared order within a group", () => {
     const panels = groupActions().find((g) => g.id === "panels")!;
-    expect(panels.actions.map((a) => a.id)).toEqual(["technicals", "analyze", "analysts", "earnings", "alerts", "market", "events", "news", "options", "paper", "backtest"]);
+    expect(panels.actions.map((a) => a.id)).toEqual(["technicals", "analyze", "analysts", "earnings", "alerts", "market", "events", "news", "options", "paper", "backtest", "stats", "ownership", "screener"]);
   });
   it("orders the groups with General first and gives drawing tools their own group", () => {
     expect(CATEGORIES.map((c) => c.id)).toEqual(["general", "chart", "draw", "indicators", "panels", "options", "watchlist"]);
     const draw = groupActions().find((g) => g.id === "draw")!;
-    expect(draw.actions.map((a) => a.id)).toEqual(ACTIONS.filter((a) => a.id.startsWith("draw_")).map((a) => a.id));
-    expect(draw.actions).toHaveLength(12 + MORE_TOOLS.length);
+    expect(draw.actions.map((a) => a.id)).toEqual([...ACTIONS.filter((a) => a.id.startsWith("draw_")).map((a) => a.id), "magnet", "stay_in_tool", "hide_drawings", "object_tree"]);
+    expect(draw.actions).toHaveLength(16 + MORE_TOOLS.length);
   });
   it("puts the options actions in their own group", () => {
     const options = groupActions().find((g) => g.id === "options")!;
@@ -277,5 +296,30 @@ describe("moreToolFor", () => {
     expect(DEFAULT_KEYBINDS.draw_eraser).toBe("");
     expect(DEFAULT_KEYBINDS.draw_fibcircle).toBe("");
     expect(actionFor(DEFAULT_KEYBINDS, "")).toBeNull();
+  });
+});
+
+describe("toolbar and panel hotkeys", () => {
+  it("gives extended hours and Stats free F keys and leaves the rest unbound", () => {
+    expect(actionFor(DEFAULTS, "F4")).toBe("extended_hours");
+    expect(actionFor(DEFAULTS, "F2")).toBe("stats");
+    for (const id of ["go_to_date", "compare", "reset_zoom", "layouts", "save_image", "magnet", "object_tree", "ownership", "screener"] as const) expect(DEFAULTS[id]).toBe("");
+  });
+  it("keeps defaults off keys the webview, the OS or symbol typing already use", () => {
+    const taken = ["F1", "F3", "F5", "F6", "F7", "F10", "F12", "0", " ", "Escape", "Tab", "Enter", "ArrowLeft", "ArrowRight"];
+    for (const key of taken) expect(actionFor(DEFAULT_KEYBINDS, key)).toBeNull();
+  });
+  it("routes chart toolbar actions to the chart and allows view-only ones in replay and practice", () => {
+    expect(isChartHotkey("go_to_date")).toBe(true);
+    expect(isChartHotkey("object_tree")).toBe(true);
+    expect(isChartHotkey("stats")).toBe(false);
+    expect(CHART_HOTKEYS.every((id) => ACTIONS.some((a) => a.id === id))).toBe(true);
+    for (const id of ["reset_zoom", "auto_scale", "magnet", "hide_drawings"] as const) expect([replayAllows(id), practiceAllows(id)]).toEqual([true, true]);
+    for (const id of ["extended_hours", "go_to_date", "compare", "layouts", "stats", "ownership", "screener"] as const) expect([replayAllows(id), practiceAllows(id)]).toEqual([false, false]);
+    expect(replayAllows("save_image")).toBe(true);
+  });
+  it("adds the hotkey to a title only when bound", () => {
+    expect(keyTip("Stats and financials", "F2")).toBe("Stats and financials (F2)");
+    expect(keyTip("Ownership", "")).toBe("Ownership");
   });
 });

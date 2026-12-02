@@ -7,6 +7,8 @@
   import { checkPine, pineInputs, pineKind, runPine, type PineContext, type PineInputs } from "./lib/pine";
   import { record, sweepable } from "./lib/pineStyle";
   import PineSettings from "./PineSettings.svelte";
+  import AiAsk from "./AiAsk.svelte";
+  import { parseStrategy, strategyPrompt, type AiStrategy } from "./lib/aiAssist";
   import { addPineScript, pineScripts } from "./lib/pineStore.svelte";
   import type { Candle } from "./lib/types";
 
@@ -157,6 +159,18 @@ if ta.crossunder(fast, slow)
     const next = join && cur ? `${/\bor\b/i.test(cur) ? `(${cur})` : cur} and ${condition}` : condition;
     if (which === "entry") entry = next;
     else exit = next;
+  }
+
+  function fillFromAi(s: AiStrategy) {
+    entry = s.entry;
+    exit = s.exit;
+    entryStop = s.entry_stop;
+    side = s.side;
+    shortEntry = s.short_entry;
+    shortExit = s.short_exit;
+    stop = s.stop_pct;
+    target = s.target_pct;
+    formError = null;
   }
 
   function pctOk(v: number | null): boolean {
@@ -432,6 +446,7 @@ if ta.crossunder(fast, slow)
   <p id="pine-error" class="error" role="status">{scriptError ?? ""}</p>
   <p class="note">Pine v5 and v6: if / else, for, while and switch, your own functions, tuples, arrays, strings, var, the history operator x[n], every input.* type (open Settings for them as fields and toggles), time, session and timeframe values, request.security on this symbol at a higher timeframe, and the ta.*, math.*, str.*, array.* and color.* libraries. Strategies: strategy.entry, order, exit, close, close_all and cancel with market, stop, limit and trailing orders, quantities, pyramiding, commission and slippage. With no default_qty_type each order commits the full equity. Indent blocks with four spaces. Labels, lines, boxes, tables and alerts are accepted but draw nothing; types, methods, enums, libraries, matrices, maps and other symbols in request.security are reported with their line.</p>
   {:else}
+  <AiAsk label="Describe a strategy" placeholder="e.g. buy when RSI drops under 30, sell above 70, 5% stop" system={strategyPrompt()} parse={parseStrategy} onfill={fillFromAi} />
   <div class="builder" role="group" aria-label="Condition builder">
     {@render operand(left, (o) => (left = o), "Left")}
     <select aria-label="Condition" bind:value={op}>

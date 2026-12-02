@@ -1,6 +1,6 @@
 <script lang="ts">
   import { invoke } from "@tauri-apps/api/core";
-  import { ago, direction, sentimentLabel, sentimentTone, signed } from "./lib/format";
+  import { ago, direction, sentimentLabel, sentimentTone, signed, stamp } from "./lib/format";
   import {
     canShift,
     countryName,
@@ -22,6 +22,10 @@
   } from "./lib/calendar";
   import type { EventAnalysis, EventFilter, EventImportance, EventsReport, MarketEvent, WatchDates } from "./lib/types";
   import WatchCalendar from "./WatchCalendar.svelte";
+  import { saveBlob } from "./lib/download";
+  import { buildIcs, macroIcs, watchIcs } from "./lib/ics";
+  import MarketCalendar from "./MarketCalendar.svelte";
+  import IpoCalendar from "./IpoCalendar.svelte";
 
   // report: undefined while loading with nothing cached.
   let {
@@ -77,6 +81,33 @@
 
   let menu: HTMLDetailsElement | undefined = $state();
 
+  const SCOPE_KEY = "tickr.calendarScope";
+  let ipo = $state(false);
+  let scope = $state<"watchlist" | "market">(storedScope());
+  const own = $derived(ipo || (tab === "watchlist" && scope === "market"));
+
+  function storedScope(): "watchlist" | "market" {
+    try {
+      return localStorage.getItem(SCOPE_KEY) === "market" ? "market" : "watchlist";
+    } catch {
+      return "watchlist";
+    }
+  }
+
+  function setScope(next: "watchlist" | "market") {
+    scope = next;
+    try {
+      localStorage.setItem(SCOPE_KEY, next);
+    } catch {
+      /* storage unavailable */
+    }
+  }
+
+  function pick(next: EventsTab) {
+    ipo = false;
+    ontab(next);
+  }
+
   function closeMenu(e: KeyboardEvent) {
     if (e.key === "Escape" && menu?.open) menu.open = false;
   }
@@ -124,8 +155,8 @@
     analyzing = false;
   }
 
-  const day = (t: number) => new Date(t * 1000).toLocaleDateString(undefined, { weekday: "short", month: "short", day: "numeric" });
-  const time = (t: number) => new Date(t * 1000).toLocaleTimeString(undefined, { hour: "numeric", minute: "2-digit" });
+  const day = (t: number) => stamp(t * 1000, { weekday: "short", month: "short", day: "numeric" });
+  const time = (t: number) => stamp(t * 1000, { hour: "numeric", minute: "2-digit" });
 
   const offsetFor = (t: number) => -new Date(t * 1000).getTimezoneOffset() * 60;
   const visible = $derived(filterEvents(report?.events ?? [], filter));
@@ -135,6 +166,18 @@
   const hidden = $derived((report?.events.length ?? 0) - visible.length);
   const showCountry = $derived(filter.countries.length !== 1);
   const chosen = (code: string) => filter.countries.length === 0 || filter.countries.includes(code);
+
+  export function exportIcs(): string | null {
+    const list =
+      tab === "economic"
+        ? visible.map(macroIcs)
+        : tab === "calendar"
+          ? merged.flatMap((d) => d.items.map((it) => (it.kind === "watch" ? watchIcs(it.entry) : macroIcs(it.event))))
+          : watchEntries(watchDates ?? [], today).map(watchIcs);
+    if (!list.length) return "No events to export";
+    saveBlob(new Blob([buildIcs(list, now)], { type: "text/calendar" }), `tickr-${tab}-${tab === "watchlist" ? today : week.start}.ics`);
+    return null;
+  }
 </script>
 
 {#snippet figures(e: MarketEvent)}
@@ -231,11 +274,19 @@
 {:else}
   <div class="bar">
     <div class="tabs seg" role="tablist" aria-label="Calendar">
-      <button role="tab" class:on={tab === "economic"} aria-selected={tab === "economic"} onclick={() => ontab("economic")}>Economic</button>
-      <button role="tab" class:on={tab === "watchlist"} aria-selected={tab === "watchlist"} onclick={() => ontab("watchlist")}>Watchlist</button>
-      <button role="tab" class:on={tab === "calendar"} aria-selected={tab === "calendar"} onclick={() => ontab("calendar")}>Calendar</button>
+      <button role="tab" class:on={!ipo && tab === "economic"} aria-selected={!ipo && tab === "economic"} onclick={() => pick("economic")}>Economic</button>
+      <button role="tab" class:on={!ipo && tab === "watchlist"} aria-selected={!ipo && tab === "watchlist"} onclick={() => pick("watchlist")}>Earnings &amp; dividends</button>
+      <button role="tab" class:on={!ipo && tab === "calendar"} aria-selected={!ipo && tab === "calendar"} onclick={() => pick("calendar")}>Calendar</button>
+      <button role="tab" class:on={ipo} aria-selected={ipo} onclick={() => (ipo = true)}>IPOs</button>
     </div>
-    {#if tab === "economic"}
+    {#if !own}<button class="btn export" title="Export the listed events as an .ics calendar file" aria-label="Export the listed events as an .ics calendar file" onclick={exportIcs}>Export .ics</button>{/if}
+    {#if !ipo && tab === "watchlist"}
+      <div class="seg" role="group" aria-label="Scope">
+        <button class:on={scope === "watchlist"} aria-pressed={scope === "watchlist"} title="Earnings and ex-dividend dates for your watchlist" onclick={() => setScope("watchlist")}>Watchlist</button>
+        <button class:on={scope === "market"} aria-pressed={scope === "market"} title="Market-wide earnings and ex-dividend dates for a week" onclick={() => setScope("market")}>Market</button>
+      </div>
+    {/if}
+    {#if own}{:else if tab === "economic"}
       <button class="btn" onclick={onrefresh} disabled={loading}>{loading ? "Refreshing…" : "Refresh"}</button>
     {:else if tab === "calendar"}
       <button
@@ -250,7 +301,11 @@
       <button class="btn" onclick={onwatchrefresh} disabled={watchLoading}>{watchLoading ? "Refreshing…" : "Refresh"}</button>
     {/if}
   </div>
-  {#if tab === "watchlist"}
+  {#if ipo}
+    <IpoCalendar {today} onopen={onopensymbol} />
+  {:else if own}
+    <MarketCalendar {today} onopen={onopensymbol} />
+  {:else if tab === "watchlist"}
     <WatchCalendar
       dates={watchDates}
       error={watchError}
@@ -394,6 +449,9 @@
     border-radius: 6px;
     padding: 3px 10px;
     cursor: pointer;
+  }
+  .export {
+    margin-left: auto;
   }
   .btn:disabled {
     opacity: 0.6;

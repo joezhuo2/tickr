@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { parse, rangeInterval, searchable, type Command, type CommandContext } from "./command";
+import { cleanCommandHistory, parse, rangeInterval, recallKey, rememberCommand, runChain, searchable, splitChain, MAX_COMMAND_HISTORY, type Command, type CommandContext } from "./command";
 
 const ctx: CommandContext = { symbol: "AAPL", groups: ["Tech", "Energy Names"] };
 const first = (input: string, c = ctx) => parse(input, c)[0];
@@ -103,6 +103,8 @@ describe("alerts", () => {
 
   it("opens the Alerts overlay", () => {
     expect(cmd("alerts")).toEqual({ kind: "panel", panel: "alerts" });
+    expect(cmd("dnd")).toEqual({ kind: "panel", panel: "alerts" });
+    expect(cmd("econ")).toEqual({ kind: "panel", panel: "alerts" });
   });
 });
 
@@ -126,8 +128,13 @@ describe("navigation", () => {
     expect(cmd("Refresh")).toEqual({ kind: "action", action: "refresh" });
     expect(cmd("toggle overview")).toEqual({ kind: "action", action: "toggle_overview" });
     expect(cmd("analyze")).toEqual({ kind: "action", action: "analyze" });
+    expect(cmd("why is it moving?")).toEqual({ kind: "action", action: "why_moving" });
+    expect(cmd("why moving")).toEqual({ kind: "action", action: "why_moving" });
     expect(cmd("practice")).toEqual({ kind: "action", action: "practice" });
     expect(cmd("indicators")).toEqual({ kind: "action", action: "indicators" });
+    expect(cmd("export ics")).toEqual({ kind: "action", action: "export_ics" });
+    expect(cmd("keyboard shortcuts")).toEqual({ kind: "action", action: "shortcuts" });
+    expect(cmd("shortcuts")).toEqual({ kind: "action", action: "shortcuts" });
   });
 
   it("opens, loads and saves chart layouts", () => {
@@ -273,5 +280,76 @@ describe("searchable", () => {
     expect(searchable("nvda 1y", parse("nvda 1y", ctx))).toBe(false);
     expect(searchable("alert nvda >= 170", parse("alert nvda >= 170", ctx))).toBe(false);
     expect(searchable("  ", [])).toBe(false);
+  });
+});
+
+describe("links and what's new", () => {
+  it("opens the current or named symbol on Yahoo, TradingView or EDGAR", () => {
+    expect(cmd("yahoo")).toEqual({ kind: "link", url: "https://finance.yahoo.com/quote/AAPL/" });
+    expect(cmd("tv brk-b")).toEqual({ kind: "link", url: "https://www.tradingview.com/chart/?symbol=BRK.B" });
+    expect(first("edgar msft").title).toBe("SEC EDGAR MSFT");
+    expect(first("sec btc-usd").command).toBeNull();
+    expect(first("yahoo", { symbol: "", groups: [] }).command).toBeNull();
+    expect(cmd("what's new")).toEqual({ kind: "action", action: "whats_new" });
+    expect(cmd("changelog")).toEqual({ kind: "action", action: "whats_new" });
+  });
+});
+
+describe("command chains", () => {
+  it("splits on semicolons outside quotes", () => {
+    expect(splitChain("nvda; 1y ;; rsi ")).toEqual(["nvda", "1y", "rsi"]);
+    expect(splitChain('save layout "a;b"; news')).toEqual(['save layout "a;b"', "news"]);
+    expect(splitChain("what's new; news")).toEqual(["what's new", "news"]);
+    expect(splitChain("nvda")).toEqual(["nvda"]);
+  });
+
+  it("parses every step into one chain row, or names the step that cannot run", () => {
+    const r = first("nvda; 1y 1d; news");
+    expect(r.tag).toBe("Chain");
+    expect(r.chain?.map((s) => s.command)).toEqual([{ kind: "open", symbol: "NVDA" }, { kind: "chart", range: "1y", interval: "1d" }, { kind: "panel", panel: "news" }]);
+    expect(r.command).toEqual({ kind: "open", symbol: "NVDA" });
+    expect(parse("nvda; news", ctx)).toHaveLength(1);
+    const badStep = first("nvda; alert >= ; news");
+    expect(badStep.command).toBeNull();
+    expect(badStep.detail).toMatch(/^Step 2 \(alert >=\):/);
+    expect(cmd("nvda;")).toEqual({ kind: "open", symbol: "NVDA" });
+    expect(searchable("nvda;msft", parse("nvda;msft", ctx))).toBe(false);
+  });
+
+  it("runs steps in order and stops at the first failure", async () => {
+    const ran: [string, boolean][] = [];
+    const chain = first("nvda; news; 1y").chain!;
+    const err = await runChain(chain, async (c, title, more) => {
+      ran.push([title, more]);
+      return c.kind === "panel" ? "No news here" : null;
+    });
+    expect(ran).toEqual([["NVDA", true], ["News", true]]);
+    expect(err).toBe("Step 2 (News) failed: No news here");
+    expect(await runChain(chain, async () => null)).toBeNull();
+  });
+});
+
+describe("command history", () => {
+  it("keeps newest first without repeats, capped", () => {
+    expect(rememberCommand(["news", "nvda"], " nvda ")).toEqual(["nvda", "news"]);
+    expect(rememberCommand(["a"], "  ")).toEqual(["a"]);
+    const many = Array.from({ length: MAX_COMMAND_HISTORY + 5 }, (_, i) => `c${i}`);
+    expect(cleanCommandHistory(many)).toHaveLength(MAX_COMMAND_HISTORY);
+    expect(cleanCommandHistory(["a", 3, "b", "a", null])).toEqual(["a", "b"]);
+    expect(cleanCommandHistory("x")).toEqual([]);
+  });
+
+  it("recalls with Up only from an empty input on the first row or an unmodified recall", () => {
+    const h = ["news", "nvda 1y", "rsi"];
+    expect(recallKey("ArrowUp", "", h, -1, 0)).toEqual({ at: 0, text: "news" });
+    expect(recallKey("ArrowUp", "news", h, 0, 0)).toEqual({ at: 1, text: "nvda 1y" });
+    expect(recallKey("ArrowUp", "rsi", h, 2, 0)).toEqual({ at: 2, text: "rsi" });
+    expect(recallKey("ArrowDown", "nvda 1y", h, 1, 0)).toEqual({ at: 0, text: "news" });
+    expect(recallKey("ArrowDown", "news", h, 0, 0)).toEqual({ at: -1, text: "" });
+    expect(recallKey("ArrowUp", "", h, -1, 3)).toBeNull();
+    expect(recallKey("ArrowDown", "", h, -1, 0)).toBeNull();
+    expect(recallKey("ArrowUp", "newsx", h, 0, 0)).toBeNull();
+    expect(recallKey("ArrowUp", "nv", h, -1, 0)).toBeNull();
+    expect(recallKey("ArrowUp", "", [], -1, 0)).toBeNull();
   });
 });

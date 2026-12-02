@@ -4,7 +4,8 @@ import type { Overlays } from "./types";
 
 export const INDICATOR_CATEGORIES = ["Trend", "Momentum", "Volume", "Volatility", "Levels", "Patterns", "Fundamentals", "Scripts"] as const;
 export type IndicatorCategory = (typeof INDICATOR_CATEGORIES)[number];
-export type IndicatorFilter = IndicatorCategory | "All" | "Favorites";
+export type IndicatorFilter = IndicatorCategory | "All" | "Active" | "Inactive" | "Favorites";
+export const INDICATOR_FILTERS: readonly IndicatorFilter[] = ["All", "Active", "Inactive", "Favorites", ...INDICATOR_CATEGORIES];
 
 export const ANALYSIS_CATEGORIES: Partial<Record<keyof Overlays, IndicatorCategory>> = {
   bollinger: "Volatility", vwap: "Volume", opening_range: "Levels", levels: "Levels", volume_ma: "Volume", volume_profile: "Volume",
@@ -21,11 +22,13 @@ export function indicatorCatalog(scripts: readonly { id: number; name: string }[
   ];
 }
 
-export function filterIndicators(items: readonly IndicatorItem[], query: string, filter: IndicatorFilter, favorites: readonly string[]): IndicatorItem[] {
+export function filterIndicators(items: readonly IndicatorItem[], query: string, filter: IndicatorFilter, favorites: readonly string[], active: ReadonlySet<string> = new Set()): IndicatorItem[] {
   const words = query.trim().toLowerCase().split(/\s+/).filter(Boolean);
   const fav = new Set(favorites);
+  const keep = (x: IndicatorItem) =>
+    filter === "All" ? true : filter === "Favorites" ? fav.has(x.id) : filter === "Active" ? active.has(x.id) : filter === "Inactive" ? !active.has(x.id) : x.category === filter;
   const shown = items.filter((x) => {
-    if (filter === "Favorites" ? !fav.has(x.id) : filter !== "All" && x.category !== filter) return false;
+    if (!keep(x)) return false;
     const text = `${x.label} ${x.category} ${x.id.split(":")[1]}`.toLowerCase();
     return words.every((w) => text.includes(w));
   });

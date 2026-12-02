@@ -8,12 +8,14 @@
 <script lang="ts">
   import { invoke } from "@tauri-apps/api/core";
   import { biasLabel, biasTone, direction, fullTime, num, price, signed, upside } from "./lib/format";
-  import type { Analysis, Direction, Target, IndicatorConfig } from "./lib/types";
+  import type { Analysis, Direction, Target } from "./lib/types";
   import { alertLevels, type AlertLevel } from "./lib/indicators";
   import { openIndicators } from "./lib/indicatorStore.svelte";
+  import { ANALYSIS_HOME } from "./lib/settingsSearch";
   import { MTF_FRAMES, mtfDue, mtfKey, mtfPut } from "./lib/mtf";
   import type { ChartPattern } from "./lib/chartPatterns";
   import { patternInfo } from "./lib/patternInfo";
+  import { expand } from "./lib/motion";
 
   let {
     analysis,
@@ -21,7 +23,6 @@
     error,
     bars,
     gmtoffset,
-    config, onsave,
     onanalyze,
     onalert,
     symbol = "",
@@ -36,8 +37,6 @@
     /** Candles in the chart on screen. */
     bars: number;
     gmtoffset: number;
-    config: IndicatorConfig | null;
-    onsave: (config: IndicatorConfig) => Promise<void>;
     onanalyze: () => void;
     onalert?: (level: AlertLevel) => Promise<void>;
     /** Symbol for the multi-timeframe ratings; empty hides them. */
@@ -103,6 +102,14 @@
     if (key === "rvol") return `${num(v, 2)}×`;
     if (key === "sigma") return `${num(v, 2)}%`;
     return price(v, cur);
+  }
+
+  const SIGNALS_KEY = "tickr.technicalsSignalsOpen";
+  let signalsOpen = $state((() => { try { return localStorage.getItem(SIGNALS_KEY) === "1"; } catch { return false; } })());
+
+  function toggleSignals() {
+    signalsOpen = !signalsOpen;
+    try { localStorage.setItem(SIGNALS_KEY, signalsOpen ? "1" : "0"); } catch { /* storage unavailable */ }
   }
 
   let settingsError = $state<string | null>(null);
@@ -207,15 +214,22 @@
       </div>
 
       <div class="col">
-        <h3>Signals</h3>
-        <ul>
-          {#each a.signals as s, i (i)}
-            <li>
-              <span class={tone(s.direction)} aria-label={s.direction}>{mark(s.direction)}</span>
-              {s.label}{#if s.limited}<span class="lim" title="Based on limited data">*</span>{/if}
-            </li>
-          {/each}
-        </ul>
+        <h3>
+          <button type="button" class="fold" aria-expanded={signalsOpen} aria-controls="tech-signals" title={signalsOpen ? "Collapse signals" : "Expand signals"} aria-label={`Signals, ${a.signals.length}`} onclick={toggleSignals}>
+            <svg class="chev" class:open={signalsOpen} viewBox="0 0 24 24" aria-hidden="true"><path d="M9 6l6 6-6 6" /></svg>
+            Signals <span class="count">{a.signals.length}</span>
+          </button>
+        </h3>
+        {#if signalsOpen}
+          <ul id="tech-signals" transition:expand>
+            {#each a.signals as s, i (i)}
+              <li>
+                <span class={tone(s.direction)} aria-label={s.direction}>{mark(s.direction)}</span>
+                {s.label}{#if s.limited}<span class="lim" title="Based on limited data">*</span>{/if}
+              </li>
+            {/each}
+          </ul>
+        {/if}
         {#if chartPatterns.length}
           <h3>Chart patterns</h3>
           <ul>
@@ -269,9 +283,7 @@
   {/if}
   <div class="indicator-row">
     <button type="button" title="Turn on and set up indicators, studies, Pine scripts and templates" onclick={() => openIndicators()}>Indicators…</button>
-    {#if config}
-      <label title="Run the analysis whenever the chart loads or refreshes"><input type="checkbox" checked={config.keep_analysis} disabled={saving} onchange={(e) => { const next = { ...config, keep_analysis: e.currentTarget.checked }; void edit(() => onsave(next)); }} /> Auto analyze</label>
-    {/if}
+    <button type="button" title="Auto analyze and the analysis overlays are set in Indicators" onclick={() => openIndicators(ANALYSIS_HOME)}>Auto analyze…</button>
   </div>
   {#if settingsError}<p class="err" role="alert">{settingsError}</p>{/if}
 </div>
@@ -315,8 +327,7 @@
     opacity: 0.6;
     cursor: default;
   }
-  button:focus-visible,
-  input:focus-visible {
+  button:focus-visible {
     outline: 2px solid var(--accent);
     outline-offset: 1px;
   }
@@ -476,6 +487,35 @@
     display: grid;
     gap: 1px;
   }
+  .fold {
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+    padding: 0;
+    border: 0;
+    background: none;
+    color: inherit;
+    font: inherit;
+    text-transform: inherit;
+    letter-spacing: inherit;
+  }
+  .chev {
+    width: 12px;
+    height: 12px;
+    fill: none;
+    stroke: currentColor;
+    stroke-width: 2.5;
+    transition: transform var(--motion-base) var(--ease-out);
+  }
+  .chev.open {
+    transform: rotate(90deg);
+  }
+  .count {
+    padding: 0 5px;
+    border-radius: 8px;
+    background: var(--surface);
+    font-variant-numeric: tabular-nums;
+  }
   .lim {
     color: var(--warn-text);
     margin-left: 1px;
@@ -499,12 +539,6 @@
     margin-top: 6px;
     padding-top: 4px;
     border-top: 1px solid var(--faint);
-  }
-  label {
-    display: inline-flex;
-    align-items: center;
-    gap: 4px;
-    cursor: pointer;
   }
   .sr {
     position: absolute;

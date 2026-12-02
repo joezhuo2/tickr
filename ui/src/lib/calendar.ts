@@ -1,3 +1,4 @@
+import { stamp } from "./format";
 import type { EventFilter, EventImportance, MarketEvent, WatchDates } from "./types";
 
 export const DEFAULT_EVENT_FILTER: EventFilter = { countries: ["US"], importance: "all" };
@@ -50,7 +51,7 @@ export function weekRange(today: string, offset: number): WeekRange {
 
 export function formatDay(day: string, options: Intl.DateTimeFormatOptions = { month: "short", day: "numeric" }, locale?: string): string {
   const ms = dayMs(day);
-  return ms === null ? day : new Date(ms).toLocaleDateString(locale, { ...options, timeZone: "UTC" });
+  return ms === null ? day : stamp(ms, { ...options, timeZone: "UTC" }, locale);
 }
 
 export function rangeLabel(range: WeekRange, locale?: string): string {

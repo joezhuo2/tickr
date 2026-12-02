@@ -2,6 +2,7 @@
   import { num, price, signed } from "./lib/format";
   import { accountStats } from "./lib/paperStats";
   import Broker from "./Broker.svelte";
+  import PaperJournal from "./PaperJournal.svelte";
   import { toBrokerRequest, type Tif } from "./lib/broker";
   import { KIND_LABEL, LIMITS, cashError, costsError, positionOf, positionSize, qtyError, summary, unrealized, type Account, type Costs, type OrderKind, type OrderRequest, type Side } from "./lib/paper";
 
@@ -25,6 +26,7 @@
     brokerOn = false,
     onbroker,
     prefill = null,
+    snapshot,
   }: {
     account: Account;
     symbol: string;
@@ -45,6 +47,7 @@
     brokerOn?: boolean;
     onbroker?: (on: boolean) => void;
     prefill?: { side: Side; kind: OrderKind; price: number } | null;
+    snapshot?: () => Promise<Blob> | null;
   } = $props();
 
   let side = $state<Side>("buy");
@@ -378,6 +381,7 @@
       <p class="muted">No closed trades yet</p>
     {/if}
   </section>
+  {#if !replay}<PaperJournal {account} {symbol} {when} {snapshot} />{/if}
   {/if}
 </div>
 

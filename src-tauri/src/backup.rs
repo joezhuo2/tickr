@@ -196,7 +196,7 @@ pub fn set_backup_local(shared: State<'_, Arc<Shared>>, local: Value) -> Result<
 }
 
 pub fn export(settings: &Settings, version: &str, exported_at: i64) -> Result<String, String> {
-    let settings = Settings { geometry: None, ..settings.clone() };
+    let settings = Settings { geometry: None, chart_windows: Vec::new(), ..settings.clone() };
     serde_json::to_string_pretty(&json!({ "app": APP, "version": version, "exported_at": exported_at, "settings": settings }))
         .map_err(|e| format!("Could not export settings: {e}"))
 }
@@ -218,6 +218,7 @@ fn validate(s: &mut Settings) -> Result<(), String> {
         return Err("The SEC contact email in the backup is not a valid address.".into());
     }
     crate::hotkey::parse(&s.hotkey)?;
+    crate::quickquote::check(&s.hotkey, &s.quote_hotkey)?;
     validate_indicators(&s.indicators, &s.indicator_presets)?;
     validate_drawings(&s.drawings)?;
     for preset in &s.indicator_presets {

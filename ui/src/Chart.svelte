@@ -6,7 +6,7 @@
   import { alignTimes, axisTime, candleAt, candlesCsv, fullTime, netSentiment, num, price, quarterLabel, volume } from "./lib/format";
   import { candleCountdown, classifyBars, displayOffset, futureTimes, isExtendedSession, isIntraday, sessionBreaks, zoneLabel, type Clock, type Session } from "./lib/session";
   import { isDerivativeMarket, hasVolume, priceDigits } from "./lib/instrument";
-  import type { Analysis, Article, Candle, Chart, ChartMode, ChartScale, ChartTimeZone, EarningsReport, Line, Overlays, Pattern, RatingChange } from "./lib/types";
+  import type { Analysis, Article, Candle, Chart, ChartMode, ChartScale, ChartTimeZone, EarningsReport, Keybinds, Line, Overlays, Pattern, RatingChange } from "./lib/types";
   import { fitScale, fromY, scaleLabel, scaleTicks, shiftRange, stretchRange, toY, visibleExtremes } from "./lib/scale";
   import type { Drawing, DrawingIcon, DrawingPoint } from "./lib/types";
   import { DRAWING_COLORS, POINT_COUNT, arrowHead, channelLines, measuredMoveEnd, fibExtLevels, pitchforkLines, snapPrice, anchoredVwap, fibLevels, hitBox, positionLevels, rayEnd, timeToIndex, indexToTime, hitTest, hitPolyline, pathBounds, segmentDistance, simplifyPath, undoReducer, rulerMeasurement, type History, type Pixel } from "./lib/drawing";
@@ -20,7 +20,7 @@
   import { rr } from "./lib/rrStore.svelte";
   import { legendText, orSignals, valueArea, volumeProfile } from "./lib/indicators";
   import { columnPen, columns, type Sink } from "./lib/decimate";
-  import { LEFT_SCALES, mergeUp, movePane, paneName, paneRects, unmerge, visibleGroups, withPanes, type PaneId, type Slot } from "./lib/panes";
+  import { LEFT_SCALES, mergeUp, movePane, paneName, paneRects, resizePanes, unmerge, visibleGroups, withPanes, type PaneId, type PaneSizes, type Slot } from "./lib/panes";
   import { panes, setPanes } from "./lib/paneStore.svelte";
   import { untrack } from "svelte";
   import { COMPARE_COLORS, alignCloses, compareDue, rebase, refreshCompare } from "./lib/compare";
@@ -40,17 +40,27 @@
   import { displayCandles, isOhlc, isReshaped, type Brick } from "./lib/charttypes";
   import { typeSettings } from "./lib/typeStore.svelte";
   import { fadeIn } from "./lib/motion";
-  import { MORE_TOOLS, TOOLS, type Tool } from "./lib/drawTools";
+  import type { Tool } from "./lib/drawTools";
+  import DrawingStrip from "./DrawingStrip.svelte";
   import { patternInfo } from "./lib/patternInfo";
   import type { ChartPattern } from "./lib/chartPatterns";
   import ColorPicker from "./ColorPicker.svelte";
   import { MAIN_PRESETS } from "./lib/display";
   import { NOTE_MAX, noteBar, noteTitle, snapNoteTime } from "./lib/notes";
-  import { center, firstAtOrAfter, follow, full, isFull, MAX_FUTURE, pan, reveal, visible, zoom, type View } from "./lib/viewport";
+  import { atLatest, center, firstAtOrAfter, follow, full, isFull, latest, MAX_FUTURE, pan, reveal, visible, zoom, type View } from "./lib/viewport";
   import { barAt, viewWindow, windowView, type TimeWindow } from "./lib/chartsync";
   import { saveBlob } from "./lib/download";
   import { fundamentalSeries, type Fundamental } from "./lib/fundamentals";
   import { priceActions, roundPrice, type PriceAction } from "./lib/priceMenu";
+  import { autoTrendlines, divergences, swingLevels } from "./lib/autoLevels";
+  import { autoVwaps, expectedMove, insiderMarks, loadChains, loadInsiders, type InsiderMark } from "./lib/chartContext";
+  import { macd as macdSeries, rsiSeries, source as priceSource } from "./lib/studies";
+  import { keyTip, type ChartHotkey } from "./lib/keybinds";
+  import type { Insider, Options } from "./lib/types";
+  import { adjustCandles, canAdjust } from "./lib/adjust";
+  import { dividendHistory, wantDividends } from "./lib/dividendStore.svelte";
+  import { activeStudies, studyShown } from "./lib/studyVisibility";
+  import { intervalLabel } from "./lib/types";
 
   let {
     chart,
@@ -79,15 +89,20 @@
     orderLines = [],
     onmoveorder,
     fundamentals = [],
+    earningsDates = [],
     onpriceaction,
     onolder,
     loadTo,
     loadingOlder = false,
-    dockOn = false,
-    ondock,
+    compareOpen = $bindable(false),
+    gotoOpen = $bindable(false),
+    barControls = false,
+    keybinds = null,
   }: {
-    dockOn?: boolean;
-    ondock?: () => void;
+    keybinds?: Keybinds | null;
+    compareOpen?: boolean;
+    gotoOpen?: boolean;
+    barControls?: boolean;
     onolder?: () => void;
     loadTo?: (t: number, alive: () => boolean) => Promise<GotoResult>;
     loadingOlder?: boolean;
@@ -117,6 +132,7 @@
     orderLines?: { id: string; price: number; side: "buy" | "sell"; label: string }[];
     onmoveorder?: (id: string, price: number) => void;
     fundamentals?: Fundamental[];
+    earningsDates?: number[];
     onpriceaction?: (action: PriceAction, price: number) => void;
   } = $props();
 
@@ -134,7 +150,7 @@
   let axisY: number | null = null;
   let manual = $state<{ lo: number; hi: number } | null>(null);
 
-  const PAD = $derived.by(() => ({ l: leftAxis ? 62 : 6, r: 62, t: 38, b: 22 }));
+  const PAD = $derived.by(() => ({ l: (leftAxis ? 62 : 6) + 32, r: 62, t: 38, b: 22 }));
 
   let nowSec = $state(Date.now() / 1000);
   const countdown = $derived(chart && !replay ? candleCountdown(chart.interval, chart.candles[chart.candles.length - 1]?.t, nowSec) : null);
@@ -144,7 +160,10 @@
     return () => clearInterval(tick);
   });
 
-  const candles = $derived(displayCandles(chart?.candles ?? [], mode, typeSettings));
+  const intervalCls = $derived(intervalClass(chart?.interval ?? ""));
+  const adjusted = $derived(prefs.adjusted && !!chart && canAdjust(chart.source, chart.meta.symbol));
+  $effect(() => { if (adjusted && chart) wantDividends(chart.meta.symbol); });
+  const candles = $derived(displayCandles(adjusted && chart ? adjustCandles(chart.candles, [...chart.dividends, ...(dividendHistory[chart.meta.symbol] ?? [])]) : (chart?.candles ?? []), mode, typeSettings));
   const ohlc = $derived(isOhlc(mode));
   const isDay = $derived(chart?.range === "1d");
   const prevClose = $derived(isDay ? (chart?.meta.prev_close ?? null) : null);
@@ -156,13 +175,13 @@
   // Analysis overlays: only when there is an analysis and a toggle set.
   const show = $derived(analysis && overlays ? overlays : null);
   const frame = $derived(chart ? { clock: { timezone: chart.meta.timezone, gmtoffset: chart.meta.gmtoffset }, periods: chart.meta.periods, extended: chart.extended } : undefined);
-  const computed = $derived.by(() => instanceOutputs(studyInstances(studies, ss), candles, chart?.interval, frame, compareAligned.map((x) => x.aligned)).map((x) => ({ ...x, htf: !x.parent && !!studyTimeframe(x.inst.tf, chart?.interval) })));
+  const computed = $derived.by(() => instanceOutputs(studyInstances(active, ss).filter((x) => studyShown(x.key, ss, intervalCls)), candles, chart?.interval, frame, compareAligned.map((x) => x.aligned)).map((x) => ({ ...x, htf: !x.parent && !!studyTimeframe(x.inst.tf, chart?.interval) })));
   const byKey = $derived(new Map(computed.filter((x) => !x.parent && PANE_STUDIES.includes(x.inst.study)).map((x) => [x.inst.key, x])));
   const overlayStudies = $derived(computed.filter((x) => !PANE_STUDIES.includes(x.parent?.study ?? x.inst.study)));
   const pineOuts = $derived.by(() => {
     if (!candles.length) return [];
     const ctx = { symbol: chart?.meta.symbol, interval: chart?.interval, timezone: chart?.meta.timezone };
-    return pineScripts.list.filter((s) => s.on).flatMap((s) => {
+    return pineScripts.list.filter((s) => s.on && studyShown(`pine:${s.id}`, ss, intervalCls)).flatMap((s) => {
       try { return [{ id: s.id, pane: paneOf(s.id) as PaneId, name: s.name, styles: s.styles, out: runIndicator(candles, s.source, s.inputs, ctx) }]; } catch { return []; }
     });
   });
@@ -171,10 +190,11 @@
   const studyLegend = (inst: StudyInstance) => `${SETTING_LABELS[inst.study]} ${paramText(inst)}${inst.tf !== "chart" && studyTimeframe(inst.tf, chart?.interval) ? ` ${inst.tf}` : ""}`;
   const TINTS = ["--ma-1", "--ma-2", "--accent", "--rsi"];
   const tint = (inst: StudyInstance, base: number) => TINTS[(base + Math.max(0, Number(inst.key.split("-")[1] ?? 1) - 1)) % TINTS.length];
-  const onBalance = $derived(studies.obv ? obv(candles) : null);
-  const pivotLevels = $derived(studies.pivots && chart ? pivots(candles, pivotPeriod(chart.interval, chart.meta.gmtoffset ?? 0), ss.pivotType) : null);
+  const active = $derived(activeStudies(studies, ss, intervalCls));
+  const onBalance = $derived(active.obv ? obv(candles) : null);
+  const pivotLevels = $derived(active.pivots && chart ? pivots(candles, pivotPeriod(chart.interval, chart.meta.gmtoffset ?? 0), ss.pivotType) : null);
   const sessionKeys = $derived.by(() => {
-    if (!studies.svp || !chart) return null;
+    if (!active.svp || !chart) return null;
     const period = pivotPeriod(chart.interval, chart.meta.gmtoffset ?? 0);
     return candles.map((c) => period(c.t));
   });
@@ -196,7 +216,6 @@
     if (key.startsWith("pine:")) updatePineScript(Number(key.slice(5)), { on: false });
     else removeInstance(key);
   }
-  let compareOpen = $state(false);
   let compareInput = $state("");
   let compareData = $state.raw<Record<string, Candle[]>>({});
   let compareFor = "";
@@ -232,7 +251,7 @@
   let seasonPending = "";
   $effect(() => {
     const sym = chart?.meta.symbol;
-    if (!studies.seasonality || !sym) return;
+    if (!active.seasonality || !sym) return;
     untrack(() => {
       if (seasonData?.symbol === sym || seasonPending === sym) return;
       seasonPending = sym;
@@ -241,11 +260,47 @@
         .then((cs) => { if (seasonPending === sym) seasonData = { symbol: sym, candles: cs }; });
     });
   });
-  const fund = $derived(studies.revenue || studies.eps || studies.pe ? fundamentalSeries(candles, fundamentals) : null);
+  const fund = $derived(active.revenue || active.eps || active.pe ? fundamentalSeries(candles, fundamentals) : null);
   const fundIn = (id: PaneId) => (fund && (id === "revenue" || id === "eps" || id === "pe") && studies[id] && fund[id].some((x) => x != null) ? fund[id] : null);
-  const seasonStats = $derived(studies.seasonality && seasonData && chart && seasonData.symbol === chart.meta.symbol ? seasonality(seasonData.candles, chart.meta.gmtoffset ?? 0) : null);
-  let gotoOpen = $state(false);
-
+  const seasonStats = $derived(active.seasonality && seasonData && chart && seasonData.symbol === chart.meta.symbol ? seasonality(seasonData.candles, chart.meta.gmtoffset ?? 0) : null);
+  let chainData = $state.raw<{ symbol: string; chains: Options[] } | null>(null);
+  let insiderData = $state.raw<{ symbol: string; list: Insider[] } | null>(null);
+  const autoPending = { chains: "", insiders: "" };
+  $effect(() => {
+    const sym = chart?.meta.symbol;
+    if (!sym || replay) return;
+    const want = { chains: active.em_cone && chainData?.symbol !== sym, insiders: active.insiders && insiderData?.symbol !== sym };
+    untrack(() => {
+      if (want.chains && autoPending.chains !== sym) {
+        autoPending.chains = sym;
+        loadChains(sym).catch((): Options[] => []).then((chains) => { if (autoPending.chains === sym) chainData = { symbol: sym, chains }; });
+      }
+      if (want.insiders && autoPending.insiders !== sym) {
+        autoPending.insiders = sym;
+        loadInsiders(sym).catch((): Insider[] => []).then((list) => { if (autoPending.insiders === sym) insiderData = { symbol: sym, list }; });
+      }
+    });
+  });
+  const auto = $derived.by(() => {
+    const sym = chart?.meta.symbol;
+    const last = candles[candles.length - 1];
+    const rsiStudy = byKey.get("rsi_study" as PaneId);
+    const macdStudy = byKey.get("macd_study" as PaneId);
+    const rsiValues = rsiStudy?.r.value ?? (active.divergence ? rsiSeries(candles, ss.rsi_study.length, priceSource(candles, ss.rsi_study.source)) : []);
+    const macdValues = macdStudy?.r.line ?? (active.divergence ? macdSeries(candles, ss.macd_study.fast, ss.macd_study.slow, ss.macd_study.signal, priceSource(candles, ss.macd_study.source)).line : []);
+    const insiders = active.insiders && !replay && insiderData?.symbol === sym ? insiderMarks(insiderData!.list, candles.map((c) => c.t)) : [];
+    const insidersAt = new Map<number, InsiderMark[]>();
+    for (const m of insiders) insidersAt.set(m.i, [...(insidersAt.get(m.i) ?? []), m]);
+    return {
+      levels: active.auto_sr && candles.length ? swingLevels(candles) : [],
+      trends: active.auto_trend ? autoTrendlines(candles) : [],
+      divs: active.divergence ? [...divergences(candles, rsiValues).map((d) => ({ ...d, rsi: true })), ...divergences(candles, macdValues).map((d) => ({ ...d, rsi: false }))] : [],
+      cone: active.em_cone && !replay && last && chainData?.symbol === sym ? expectedMove(chainData!.chains, last.t, last.c) : [],
+      insiders,
+      insidersAt,
+      vwaps: active.auto_avwap ? autoVwaps(candles, earningsDates) : [],
+    };
+  });
   function dateOffset() {
     const last = candles[candles.length - 1]?.t ?? 0;
     return chart ? displayOffset(last, zone, clock, chart.interval) : 0;
@@ -443,7 +498,7 @@
     const n = candles.length;
     const plotW = Math.max(1, width - PAD.l - PAD.r);
     const plotH = Math.max(1, height - PAD.t - PAD.b);
-    const lay = paneRects(plotH, shownPanes, maxPane);
+    const lay = paneRects(plotH, shownPanes, maxPane, panes.heights);
     const { priceH, volH } = lay;
     const volTop = PAD.t + lay.volTop;
     const [i0, i1] = visible(view, n);
@@ -517,6 +572,7 @@
       hidePrice: lay.hidePrice,
       overlays: lay.overlays,
       slots: lay.slots.map((r) => ({ ...r, top: PAD.t + r.top })),
+      sizes: lay.sizes,
       x: (i: number) => PAD.l + step * (i - start + 0.5),
       y: (v: number) => PAD.t + toY(v, lo, hi, activeScale, prefs.invert_scale) * priceH,
       price: (y: number) => fromY((y - PAD.t) / priceH, lo, hi, activeScale, prefs.invert_scale),
@@ -545,6 +601,22 @@
     const g = geo;
     const bottom = height - PAD.b;
     ctx.font = `11px ${v("--font")}`;
+
+    if (prefs.watermark && chart && !g.hidePrice) {
+      ctx.save();
+      ctx.globalAlpha = 0.08;
+      ctx.fillStyle = v("--text");
+      ctx.textAlign = "center";
+      ctx.textBaseline = "middle";
+      const size = Math.max(18, Math.min(96, g.plotW / 8, g.priceH / 3));
+      const cx = PAD.l + g.plotW / 2;
+      const cy = PAD.t + g.priceH / 2;
+      ctx.font = `600 ${size}px ${v("--font")}`;
+      ctx.fillText(chart.meta.symbol, cx, cy - size * 0.2);
+      ctx.font = `${Math.round(size * 0.4)}px ${v("--font")}`;
+      ctx.fillText(intervalLabel(chart.interval), cx, cy + size * 0.55);
+      ctx.restore();
+    }
 
     if (highlight) {
       const i = indexOf.get(highlight.from);
@@ -597,12 +669,14 @@
     for (const t of scaleTicks(g.lo, g.hi, g.scale, g.base, 4)) {
       const y = Math.round(g.y(t)) + 0.5;
       if (y < PAD.t || y > g.volTop) continue;
-      ctx.strokeStyle = v("--grid");
-      ctx.lineWidth = 1;
-      ctx.beginPath();
-      ctx.moveTo(PAD.l, y);
-      ctx.lineTo(width - PAD.r, y);
-      ctx.stroke();
+      if (prefs.grid) {
+        ctx.strokeStyle = v("--grid");
+        ctx.lineWidth = 1;
+        ctx.beginPath();
+        ctx.moveTo(PAD.l, y);
+        ctx.lineTo(width - PAD.r, y);
+        ctx.stroke();
+      }
       ctx.fillStyle = v("--muted");
       ctx.fillText(g.label(t), width - PAD.r + 8, y);
       if (panes.left !== "off") {
@@ -623,6 +697,14 @@
       for (let i = off + Math.ceil((g.i0 - off) / every) * every; i <= g.j1; i += every) {
         const x = g.x(i);
         if (x < PAD.l || x > width - PAD.r || axisTimes[i] == null) continue;
+        if (prefs.grid) {
+          ctx.strokeStyle = v("--grid");
+          ctx.lineWidth = 1;
+          ctx.beginPath();
+          ctx.moveTo(Math.round(x) + 0.5, PAD.t);
+          ctx.lineTo(Math.round(x) + 0.5, bottom);
+          ctx.stroke();
+        }
         ctx.fillText(axisTime(axisTimes[i], displayOffset(axisTimes[i], zone, clock, chart.interval), labels, chart.interval), x, height - 6);
       }
     }
@@ -830,6 +912,7 @@
     legendHits = [];
     if (show && analysis) drawOverlays(ctx, g, v);
     drawStudies(ctx, g, v);
+    drawAuto(ctx, g, v);
     drawCompare(ctx, g, v);
 
     clipPlot(ctx);
@@ -1533,6 +1616,139 @@
     ctx.font = `11px ${v("--font")}`;
   }
 
+  function drawAuto(ctx: CanvasRenderingContext2D, g: Geo, v: (name: string) => string) {
+    const on = (["auto_sr", "auto_trend", "divergence", "em_cone", "insiders", "auto_avwap"] as const).filter((id) => studies[id]);
+    if (g.n === 0 || !on.length) return;
+    const at = hover != null && candles[hover] ? hover : g.i1;
+    const right = width - PAD.r;
+    const lastI = candles.length - 1;
+    ctx.save();
+    ctx.beginPath();
+    ctx.rect(PAD.l, PAD.t, g.plotW, g.priceH);
+    ctx.clip();
+    ctx.font = `10px ${v("--font")}`;
+    let lx = PAD.l + 4;
+    const legend = (text: string, col: string, key: string) => {
+      ctx.textAlign = "left";
+      ctx.textBaseline = "top";
+      const w = ctx.measureText(text).width;
+      if (lx + w > right && lx > PAD.l + 4) { lx = PAD.l + 4; legendY += 12; }
+      ctx.fillStyle = col;
+      ctx.fillText(text, lx, legendY);
+      legendHits.push({ key, x: lx, y: legendY, w });
+      lx += w + 10;
+    };
+    const label = (text: string, x: number, y: number, col: string, align: CanvasTextAlign = "right") => {
+      ctx.fillStyle = col;
+      ctx.textAlign = align;
+      ctx.textBaseline = "bottom";
+      ctx.fillText(text, x, y);
+    };
+    const names = { auto_sr: "Auto S/R", auto_trend: "Auto trendlines", divergence: "Divergence", em_cone: "Expected move", insiders: "Insiders", auto_avwap: "Auto AVWAP" };
+    for (const id of on) {
+      if (isHidden(id)) { legend(names[id], v("--muted"), id); continue; }
+      ctx.lineWidth = 1;
+      ctx.setLineDash([]);
+      if (id === "auto_sr") {
+        ctx.setLineDash([6, 4]);
+        for (const l of auto.levels) {
+          const col = v(l.resistance ? "--down" : "--up");
+          const y = Math.round(g.y(l.price)) + 0.5;
+          ctx.strokeStyle = col;
+          ctx.beginPath();
+          ctx.moveTo(PAD.l, y);
+          ctx.lineTo(right, y);
+          ctx.stroke();
+          label(`${l.resistance ? "R" : "S"} ${num(l.price)} ×${l.touches}`, right - 4, y - 2, col);
+        }
+        legend(names[id], v("--muted"), id);
+      } else if (id === "auto_trend") {
+        ctx.lineWidth = 1.3;
+        for (const t of auto.trends) {
+          const slope = (t.b.price - t.a.price) / (t.b.i - t.a.i);
+          ctx.strokeStyle = v(t.high ? "--down" : "--up");
+          ctx.beginPath();
+          ctx.moveTo(g.x(t.a.i), g.y(t.a.price));
+          ctx.lineTo(g.x(lastI), g.y(t.a.price + slope * (lastI - t.a.i)));
+          ctx.stroke();
+        }
+        legend(names[id], v("--muted"), id);
+      } else if (id === "divergence") {
+        ctx.lineWidth = 1.3;
+        for (const d of auto.divs) {
+          if (d.b < g.from || d.a > g.to) continue;
+          const col = v(d.bullish ? "--up" : "--down");
+          const py = (i: number) => g.y(d.bullish ? candles[i].l : candles[i].h) + (d.bullish ? 4 : -4);
+          ctx.strokeStyle = col;
+          ctx.beginPath();
+          ctx.moveTo(g.x(d.a), py(d.a));
+          ctx.lineTo(g.x(d.b), py(d.b));
+          ctx.stroke();
+          label(d.rsi ? "RSI" : "MACD", g.x(d.b), py(d.b) + (d.bullish ? 12 : -2), col, "center");
+        }
+        legend(names[id], v("--muted"), id);
+      } else if (id === "em_cone") {
+        const last = candles[lastI];
+        const x0 = g.x(lastI);
+        for (const sigma of ["two", "one"] as const) {
+          const steps = auto.cone.filter((s) => s[sigma] != null);
+          if (!steps.length) continue;
+          const pts = steps.map((s) => ({ x: g.x(timeToIndex(times, s.t)), d: s[sigma]! }));
+          ctx.fillStyle = v("--accent");
+          ctx.globalAlpha = sigma === "one" ? 0.14 : 0.07;
+          ctx.beginPath();
+          ctx.moveTo(x0, g.y(last.c));
+          for (const p of pts) ctx.lineTo(p.x, g.y(last.c + p.d));
+          for (const p of [...pts].reverse()) ctx.lineTo(p.x, g.y(last.c - p.d));
+          ctx.closePath();
+          ctx.fill();
+          ctx.globalAlpha = 1;
+          for (const p of pts) label(`±${num(p.d)}${sigma === "two" ? " 2σ" : ""}`, p.x, g.y(last.c + p.d) - 2, v("--accent"), "center");
+        }
+        const iv = auto.cone.some((s) => s.two != null);
+        legend(auto.cone.length ? `${names[id]}  ${iv ? "1σ / 2σ from IV" : "straddle"}` : names[id], v(auto.cone.length ? "--accent" : "--muted"), id);
+      } else if (id === "insiders") {
+        for (const m of auto.insiders) {
+          if (m.i < g.from || m.i > g.to) continue;
+          const c = candles[m.i];
+          ctx.fillStyle = v(m.buy ? "--up" : "--down");
+          ctx.globalAlpha = 0.75;
+          ctx.beginPath();
+          ctx.arc(g.x(m.i), m.buy ? g.y(c.l) + 6 + m.r : g.y(c.h) - 6 - m.r, m.r, 0, Math.PI * 2);
+          ctx.fill();
+          ctx.globalAlpha = 1;
+        }
+        legend(names[id], v("--muted"), id);
+      } else {
+        ctx.lineWidth = 1.2;
+        const parts: (number | null)[] = [];
+        auto.vwaps.forEach((a, k) => {
+          ctx.strokeStyle = v(k ? "--ma-2" : "--ma-1");
+          plot(ctx, g, a.values, g.y);
+          parts.push(a.values[at]);
+        });
+        legend(legendText(auto.vwaps.length ? `AVWAP ${auto.vwaps.map((a) => a.label).join(" / ")}` : names[id], parts), v(auto.vwaps.length ? "--ma-1" : "--muted"), id);
+      }
+    }
+    ctx.restore();
+    if (lx > PAD.l + 4) legendY += 12;
+    ctx.font = `11px ${v("--font")}`;
+  }
+
+  function paneDivergence(ctx: CanvasRenderingContext2D, g: Geo, v: (name: string) => string, key: string, values: Series, y: (val: number) => number) {
+    if (!active.divergence || isHidden("divergence") || (key !== "rsi_study" && key !== "macd_study")) return;
+    ctx.lineWidth = 1.3;
+    for (const d of auto.divs) {
+      const [a, b] = [values[d.a], values[d.b]];
+      if (d.rsi !== (key === "rsi_study") || a == null || b == null || d.b < g.from || d.a > g.to) continue;
+      ctx.strokeStyle = v(d.bullish ? "--up" : "--down");
+      ctx.beginPath();
+      ctx.moveTo(g.x(d.a), y(a));
+      ctx.lineTo(g.x(d.b), y(b));
+      ctx.stroke();
+    }
+  }
+
   function pineValues(out: PineIndicator, at: number, st: PineStyles): (number | null)[] {
     return out.plots.filter((p, k) => p.linewidth > 0 && shown(st, `plot:${k}`)).map((p) => p.values[at]);
   }
@@ -1944,6 +2160,7 @@
         line(r.value, col);
         legend = inst.study === "ad" ? `${name}  ${volume(r.value[at] ?? 0)}` : legendText(name, [r.value[at]], inst.study === "cmf" || inst.study === "bbpct" || inst.study === "trix" || inst.study === "correl" ? 3 : inst.study === "roc" || inst.study === "atr" || inst.study === "bbw" || inst.study === "hv" ? 2 : 1);
       }
+      paneDivergence(ctx, g, v, inst.key, inst.study === "macd_study" ? r.line : r.value, y);
       for (const c of computed) {
         if (c.parent?.key !== inst.key) continue;
         line(c.r.value, v(tint(c.inst, 1)));
@@ -2001,6 +2218,39 @@
     if (next !== layout) setPanes(next);
   }
 
+  let paneDrag: { y: number; border: number; sizes: PaneSizes; heights: Record<string, number> } | null = null;
+
+  function borderDown(e: PointerEvent, border: number) {
+    e.stopPropagation();
+    if (!geo.sizes || e.button !== 0) return;
+    (e.currentTarget as HTMLElement).setPointerCapture(e.pointerId);
+    paneDrag = { y: e.clientY, border, sizes: geo.sizes, heights: panes.heights ?? {} };
+  }
+
+  function borderMove(e: PointerEvent) {
+    e.stopPropagation();
+    if (paneDrag) setPanes({ ...layout, heights: resizePanes(paneDrag.heights, paneDrag.sizes, paneDrag.border, e.clientY - paneDrag.y) });
+  }
+
+  function borderUp(e: PointerEvent) {
+    e.stopPropagation();
+    paneDrag = null;
+  }
+
+  function borderKey(e: KeyboardEvent, border: number) {
+    if ((e.key !== "ArrowUp" && e.key !== "ArrowDown") || !geo.sizes) return;
+    e.preventDefault();
+    e.stopPropagation();
+    setPanes({ ...layout, heights: resizePanes(panes.heights ?? {}, geo.sizes, border, (e.shiftKey ? 40 : 10) * (e.key === "ArrowUp" ? -1 : 1)) });
+  }
+
+  function jumpLatest() {
+    hover = null;
+    view = latest(view, geo.n);
+    emitWindow();
+    wrap?.focus();
+  }
+
   function cycleLeft() {
     layoutPanes({ ...layout, left: LEFT_SCALES[(LEFT_SCALES.indexOf(panes.left) + 1) % LEFT_SCALES.length] });
   }
@@ -2014,7 +2264,7 @@
 
   $effect(() => {
     // Redraw when any of these change.
-    void [rr.reward, computed, pineOuts, onBalance, fund, pivotLevels, sessionKeys, redrawKey, list, preview, selected, tool, groupIds, marquee, groupMoved, erasing, hideDrawings, orderLines, orderDrag, candles, mode, width, height, hover, linkedIndex, geo, sessions, shadeSessions, zone, prefs.session_breaks, prefs.hilo_labels, analysis, show && { ...show }, earningsAt, ratingsAt, newsAt, dividendsAt, splitsAt, fillMarks, highlight];
+    void [rr.reward, computed, pineOuts, onBalance, fund, pivotLevels, sessionKeys, redrawKey, list, preview, selected, tool, groupIds, marquee, groupMoved, erasing, hideDrawings, orderLines, orderDrag, candles, mode, width, height, hover, linkedIndex, geo, sessions, shadeSessions, zone, prefs.session_breaks, prefs.hilo_labels, prefs.clock, prefs.date_order, prefs.grid, prefs.watermark, analysis, show && { ...show }, earningsAt, ratingsAt, newsAt, dividendsAt, splitsAt, fillMarks, highlight, auto];
     draw();
   });
 
@@ -2238,7 +2488,6 @@
   const selectedDrawing = $derived(selected == null ? null : (list.find((d) => d.id === selected) ?? null));
   const groupIds = $derived(selected != null && group.includes(selected) ? group.filter((id) => list.some((d) => d.id === id)) : []);
   const isSelected = (id: number) => id === selected || groupIds.includes(id);
-  const intervalCls = $derived(intervalClass(chart?.interval ?? ""));
   const times = $derived(candles.map((c) => c.t));
   const axisTimes = $derived([...times, ...futureTimes(times, chart?.interval ?? "", clock, MAX_FUTURE)]);
   const noteMarks = $derived(hideDrawings ? [] : list.flatMap((d) => {
@@ -2293,6 +2542,24 @@
 
   export function goTo(value: string) {
     goToDate(value);
+  }
+
+  const hk = (label: string, action: keyof Keybinds) => keyTip(label, keybinds?.[action] ?? "");
+
+  export function hotkey(action: ChartHotkey) {
+    if (!chart) return;
+    if (action === "go_to_date") gotoOpen = !gotoOpen;
+    else if (action === "compare") compareOpen = !compareOpen;
+    else if (action === "reset_zoom") resetView();
+    else if (action === "auto_scale") manual = null;
+    else if (action === "left_scale") cycleLeft();
+    else if (action === "save_image") saveImage();
+    else if (action === "copy_image") copyImage();
+    else if (action === "copy_csv") copyCsv();
+    else if (action === "magnet") toggleMagnet();
+    else if (action === "stay_in_tool") toggleStayInTool();
+    else if (action === "hide_drawings") toggleHideDrawings();
+    else treeOpen = !treeOpen;
   }
 
   export function drawingsHidden() {
@@ -3106,6 +3373,7 @@
     else if (e.key === "+" || e.key === "=") view = zoom(view, geo.n, 1 / 1.25, anchor);
     else if (e.key === "-") view = zoom(view, geo.n, 1.25, anchor);
     else if (e.key === "0") resetView();
+    else if (e.key === "End") { hover = null; view = latest(view, geo.n); }
     else return;
     if (hover != null) {
       view = reveal(view, geo.n, hover);
@@ -3127,7 +3395,7 @@
     navigator.clipboard.writeText(candlesCsv(chart?.candles ?? [])).then(() => flash("csv"), console.warn);
   }
 
-  function chartPng(): Promise<Blob> | null {
+  export function chartPng(): Promise<Blob> | null {
     if (!canvas) return null;
     hover = null;
     draw();
@@ -3164,7 +3432,7 @@
     const left = x > width / 2;
     const pats = show?.patterns ? (patternsAt.get(hover) ?? []) : [];
     const chartPats = show?.chart_patterns ? chartPatterns.filter((p) => p.points[0].t <= c.t && c.t <= p.points[p.points.length - 1].t) : [];
-    return { c, x, left, ext: isExtendedSession(sessions[hover]), pats, chartPats, or: orMarks.filter((m) => m.i === hover), earn: earningsAt.get(hover), grades: ratingsAt.get(hover) ?? [], heads: newsAt.get(hover) ?? [], div: dividendsAt.get(hover), split: splitsAt.get(hover) };
+    return { c, x, left, ext: isExtendedSession(sessions[hover]), pats, chartPats, or: orMarks.filter((m) => m.i === hover), earn: earningsAt.get(hover), grades: ratingsAt.get(hover) ?? [], heads: newsAt.get(hover) ?? [], div: dividendsAt.get(hover), split: splitsAt.get(hover), ins: isHidden("insiders") ? [] : (auto.insidersAt.get(hover) ?? []) };
   });
 </script>
 
@@ -3200,22 +3468,15 @@
 >
   <canvas bind:this={canvas} style:width="{width}px" style:height="{height}px"></canvas>
   {#if chart}
-    <div class="drawing-bar">
-    <div class="drawing-tools" role="toolbar" aria-label="Drawing tools">
-      {#each TOOLS as item}
-        <button aria-label={item.label} aria-pressed={tool === item.tool} title={item.label} onclick={() => chooseTool(item.tool)}><svg viewBox="0 0 24 24" aria-hidden="true"><path d={item.icon} /></svg></button>
-      {/each}
-      <select aria-label="More drawing tools" value={MORE_TOOLS.some((m) => m.tool === tool) ? tool : ""} onchange={(e) => chooseTool((e.currentTarget.value || "cursor") as Tool)}>
-        <option value="">More</option>
-        {#each MORE_TOOLS as item}<option value={item.tool}>{item.label}</option>{/each}
-      </select>
+    <DrawingStrip {tool} keybinds={keybinds ?? undefined} onpick={chooseTool}>
       <button aria-label="Undo" aria-pressed={false} title="Undo (Ctrl+Z); redo (Ctrl+Shift+Z)" disabled={!history.past.length || drawingBusy} onclick={() => { cancelDrawing(); void changeDrawings("undo"); }}><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 14L4 9l5-5M4 9h10a6 6 0 0 1 0 12h-3" /></svg></button>
       <button aria-label="Delete" aria-pressed={false} title="Delete (Delete / Backspace)" disabled={selected == null || drawingBusy || !!selectedDrawing?.locked} onclick={removeDrawing}><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h16M10 11v6M14 11v6M6 7l1 13h10l1-13M9 7V4h6v3" /></svg></button>
-      <button aria-label="Stay in tool" aria-pressed={stayInTool} title="Stay in tool: keep the drawing tool armed after each drawing" onclick={toggleStayInTool}><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 11V7a5 5 0 0 1 10 0v4M5 11h14v10H5zM12 15v2" /></svg></button>
-      <button aria-label="Magnet" aria-pressed={magnet} title="Magnet: snap new points and dragged endpoints to the open, high, low or close" onclick={toggleMagnet}><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 4v8a6 6 0 0 0 12 0V4h-4v8a2 2 0 0 1-4 0V4zM6 8h4M14 8h4" /></svg></button>
-      <button aria-label="Hide drawings" aria-pressed={hideDrawings} title="Hide all drawings" onclick={toggleHideDrawings}><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M2 12s3.6-6 10-6 10 6 10 6-3.6 6-10 6S2 12 2 12zM12 9a3 3 0 1 0 0 6 3 3 0 0 0 0-6zM4 4l16 16" /></svg></button>
-      <button aria-label="Object tree" aria-pressed={treeOpen} title="List, select, show, hide, lock and delete this chart's drawings" onclick={() => (treeOpen = !treeOpen)}><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 6h11M9 12h11M9 18h11M4 6h.01M4 12h.01M4 18h.01" /></svg></button>
-    </div>
+      <button aria-label="Stay in tool" aria-pressed={stayInTool} title={hk("Stay in tool: keep the drawing tool armed after each drawing", "stay_in_tool")} onclick={toggleStayInTool}><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 11V7a5 5 0 0 1 10 0v4M5 11h14v10H5zM12 15v2" /></svg></button>
+      <button aria-label="Magnet" aria-pressed={magnet} title={hk("Magnet: snap new points and dragged endpoints to the open, high, low or close", "magnet")} onclick={toggleMagnet}><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 4v8a6 6 0 0 0 12 0V4h-4v8a2 2 0 0 1-4 0V4zM6 8h4M14 8h4" /></svg></button>
+      <button aria-label="Hide drawings" aria-pressed={hideDrawings} title={hk("Hide all drawings", "hide_drawings")} onclick={toggleHideDrawings}><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M2 12s3.6-6 10-6 10 6 10 6-3.6 6-10 6S2 12 2 12zM12 9a3 3 0 1 0 0 6 3 3 0 0 0 0-6zM4 4l16 16" /></svg></button>
+      <button aria-label="Object tree" aria-pressed={treeOpen} title={hk("List, select, show, hide, lock and delete this chart's drawings", "object_tree")} onclick={() => (treeOpen = !treeOpen)}><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 6h11M9 12h11M9 18h11M4 6h.01M4 12h.01M4 18h.01" /></svg></button>
+    </DrawingStrip>
+    <div class="drawing-bar">
     {#if tool === "icon" || selectedDrawing?.kind === "icon"}
       <div class="drawing-tools drawing-style" role="toolbar" aria-label="Icon">
         {#each ICONS as item}
@@ -3326,6 +3587,17 @@
       </div>
     {/each}
   {/if}
+  {#if candles.length && geo.sizes}
+    {#each geo.slots as s, k (s.ids.join())}
+      {@const name = s.ids.map((x) => paneName(x)).join(" + ")}
+      <div class="pane-border" role="separator" tabindex="0" aria-orientation="horizontal" aria-label="Resize {name} pane" aria-valuenow={Math.round(geo.sizes.sizes[k + 1])} title="Drag to resize {name}; arrow keys nudge it, double-click resets all pane heights" style:top="{s.top - 3}px" style:left="{PAD.l}px" style:right="{PAD.r}px" onpointerdown={(e) => borderDown(e, k + 1)} onpointermove={borderMove} onpointerup={borderUp} onpointercancel={borderUp} onkeydown={(e) => borderKey(e, k + 1)} ondblclick={(e) => { e.stopPropagation(); setPanes({ ...layout, heights: undefined }); }}></div>
+    {/each}
+  {/if}
+  {#if candles.length && !atLatest(view, candles.length)}
+    <button class="jump-latest" title="Jump to latest bar (End)" aria-label="Jump to latest bar" style:right="{PAD.r + 6}px" style:bottom="{PAD.b + 6}px" onpointerdown={(e) => e.stopPropagation()} onclick={jumpLatest}>
+      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l6 6-6 6M13 6l6 6-6 6" /></svg>
+    </button>
+  {/if}
   {#if loadingOlder}
     <div class="older-note" role="status">Loading older candles…</div>
   {/if}
@@ -3376,37 +3648,34 @@
         hover = null;
       }}
     >
-      <button class:done={copied === "image"} title="Copy chart image" aria-label="Copy chart image" onclick={copyImage}>
+      <button class:done={copied === "image"} title={hk("Copy chart image", "copy_image")} aria-label="Copy chart image" onclick={copyImage}>
         <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="5" width="18" height="14" rx="2" /><circle cx="9" cy="10" r="1.5" /><path d="M21 16l-5-5-8 8" /></svg>
       </button>
-      <button class:done={copied === "file"} title="Save chart image…" aria-label="Save chart image" onclick={saveImage}>
+      <button class:done={copied === "file"} title={hk("Save chart image…", "save_image")} aria-label="Save chart image" onclick={saveImage}>
         <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 4v11M7 10l5 5 5-5M5 20h14" /></svg>
       </button>
-      <button class:done={copied === "csv"} title="Copy candles as CSV" aria-label="Copy candles as CSV" onclick={copyCsv}>
+      <button class:done={copied === "csv"} title={hk("Copy candles as CSV", "copy_csv")} aria-label="Copy candles as CSV" onclick={copyCsv}>
         <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M14 3H6a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V9z" /><path d="M14 3v6h6M8 13h8M8 17h8" /></svg>
       </button>
-      <button title="Go to date" aria-label="Go to date" aria-pressed={gotoOpen} onclick={() => (gotoOpen = !gotoOpen)}>
-        <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="5" width="18" height="16" rx="2" /><path d="M3 10h18M8 3v4M16 3v4" /></svg>
-      </button>
-      <button title="Compare with other symbols" aria-label="Compare with other symbols" aria-pressed={compareOpen || compare.symbols.length > 0} onclick={() => (compareOpen = !compareOpen)}>
-        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 17l5-6 4 3 8-9M3 21l6-4 5 2 6-5" /></svg>
-      </button>
-      <button title="Left price scale: {LEFT_LABELS[panes.left]} (click to change)" aria-label="Left price scale: {LEFT_LABELS[panes.left]}" aria-pressed={panes.left !== "off"} onclick={cycleLeft}>
+      {#if !barControls}
+        <button title={hk("Go to date", "go_to_date")} aria-label="Go to date" aria-pressed={gotoOpen} onclick={() => (gotoOpen = !gotoOpen)}>
+          <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="5" width="18" height="16" rx="2" /><path d="M3 10h18M8 3v4M16 3v4" /></svg>
+        </button>
+        <button title={hk("Compare with other symbols", "compare")} aria-label="Compare with other symbols" aria-pressed={compareOpen || compare.symbols.length > 0} onclick={() => (compareOpen = !compareOpen)}>
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 17l5-6 4 3 8-9M3 21l6-4 5 2 6-5" /></svg>
+        </button>
+      {/if}
+      <button title={hk(`Left price scale: ${LEFT_LABELS[panes.left]} (click to change)`, "left_scale")} aria-label="Left price scale: {LEFT_LABELS[panes.left]}" aria-pressed={panes.left !== "off"} onclick={cycleLeft}>
         <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 3v18M9 7h4M9 12h7M9 17h4" /></svg>
       </button>
       {#if manual}
-        <button title="Auto price scale (double-click the price axis)" aria-label="Auto price scale" onclick={() => (manual = null)}>
+        <button title={hk("Auto price scale (double-click the price axis)", "auto_scale")} aria-label="Auto price scale" onclick={() => (manual = null)}>
           <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3v18M8 7l4-4 4 4M8 17l4 4 4-4" /></svg>
         </button>
       {/if}
       {#if !isFull(view, candles.length)}
-        <button title="Reset zoom (double-click)" aria-label="Reset zoom" onclick={resetView}>
+        <button title={hk("Reset zoom (double-click)", "reset_zoom")} aria-label="Reset zoom" onclick={resetView}>
           <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5" /></svg>
-        </button>
-      {/if}
-      {#if ondock}
-        <button title="Keep the chart beside the watchlist and panels" aria-label="Dock" aria-pressed={dockOn} onclick={ondock}>
-          <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="5" width="18" height="14" rx="2" /><path d="M14 5v14M6 15l2.5-3 2 2 1.5-2" /></svg>
         </button>
       {/if}
     </div>
@@ -3434,6 +3703,7 @@
   {#if gotoOpen && chart && candles.length}
     <input
       class="goto"
+      class:low={barControls}
       type={isIntraday(chart.interval) ? "datetime-local" : "date"}
       aria-label="Go to date"
       min={loadTo ? undefined : dateValue(candles[0].t)}
@@ -3443,7 +3713,7 @@
       use:focusInput
     />
     {#if gotoBusy || gotoNote}
-      <div class="older-note goto-note" role="status">{gotoBusy ? "Loading history…" : gotoNote}</div>
+      <div class="older-note goto-note" class:low={barControls} role="status">{gotoBusy ? "Loading history…" : gotoNote}</div>
     {/if}
   {/if}
   {#if tip && chart}
@@ -3488,6 +3758,9 @@
       {/each}
       {#if tip.div != null}<div class="div">● Dividend {price(tip.div, chart.meta.currency)}</div>{/if}
       {#if tip.split}<div class="split">● Split {tip.split}</div>{/if}
+      {#each tip.ins as m, k (k)}
+        <div class="pat {m.buy ? 'up' : 'down'}">● {m.name} {m.buy ? "bought" : "sold"}{#if m.shares != null} {num(m.shares, 0)} shares{/if}{#if m.value != null} · ${volume(m.value)}{/if}</div>
+      {/each}
       {#each tip.or as m (m.side)}
         <div class="pat {(m.kind === 'retest') === (m.side === 'up') ? 'up' : 'down'}">{m.kind === "failed" ? "✕ Failed breakout of" : "✓ Retest held at"} OR {m.side === "up" ? "high" : "low"}</div>
       {/each}
@@ -3533,7 +3806,7 @@
   .drawing-bar {
     position: absolute;
     top: 5px;
-    left: 6px;
+    left: 40px;
     right: 96px;
     display: flex;
     flex-direction: column;
@@ -3559,16 +3832,6 @@
     color: var(--muted);
   }
   .drawing-tools button[aria-pressed="true"] { background: var(--surface); color: var(--text); }
-  .drawing-tools button svg {
-    display: block;
-    width: 16px;
-    height: 16px;
-    fill: none;
-    stroke: currentColor;
-    stroke-width: 1.8;
-    stroke-linejoin: round;
-    stroke-linecap: round;
-  }
   .drawing-tools button:disabled { opacity: 0.4; }
   .drawing-tools select { font-size: 10px; padding: 2px 4px; }
   .drawing-style { align-items: center; }
@@ -3608,6 +3871,7 @@
   .compare-box button { font-size: 11px; padding: 2px 6px; }
   .compare-box .muted { font-size: 11px; color: var(--muted); }
   .goto { position: absolute; top: 34px; right: 8px; z-index: 2; cursor: default; }
+  .goto.low { top: auto; right: auto; bottom: 30px; left: 8px; }
   .price-menu {
     position: absolute;
     z-index: 3;
@@ -3638,9 +3902,10 @@
     pointer-events: none;
   }
   .older-note.goto-note { left: auto; right: 8px; top: 62px; }
+  .older-note.goto-note.low { top: auto; right: auto; bottom: 60px; left: 8px; }
   .older-note {
     position: absolute;
-    left: 8px;
+    left: 40px;
     top: 46px;
     padding: 2px 8px;
     border-radius: 4px;
@@ -3651,7 +3916,7 @@
   }
   .stale-note {
     position: absolute;
-    left: 8px;
+    left: 40px;
     bottom: 30px;
     max-width: min(420px, calc(100% - 16px));
     padding: 3px 8px;
@@ -3700,6 +3965,40 @@
   .pane-tools:focus-within,
   .pane-tools.maxed {
     opacity: 1;
+  }
+  .pane-border {
+    position: absolute;
+    height: 6px;
+    z-index: 1;
+    cursor: row-resize;
+  }
+  .pane-border:hover,
+  .pane-border:focus-visible {
+    background: color-mix(in srgb, var(--accent) 35%, transparent);
+    outline: none;
+  }
+  .jump-latest {
+    position: absolute;
+    z-index: 1;
+    width: 24px;
+    height: 24px;
+    padding: 4px;
+    border: 1px solid var(--faint);
+    border-radius: 6px;
+    background: var(--bg);
+    color: var(--muted);
+    cursor: pointer;
+  }
+  .jump-latest:hover {
+    color: var(--text);
+    background: var(--surface);
+  }
+  .jump-latest svg {
+    width: 100%;
+    height: 100%;
+    fill: none;
+    stroke: currentColor;
+    stroke-width: 2;
   }
   .pane-tools button {
     width: 18px;

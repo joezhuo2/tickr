@@ -61,3 +61,11 @@ export function firstAtOrAfter(times: number[], t: number): number {
   const i = times.findIndex((x) => x >= t);
   return i < 0 ? times.length - 1 : i;
 }
+
+export function atLatest(v: View, n: number): boolean {
+  return n === 0 || v.start + v.count >= n - 0.5;
+}
+
+export function latest(v: View, n: number): View {
+  return clamp({ start: n + RIGHT_MARGIN - v.count, count: v.count }, n);
+}

@@ -80,11 +80,11 @@ fn digest_due(q: &Quiet, now: i64) -> bool {
 }
 
 /// A suppressed notification counts as delivered so the alert still records Triggered.
-pub fn show(app: &AppHandle, quiet: bool, title: String, body: String) -> bool {
+pub fn show(app: &AppHandle, quiet: bool, title: String, body: String, symbol: &str) -> bool {
     if quiet {
         return true;
     }
-    match app.notification().builder().title(title).body(body).show() {
+    match app.notification().builder().title(title).body(body).extra(crate::alert_tray::SYMBOL_KEY, symbol).show() {
         Ok(()) => true,
         Err(e) => {
             log::warn!("notification: {e}");
@@ -161,7 +161,8 @@ async fn digest(app: &AppHandle, shared: &Shared, now: i64) {
         }
     }
     let body = digest_text(&top_movers(&quotes), &earnings, fired);
-    show(app, suppressed(&quiet, now), "tickr · daily digest".into(), body);
+    let quiet = crate::alert_tray::quiet(&lock(&shared.settings), now);
+    show(app, quiet, "tickr · daily digest".into(), body, "");
 }
 
 pub fn spawn_digest(app: AppHandle, shared: Arc<Shared>) {
