@@ -3127,7 +3127,7 @@
     navigator.clipboard.writeText(candlesCsv(chart?.candles ?? [])).then(() => flash("csv"), console.warn);
   }
 
-  function chartPng(): Promise<Blob> | null {
+  export function chartPng(): Promise<Blob> | null {
     if (!canvas) return null;
     hover = null;
     draw();

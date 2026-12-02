@@ -3035,6 +3035,7 @@
                   when={paperWhen}
                   onorder={paperOrder}
                   prefill={paperPrefill}
+                  snapshot={() => chartView?.chartPng() ?? null}
                   oncancel={paperCancel}
                   oncosts={paperCosts}
                   onreset={paperReset}

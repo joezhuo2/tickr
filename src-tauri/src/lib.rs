@@ -32,6 +32,8 @@ pub mod ownership;
 pub mod sec;
 pub mod news;
 pub mod paper;
+pub mod paper_journal;
+pub mod assist;
 pub mod poller;
 pub mod practice;
 pub mod quote;
@@ -207,6 +209,12 @@ pub fn run() {
             commands::practice_runs,
             commands::save_practice_run,
             commands::delete_practice_run,
+            paper_journal::get_paper_journal,
+            paper_journal::annotate_paper_trade,
+            paper_journal::add_paper_snapshot,
+            paper_journal::paper_snapshot,
+            paper_journal::delete_paper_snapshot,
+            assist::ai_ask,
             tray::get_tray_options,
             tray::set_tray_mode,
             ticker::set_mini_ticker,
