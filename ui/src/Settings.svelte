@@ -910,6 +910,20 @@
       <input type="checkbox" checked={prefs.hilo_labels} onchange={(e) => setPref("hilo_labels", e.currentTarget.checked)} />
     </label>
     <p class="hint">Inverting puts higher prices at the bottom. High and low labels tag the highest and lowest visible price on the axis. Pick linear, log, percent or indexed to 100 from the scale menu in the chart toolbar.</p>
+    <label class="row">
+      <span>Adjusted prices</span>
+      <input type="checkbox" checked={prefs.adjusted} onchange={(e) => setPref("adjusted", e.currentTarget.checked)} />
+    </label>
+    <p class="hint">Scales candles before each dividend so the chart shows total return, like Yahoo's adjusted close. Prices are split-adjusted either way. Applies to Yahoo charts; Alpaca, imported, practice, spread and ratio candles stay raw.</p>
+    <label class="row">
+      <span>Grid lines</span>
+      <input type="checkbox" checked={prefs.grid} onchange={(e) => setPref("grid", e.currentTarget.checked)} />
+    </label>
+    <label class="row">
+      <span>Watermark</span>
+      <input type="checkbox" checked={prefs.watermark} onchange={(e) => setPref("watermark", e.currentTarget.checked)} />
+    </label>
+    <p class="hint">Grid lines follow the price and time axis labels. The watermark shows the symbol and interval faintly behind the candles and is kept in saved images.</p>
     {:else if chartGroup === "drawings"}
     <h3>Drawings</h3>
     <label class="row">
