@@ -20,10 +20,8 @@
   import { chartAlerts } from "./lib/chartAlertStore.svelte";
   import { toHhmm, toMinutes } from "./lib/quiet";
   import { rr, setReward } from "./lib/rrStore.svelte";
-  import { toggleChartPattern } from "./lib/indicators";
   import { openIndicators } from "./lib/indicatorStore.svelte";
-  import { CHART_PATTERN_INFO, CHART_PATTERN_KINDS } from "./lib/patternInfo";
-  import type { IndicatorConfig, Quiet } from "./lib/types";
+  import type { Quiet } from "./lib/types";
   import type { ChartTimeZone, ConnectionsReport, ServiceStatus, AiConfig, AiTestResult, DataProvider, Dots, Keybinds, RefreshMode, Theme, TextSize, Palette } from "./lib/types";
 
   let {
@@ -43,14 +41,10 @@
     onextended,
     onshade,
     ontimezone,
-    indicators,
-    onindicators,
     onclose,
     ontour,
     jump = null,
   }: {
-    indicators?: IndicatorConfig;
-    onindicators: (config: IndicatorConfig) => Promise<void>;
     custom: Custom;
     theme: Theme;
     textSize: TextSize;
@@ -124,19 +118,6 @@
     invoke("set_dots", { dots }).catch(console.warn);
   }
 
-  let analysisBusy = $state(false);
-  let analysisError = $state<string | null>(null);
-  async function saveAnalysis(next: IndicatorConfig) {
-    analysisBusy = true;
-    analysisError = null;
-    try {
-      await onindicators(next);
-    } catch (e) {
-      analysisError = String(e);
-    } finally {
-      analysisBusy = false;
-    }
-  }
 
   let ai = $state<AiConfig>({ enabled: true, base_url: "", model: "", news_model: "", events_model: "", api_key: "", has_key: false });
   let aiStatus = $state<{ text: string; ok: boolean } | null>(null);
@@ -993,31 +974,13 @@
       <input type="checkbox" checked={chartAlerts.background} onchange={(e) => { chartAlerts.background = e.currentTarget.checked; invoke("set_background_chart_alerts", { enabled: chartAlerts.background }).catch(console.warn); }} />
     </label>
     <p class="hint">Downloads candles for each symbol and interval with an armed alert about once per bar (at most every 15 minutes) while tickr runs, and keeps the window loaded in memory when it is minimized or closed to the tray.</p>
-    {:else if indicators}
-      {@const config = indicators}
-      {#if chartGroup === "analysis"}
+    {:else}
       <h3>Technical analysis</h3>
       <p class="hint">Auto analyze and the analysis overlays (Bollinger bands, VWAP, key levels, Fibonacci, targets, patterns and the rest) live in Indicators, next to their colors and lengths. Auto analyze runs the local analysis whenever a chart loads or refreshes; it never calls the AI.</p>
       <div class="row">
         <span>Analysis overlays and Auto analyze</span>
         <button class="link" onclick={() => openAnalysis(ANALYSIS_HOME)}>Open Indicators</button>
       </div>
-      {:else}
-      <h3>Chart patterns to detect</h3>
-      <label class="row">
-        <span>Minimum candles for patterns</span>
-        <select class="field" value={prefs.pattern_min_bars} onchange={(e) => setPref("pattern_min_bars", Number(e.currentTarget.value))}>
-          {#each PREF_OPTIONS.pattern_min_bars as n (n)}<option value={n}>{n}</option>{/each}
-        </select>
-      </label>
-      {#each CHART_PATTERN_KINDS as k (k)}
-        <label class="row">
-          <span>{CHART_PATTERN_INFO[k].name}</span>
-          <input type="checkbox" checked={!config.chart_patterns_off.includes(k)} disabled={analysisBusy} onchange={(e) => saveAnalysis(toggleChartPattern(config, k, e.currentTarget.checked))} />
-        </label>
-      {/each}
-      {/if}
-      {#if analysisError}<p class="error">{analysisError}</p>{/if}
     {/if}
 
     {/if}

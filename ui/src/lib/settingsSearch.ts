@@ -23,7 +23,6 @@ export const CHART_GROUPS = [
   { id: "dots", label: "Dots" },
   { id: "alerts", label: "Alerts" },
   { id: "analysis", label: "Analysis" },
-  { id: "patterns", label: "Patterns" },
 ] as const;
 export type ChartGroup = (typeof CHART_GROUPS)[number]["id"];
 
@@ -51,8 +50,7 @@ export const SETTINGS: SettingEntry[] = [
   ...entry("notifications", "Notifications", ["Do not disturb", "Daily digest"]),
   { label: "Auto analyze", section: "Indicators · Technical analysis", tab: "chart", part: "analysis", indicator: ANALYSIS_HOME },
   ...ANALYSIS.map((x) => ({ label: x.label, section: "Indicators · Technical analysis", tab: "chart" as const, part: "analysis" as const, indicator: x.id })),
-  ...chart("patterns", ["Minimum candles for patterns"]),
-  ...chart("patterns", CHART_PATTERN_KINDS.map((k) => CHART_PATTERN_INFO[k].name)),
+  ...["Minimum candles for patterns", ...CHART_PATTERN_KINDS.map((k) => CHART_PATTERN_INFO[k].name)].map((label) => ({ label, section: "Indicators · Chart patterns", tab: "chart" as const, part: "analysis" as const, indicator: "analysis:chart_patterns" })),
   ...entry("data", "Market data", ["Provider", "Clear cached history", "Import candles from CSV", "SEC contact email"]),
   ...entry("ai", "AI", ["News analysis", "Base URL", "Model", "News model", "Events model", "API key"]),
   ...entry("display", "Display · Tray", ["Tray icon shows", "Rotate every", "Floating ticker"]),

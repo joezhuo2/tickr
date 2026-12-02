@@ -5,7 +5,10 @@
   import { INDICATOR_FILTERS, filterIndicators, indicatorCatalog, type IndicatorFilter, type IndicatorItem } from "./lib/indicatorCatalog";
   import StudyIntervals from "./StudyIntervals.svelte";
   import { indicatorPrefs, indicatorsPanel, setHidden, toggleFavorite } from "./lib/indicatorStore.svelte";
-  import { overlayVisibility, toggleOverlay } from "./lib/indicators";
+  import { overlayVisibility, toggleChartPattern, toggleOverlay } from "./lib/indicators";
+  import { CHART_PATTERN_INFO, CHART_PATTERN_KINDS } from "./lib/patternInfo";
+  import { PREF_OPTIONS } from "./lib/prefs";
+  import { prefs, setPref } from "./lib/prefsStore.svelte";
   import { addPineScript, openPineEditor, pineScripts, updatePineScript } from "./lib/pineStore.svelte";
   import type { StudyId } from "./lib/studies";
   import { addInstance, chainTargets, changeSettings, removeInstance, setSource, setStudies, studies, studySettings, toggleStudy } from "./lib/studyStore.svelte";
@@ -207,7 +210,12 @@
                   <label>Color <input type="color" value={config[k].color || "#808080"} onchange={(e) => change((c) => (c[k].color = e.currentTarget.value))} /></label>
                   <button type="button" class="btn" onclick={() => change((c) => (c[k].color = ""))}>Theme color</button>
                 {/if}
-                {#if k === "chart_patterns"}<p class="muted">Choose which patterns to detect in Settings, Chart, Chart patterns.</p>{/if}
+                {#if k === "chart_patterns"}
+                  <label>Minimum candles <select value={prefs.pattern_min_bars} onchange={(e) => setPref("pattern_min_bars", Number(e.currentTarget.value))}>{#each PREF_OPTIONS.pattern_min_bars as n (n)}<option value={n}>{n}</option>{/each}</select></label>
+                  {#each CHART_PATTERN_KINDS as p (p)}
+                    <label><input type="checkbox" checked={!config.chart_patterns_off.includes(p)} onchange={(e) => { if (config) void run(() => onsave(toggleChartPattern(config, p, e.currentTarget.checked))); }} /> {CHART_PATTERN_INFO[p].name}</label>
+                  {/each}
+                {/if}
               </fieldset>
               <p class="muted">Drawn from the Analyze results: press Analyze in Technicals, or turn on Auto analyze.</p>
               <label><input type="checkbox" checked={config.keep_analysis} disabled={busy} onchange={(e) => change((c) => (c.keep_analysis = e.currentTarget.checked))} /> Auto analyze</label>

@@ -17,7 +17,8 @@ describe("settings search", () => {
     expect(matchSettings("floating")[0]).toMatchObject({ label: "Floating ticker", tab: "display" });
     expect(matchSettings("zzz")).toEqual([]);
     expect(matchSettings("auto an")[0]).toMatchObject({ label: "Auto analyze", indicator: ANALYSIS_HOME });
-    expect(matchSettings("head and")[0]).toMatchObject({ label: "Head and shoulders", section: "Chart · Patterns", part: "patterns" });
+    expect(matchSettings("head and")[0]).toMatchObject({ label: "Head and shoulders", section: "Indicators · Chart patterns", indicator: "analysis:chart_patterns" });
+    expect(CHART_GROUPS.map((g) => g.id)).not.toContain("patterns");
     expect(matchSettings("maximum candles")[0]).toMatchObject({ tab: "chart", part: "limits" });
   });
 
