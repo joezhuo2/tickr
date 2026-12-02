@@ -1,11 +1,22 @@
 <script lang="ts">
   import { tick } from "svelte";
   import type { HTMLInputAttributes } from "svelte/elements";
-  import { addDays, dayMs, localDay } from "./lib/calendar";
-  import { addMonths, clampDay, monthGrid } from "./lib/dateGrid";
+  import { addDays, localDay } from "./lib/calendar";
+  import { addMonths, clampDay, monthGrid, parseDateText, withDay } from "./lib/dateGrid";
   import { place } from "./lib/micro";
 
-  let { value = $bindable(""), type = "date", min, max, class: cls = "", autofocus = false, onchange, onkeydown, ...rest }: HTMLInputAttributes = $props();
+  let {
+    value = $bindable(""),
+    type = "date",
+    min,
+    max,
+    class: cls = "",
+    autofocus = false,
+    iconFirst = false,
+    onchange,
+    onkeydown,
+    ...rest
+  }: HTMLInputAttributes & { iconFirst?: boolean } = $props();
 
   const WEEKDAYS = ["Su", "Mo", "Tu", "We", "Th", "Fr", "Sa"];
   const lo = $derived(min ? String(min) : undefined);
@@ -20,12 +31,19 @@
   const month = $derived(active.slice(0, 7));
   const days = $derived(monthGrid(month, lo, hi));
   const today = localDay();
+  const timed = $derived(type === "datetime-local");
+  const shown = (v: string | null | undefined) => (timed ? (v ?? "").replace("T", " ") : (v ?? ""));
+  const day = $derived(parseDateText(value ?? "", timed)?.slice(0, 10) ?? "");
 
   $effect(() => {
-    text = value ?? "";
+    text = shown(value);
   });
 
-  const ok = (s: string) => s === "" || (dayMs(s) !== null && clampDay(s, lo, hi) === s);
+  const parse = (s: string) => (s === "" ? "" : parseDateText(s, timed));
+  const ok = (s: string) => {
+    const v = parse(s);
+    return v === "" || (v !== null && clampDay(v, lo, hi) === v);
+  };
   const long = (iso: string, opts: Intl.DateTimeFormatOptions) => new Date(`${iso}T00:00:00Z`).toLocaleDateString(undefined, { ...opts, timeZone: "UTC" });
 
   function grab(node: HTMLInputElement) {
@@ -38,7 +56,7 @@
   }
 
   async function show() {
-    active = clampDay(dayMs(value ?? "") !== null ? value : today, lo, hi);
+    active = clampDay(day || today, lo, hi);
     open = true;
     await tick();
     if (!root || !pop) return;
@@ -53,7 +71,8 @@
   }
 
   async function pick(iso: string) {
-    text = value = iso;
+    value = timed ? clampDay(withDay(value ?? "", iso), lo, hi) : iso;
+    text = shown(value);
     close(true);
     await tick();
     input?.dispatchEvent(new Event("change", { bubbles: true }));
@@ -61,16 +80,19 @@
 
   function typed(e: Event & { currentTarget: HTMLInputElement }) {
     text = e.currentTarget.value;
-    if (ok(text)) value = text;
+    if (ok(text)) value = parse(text) ?? "";
   }
 
   function commit(e: Event & { currentTarget: EventTarget & HTMLInputElement }) {
-    if (!ok(e.currentTarget.value)) {
-      text = e.currentTarget.value = value ?? "";
+    const el = e.currentTarget;
+    if (!ok(el.value)) {
+      text = el.value = shown(value);
       return;
     }
-    value = e.currentTarget.value;
+    value = parse(el.value) ?? "";
+    el.value = value;
     onchange?.(e);
+    el.value = text = shown(value);
   }
 
   function inputKey(e: KeyboardEvent & { currentTarget: EventTarget & HTMLInputElement }) {
@@ -120,7 +142,13 @@
 
 <svelte:window onpointerdown={outside} />
 
-{#if type !== "date"}
+{#snippet opener()}
+  <button type="button" class="open" aria-label="Choose date" aria-haspopup="dialog" aria-expanded={open} onclick={() => (open ? close(true) : void show())}>
+    <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="5" width="18" height="16" rx="2" /><path d="M3 10h18M8 3v4M16 3v4" /></svg>
+  </button>
+{/snippet}
+
+{#if type !== "date" && !timed}
   <input {...rest} {type} {min} {max} class={cls} bind:value {onchange} {onkeydown} use:grab />
 {:else}
   <!-- svelte-ignore a11y_no_static_element_interactions -->
@@ -132,13 +160,15 @@
     ondblclick={(e) => e.stopPropagation()}
     oncontextmenu={(e) => e.stopPropagation()}
   >
+    {#if iconFirst}{@render opener()}{/if}
     <input
       {...rest}
       bind:this={input}
       type="text"
+      class:timed
       inputmode="numeric"
-      placeholder="YYYY-MM-DD"
-      maxlength="10"
+      placeholder={timed ? "YYYY-MM-DD HH:MM" : "YYYY-MM-DD"}
+      maxlength={timed ? 16 : 10}
       spellcheck="false"
       autocomplete="off"
       value={text}
@@ -148,9 +178,7 @@
       onkeydown={inputKey}
       use:grab
     />
-    <button type="button" class="open" aria-label="Choose date" aria-haspopup="dialog" aria-expanded={open} onclick={() => (open ? close(true) : void show())}>
-      <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="5" width="18" height="16" rx="2" /><path d="M3 10h18M8 3v4M16 3v4" /></svg>
-    </button>
+    {#if !iconFirst}{@render opener()}{/if}
     {#if open}
       <!-- svelte-ignore a11y_no_noninteractive_element_interactions -->
       <div
@@ -178,7 +206,7 @@
               data-iso={d.iso}
               tabindex={d.iso === active ? 0 : -1}
               aria-label={long(d.iso, { weekday: "long", year: "numeric", month: "long", day: "numeric" })}
-              aria-pressed={d.iso === value}
+              aria-pressed={d.iso === day}
               aria-current={d.iso === today ? "date" : undefined}
               disabled={d.disabled}
               onclick={() => pick(d.iso)}>{d.day}</button
@@ -201,6 +229,9 @@
     padding: 4px 8px;
     font: inherit;
     font-variant-numeric: tabular-nums;
+  }
+  input.timed {
+    width: 19ch;
   }
   button {
     border: 0;

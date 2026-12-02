@@ -3744,6 +3744,7 @@
       class={barControls ? "goto low" : "goto"}
       type={isIntraday(chart.interval) ? "datetime-local" : "date"}
       aria-label="Go to date"
+      iconFirst
       min={loadTo ? undefined : dateValue(candles[0].t)}
       max={dateValue(candles[candles.length - 1].t)}
       onchange={(e) => goToDate(e.currentTarget.value)}
