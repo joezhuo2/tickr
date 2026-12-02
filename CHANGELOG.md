@@ -6,6 +6,8 @@ All notable changes to tickr are listed here. The format follows
 
 ## [Unreleased]
 
+## [0.12.5] - 2026-12-02
+
 ### Added
 - **Sharpe heatmap at 1,024 runs:** a two-parameter sweep runs a 32 × 32 grid
   out of the box (the default sweep limit is now 1,024). A **32 × 32 grid**
@@ -53,6 +55,45 @@ All notable changes to tickr are listed here. The format follows
 - **Tick data import:** the market data import accepts tick files (timestamp,
   price and optional size) and builds 1-minute candles as the file streams
   in, so long histories from a data vendor can be backtested.
+- **AI Strategist chat:** describe a strategy in plain English and keep
+  refining it in a chat. Each proposal is a strategy card with instrument,
+  side, entry, exit, parameters, stop, target, risk:reward, size and a
+  one-line rationale. **Run backtest** fills the form from the card and runs
+  it, **Edit params** turns its numbers into fields, and **Save** adds it to
+  your saved strategies.
+- **AI optimizer:** the AI tunes your parameters instead of you typing
+  ranges. It changes a few values, runs the backtest, reads the results and
+  repeats, logging its reason at every step. Pick a goal and up to 30 steps,
+  then apply the best step. Works for rules and Pine strategies.
+- **Strategy audit and grading:** an Audit runs an out-of-sample split and a
+  Monte Carlo test, checks trade count, overfitting, parameter fragility,
+  profit concentration, profit factor, Sharpe, drawdown and costs, and grades
+  the strategy Fail, Bronze, Silver, Gold or Platinum with the top warnings
+  stated plainly.
+- **Staged research workflow:** a stepper at the top of the Backtest drawer
+  takes a saved strategy through build → backtest → optimize → audit → ready,
+  with a hint for what unlocks the next stage. **Mark ready** activates the
+  strategy.
+- **Strategy dashboard:** a new Tools panel lists every saved strategy with
+  its stage and grade. Active strategies are re-run on their own symbol and
+  show P&L, day, week and month change, drawdown and trades, combined into
+  one portfolio equity curve.
+
+### Changed
+- **Backtest results in tabs:** the results are grouped into Report, Optimize
+  and Robustness.
+- **Stock overview:** the Alerts bell next to the watchlist star is gone; open
+  Alerts from the bell next to Settings, the command palette or its hotkey.
+- **Panel rail:** the right rail is slightly wider so the Symbol, Market and
+  Tools headings fit.
+
+### Fixed
+- **Chart price and time readouts:** the crosshair price tag, its **+**
+  button and the crosshair date tag now follow the app theme instead of a
+  light box.
+- **Date pickers:** date and time fields (Go to date, Backtest dates, alert
+  expiry, quiet hours and others) match the app's inputs and follow the
+  active theme, including a custom background colour.
 
 ## [0.12.4] - 2026-12-02
 
