@@ -24,6 +24,8 @@
   import Left from "./Left.svelte";
   import News from "./News.svelte";
   import CommandSearch from "./CommandSearch.svelte";
+  import WhatsNew from "./WhatsNew.svelte";
+  import { whatsNew } from "./lib/whatsNew.svelte";
   import Tour from "./Tour.svelte";
   import UndoFuse, { type UndoEntry } from "./UndoFuse.svelte";
   import type { Command, Panel } from "./lib/command";
@@ -2125,6 +2127,7 @@
           if (!analyzing) void runAnalysis();
         } else if (c.action === "zen") setZen(!zen);
         else if (c.action === "indicators") openIndicators();
+        else if (c.action === "whats_new") whatsNew.open = true;
         else if (c.action === "save_image") {
           const shown = await showChart();
           if (!shown?.saveImage()) return "Load a chart first";
@@ -2243,6 +2246,8 @@
         if (!(await save(key, kept))) return "Could not delete the drawings";
         return () => save(key, before);
       }
+      case "link":
+        return invoke("open_news", { url: c.url }).then(() => null, (e) => String(e));
       case "order": {
         if (practice) return "Exit practice first";
         if (c.symbol !== symbol) return `Open ${c.symbol} first`;
@@ -2258,10 +2263,10 @@
     }
   }
 
-  async function runCommand(c: Command, label: string): Promise<string | null> {
+  async function runCommand(c: Command, label: string, keepOpen = false): Promise<string | null> {
     const r = await execute(c);
     if (typeof r === "string") return r;
-    searchOpen = false;
+    if (!keepOpen) searchOpen = false;
     if (r) undoEntry = { id: ++undoSeq, label, undo: () => Promise.resolve(r()).catch(console.warn) };
     return null;
   }
@@ -3095,6 +3100,7 @@
       <CommandSearch initial={searchText} {recent} current={symbol} groups={groups.map((g) => g.name)} onrun={runCommand} onclose={() => (searchOpen = false)} />
     {/if}
     <UndoFuse entry={undoEntry} ondone={() => (undoEntry = null)} />
+    <WhatsNew />
   </div>
 {/if}
 

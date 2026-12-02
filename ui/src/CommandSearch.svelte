@@ -5,7 +5,7 @@
   import { backdrop, dialog } from "./lib/motion";
   import { MAX_RECENT } from "./lib/history";
   import { SEARCH_TYPES, exchangesOf, hitLabel, searchView, type SearchType } from "./lib/search";
-  import { EXAMPLES, normalize, parse, searchable, type Command, type CommandRow } from "./lib/command";
+  import { EXAMPLES, cleanCommandHistory, normalize, parse, recallKey, rememberCommand, runChain, searchable, type Command, type CommandRow } from "./lib/command";
   import { chartLayouts } from "./lib/layoutStore.svelte";
 
   let { initial = "", recent, current, groups, onrun, onclose }: {
@@ -13,7 +13,7 @@
     recent: string[];
     current: string;
     groups: string[];
-    onrun: (command: Command, label: string) => Promise<string | null>;
+    onrun: (command: Command, label: string, keepOpen?: boolean) => Promise<string | null>;
     onclose: () => void;
   } = $props();
 
@@ -26,6 +26,10 @@
   let busy = $state(false);
   let error = $state<string | null>(null);
   let seq = 0;
+  const HISTORY_KEY = "tickr.commandHistory";
+  let history: string[] = [];
+  try { history = cleanCommandHistory(JSON.parse(localStorage.getItem(HISTORY_KEY) ?? "null")); } catch { /* storage unavailable */ }
+  let recalled = -1;
   let timer: ReturnType<typeof setTimeout> | undefined;
   let input: HTMLInputElement | undefined = $state();
   let list: HTMLUListElement | undefined = $state();
@@ -102,12 +106,24 @@
     }
     if (!r.command) return;
     busy = true;
-    error = await onrun(r.command, r.title);
+    const typed = q;
+    error = await runChain(r.chain ?? [{ command: r.command, title: r.title }], onrun);
+    if (!error && typed.trim()) {
+      try { localStorage.setItem(HISTORY_KEY, JSON.stringify(rememberCommand(history, typed))); } catch { /* storage unavailable */ }
+    }
     busy = false;
     if (error) input?.focus();
   }
 
   function onKey(e: KeyboardEvent) {
+    const recall = recallKey(e.key, q, history, recalled, active);
+    if (recall) {
+      e.preventDefault();
+      recalled = recall.at;
+      q = recall.text;
+      onInput();
+      return;
+    }
     if (e.key === "ArrowDown" && rows.length) active = (active + 1) % rows.length;
     else if (e.key === "ArrowUp" && rows.length) active = (active - 1 + rows.length) % rows.length;
     else if (e.key === "Enter") void choose(rows[active]);
