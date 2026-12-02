@@ -592,9 +592,10 @@
   function draw() {
     if (!canvas || width === 0 || height === 0) return;
     const dpr = window.devicePixelRatio || 1;
-    canvas.width = Math.round(width * dpr);
-    canvas.height = Math.round(height * dpr);
+    const [w, h] = [Math.round(width * dpr), Math.round(height * dpr)];
     const ctx = canvas.getContext("2d")!;
+    if (canvas.width !== w || canvas.height !== h || !ctx.reset) [canvas.width, canvas.height] = [w, h];
+    else ctx.reset();
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
     ctx.clearRect(0, 0, width, height);
     const css = getComputedStyle(canvas);
