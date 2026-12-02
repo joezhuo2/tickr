@@ -39,11 +39,12 @@ describe("backup local state", () => {
   });
 
   it("round-trips indicator favorites and hidden legends", () => {
-    const src = fake({ "tickr.indicatorFavorites": JSON.stringify(["study:kama", 3]), "tickr.hiddenIndicators": JSON.stringify(["sma-2", "pine:4"]) });
+    const src = fake({ "tickr.indicatorFavorites": JSON.stringify(["study:kama", 3]), "tickr.hiddenIndicators": JSON.stringify(["sma-2", "pine:4"]), "tickr.drawFavorites": JSON.stringify(["fibext", 7, "trend"]) });
     const dst = fake();
     applyLocal(dst, parseLocal(withLocal("{}", src)));
     expect(JSON.parse(dst.getItem("tickr.indicatorFavorites")!)).toEqual(["study:kama"]);
     expect(JSON.parse(dst.getItem("tickr.hiddenIndicators")!)).toEqual(["sma-2", "pine:4"]);
+    expect(JSON.parse(dst.getItem("tickr.drawFavorites")!)).toEqual(["fibext", "trend"]);
     expect(parseLocal('{"local":{}}').hidden_indicators).toBeUndefined();
   });
 

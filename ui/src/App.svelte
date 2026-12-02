@@ -2914,6 +2914,7 @@
                 {#if mainChart}
                   <ChartView
                     bind:this={chartView}
+                    {keybinds}
                     redrawKey={displayKey}
                     chart={replay ? replayChart : liveChart}
                     staleNote={replay ? null : chartStale}
