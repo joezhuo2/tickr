@@ -309,6 +309,7 @@ pub struct Drawing {
 }
 
 const PEN_MAX_POINTS: usize = 500;
+const BARS_PATTERN_MAX_POINTS: usize = 480;
 const DRAWING_ICONS: [&str; 8] = ["check", "cross", "star", "flag", "question", "exclamation", "up", "down"];
 const DRAWING_INTERVALS: [&str; 4] = ["minutes", "hours", "days", "weeks"];
 
@@ -326,12 +327,13 @@ pub fn validate_drawing_list(drawings: &[Drawing]) -> Result<(), String> {
     let mut ids = HashSet::new();
     for d in drawings {
         let valid = match d.kind.as_str() {
-            "hline" | "text" | "avwap" | "vline" | "hray" | "note" | "arrowup" | "arrowdown" | "icon" => d.points.len() == 1,
-            "trend" | "rect" | "ray" | "fib" | "position" | "arrow" | "prange" | "drange" | "vprofile" | "callout" | "gannfan" | "fibfan" | "fibtime" | "ellipse" => d.points.len() == 2,
-            "channel" | "fibext" | "pitchfork" | "measuredmove" => d.points.len() == 3,
-            "corrective" => d.points.len() == 4,
+            "hline" | "text" | "avwap" | "vline" | "hray" | "note" | "arrowup" | "arrowdown" | "icon" | "pricelabel" => d.points.len() == 1,
+            "trend" | "rect" | "ray" | "fib" | "position" | "arrow" | "prange" | "drange" | "vprofile" | "callout" | "gannfan" | "fibfan" | "fibtime" | "ellipse" | "fibcircle" | "fibarc" | "gannbox" | "trendangle" | "infoline" => d.points.len() == 2,
+            "channel" | "fibext" | "pitchfork" | "measuredmove" | "fibchannel" | "schiff" | "modschiff" | "triangle" | "arc" | "curve" => d.points.len() == 3,
+            "corrective" | "abcd" => d.points.len() == 4,
             "xabcd" | "headshoulders" => d.points.len() == 5,
-            "impulse" => d.points.len() == 6,
+            "impulse" | "threedrives" => d.points.len() == 6,
+            "barspattern" => (4..=BARS_PATTERN_MAX_POINTS).contains(&d.points.len()) && d.points.len().is_multiple_of(4),
             "pen" | "polyline" | "brush" => (2..=PEN_MAX_POINTS).contains(&d.points.len()),
             _ => return Err("Unknown drawing kind.".into()),
         };
@@ -375,6 +377,46 @@ pub struct Keybinds {
     pub draw_position: String,
     pub draw_avwap: String,
     pub draw_note: String,
+    pub draw_eraser: String,
+    pub draw_channel: String,
+    pub draw_vline: String,
+    pub draw_hray: String,
+    pub draw_arrow: String,
+    pub draw_prange: String,
+    pub draw_drange: String,
+    pub draw_fibext: String,
+    pub draw_pitchfork: String,
+    pub draw_measuredmove: String,
+    pub draw_vprofile: String,
+    pub draw_arrowup: String,
+    pub draw_arrowdown: String,
+    pub draw_callout: String,
+    pub draw_impulse: String,
+    pub draw_corrective: String,
+    pub draw_xabcd: String,
+    pub draw_headshoulders: String,
+    pub draw_gannfan: String,
+    pub draw_fibfan: String,
+    pub draw_fibtime: String,
+    pub draw_ellipse: String,
+    pub draw_polyline: String,
+    pub draw_brush: String,
+    pub draw_icon: String,
+    pub draw_fibcircle: String,
+    pub draw_fibarc: String,
+    pub draw_fibchannel: String,
+    pub draw_gannbox: String,
+    pub draw_schiff: String,
+    pub draw_modschiff: String,
+    pub draw_trendangle: String,
+    pub draw_infoline: String,
+    pub draw_triangle: String,
+    pub draw_arc: String,
+    pub draw_curve: String,
+    pub draw_abcd: String,
+    pub draw_threedrives: String,
+    pub draw_barspattern: String,
+    pub draw_pricelabel: String,
     pub chart_split: String,
     pub new_window: String,
     pub chart_replay: String,
@@ -425,6 +467,46 @@ impl Default for Keybinds {
             draw_position: "'".into(),
             draw_avwap: "/".into(),
             draw_note: "`".into(),
+            draw_eraser: String::new(),
+            draw_channel: String::new(),
+            draw_vline: String::new(),
+            draw_hray: String::new(),
+            draw_arrow: String::new(),
+            draw_prange: String::new(),
+            draw_drange: String::new(),
+            draw_fibext: String::new(),
+            draw_pitchfork: String::new(),
+            draw_measuredmove: String::new(),
+            draw_vprofile: String::new(),
+            draw_arrowup: String::new(),
+            draw_arrowdown: String::new(),
+            draw_callout: String::new(),
+            draw_impulse: String::new(),
+            draw_corrective: String::new(),
+            draw_xabcd: String::new(),
+            draw_headshoulders: String::new(),
+            draw_gannfan: String::new(),
+            draw_fibfan: String::new(),
+            draw_fibtime: String::new(),
+            draw_ellipse: String::new(),
+            draw_polyline: String::new(),
+            draw_brush: String::new(),
+            draw_icon: String::new(),
+            draw_fibcircle: String::new(),
+            draw_fibarc: String::new(),
+            draw_fibchannel: String::new(),
+            draw_gannbox: String::new(),
+            draw_schiff: String::new(),
+            draw_modschiff: String::new(),
+            draw_trendangle: String::new(),
+            draw_infoline: String::new(),
+            draw_triangle: String::new(),
+            draw_arc: String::new(),
+            draw_curve: String::new(),
+            draw_abcd: String::new(),
+            draw_threedrives: String::new(),
+            draw_barspattern: String::new(),
+            draw_pricelabel: String::new(),
             chart_split: "j".into(),
             new_window: "=".into(),
             chart_replay: "y".into(),
@@ -985,6 +1067,7 @@ mod tests {
         assert_eq!(s.keybinds.draw_pen, "5");
         assert_eq!([&s.keybinds.draw_rect, &s.keybinds.draw_ray, &s.keybinds.draw_fib, &s.keybinds.draw_position, &s.keybinds.draw_avwap, &s.keybinds.draw_note], ["[", "]", ";", "'", "/", "`"]);
         assert_eq!(s.keybinds.chart_split, "j");
+        assert!(s.keybinds.draw_eraser.is_empty() && s.keybinds.draw_pricelabel.is_empty());
         assert_eq!(s.keybinds.new_window, "=");
         assert_eq!(s.keybinds.chart_replay, "y");
         assert_eq!(s.keybinds.practice, "q");
@@ -1303,6 +1386,13 @@ mod tests {
             assert!(validate_drawing_list(&[make(kind, 500)]).is_ok());
             assert!(validate_drawing_list(&[make(kind, 1)]).is_err());
             assert!(validate_drawing_list(&[make(kind, 501)]).is_err());
+        }
+        for (kind, n) in [("pricelabel", 1), ("fibcircle", 2), ("fibarc", 2), ("gannbox", 2), ("trendangle", 2), ("infoline", 2), ("fibchannel", 3), ("schiff", 3), ("modschiff", 3), ("triangle", 3), ("arc", 3), ("curve", 3), ("abcd", 4), ("threedrives", 6)] {
+            assert!(validate_drawing_list(&[make(kind, n)]).is_ok());
+            assert!(validate_drawing_list(&[make(kind, n + 1)]).is_err());
+        }
+        for (n, ok) in [(4, true), (480, true), (0, false), (2, false), (6, false), (484, false)] {
+            assert_eq!(validate_drawing_list(&[make("barspattern", n)]).is_ok(), ok);
         }
         let icon = Drawing { icon: "star".into(), ..make("icon", 1) };
         assert!(validate_drawing_list(std::slice::from_ref(&icon)).is_ok());

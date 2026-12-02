@@ -1,6 +1,6 @@
 import type { Drawing } from "./types";
 
-export type Tool = "cursor" | "ruler" | Drawing["kind"];
+export type Tool = "cursor" | "ruler" | "eraser" | Drawing["kind"];
 export const TOOLS: { tool: Tool; label: string; icon: string }[] = [
   { tool: "cursor", label: "Cursor", icon: "M5 3l14 8-6 2-2 6z" },
   { tool: "hline", label: "Level", icon: "M3 12h18" },
@@ -14,8 +14,9 @@ export const TOOLS: { tool: Tool; label: string; icon: string }[] = [
   { tool: "fib", label: "Fib", icon: "M3 4h18M3 9h18M3 15h18M3 20h18" },
   { tool: "position", label: "R:R", icon: "M4 4h16v7H4zM4 11h16v9H4z" },
   { tool: "avwap", label: "AVWAP", icon: "M4 6v14M4 18c5 0 6-8 11-8 2 0 3 1 5 1" },
+  { tool: "eraser", label: "Eraser", icon: "M15 4l5 5-9 9H7l-3-3zM10 9l5 5M11 20h9" },
 ];
-export const MORE_TOOLS: { tool: Drawing["kind"]; label: string }[] = [
+export const MORE_TOOLS = [
   { tool: "channel", label: "Channel" },
   { tool: "vline", label: "Vertical line" },
   { tool: "hray", label: "Horizontal ray" },
@@ -40,4 +41,21 @@ export const MORE_TOOLS: { tool: Drawing["kind"]; label: string }[] = [
   { tool: "polyline", label: "Polyline" },
   { tool: "brush", label: "Brush" },
   { tool: "icon", label: "Icon" },
-];
+  { tool: "fibcircle", label: "Fib circles" },
+  { tool: "fibarc", label: "Fib arcs" },
+  { tool: "fibchannel", label: "Fib channel" },
+  { tool: "gannbox", label: "Gann box" },
+  { tool: "schiff", label: "Schiff pitchfork" },
+  { tool: "modschiff", label: "Modified Schiff pitchfork" },
+  { tool: "trendangle", label: "Trend angle" },
+  { tool: "infoline", label: "Info line" },
+  { tool: "triangle", label: "Triangle" },
+  { tool: "arc", label: "Arc" },
+  { tool: "curve", label: "Curve" },
+  { tool: "abcd", label: "ABCD pattern" },
+  { tool: "threedrives", label: "Three drives pattern" },
+  { tool: "barspattern", label: "Bars pattern" },
+  { tool: "pricelabel", label: "Price label" },
+] as const satisfies readonly { tool: Drawing["kind"]; label: string }[];
+
+export type MoreTool = (typeof MORE_TOOLS)[number]["tool"];
