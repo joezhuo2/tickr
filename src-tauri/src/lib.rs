@@ -15,6 +15,7 @@ pub mod analyst;
 pub mod autostart;
 pub mod backup;
 pub mod calendar;
+pub mod chartwin;
 pub mod commands;
 pub mod connections;
 pub mod crash;
@@ -216,6 +217,7 @@ pub fn run() {
             backup::run_backup_now,
             backup::set_backup_local,
             stream::chart_quote,
+            chartwin::set_chart_view,
         ])
         .on_window_event(window::on_event)
         .setup(move |app| {
@@ -249,6 +251,7 @@ pub fn run() {
             } else if lock(&shared.settings).background_chart_alerts {
                 window::preload(&handle);
             }
+            chartwin::restore(&handle, &shared);
             Ok(())
         })
         .build(tauri::generate_context!())

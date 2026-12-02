@@ -700,6 +700,7 @@ declare global {
     /** Injected by the backend before the page loads (window.rs). */
     __TICKR_INIT__?: Init | null;
     __TICKR_CHART__?: string;
+    __TICKR_CHART_VIEW__?: { range: string; interval: string };
     __TICKR_TICKER__?: TickerPayload | null;
   }
 }

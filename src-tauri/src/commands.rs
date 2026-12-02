@@ -443,7 +443,7 @@ pub async fn open_chart_window(app: AppHandle, symbol: String) -> Result<(), Str
     if symbol.is_empty() {
         return Err("empty symbol".into());
     }
-    crate::window::open_chart(&app, &symbol).map_err(|e| e.to_string())
+    crate::chartwin::open(&app, crate::chartwin::ChartWindow { symbol, ..Default::default() }, true).map_err(|e| e.to_string())
 }
 
 #[tauri::command]
@@ -587,6 +587,7 @@ pub fn import_settings(app: AppHandle, shared: State<'_, Arc<Shared>>, text: Str
     next.data_provider = settings.data_provider.clone();
     next.alpaca_feed = settings.alpaca_feed.clone();
     next.geometry = settings.geometry;
+    next.chart_windows = settings.chart_windows.clone();
     next.autostart = settings.autostart;
     next.mini_ticker = settings.mini_ticker;
     next.mini_ticker_geometry = settings.mini_ticker_geometry;

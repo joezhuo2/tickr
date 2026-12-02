@@ -137,6 +137,7 @@
   const boot = reloaded ? null : (window.__TICKR_INIT__ ?? null);
   const chartSymbol = window.__TICKR_CHART__ ?? null;
   const persist = !chartSymbol;
+  const chartStart = window.__TICKR_CHART_VIEW__ ?? null;
 
   let dataProvider = $state<DataProvider>({ provider: "yahoo", feed: "iex", has_keys: false, stream: { kind: "off" } });
   let ready = $state(false);
@@ -396,8 +397,9 @@
     dataProvider = init.data_provider;
     const own = !chartSymbol || chartSymbol === init.symbol;
     symbol = chartSymbol ?? init.symbol;
-    range = init.range;
-    interval = validInterval(range, init.interval);
+    const start = chartStart && RANGES.some((r) => r.id === chartStart.range) ? chartStart : null;
+    range = start?.range ?? init.range;
+    interval = validInterval(range, start?.interval ?? init.interval);
     drawings = init.drawings ?? {};
     mode = init.chart_mode;
     refreshMode = init.refresh_mode ?? "balanced";
@@ -2491,6 +2493,10 @@
 
   $effect(() => {
     if (!persist && symbol) getCurrentWindow().setTitle(`tickr · ${symbol}`).catch(console.warn);
+  });
+
+  $effect(() => {
+    if (!persist && ready && symbol) invoke("set_chart_view", { symbol, range, interval }).catch(console.warn);
   });
 
   onMount(() => {
