@@ -9,9 +9,8 @@
   import { num } from "./lib/format";
   import type { Drawing } from "./lib/types";
 
-  let { symbol, interval, drawings }: { symbol: string; interval: string; drawings: Drawing[] } = $props();
+  let { symbol, interval, drawings, expr = $bindable(PRESETS[0].expr) }: { symbol: string; interval: string; drawings: Drawing[]; expr?: string } = $props();
 
-  let expr = $state(PRESETS[0].expr);
   let lineId = $state("");
   let direction = $state<"above" | "below">("above");
   let error = $state<string | null>(null);
