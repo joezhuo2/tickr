@@ -148,7 +148,10 @@ pub fn get_init(shared: State<'_, Arc<Shared>>) -> Init {
 #[tauri::command]
 pub async fn get_chart(shared: State<'_, Arc<Shared>>, symbol: String, range: String, interval: String, extended: bool, secondary: Option<bool>) -> Result<Chart, String> {
     let revision = shared.revision();
-    let chart = crate::provider::Provider::current(&shared).fetch_chart(&shared.http, &symbol, &range, &interval, extended).await?;
+    let chart = match crate::provider::Provider::current(&shared).fetch_chart(&shared.http, &symbol, &range, &interval, extended).await {
+        Ok(chart) => chart,
+        Err(e) => return imported_chart(shared.inner(), &symbol, &range, &interval, extended).await.ok_or(e),
+    };
     if secondary != Some(true) && barcache::cacheable(&chart.interval) {
         let _bars = lock(&shared.bar_cache);
         barcache::record(&barcache::dir(&shared.settings_path), &barcache::key(&chart.source, &chart.meta.symbol, &chart.interval, chart.extended), &chart.candles);
@@ -163,7 +166,7 @@ pub async fn get_chart(shared: State<'_, Arc<Shared>>, symbol: String, range: St
 pub async fn get_history(shared: State<'_, Arc<Shared>>, symbol: String, interval: String, start: i64, end: i64, pick: Option<f64>) -> Result<Chart, String> {
     let revision = shared.revision();
     let chart = if barimport::secs(&interval).is_some() {
-        intraday_history(&shared, &symbol, &interval, start, end, pick.unwrap_or(0.5)).await?
+        intraday_history(shared.inner(), &symbol, &interval, start, end, pick.unwrap_or(0.5)).await?
     } else {
         crate::provider::Provider::current(&shared).fetch_period(&shared.http, &symbol, &interval, start, end).await?
     };
@@ -181,24 +184,98 @@ pub async fn get_older(shared: State<'_, Arc<Shared>>, symbol: String, interval:
     if !barcache::cacheable(&interval) { return result.map(|(_, candles)| candles); }
     let prepost = extended && interval.ends_with('m');
     let dir = barcache::dir(&shared.settings_path);
-    let _bars = lock(&shared.bar_cache);
-    match result {
-        Ok((source, candles)) if !candles.is_empty() => {
-            barcache::record(&dir, &barcache::key(source, &symbol, &interval, prepost), &candles);
-            Ok(candles)
+    let result = {
+        let _bars = lock(&shared.bar_cache);
+        match result {
+            Ok((source, candles)) if !candles.is_empty() => {
+                barcache::record(&dir, &barcache::key(source, &symbol, &interval, prepost), &candles);
+                return Ok(candles);
+            }
+            other => {
+                let cached = barcache::older_slice(&barcache::load(&dir, &barcache::key(provider.bar_source(&symbol), &symbol, &interval, prepost)), start, end);
+                if !cached.is_empty() { return Ok(cached); }
+                other
+            }
         }
-        other => {
-            let cached = barcache::older_slice(&barcache::load(&dir, &barcache::key(provider.bar_source(&symbol), &symbol, &interval, prepost)), start, end);
-            if cached.is_empty() { other.map(|(_, candles)| candles) } else { Ok(cached) }
+    };
+    let imported = with_imports(shared.inner(), &symbol, &interval, prepost, move |bars| barcache::older_slice(&bars, start, end)).await?;
+    if imported.is_empty() { result.map(|(_, candles)| candles) } else { Ok(imported) }
+}
+
+#[tauri::command]
+pub async fn get_bars(shared: State<'_, Arc<Shared>>, symbol: String, interval: String, start: i64, end: i64, extended: bool) -> Result<Vec<Candle>, String> {
+    let symbol = symbol.trim().to_uppercase();
+    if end <= start { return Err("bad date range".into()); }
+    let provider = crate::provider::Provider::current(&shared);
+    let empty = format!("No {interval} bars for {symbol} in that range");
+    let Some(secs) = barimport::chart_secs(&interval) else {
+        let mut candles = provider.fetch_period(&shared.http, &symbol, &interval, start, end).await?.candles;
+        if candles.len() > barimport::RANGE_CAP { candles.drain(..candles.len() - barimport::RANGE_CAP); }
+        return if candles.is_empty() { Err(empty) } else { Ok(candles) };
+    };
+    let cache = barcache::dir(&shared.settings_path);
+    let (sh, dir, key) = (shared.inner().clone(), cache.clone(), barcache::key(provider.bar_source(&symbol), &symbol, &interval, extended));
+    let (held, newest) = with_imports(shared.inner(), &symbol, &interval, extended, move |imported| {
+        let cached = { let _bars = lock(&sh.bar_cache); barcache::load(&dir, &key) };
+        let newest = imported.last().into_iter().chain(cached.last()).map(|c| c.t).max();
+        (barimport::merge_range(&imported, &cached, start, end), newest)
+    }).await?;
+    let from = newest.map_or(start, |n| n + secs).max(start).max(end - barimport::fetch_span(&interval));
+    let (mut source, mut fresh, mut failed) = ("", Vec::new(), None);
+    if from < end {
+        match provider.fetch_older(&shared.http, &symbol, &interval, from, end, extended).await {
+            Ok((s, f)) => (source, fresh) = (s, f),
+            Err(e) => failed = Some(e),
         }
+    }
+    let (sh, iv, sym) = (shared.inner().clone(), interval.clone(), symbol.clone());
+    let bars = tauri::async_runtime::spawn_blocking(move || {
+        if !fresh.is_empty() {
+            let _bars = lock(&sh.bar_cache);
+            barcache::record(&cache, &barcache::key(source, &sym, &iv, extended), &fresh);
+        }
+        barimport::merge_range(&held, &fresh, start, end)
+    }).await.map_err(|e| e.to_string())?;
+    match (bars.is_empty(), failed) {
+        (false, _) => Ok(bars),
+        (true, Some(e)) => Err(format!("{empty}: {e}")),
+        (true, None) => Err(empty),
     }
 }
 
-async fn intraday_history(shared: &Shared, symbol: &str, interval: &str, start: i64, end: i64, pick: f64) -> Result<Chart, String> {
+async fn with_imports<T: Send + 'static>(shared: &Arc<Shared>, symbol: &str, interval: &str, extended: bool, f: impl FnOnce(Vec<Candle>) -> T + Send + 'static) -> Result<T, String> {
+    let source = crate::provider::Provider::current(shared).bar_source(symbol);
+    let (shared, symbol, interval) = (shared.clone(), symbol.to_string(), interval.to_string());
+    tauri::async_runtime::spawn_blocking(move || f(barimport::series(&barimport::dir(&shared.settings_path), &symbol, &interval, source, extended, &shared.imports)))
+        .await
+        .map_err(|e| e.to_string())
+}
+
+async fn imported_chart(shared: &Arc<Shared>, symbol: &str, range: &str, interval: &str, extended: bool) -> Option<Chart> {
+    let (interval, prepost) = quote::resolve_interval(range, interval, extended)?;
+    barimport::chart_secs(interval)?;
+    let symbol = barimport::clean_symbol(symbol).ok()?;
+    let r = range.to_string();
+    let candles = with_imports(shared, &symbol, interval, prepost, move |bars| barimport::chart_tail(&bars, &r)).await.ok()?;
+    let last = *candles.last()?;
+    Some(Chart {
+        source: "import".into(),
+        meta: quote::Meta { price: last.c, market_time: last.t, ..barimport::fallback_meta(&symbol) },
+        range: range.into(),
+        interval: interval.into(),
+        extended: prepost,
+        candles,
+        dividends: Vec::new(),
+        splits: Vec::new(),
+        last_bar_time: Some(last.t),
+        delay_secs: None,
+    })
+}
+
+async fn intraday_history(shared: &Arc<Shared>, symbol: &str, interval: &str, start: i64, end: i64, pick: f64) -> Result<Chart, String> {
     let symbol = symbol.trim().to_uppercase();
     let provider = crate::provider::Provider::current(shared);
-    let (dir, sym, iv) = (barimport::dir(&shared.settings_path), symbol.clone(), interval.to_string());
-    let imported = tauri::async_runtime::spawn_blocking(move || barimport::load(&dir, &sym, &iv)).await.map_err(|e| e.to_string())?;
+    let imported = with_imports(shared, &symbol, interval, true, |bars| bars).await?;
     let (source, bars) = if imported.iter().any(|c| c.t >= start && c.t < end) {
         ("import", imported)
     } else {
@@ -243,8 +320,15 @@ pub async fn import_bars(shared: State<'_, Arc<Shared>>, name: String, text: Str
 }
 
 #[tauri::command]
-pub fn list_bar_imports(shared: State<'_, Arc<Shared>>) -> Vec<barimport::Series> {
-    barimport::list(&barimport::dir(&shared.settings_path))
+pub async fn list_bar_imports(shared: State<'_, Arc<Shared>>) -> Result<Vec<barimport::Series>, String> {
+    let dir = barimport::dir(&shared.settings_path);
+    tauri::async_runtime::spawn_blocking(move || barimport::list(&dir)).await.map_err(|e| e.to_string())
+}
+
+#[tauri::command]
+pub fn delete_bar_import(shared: State<'_, Arc<Shared>>, symbol: String, interval: String) -> Result<(), String> {
+    shared.imports.clear();
+    barimport::delete(&barimport::dir(&shared.settings_path), &symbol, &interval)
 }
 
 #[tauri::command]

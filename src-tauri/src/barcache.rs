@@ -58,7 +58,7 @@ pub fn evict(mut files: Vec<(SystemTime, PathBuf)>, keep: usize) -> Vec<PathBuf>
     files.into_iter().skip(keep).map(|(_, p)| p).collect()
 }
 
-fn path(dir: &Path, key: &str) -> PathBuf {
+pub fn path(dir: &Path, key: &str) -> PathBuf {
     dir.join(format!("{key}.json"))
 }
 
