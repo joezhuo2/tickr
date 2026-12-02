@@ -3,6 +3,7 @@
   import { ago, newsDate, sentimentLabel, sentimentTone } from "./lib/format";
   import type { Article, FeedArticle, Group } from "./lib/types";
   import { filterArticles, topics } from "./lib/newsfeed";
+  import { peek } from "./lib/peek.svelte";
 
   // articles: undefined while loading with nothing cached.
   let {
@@ -114,7 +115,7 @@
         <button class="row" title={a.link} onclick={() => open(a)}>
           <span class="title">{a.title}</span>
           <span class="meta">
-            {#each a.symbols as ticker}<span class="ticker">{ticker}</span>{/each}
+            {#each a.symbols as ticker}<span class="ticker" use:peek={ticker}>{ticker}</span>{/each}
             {#if a.publisher}<span>{a.publisher}</span> ·{/if}
             <time datetime={new Date(a.published * 1000).toISOString()}>{newsDate(a.published, offset)}</time>
             · <span>{ago(a.published, now)}</span>

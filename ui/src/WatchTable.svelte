@@ -4,6 +4,7 @@
   import AnimatedNumber from "./AnimatedNumber.svelte";
   import { biasLabel, biasTone, direction, num, price, signed } from "./lib/format";
   import { daysUntil, localDay } from "./lib/calendar";
+  import { peek } from "./lib/peek.svelte";
   import type { IvRank, ScreenRow, WatchDates, WatchQuote, WatchlistColumns } from "./lib/types";
 
   let {
@@ -96,7 +97,7 @@
         {@const iv = ivs[symbol]}
         {@const due = earnings[symbol]}
         <tr class:current={symbol === current}>
-          <th scope="row"><button title={w?.error && !q ? w.error : q?.name || symbol} onclick={() => onopen(symbol)}>{symbol}</button></th>
+          <th scope="row"><button title={w?.error && !q ? w.error : q?.name || symbol} onclick={() => onopen(symbol)} use:peek={symbol}>{symbol}</button></th>
           <td>{#if q && m}<AnimatedNumber value={m.price} format={(v) => price(v, q.currency, symbol)} />{/if}</td>
           <td class={direction(m?.pct)}>{#if m?.pct != null}<AnimatedNumber value={m.pct} format={(v) => `${signed(v)}%`} />{/if}</td>
           {#if columns.score}

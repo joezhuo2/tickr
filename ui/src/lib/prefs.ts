@@ -12,9 +12,10 @@ export interface Prefs {
   invert_scale: boolean;
   hilo_labels: boolean;
   axis_zone: string;
+  hover_peek: boolean;
 }
 
-export const DEFAULT_PREFS: Prefs = { max_candles: 20_000, live_candles: true, refresh_secs: 60, sweep_runs: 400, compare_max: 4, pattern_min_bars: 20, symbol_memory: false, session_breaks: false, invert_scale: false, hilo_labels: false, axis_zone: "" };
+export const DEFAULT_PREFS: Prefs = { max_candles: 20_000, live_candles: true, refresh_secs: 60, sweep_runs: 400, compare_max: 4, pattern_min_bars: 20, symbol_memory: false, session_breaks: false, invert_scale: false, hilo_labels: false, axis_zone: "", hover_peek: true };
 
 export const PREF_OPTIONS = {
   max_candles: [10_000, 20_000, 50_000, 100_000, 200_000],
@@ -32,7 +33,7 @@ export function cleanPrefs(v: unknown): Prefs {
   for (const key of Object.keys(PREF_OPTIONS) as (keyof typeof PREF_OPTIONS)[]) {
     if ((PREF_OPTIONS[key] as readonly unknown[]).includes(o[key])) out[key] = o[key] as number;
   }
-  for (const key of ["live_candles", "symbol_memory", "session_breaks", "invert_scale", "hilo_labels"] as const) {
+  for (const key of ["live_candles", "symbol_memory", "session_breaks", "invert_scale", "hilo_labels", "hover_peek"] as const) {
     if (typeof o[key] === "boolean") out[key] = o[key];
   }
   if (typeof o.axis_zone === "string" && isZone(o.axis_zone)) out.axis_zone = o.axis_zone;
