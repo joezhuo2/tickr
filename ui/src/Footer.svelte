@@ -13,8 +13,6 @@
     delayText,
     settingsOn,
     onsettings,
-    watchlistOn,
-    onwatchlist,
     refreshing,
     refreshStatus,
     onrefresh,
@@ -29,8 +27,6 @@
     delayText: string | null;
     settingsOn: boolean;
     onsettings: () => void;
-    watchlistOn: boolean;
-    onwatchlist: () => void;
     refreshing: boolean;
     refreshStatus: { text: string; error: boolean } | null;
     onrefresh: () => void;
@@ -50,10 +46,6 @@
         d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"
       />
     </svg>
-  </button>
-  <span class="sep"></span>
-  <button class="watch" class:on={watchlistOn} aria-pressed={watchlistOn} title="Watchlist" aria-label="Watchlist" onclick={onwatchlist}>
-    <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3.5l2.6 5.3 5.9.9-4.3 4.1 1 5.8L12 16.9l-5.2 2.7 1-5.8-4.3-4.1 5.9-.9z" /></svg>
   </button>
   <button class="link credit" onclick={() => invoke("open_logo_credit").catch(console.warn)}>Logos by Elbstream</button>
   {#if error}<span class="error" title={error}>{error}</span>{/if}
@@ -126,43 +118,6 @@
   }
   .credit:hover {
     color: var(--accent);
-  }
-  .sep {
-    width: 1px;
-    height: 14px;
-    background: var(--faint);
-  }
-  .watch {
-    width: 22px;
-    height: 22px;
-    padding: 3px;
-    border: 0;
-    border-radius: 5px;
-    background: none;
-    color: var(--muted);
-    cursor: pointer;
-    transition:
-      background-color var(--motion-fast) var(--ease-out),
-      color var(--motion-fast) var(--ease-out);
-  }
-  .watch:hover {
-    background: var(--bg);
-    color: var(--text);
-  }
-  .watch svg {
-    width: 100%;
-    height: 100%;
-    fill: none;
-    stroke: currentColor;
-    stroke-width: 2;
-    stroke-linejoin: round;
-    transition: fill var(--motion-fast) var(--ease-out);
-  }
-  .watch.on {
-    color: #f5b301;
-  }
-  .watch.on svg {
-    fill: currentColor;
   }
   .error {
     color: var(--down);

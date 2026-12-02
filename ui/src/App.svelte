@@ -49,6 +49,9 @@
   import { isDerivativeMarket } from "./lib/instrument";
   import Technicals from "./Technicals.svelte";
   import Watchlist from "./Watchlist.svelte";
+  import PanelRail from "./PanelRail.svelte";
+  import { RAIL_GROUPS, type RailId } from "./lib/rail";
+  import { fitCount } from "./lib/overflow";
   import {
     RANGES,
     baseFor,
@@ -120,7 +123,7 @@
   import { refreshOutcome, type RefreshView } from "./lib/refresh";
   import { nextOffsetChange } from "./lib/quiet";
   import { chartNote, chartSegment, chartTime, classifyChart, classifyQuote, delayLabel, localOffset, quoteNote, quoteSegment, quoteStatus, quoteTime, sourceName } from "./lib/freshness";
-  import { backdrop, dialog, paneIn, sideIn } from "./lib/motion";
+  import { paneIn, sideIn } from "./lib/motion";
   import { displayOffset, isIntraday } from "./lib/session";
   import { emptyHistory, goBack, goForward, previous, pushRecent, visit, type History, type Move } from "./lib/history";
   import { DEFAULT_EVENT_FILTER, localDay, weekRange, type EventsTab } from "./lib/calendar";
@@ -1678,8 +1681,6 @@
   }
 
   function setRange(r: string) {
-    // The Technicals view keeps its split chart across range changes.
-    if (view !== "technicals" && view !== "paper" && view !== "backtest") view = "chart";
     if (r === range) return;
     exitReplay();
     range = r;
@@ -1986,20 +1987,114 @@
     try { localStorage.setItem(key, value); } catch { /* storage unavailable */ }
   }
 
-  let dockOn = $state(stored("tickr.dock") !== "0");
   let dockWidth = $state(Math.max(DOCK_MIN, Number(stored("tickr.dockWidth")) || 440));
   let dockDrag: { x: number; w: number } | null = null;
-  const docked = $derived(dockOn && DOCKABLE.has(view));
+  const docked = $derived(DOCKABLE.has(view));
+  let watchOn = $state(stored("tickr.watchRail") !== "0");
+  const watchShown = $derived(watchOn && !practice && view !== "watchlist");
+  let chartCompare = $state(false);
+  let chartGoto = $state(false);
   const showSecond = $derived(split && view === "chart");
   const gridDef = $derived(gridOf(grid.grid));
   const manyCharts = $derived(view === "chart" && layout.split && chartCount(gridDef) > 2);
   const shownPanes = $derived(showSecond ? extraPanes(grid, chartCount(gridDef)) : []);
   const gridStyle = $derived(shownPanes.length > 1 ? `grid-template-columns: repeat(${gridDef.cols}, minmax(0, 1fr)); grid-template-rows: repeat(${gridDef.rows}, minmax(0, 1fr)); --main-rows: ${gridDef.mainRows}` : undefined);
 
-  function toggleDock() {
-    dockOn = !dockOn;
-    store("tickr.dock", dockOn ? "1" : "0");
+  function setWatchRail(on: boolean) {
+    watchOn = on;
+    store("tickr.watchRail", on ? "1" : "0");
   }
+
+  function toggleWatchRail() {
+    if (view === "watchlist") {
+      view = "chart";
+      setWatchRail(true);
+    } else setWatchRail(!watchOn);
+  }
+
+  const flip = (v: RefreshView) => (view = view === v ? "chart" : v);
+
+  const RAIL_PICK: Record<RailId, () => void> = {
+    technicals: () => flip("technicals"),
+    analysts: () => flip("analysts"),
+    earnings: () => flip("earnings"),
+    stats: toggleStats,
+    ownership: () => flip("ownership"),
+    options: toggleOptions,
+    news: toggleNews,
+    market: toggleMarket,
+    events: toggleEvents,
+    screener: () => (view === "watchlist" ? flip("watchlist") : void openPanel("screener")),
+    watchlist: toggleWatchRail,
+    paper: () => flip("paper"),
+    backtest: () => flip("backtest"),
+    replay: toggleReplay,
+    practice: togglePractice,
+    alerts: () => (alertsOpen = !alertsOpen),
+  };
+
+  function railOn(id: RailId): boolean {
+    if (id === "screener") return view === "watchlist";
+    if (id === "watchlist") return watchShown;
+    if (id === "replay") return !!replay && !practice;
+    if (id === "practice") return !!practice || practiceOpen;
+    if (id === "alerts") return alertsOpen;
+    return view === id;
+  }
+
+  function railDisabled(id: RailId): boolean {
+    if (id === "technicals" || id === "practice") return false;
+    if (id === "paper" || id === "watchlist") return !!practice;
+    if (id === "replay") return !!practice || (!replay && !canStartReplay);
+    if (id === "screener" || id === "alerts") return !!replay || !!practice;
+    return !!replay;
+  }
+
+  function railTitle(id: RailId, title: string, key: string): string {
+    if (id === "replay") return practice ? "Exit practice first" : replay ? `Exit bar replay (${keyLabel(keybinds.chart_replay)} or Esc)` : canStartReplay ? keyTip(title, key) : "Bar replay needs more candles";
+    if (id === "practice" && practice) return `Exit practice (${keyLabel(keybinds.practice)} or Esc)`;
+    if (id === "watchlist") return keyTip(watchShown ? "Hide watchlist" : "Show watchlist", key);
+    return keyTip(title, key);
+  }
+
+  const railGroups = $derived(
+    RAIL_GROUPS.map((g) => ({
+      label: g.label,
+      items: g.items.map((it) => ({ ...it, on: railOn(it.id), disabled: railDisabled(it.id), title: railTitle(it.id, it.title, it.key ? keybinds[it.key] : "") })),
+    })),
+  );
+
+  const BAR_ITEMS = ["interval", "type", "scale", "tools", "layout"] as const;
+  const barWidths: Record<string, number> = {};
+  let barWrap: HTMLDivElement | undefined = $state();
+  let barFit = $state<number>(BAR_ITEMS.length);
+  let moreOpen = $state(false);
+
+  function measureBar() {
+    if (!barWrap) return;
+    for (const el of barWrap.querySelectorAll<HTMLElement>(".bar-items > [data-bar]")) barWidths[el.dataset.bar!] = el.offsetWidth;
+    barFit = fitCount(BAR_ITEMS.map((id) => barWidths[id] ?? 0), barWrap.clientWidth, 30, 6);
+  }
+
+  $effect(() => {
+    const wrap = barWrap;
+    void barFit;
+    if (!wrap) return;
+    const ro = new ResizeObserver(measureBar);
+    ro.observe(wrap);
+    for (const el of wrap.querySelectorAll(".bar-items > [data-bar]")) ro.observe(el);
+    return () => ro.disconnect();
+  });
+
+  $effect(() => {
+    if (barFit >= BAR_ITEMS.length) moreOpen = false;
+    if (!moreOpen) return;
+    const close = (e: PointerEvent) => {
+      if (!barWrap?.querySelector(".more")?.contains(e.target as Node)) moreOpen = false;
+    };
+    document.addEventListener("pointerdown", close);
+    return () => document.removeEventListener("pointerdown", close);
+  });
 
   function setDockWidth(w: number) {
     dockWidth = Math.round(Math.max(DOCK_MIN, Math.min(w, window.innerWidth * 0.7)));
@@ -2039,7 +2134,8 @@
       view = "watchlist";
       await tick();
       watchlistView?.screen();
-    } else if (view === panel) return null;
+    } else if (panel === "watchlist") setWatchRail(true);
+    else if (view === panel) return null;
     else if (panel === "news") toggleNews();
     else if (panel === "options") toggleOptions();
     else if (panel === "market") toggleMarket();
@@ -2116,8 +2212,10 @@
         else if (c.action === "practice") {
           if (!practiceOpen) togglePractice();
         } else if (c.action === "second_chart") toggleSplit();
-        else if (c.action === "layouts") layoutsView?.show();
-        else if (c.action === "new_window") {
+        else if (c.action === "layouts") {
+          if (BAR_ITEMS.indexOf("layout") >= barFit) moreOpen = true;
+          layoutsView?.show();
+        } else if (c.action === "new_window") {
           if (replay) return "Exit bar replay first";
           openWindow();
         } else if (c.action === "analyze") {
@@ -2196,7 +2294,7 @@
         return undo;
       }
       case "group":
-        view = "watchlist";
+        if (view !== "watchlist") setWatchRail(true);
         groupTab = c.group;
         return null;
       case "toggle": {
@@ -2273,7 +2371,6 @@
   }
 
   function setMode(m: ChartMode) {
-    if (view !== "technicals" && view !== "paper" && view !== "backtest") view = "chart";
     mode = m;
     if (persist) invoke("set_chart_mode", { mode: m }).catch(console.warn);
   }
@@ -2355,11 +2452,11 @@
         if (!e.repeat) toggleLeft();
         break;
       case "toggle_watchlist":
-        if (!e.repeat) view = view === "watchlist" ? "chart" : "watchlist";
+        if (!e.repeat) toggleWatchRail();
         break;
       case "next_group":
         if (!e.repeat) {
-          view = "watchlist";
+          if (view !== "watchlist") setWatchRail(true);
           groupTab = nextGroupTab(groups.map((g) => g.name), groupTab);
         }
         break;
@@ -2616,33 +2713,12 @@
       </div>
       {/if}
       <section>
-        <div class="toolbar">
-          <div class="nav">
-            <button title="{leftOn ? "Hide" : "Show"} stock overview ({keyLabel(keybinds.side_panel)})" aria-label="Stock overview" aria-pressed={leftOn} onclick={toggleLeft}>
-              <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="4" y="5" width="16" height="14" rx="2" /><path d="M10 5v14" /></svg>
-            </button>
-            <button title="Back (Alt+←)" aria-label="Back (Alt+←)" disabled={!history.back.length} onclick={() => navigate(goBack)}>
-              <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15 5l-7 7 7 7" /></svg>
-            </button>
-            <button title="Forward (Alt+→)" aria-label="Forward (Alt+→)" disabled={!history.forward.length} onclick={() => navigate(goForward)}>
-              <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 5l7 7-7 7" /></svg>
-            </button>
-            <button class="search-open" title="Search and commands ({keyLabel(keybinds.search)} or {navigator.platform.startsWith("Mac") ? "Cmd" : "Ctrl"}+K)" aria-label="Search and commands" aria-haspopup="dialog" disabled={!!practice} onclick={() => (searchOpen = true)}>
-              <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="6.5" /><path d="M16 16l4.5 4.5" /></svg>
-              <span>Search</span>
-              {#if keybinds.search}<kbd>{keyLabel(keybinds.search)}</kbd>{/if}
-            </button>
-          </div>
-          <div class="views">
-            {#if !docked && DOCKABLE.has(view)}
-              <div class="seg">
-                <button class="icon" aria-pressed={false} aria-label="Dock" title="Keep the chart beside the watchlist and panels" onclick={toggleDock}>
-                  <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="5" width="18" height="14" rx="2" /><path d="M14 5v14M6 15l2.5-3 2 2 1.5-2" /></svg>
-                </button>
-              </div>
-            {/if}
+        {#snippet barItem(id: string)}
+          {#if id === "interval"}
+            <IntervalPicker label="Candle interval" value={interval} recent={recentIntervals} disabled={!!practice} onchange={changeInterval} />
+          {:else if id === "type"}
             <div class="seg" role="group" aria-label="Chart type">
-              <select aria-label="Chart type" value={mode} onchange={(event) => setMode(event.currentTarget.value as ChartMode)}>
+              <select aria-label="Chart type" title={keyTip("Chart type", keybinds.chart_mode)} value={mode} onchange={(event) => setMode(event.currentTarget.value as ChartMode)}>
                 {#each CHART_MODES as m}<option value={m.id}>{m.label}</option>{/each}
               </select>
               {#if mode === "range"}
@@ -2660,173 +2736,94 @@
                 <input class="type-num" type="number" min="1" max="9" step="1" aria-label="Reversal boxes" title="Boxes to reverse" value={typeSettings.pfReversal} onchange={(e) => changeTypeSettings((s) => (s.pfReversal = e.currentTarget.valueAsNumber))} />
               {/if}
             </div>
+          {:else if id === "scale"}
             <div class="seg" role="group" aria-label="Price scale">
-              <select aria-label="Price scale" value={scale} onchange={(e) => setScale(e.currentTarget.value as ChartScale)}>
+              <select aria-label="Price scale" title={keyTip("Price scale", keybinds.chart_scale)} value={scale} onchange={(e) => setScale(e.currentTarget.value as ChartScale)}>
                 <option value="linear">Lin</option>
                 <option value="log">Log</option>
                 <option value="percent">%</option>
                 <option value="indexed" title="Indexed to 100 at the first visible candle">100</option>
               </select>
             </div>
-          </div>
-        </div>
-        <div class="range-controls">
-          <div class="seg ranges" role="tablist" aria-label="Date range">
-            {#each RANGES as r (r.id)}
-              {@const on = !practice && (view === "chart" || view === "technicals" || view === "paper" || view === "backtest") && range === r.id}
-              <button role="tab" aria-selected={on} class:on disabled={!!practice} onclick={() => setRange(r.id)}>
-                {r.label}
+          {:else if id === "tools"}
+            <div class="seg" role="group" aria-label="Indicators and compare">
+              <button class="icon" aria-label="Indicators" aria-pressed={indicatorsPanel.open} title={keyTip("Indicators, studies, Pine scripts and templates", keybinds.indicators)} disabled={!!practice} onclick={() => openIndicators()}>
+                <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 20c2 0 2.5-1.5 3-4l1.6-8.5C12 5 13 4 15 4M7 11h7M14 13l6 6M20 13l-6 6" /></svg>
               </button>
-            {/each}
-          </div>
-          <IntervalPicker label="Candle interval" value={interval} recent={recentIntervals} disabled={!!practice} onchange={changeInterval} />
-          <div class="seg" role="group" aria-label="Panels and modes">
-            <button class="icon" aria-label="Indicators" aria-pressed={indicatorsPanel.open} title={keyTip("Indicators, studies, Pine scripts and templates", keybinds.indicators)} disabled={!!practice} onclick={() => openIndicators()}>
-            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 20c2 0 2.5-1.5 3-4l1.6-8.5C12 5 13 4 15 4M7 11h7M14 13l6 6M20 13l-6 6" /></svg>
-            </button>
-            <button class="icon" aria-label="Technicals" aria-pressed={view === "technicals"} class:on={view === "technicals"} title={`Technicals (${keyLabel(keybinds.technicals)})`} onclick={() => (view = view === "technicals" ? "chart" : "technicals")}>
-              <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 20h18M4 16l4-6 4 3 4-7 4 4" /></svg>
-            </button>
-            <button class="icon" aria-label="Analysts" aria-pressed={view === "analysts"} class:on={view === "analysts"} title={`Analysts (${keyLabel(keybinds.analysts)})`} disabled={!!replay} onclick={() => (view = view === "analysts" ? "chart" : "analysts")}>
-              <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="8" /><circle cx="12" cy="12" r="3.5" /><path d="M12 12l8-8" /></svg>
-            </button>
-            <button class="icon" aria-label="Earnings" aria-pressed={view === "earnings"} class:on={view === "earnings"} title={`Earnings (${keyLabel(keybinds.earnings)})`} disabled={!!replay} onclick={() => (view = view === "earnings" ? "chart" : "earnings")}>
-              <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9" /><path d="M15 9.5c0-1.4-1.3-2.5-3-2.5s-3 1-3 2.3c0 3 6 1.7 6 4.7 0 1.4-1.3 2.5-3 2.5s-3-1.1-3-2.5M12 5.5v13" /></svg>
-            </button>
-            <button class="icon" aria-label="Stats" aria-pressed={view === "stats"} class:on={view === "stats"} title="Stats and financials" disabled={!!replay} onclick={toggleStats}>
-              <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 20h16M7 16v-5M12 16V5M17 16V9" /></svg>
-            </button>
-            <button class="icon" aria-label="Paper" aria-pressed={view === "paper"} class:on={view === "paper"} title={`Simulated paper trading (${keyLabel(keybinds.paper)})`} disabled={!!practice} onclick={() => (view = view === "paper" ? "chart" : "paper")}>
-              <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 3h12v18l-3-2-3 2-3-2-3 2z" /><path d="M9 8h6M9 12h6M9 16h3" /></svg>
-            </button>
-            <button class="icon" aria-label="Strategy" aria-pressed={view === "backtest"} class:on={view === "backtest"} title={`Backtest a rule-based strategy (${keyLabel(keybinds.backtest)})`} disabled={!!replay} onclick={() => (view = view === "backtest" ? "chart" : "backtest")}>
-              <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 7l-5 5 5 5M16 7l5 5-5 5M14 4l-4 16" /></svg>
-            </button>
-            <button class="icon" aria-label="Options" aria-pressed={view === "options"} class:on={view === "options"} title={keyTip("Options", keybinds.options)} disabled={!!replay} onclick={toggleOptions}>
-              <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="5" width="18" height="14" rx="2" /><path d="M3 10h18M3 14.5h18M12 5v14" /></svg>
-            </button>
-            <button class="icon" aria-label="Ownership" aria-pressed={view === "ownership"} class:on={view === "ownership"} title="Ownership" disabled={!!replay} onclick={() => (view = view === "ownership" ? "chart" : "ownership")}>
-              <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="9" cy="8" r="3" /><path d="M3 20c0-3.3 2.7-6 6-6s6 2.7 6 6" /><circle cx="17" cy="9" r="2.5" /><path d="M16.5 14.2c2.6.5 4.5 2.9 4.5 5.8" /></svg>
-            </button>
-            <button class="icon" aria-label="Market" aria-pressed={view === "market"} class:on={view === "market"} title={keyTip("Market", keybinds.market)} disabled={!!replay} onclick={toggleMarket}>
-              <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9" /><path d="M3 12h18M12 3c3 3.2 3 14.8 0 18M12 3c-3 3.2-3 14.8 0 18" /></svg>
-            </button>
-            <button class="icon" aria-label="Events" aria-pressed={view === "events"} class:on={view === "events"} title={keyTip("Events", keybinds.events)} disabled={!!replay} onclick={toggleEvents}>
-              <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="5" width="18" height="16" rx="2" /><path d="M3 10h18M8 3v4M16 3v4" /></svg>
-            </button>
-            <button class="icon" aria-label="News" aria-pressed={view === "news"} class:on={view === "news"} title={keyTip("News", keybinds.news)} disabled={!!replay} onclick={toggleNews}>
-              <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 5h13v14H6a2 2 0 0 1-2-2z" /><path d="M17 9h3v8a2 2 0 0 1-2 2M8 9h5M8 13h5M8 17h3" /></svg>
-            </button>
-            {#if range === "1d"}
-              <button class="icon" class:on={chartExtended} aria-pressed={chartExtended} aria-label="Extended hours" title="Show pre-market and after-hours candles" disabled={!!practice} onclick={() => saveChartExtended(!chartExtended)}>
-                <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20 14.5A8 8 0 1 1 9.5 4a6.5 6.5 0 0 0 10.5 10.5z" /></svg>
+              <button class="icon" class:on={chartCompare || compare.symbols.length > 0} aria-label="Compare with other symbols" aria-pressed={chartCompare || compare.symbols.length > 0} title="Compare with other symbols" disabled={!!practice || !mainChart} onclick={() => (chartCompare = !chartCompare)}>
+                <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 17l5-6 4 3 8-9M3 21l6-4 5 2 6-5" /></svg>
               </button>
-            {/if}
-            <button
-              class="icon"
-              class:on={!!replay && !practice}
-              aria-pressed={!!replay && !practice}
-              aria-label="Replay"
-              title={practice ? "Exit practice first" : replay ? `Exit bar replay (${keyLabel(keybinds.chart_replay)} or Esc)` : canStartReplay ? `Bar replay (${keyLabel(keybinds.chart_replay)})` : "Bar replay needs more candles"}
-              disabled={!!practice || (!replay && !canStartReplay)}
-              onclick={toggleReplay}>
-              <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 12a8 8 0 1 0 2.3-5.6M4 4v4h4" /><path d="M10 9l5 3-5 3z" /></svg>
-            </button>
-            <button
-              class="icon"
-              class:on={!!practice || practiceOpen}
-              aria-pressed={!!practice || practiceOpen}
-              aria-label="Practice"
-              title={practice ? `Exit practice (${keyLabel(keybinds.practice)} or Esc)` : `Practice on a random historical setup (${keyLabel(keybinds.practice)})`}
-              onclick={togglePractice}>
-              <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M2 9l10-5 10 5-10 5z" /><path d="M6 11v5c3 2 9 2 12 0v-5M22 9v6" /></svg>
-            </button>
-          </div>
-          {#if view === "news" ? (newsScope === "symbol" ? newsLoading : feedLoading) : view === "market" ? marketLoading : view === "events" ? (eventsTab === "watchlist" ? watchCalLoading : eventsTab === "calendar" ? eventsLoading || watchCalLoading : eventsLoading) : view === "options" ? optionsLoading : loading || (view === "technicals" && analyzing)}<span
-              class="spin"
-              aria-label="Loading"
-            ></span>{/if}
-          <div class="seg" role="group" aria-label="Chart layout">
-            {#each [{ id: "single", label: "1", title: "One chart" }, { id: "side", label: "Side", title: "Two charts side by side" }, { id: "stacked", label: "Stack", title: "Two charts stacked" }] as l (l.id)}
-              {@const on = view === "chart" && (l.id === "single" ? !layout.split : layout.split && grid.grid === l.id)}
-              <button class:on aria-pressed={on} title={l.title} aria-label={l.title} disabled={!!practice} onclick={() => (l.id === "single" ? saveLayout({ split: false }) : chooseGrid(l.id))}>{l.label}</button>
-            {/each}
-            <select class="grid-pick" class:on={manyCharts} aria-label="Chart grid" title="Show three to eight charts" disabled={!!practice} value={manyCharts ? grid.grid : ""} onchange={(e) => { if (e.currentTarget.value) chooseGrid(e.currentTarget.value); }}>
-              <option value="" disabled>Grid</option>
-              {#each GRIDS.filter((g) => chartCount(g) > 2) as g (g.id)}
-                <option value={g.id} title={g.title}>{g.label}</option>
-              {/each}
-            </select>
-            <Layouts bind:this={layoutsView} capture={captureSetup} onapply={applySetup} disabled={!!practice} />
-            <button class="icon" title="Open {symbol} in a new window ({keyLabel(keybinds.new_window)})" aria-label="Open in new window" disabled={!!replay || pair} onclick={openWindow}>
-              <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M14 4h6v6M20 4l-8 8M18 14v4a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h4" /></svg>
-            </button>
-          </div>
-          {#if layout.split}
-            <div class="seg" role="group" aria-label="Chart sync">
-              <button class:on={layout.sync_range} aria-pressed={layout.sync_range} title="Pan and zoom the charts together" disabled={!!practice} onclick={() => saveLayout({ sync_range: !layout.sync_range })}>Sync</button>
+              {#if range === "1d"}
+                <button class="icon" class:on={chartExtended} aria-pressed={chartExtended} aria-label="Extended hours" title="Show pre-market and after-hours candles" disabled={!!practice} onclick={() => saveChartExtended(!chartExtended)}>
+                  <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20 14.5A8 8 0 1 1 9.5 4a6.5 6.5 0 0 0 10.5 10.5z" /></svg>
+                </button>
+              {/if}
+            </div>
+          {:else if id === "layout"}
+            <div class="bar-group">
+              <div class="seg" role="group" aria-label="Chart layout">
+                {#each [{ id: "single", label: "1", title: "One chart" }, { id: "side", label: "Side", title: "Two charts side by side" }, { id: "stacked", label: "Stack", title: "Two charts stacked" }] as l (l.id)}
+                  {@const on = view === "chart" && (l.id === "single" ? !layout.split : layout.split && grid.grid === l.id)}
+                  <button class:on aria-pressed={on} title={l.id === "single" ? l.title : keyTip(l.title, keybinds.chart_split)} aria-label={l.title} disabled={!!practice} onclick={() => (l.id === "single" ? saveLayout({ split: false }) : chooseGrid(l.id))}>{l.label}</button>
+                {/each}
+                <select class="grid-pick" class:on={manyCharts} aria-label="Chart grid" title="Show three to eight charts" disabled={!!practice} value={manyCharts ? grid.grid : ""} onchange={(e) => { if (e.currentTarget.value) chooseGrid(e.currentTarget.value); }}>
+                  <option value="" disabled>Grid</option>
+                  {#each GRIDS.filter((g) => chartCount(g) > 2) as g (g.id)}
+                    <option value={g.id} title={g.title}>{g.label}</option>
+                  {/each}
+                </select>
+                <Layouts bind:this={layoutsView} capture={captureSetup} onapply={applySetup} disabled={!!practice} />
+                <button class="icon" title="Open {symbol} in a new window ({keyLabel(keybinds.new_window)})" aria-label="Open in new window" disabled={!!replay || pair} onclick={openWindow}>
+                  <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M14 4h6v6M20 4l-8 8M18 14v4a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h4" /></svg>
+                </button>
+              </div>
+              {#if layout.split}
+                <div class="seg" role="group" aria-label="Chart sync">
+                  <button class:on={layout.sync_range} aria-pressed={layout.sync_range} title="Pan and zoom the charts together" disabled={!!practice} onclick={() => saveLayout({ sync_range: !layout.sync_range })}>Sync</button>
+                </div>
+              {/if}
             </div>
           {/if}
+        {/snippet}
+        <div class="toolbar">
+          <div class="nav">
+            <button title="{leftOn ? "Hide" : "Show"} stock overview ({keyLabel(keybinds.side_panel)})" aria-label="Stock overview" aria-pressed={leftOn} onclick={toggleLeft}>
+              <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="4" y="5" width="16" height="14" rx="2" /><path d="M10 5v14" /></svg>
+            </button>
+            <button title="Back (Alt+←)" aria-label="Back (Alt+←)" disabled={!history.back.length} onclick={() => navigate(goBack)}>
+              <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15 5l-7 7 7 7" /></svg>
+            </button>
+            <button title="Forward (Alt+→)" aria-label="Forward (Alt+→)" disabled={!history.forward.length} onclick={() => navigate(goForward)}>
+              <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 5l7 7-7 7" /></svg>
+            </button>
+            <button class="search-open" title="Search and commands ({keyLabel(keybinds.search)} or {navigator.platform.startsWith("Mac") ? "Cmd" : "Ctrl"}+K)" aria-label="Search and commands" aria-haspopup="dialog" disabled={!!practice} onclick={() => (searchOpen = true)}>
+              <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="6.5" /><path d="M16 16l4.5 4.5" /></svg>
+              <span>Search</span>
+              {#if keybinds.search}<kbd>{keyLabel(keybinds.search)}</kbd>{/if}
+            </button>
+            <span class="spin" style:visibility={(view === "news" ? (newsScope === "symbol" ? newsLoading : feedLoading) : view === "market" ? marketLoading : view === "events" ? (eventsTab === "watchlist" ? watchCalLoading : eventsTab === "calendar" ? eventsLoading || watchCalLoading : eventsLoading) : view === "options" ? optionsLoading : loading || (view === "technicals" && analyzing)) ? "visible" : "hidden"} aria-label="Loading"></span>
+          </div>
+          <div class="bar-fit" bind:this={barWrap}>
+            <div class="bar-items">
+              {#each BAR_ITEMS.slice(0, barFit) as id (id)}
+                <div class="bar-item" data-bar={id}>{@render barItem(id)}</div>
+              {/each}
+            </div>
+            {#if barFit < BAR_ITEMS.length}
+              <div class="more">
+                <button class="more-btn" class:on={moreOpen} aria-label="More chart controls" title="More chart controls" aria-haspopup="true" aria-expanded={moreOpen} onclick={() => (moreOpen = !moreOpen)}>
+                  <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="5" cy="12" r="1.2" /><circle cx="12" cy="12" r="1.2" /><circle cx="19" cy="12" r="1.2" /></svg>
+                </button>
+                <!-- svelte-ignore a11y_no_noninteractive_element_interactions -->
+                <div class="more-menu" role="group" aria-label="More chart controls" hidden={!moreOpen} onkeydown={(e) => { if (e.key === "Escape") { e.stopPropagation(); moreOpen = false; } }}>
+                  {#each BAR_ITEMS.slice(barFit) as id (id)}
+                    <div class="bar-item">{@render barItem(id)}</div>
+                  {/each}
+                </div>
+              </div>
+            {/if}
+          </div>
         </div>
-        {#if replay && replayBars.length}
-          <ReplayBar
-            practice={!!practice}
-            state={replay}
-            intraday={replayIntraday}
-            start={replayInput(replayBars[replay.start].t)}
-            min={replayInput(replayBars[Replay.MIN_CONTEXT].t)}
-            max={replayInput(replayBars[replayBars.length - 1].t)}
-            when={replayHeader?.when ?? ""}
-            note={replayNote}
-            onstart={restartReplay}
-            ontoggle={() => replayUpdate(Replay.toggle)}
-            onstep={() => replayUpdate(Replay.step)}
-            onback={() => replayUpdate(Replay.stepBack)}
-            onspeed={(speed) => replayUpdate((s) => Replay.setSpeed(s, speed))}
-            onexit={exitReplay}
-          />
-        {/if}
-        {#if practice || practiceOpen}
-          <PracticeView
-            setup={practiceSetup}
-            {groups}
-            count={practiceCount}
-            exercise={practice}
-            result={practiceResult}
-            summary={practiceSummary}
-            busy={practiceBusy}
-            error={practiceError}
-            notice={practiceNotice}
-            imports={practiceImports}
-            onimport={importPracticeBars}
-            currency={replayBase?.meta.currency ?? "USD"}
-            canDecide={practiceCanDecide}
-            canClose={practiceCanClose}
-            whenAt={(i) => (replayBars[i] ? replayWhen(replayBars[i].t) : "")}
-            mode={practiceMode}
-            onmode={(next) => (practiceMode = next)}
-            {quiz}
-            {quizGuess}
-            {quizScore}
-            {quizOutcome}
-            onanswer={answerQuiz}
-            onsetup={(next) => (practiceSetup = next)}
-            onstart={startPractice}
-            oncancel={cancelPractice}
-            ondecide={practiceDecide}
-            onclose={practiceClose}
-            onend={endPractice}
-            onnext={startPractice}
-            onchange={changePractice}
-            runs={practiceRuns}
-            saved={practiceRunId != null}
-            saving={practiceSaving}
-            onsave={savePracticeRun}
-            onopen={openPracticeRun}
-            ondelete={deletePracticeRun}
-            onannotate={annotatePracticeRun}
-          />
-        {/if}
             {#snippet panel()}
             {#if pair && view in PAIR_BLOCKED}
               <NotAvailable {symbol} what={`${PAIR_BLOCKED[view]} (spreads and ratios chart only)`} />
@@ -2903,13 +2900,9 @@
                 {now} onretry={() => newsScope === "symbol" ? loadNews() : loadFeed()} />
             {/if}
             {/snippet}
-        {#if !docked && DOCKABLE.has(view)}
-          {#key view}
-            <div class="pane" in:paneIn={view === "watchlist" ? { y: 16, speed: "slow" } : {}}>{@render panel()}</div>
-          {/key}
-        {:else}
           <div class="pane">
             <div class="dock">
+              <div class="chart-col" class:docked>
               <div class="charts" class:docked class:stacked={showSecond && grid.grid === "stacked"} class:grid={!!gridStyle} style={gridStyle}>
                 {#if mainChart}
                   <ChartView
@@ -2944,8 +2937,9 @@
                     onolder={() => void loadOlder()}
                     loadTo={replay ? undefined : gotoOlder}
                     loadingOlder={olderBusy}
-                    {dockOn}
-                    ondock={toggleDock}
+                    bind:compareOpen={chartCompare}
+                    bind:gotoOpen={chartGoto}
+                    barControls
                   />
                 {:else if chartError}
                   <div class="msg">
@@ -2985,6 +2979,20 @@
                   />
                 {/each}
               </div>
+              <div class="chart-foot">
+                <div class="seg ranges" role="tablist" aria-label="Date range" title={keyTip("Date range", keybinds.range)}>
+                  {#each RANGES as r (r.id)}
+                    {@const on = !practice && range === r.id}
+                    <button role="tab" aria-selected={on} class:on disabled={!!practice} onclick={() => setRange(r.id)}>
+                      {r.label}
+                    </button>
+                  {/each}
+                </div>
+                <button class="foot-btn" class:on={chartGoto} title="Go to date" aria-label="Go to date" aria-pressed={chartGoto} disabled={!mainChart} onclick={() => (chartGoto = !chartGoto)}>
+                  <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="5" width="18" height="16" rx="2" /><path d="M3 10h18M8 3v4M16 3v4" /></svg>
+                </button>
+              </div>
+              </div>
               {#if docked}
                 <!-- svelte-ignore a11y_no_noninteractive_tabindex, a11y_no_noninteractive_element_interactions -->
                 <div
@@ -3012,6 +3020,66 @@
                 </div>
               {/if}
             </div>
+            <div class="drawer">
+            {#if replay && replayBars.length}
+              <ReplayBar
+                practice={!!practice}
+                state={replay}
+                intraday={replayIntraday}
+                start={replayInput(replayBars[replay.start].t)}
+                min={replayInput(replayBars[Replay.MIN_CONTEXT].t)}
+                max={replayInput(replayBars[replayBars.length - 1].t)}
+                when={replayHeader?.when ?? ""}
+                note={replayNote}
+                onstart={restartReplay}
+                ontoggle={() => replayUpdate(Replay.toggle)}
+                onstep={() => replayUpdate(Replay.step)}
+                onback={() => replayUpdate(Replay.stepBack)}
+                onspeed={(speed) => replayUpdate((s) => Replay.setSpeed(s, speed))}
+                onexit={exitReplay}
+              />
+            {/if}
+            {#if practice || practiceOpen}
+              <PracticeView
+                setup={practiceSetup}
+                {groups}
+                count={practiceCount}
+                exercise={practice}
+                result={practiceResult}
+                summary={practiceSummary}
+                busy={practiceBusy}
+                error={practiceError}
+                notice={practiceNotice}
+                imports={practiceImports}
+                onimport={importPracticeBars}
+                currency={replayBase?.meta.currency ?? "USD"}
+                canDecide={practiceCanDecide}
+                canClose={practiceCanClose}
+                whenAt={(i) => (replayBars[i] ? replayWhen(replayBars[i].t) : "")}
+                mode={practiceMode}
+                onmode={(next) => (practiceMode = next)}
+                {quiz}
+                {quizGuess}
+                {quizScore}
+                {quizOutcome}
+                onanswer={answerQuiz}
+                onsetup={(next) => (practiceSetup = next)}
+                onstart={startPractice}
+                oncancel={cancelPractice}
+                ondecide={practiceDecide}
+                onclose={practiceClose}
+                onend={endPractice}
+                onnext={startPractice}
+                onchange={changePractice}
+                runs={practiceRuns}
+                saved={practiceRunId != null}
+                saving={practiceSaving}
+                onsave={savePracticeRun}
+                onopen={openPracticeRun}
+                ondelete={deletePracticeRun}
+                onannotate={annotatePracticeRun}
+              />
+            {/if}
             {#if view === "paper"}
               <div class="below">
               {#if paperAccount}
@@ -3044,9 +3112,30 @@
               <BacktestView report={backtestReport} candles={backtestCandles} busy={backtestBusy} error={backtestOut.error ?? backtestNote} ctx={pineContext} clock={mainChart ? clockFor(mainChart.meta) : undefined} currency={mainChart?.meta.currency ?? "USD"} when={chartWhen} symbol={mainChart?.meta.symbol ?? symbol} {watchlist} loadBars={backtestBarsFor} onrun={(run) => { backtestBars = null; backtestRun = run; }} />
               </div>
             {/if}
+            {#if alertsOpen}
+              <div class="drawer-alerts" role="region" aria-label="Alerts">
+                <header>
+                  <h2>Alerts</h2>
+                  <button class="close" aria-label="Close alerts" title={keyTip("Close alerts", keybinds.alerts)} onclick={() => (alertsOpen = false)}>×</button>
+                </header>
+                <Alerts {symbol} {quote} {alerts} blocked={pair ? `Price alerts need one real symbol; ${symbol} is a spread or ratio.` : null} onchange={(next) => (alerts = next)} onopen={(s) => { alertsOpen = false; openWatched(s); }} interval={chart?.interval ?? ""} drawings={drawings[symbol.toUpperCase()] ?? []} onnote={(id) => { alertsOpen = false; view = "chart"; void tick().then(() => chartView?.showNote(id)); }} />
+              </div>
+            {/if}
+            </div>
           </div>
-        {/if}
       </section>
+      {#if watchShown}
+        <aside class="watch-rail" aria-label="Watchlist" transition:sideIn>
+          <header>
+            <h2>Watchlist</h2>
+            <button class="close" aria-label="Hide watchlist" title={keyTip("Hide watchlist", keybinds.toggle_watchlist)} onclick={() => setWatchRail(false)}>
+              <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 5l7 7-7 7" /></svg>
+            </button>
+          </header>
+          <Watchlist bind:this={watchlistView} {refreshMode} symbols={watchlist} {groups} current={symbol} sort={watchlistSort} view={watchlistLayout} columns={watchlistColumns} {screens} {screenColumns} bind:tab={groupTab} onopen={(s) => { if (s !== symbol) void pickSymbol(s); }} onstar={toggleWatched} ongroups={saveGroups} onsort={saveSort} onview={saveWatchlistLayout} oncolumns={saveWatchlistColumns} onsavescreen={saveScreen} ondeletescreen={deleteScreen} onscreencolumns={saveScreenColumns} />
+        </aside>
+      {/if}
+      <PanelRail groups={railGroups} onpick={(id) => RAIL_PICK[id]()} />
     </main>
     <Footer
       {quote}
@@ -3058,27 +3147,10 @@
       {delayText}
       settingsOn={settingsOpen}
       onsettings={() => (settingsOpen = !settingsOpen)}
-      watchlistOn={view === "watchlist"}
-      onwatchlist={() => {
-        if (!replay) view = view === "watchlist" ? "chart" : "watchlist";
-      }}
       {refreshing}
       {refreshStatus}
       onrefresh={refresh}
     />
-    {#if alertsOpen}
-      <!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_static_element_interactions -->
-      <div class="backdrop" onclick={() => (alertsOpen = false)} transition:backdrop>
-        <!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_static_element_interactions -->
-        <div class="alerts-panel" role="dialog" tabindex="-1" aria-modal="true" aria-label="Alerts" onclick={(e) => e.stopPropagation()} transition:dialog>
-          <header>
-            <h2>Alerts</h2>
-            <button class="close" aria-label="Close" onclick={() => (alertsOpen = false)}>×</button>
-          </header>
-          <Alerts {symbol} {quote} {alerts} blocked={pair ? `Price alerts need one real symbol; ${symbol} is a spread or ratio.` : null} onchange={(next) => (alerts = next)} onopen={(s) => { alertsOpen = false; openWatched(s); }} interval={chart?.interval ?? ""} drawings={drawings[symbol.toUpperCase()] ?? []} onnote={(id) => { alertsOpen = false; view = "chart"; void tick().then(() => chartView?.showNote(id)); }} />
-        </div>
-      </div>
-    {/if}
     {#if settingsOpen}
       <Settings bind:custom bind:theme bind:textSize bind:palette bind:refreshMode extended={chartExtended} shade={shadeSessions} timeZone={chartTimeZone} onextended={saveChartExtended} onshade={saveShadeSessions} ontimezone={saveChartTimeZone} bind:hotkey bind:error={hotkeyError} {defaultHotkey} bind:keybinds bind:dots {indicators} onindicators={saveIndicators} jump={settingsJump} ontour={() => { settingsOpen = false; settingsJump = null; tourOpen = true; }} onclose={() => { settingsOpen = false; settingsJump = null; }} />
     {/if}
@@ -3101,7 +3173,9 @@
 <style>
   .app.zen .left-wrap,
   .app.zen .toolbar,
-  .app.zen .range-controls,
+  .app.zen .chart-foot,
+  .app.zen .watch-rail,
+  .app.zen :global(.rail),
   .app.zen > :global(footer) {
     display: none;
   }
@@ -3153,7 +3227,52 @@
   .charts.docked {
     overflow: hidden;
   }
-  .below {
+  .chart-col {
+    flex: 1;
+    min-width: 0;
+    min-height: 0;
+    display: flex;
+    flex-direction: column;
+  }
+  .chart-foot {
+    flex: none;
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    margin-top: 6px;
+  }
+  .foot-btn {
+    width: 26px;
+    height: 26px;
+    padding: 5px;
+    border: 0;
+    border-radius: 6px;
+    background: none;
+    color: var(--muted);
+    cursor: pointer;
+  }
+  .foot-btn:hover:not(:disabled),
+  .foot-btn.on {
+    background: var(--surface);
+    color: var(--text);
+  }
+  .foot-btn:disabled {
+    opacity: 0.4;
+    cursor: default;
+  }
+  .foot-btn svg,
+  .more-btn svg,
+  .watch-rail .close svg {
+    width: 100%;
+    height: 100%;
+    fill: none;
+    stroke: currentColor;
+    stroke-width: 2;
+    stroke-linecap: round;
+    stroke-linejoin: round;
+  }
+  .below,
+  .drawer {
     display: contents;
   }
   .dock-grip {
@@ -3164,35 +3283,28 @@
     cursor: col-resize;
     touch-action: none;
   }
-  .backdrop {
-    position: fixed;
-    inset: 0;
-    z-index: 10;
-    display: grid;
-    place-items: center;
-    background: rgba(0, 0, 0, 0.35);
-  }
-  .alerts-panel {
-    width: min(600px, calc(100% - 32px));
-    height: min(480px, calc(100% - 32px));
+  .drawer-alerts {
+    flex: 0 1 auto;
+    max-height: 56%;
+    min-height: 160px;
     display: flex;
     flex-direction: column;
-    overflow: hidden;
-    padding: 14px 16px 16px;
-    border-radius: 10px;
-    background: var(--bg);
-    box-shadow: var(--shadow);
+    border-top: 1px solid var(--faint);
+    padding-top: 8px;
   }
-  .alerts-panel header {
+  .drawer-alerts header,
+  .watch-rail header {
     display: flex;
     align-items: center;
     justify-content: space-between;
   }
-  .alerts-panel h2 {
+  .drawer-alerts h2,
+  .watch-rail h2 {
     margin: 0;
-    font-size: 15px;
+    font-size: 13px;
   }
-  .alerts-panel .close {
+  .drawer-alerts .close,
+  .watch-rail .close {
     border: 0;
     background: none;
     font-size: 18px;
@@ -3200,8 +3312,31 @@
     color: var(--muted);
     cursor: pointer;
   }
-  .alerts-panel .close:hover {
+  .drawer-alerts .close:hover,
+  .watch-rail .close:hover {
     color: var(--text);
+  }
+  .watch-rail {
+    flex: none;
+    width: 250px;
+    min-height: 0;
+    display: flex;
+    flex-direction: column;
+    padding: 12px 10px 6px;
+    border-left: 1px solid var(--faint);
+    overflow: hidden;
+  }
+  .watch-rail .close {
+    width: 22px;
+    height: 22px;
+    padding: 4px;
+  }
+  aside.watch-rail :global(.grid) {
+    grid-template-columns: minmax(0, 1fr);
+    grid-auto-rows: 64px;
+  }
+  aside.watch-rail :global(.sort) {
+    flex-wrap: wrap;
   }
   .stats-scroll {
     flex: 1;
@@ -3246,7 +3381,7 @@
     overflow: hidden;
   }
   @media (max-width: 860px) {
-    .charts.docked,
+    .chart-col.docked,
     .dock-grip {
       display: none;
     }
@@ -3258,15 +3393,63 @@
   }
   .toolbar {
     display: flex;
-    flex-wrap: wrap;
     align-items: center;
-    justify-content: space-between;
-    gap: 6px 12px;
+    gap: 12px;
+    margin-bottom: 8px;
   }
-  .views {
+  .bar-fit {
+    flex: 1;
+    min-width: 0;
     display: flex;
-    flex-wrap: wrap;
+    align-items: center;
     gap: 6px;
+  }
+  .bar-items,
+  .bar-group {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    min-width: 0;
+  }
+  .bar-item {
+    flex: none;
+    display: flex;
+  }
+  .more {
+    position: relative;
+    flex: none;
+  }
+  .more-btn {
+    width: 24px;
+    height: 24px;
+    padding: 3px;
+    border: 1px solid var(--faint);
+    border-radius: 6px;
+    background: var(--surface);
+    color: var(--muted);
+    cursor: pointer;
+  }
+  .more-btn:hover,
+  .more-btn.on {
+    color: var(--text);
+  }
+  .more-menu {
+    position: absolute;
+    top: calc(100% + 6px);
+    right: 0;
+    z-index: 30;
+    display: flex;
+    flex-direction: column;
+    align-items: flex-end;
+    gap: 6px;
+    padding: 8px;
+    background: var(--surface);
+    border: 1px solid var(--faint);
+    border-radius: 8px;
+    box-shadow: 0 6px 20px rgba(0, 0, 0, 0.2);
+  }
+  .more-menu[hidden] {
+    display: none;
   }
   .nav {
     display: flex;
@@ -3392,13 +3575,6 @@
   .grid-pick.on {
     background: var(--bg);
     color: var(--text);
-  }
-  .range-controls {
-    display: flex;
-    align-items: center;
-    gap: 6px;
-    flex-wrap: wrap;
-    margin: 10px 0 4px;
   }
   .ranges button {
     padding: 3px 8px;
