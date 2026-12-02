@@ -20,7 +20,7 @@
   import { rr } from "./lib/rrStore.svelte";
   import { legendText, orSignals, valueArea, volumeProfile } from "./lib/indicators";
   import { columnPen, columns, type Sink } from "./lib/decimate";
-  import { LEFT_SCALES, mergeUp, movePane, paneName, paneRects, unmerge, visibleGroups, withPanes, type PaneId, type Slot } from "./lib/panes";
+  import { LEFT_SCALES, mergeUp, movePane, paneName, paneRects, resizePanes, unmerge, visibleGroups, withPanes, type PaneId, type PaneSizes, type Slot } from "./lib/panes";
   import { panes, setPanes } from "./lib/paneStore.svelte";
   import { untrack } from "svelte";
   import { COMPARE_COLORS, alignCloses, compareDue, rebase, refreshCompare } from "./lib/compare";
@@ -46,11 +46,15 @@
   import ColorPicker from "./ColorPicker.svelte";
   import { MAIN_PRESETS } from "./lib/display";
   import { NOTE_MAX, noteBar, noteTitle, snapNoteTime } from "./lib/notes";
-  import { center, firstAtOrAfter, follow, full, isFull, MAX_FUTURE, pan, reveal, visible, zoom, type View } from "./lib/viewport";
+  import { atLatest, center, firstAtOrAfter, follow, full, isFull, latest, MAX_FUTURE, pan, reveal, visible, zoom, type View } from "./lib/viewport";
   import { barAt, viewWindow, windowView, type TimeWindow } from "./lib/chartsync";
   import { saveBlob } from "./lib/download";
   import { fundamentalSeries, type Fundamental } from "./lib/fundamentals";
   import { priceActions, roundPrice, type PriceAction } from "./lib/priceMenu";
+  import { adjustCandles, canAdjust } from "./lib/adjust";
+  import { dividendHistory, wantDividends } from "./lib/dividendStore.svelte";
+  import { activeStudies, studyShown } from "./lib/studyVisibility";
+  import { intervalLabel } from "./lib/types";
 
   let {
     chart,
@@ -144,7 +148,10 @@
     return () => clearInterval(tick);
   });
 
-  const candles = $derived(displayCandles(chart?.candles ?? [], mode, typeSettings));
+  const intervalCls = $derived(intervalClass(chart?.interval ?? ""));
+  const adjusted = $derived(prefs.adjusted && !!chart && canAdjust(chart.source, chart.meta.symbol));
+  $effect(() => { if (adjusted && chart) wantDividends(chart.meta.symbol); });
+  const candles = $derived(displayCandles(adjusted && chart ? adjustCandles(chart.candles, [...chart.dividends, ...(dividendHistory[chart.meta.symbol] ?? [])]) : (chart?.candles ?? []), mode, typeSettings));
   const ohlc = $derived(isOhlc(mode));
   const isDay = $derived(chart?.range === "1d");
   const prevClose = $derived(isDay ? (chart?.meta.prev_close ?? null) : null);
@@ -156,13 +163,13 @@
   // Analysis overlays: only when there is an analysis and a toggle set.
   const show = $derived(analysis && overlays ? overlays : null);
   const frame = $derived(chart ? { clock: { timezone: chart.meta.timezone, gmtoffset: chart.meta.gmtoffset }, periods: chart.meta.periods, extended: chart.extended } : undefined);
-  const computed = $derived.by(() => instanceOutputs(studyInstances(studies, ss), candles, chart?.interval, frame, compareAligned.map((x) => x.aligned)).map((x) => ({ ...x, htf: !x.parent && !!studyTimeframe(x.inst.tf, chart?.interval) })));
+  const computed = $derived.by(() => instanceOutputs(studyInstances(active, ss).filter((x) => studyShown(x.key, ss, intervalCls)), candles, chart?.interval, frame, compareAligned.map((x) => x.aligned)).map((x) => ({ ...x, htf: !x.parent && !!studyTimeframe(x.inst.tf, chart?.interval) })));
   const byKey = $derived(new Map(computed.filter((x) => !x.parent && PANE_STUDIES.includes(x.inst.study)).map((x) => [x.inst.key, x])));
   const overlayStudies = $derived(computed.filter((x) => !PANE_STUDIES.includes(x.parent?.study ?? x.inst.study)));
   const pineOuts = $derived.by(() => {
     if (!candles.length) return [];
     const ctx = { symbol: chart?.meta.symbol, interval: chart?.interval, timezone: chart?.meta.timezone };
-    return pineScripts.list.filter((s) => s.on).flatMap((s) => {
+    return pineScripts.list.filter((s) => s.on && studyShown(`pine:${s.id}`, ss, intervalCls)).flatMap((s) => {
       try { return [{ id: s.id, pane: paneOf(s.id) as PaneId, name: s.name, styles: s.styles, out: runIndicator(candles, s.source, s.inputs, ctx) }]; } catch { return []; }
     });
   });
@@ -171,10 +178,11 @@
   const studyLegend = (inst: StudyInstance) => `${SETTING_LABELS[inst.study]} ${paramText(inst)}${inst.tf !== "chart" && studyTimeframe(inst.tf, chart?.interval) ? ` ${inst.tf}` : ""}`;
   const TINTS = ["--ma-1", "--ma-2", "--accent", "--rsi"];
   const tint = (inst: StudyInstance, base: number) => TINTS[(base + Math.max(0, Number(inst.key.split("-")[1] ?? 1) - 1)) % TINTS.length];
-  const onBalance = $derived(studies.obv ? obv(candles) : null);
-  const pivotLevels = $derived(studies.pivots && chart ? pivots(candles, pivotPeriod(chart.interval, chart.meta.gmtoffset ?? 0), ss.pivotType) : null);
+  const active = $derived(activeStudies(studies, ss, intervalCls));
+  const onBalance = $derived(active.obv ? obv(candles) : null);
+  const pivotLevels = $derived(active.pivots && chart ? pivots(candles, pivotPeriod(chart.interval, chart.meta.gmtoffset ?? 0), ss.pivotType) : null);
   const sessionKeys = $derived.by(() => {
-    if (!studies.svp || !chart) return null;
+    if (!active.svp || !chart) return null;
     const period = pivotPeriod(chart.interval, chart.meta.gmtoffset ?? 0);
     return candles.map((c) => period(c.t));
   });
@@ -232,7 +240,7 @@
   let seasonPending = "";
   $effect(() => {
     const sym = chart?.meta.symbol;
-    if (!studies.seasonality || !sym) return;
+    if (!active.seasonality || !sym) return;
     untrack(() => {
       if (seasonData?.symbol === sym || seasonPending === sym) return;
       seasonPending = sym;
@@ -241,9 +249,9 @@
         .then((cs) => { if (seasonPending === sym) seasonData = { symbol: sym, candles: cs }; });
     });
   });
-  const fund = $derived(studies.revenue || studies.eps || studies.pe ? fundamentalSeries(candles, fundamentals) : null);
-  const fundIn = (id: PaneId) => (fund && (id === "revenue" || id === "eps" || id === "pe") && studies[id] && fund[id].some((x) => x != null) ? fund[id] : null);
-  const seasonStats = $derived(studies.seasonality && seasonData && chart && seasonData.symbol === chart.meta.symbol ? seasonality(seasonData.candles, chart.meta.gmtoffset ?? 0) : null);
+  const fund = $derived(active.revenue || active.eps || active.pe ? fundamentalSeries(candles, fundamentals) : null);
+  const fundIn = (id: PaneId) => (fund && (id === "revenue" || id === "eps" || id === "pe") && active[id] && fund[id].some((x) => x != null) ? fund[id] : null);
+  const seasonStats = $derived(active.seasonality && seasonData && chart && seasonData.symbol === chart.meta.symbol ? seasonality(seasonData.candles, chart.meta.gmtoffset ?? 0) : null);
   let gotoOpen = $state(false);
 
   function dateOffset() {
@@ -443,7 +451,7 @@
     const n = candles.length;
     const plotW = Math.max(1, width - PAD.l - PAD.r);
     const plotH = Math.max(1, height - PAD.t - PAD.b);
-    const lay = paneRects(plotH, shownPanes, maxPane);
+    const lay = paneRects(plotH, shownPanes, maxPane, panes.heights);
     const { priceH, volH } = lay;
     const volTop = PAD.t + lay.volTop;
     const [i0, i1] = visible(view, n);
@@ -517,6 +525,7 @@
       hidePrice: lay.hidePrice,
       overlays: lay.overlays,
       slots: lay.slots.map((r) => ({ ...r, top: PAD.t + r.top })),
+      sizes: lay.sizes,
       x: (i: number) => PAD.l + step * (i - start + 0.5),
       y: (v: number) => PAD.t + toY(v, lo, hi, activeScale, prefs.invert_scale) * priceH,
       price: (y: number) => fromY((y - PAD.t) / priceH, lo, hi, activeScale, prefs.invert_scale),
@@ -545,6 +554,22 @@
     const g = geo;
     const bottom = height - PAD.b;
     ctx.font = `11px ${v("--font")}`;
+
+    if (prefs.watermark && chart && !g.hidePrice) {
+      ctx.save();
+      ctx.globalAlpha = 0.08;
+      ctx.fillStyle = v("--text");
+      ctx.textAlign = "center";
+      ctx.textBaseline = "middle";
+      const size = Math.max(18, Math.min(96, g.plotW / 8, g.priceH / 3));
+      const cx = PAD.l + g.plotW / 2;
+      const cy = PAD.t + g.priceH / 2;
+      ctx.font = `600 ${size}px ${v("--font")}`;
+      ctx.fillText(chart.meta.symbol, cx, cy - size * 0.2);
+      ctx.font = `${Math.round(size * 0.4)}px ${v("--font")}`;
+      ctx.fillText(intervalLabel(chart.interval), cx, cy + size * 0.55);
+      ctx.restore();
+    }
 
     if (highlight) {
       const i = indexOf.get(highlight.from);
@@ -597,12 +622,14 @@
     for (const t of scaleTicks(g.lo, g.hi, g.scale, g.base, 4)) {
       const y = Math.round(g.y(t)) + 0.5;
       if (y < PAD.t || y > g.volTop) continue;
-      ctx.strokeStyle = v("--grid");
-      ctx.lineWidth = 1;
-      ctx.beginPath();
-      ctx.moveTo(PAD.l, y);
-      ctx.lineTo(width - PAD.r, y);
-      ctx.stroke();
+      if (prefs.grid) {
+        ctx.strokeStyle = v("--grid");
+        ctx.lineWidth = 1;
+        ctx.beginPath();
+        ctx.moveTo(PAD.l, y);
+        ctx.lineTo(width - PAD.r, y);
+        ctx.stroke();
+      }
       ctx.fillStyle = v("--muted");
       ctx.fillText(g.label(t), width - PAD.r + 8, y);
       if (panes.left !== "off") {
@@ -623,6 +650,14 @@
       for (let i = off + Math.ceil((g.i0 - off) / every) * every; i <= g.j1; i += every) {
         const x = g.x(i);
         if (x < PAD.l || x > width - PAD.r || axisTimes[i] == null) continue;
+        if (prefs.grid) {
+          ctx.strokeStyle = v("--grid");
+          ctx.lineWidth = 1;
+          ctx.beginPath();
+          ctx.moveTo(Math.round(x) + 0.5, PAD.t);
+          ctx.lineTo(Math.round(x) + 0.5, bottom);
+          ctx.stroke();
+        }
         ctx.fillText(axisTime(axisTimes[i], displayOffset(axisTimes[i], zone, clock, chart.interval), labels, chart.interval), x, height - 6);
       }
     }
@@ -2001,6 +2036,39 @@
     if (next !== layout) setPanes(next);
   }
 
+  let paneDrag: { y: number; border: number; sizes: PaneSizes; heights: Record<string, number> } | null = null;
+
+  function borderDown(e: PointerEvent, border: number) {
+    e.stopPropagation();
+    if (!geo.sizes || e.button !== 0) return;
+    (e.currentTarget as HTMLElement).setPointerCapture(e.pointerId);
+    paneDrag = { y: e.clientY, border, sizes: geo.sizes, heights: panes.heights ?? {} };
+  }
+
+  function borderMove(e: PointerEvent) {
+    e.stopPropagation();
+    if (paneDrag) setPanes({ ...layout, heights: resizePanes(paneDrag.heights, paneDrag.sizes, paneDrag.border, e.clientY - paneDrag.y) });
+  }
+
+  function borderUp(e: PointerEvent) {
+    e.stopPropagation();
+    paneDrag = null;
+  }
+
+  function borderKey(e: KeyboardEvent, border: number) {
+    if ((e.key !== "ArrowUp" && e.key !== "ArrowDown") || !geo.sizes) return;
+    e.preventDefault();
+    e.stopPropagation();
+    setPanes({ ...layout, heights: resizePanes(panes.heights ?? {}, geo.sizes, border, (e.shiftKey ? 40 : 10) * (e.key === "ArrowUp" ? -1 : 1)) });
+  }
+
+  function jumpLatest() {
+    hover = null;
+    view = latest(view, geo.n);
+    emitWindow();
+    wrap?.focus();
+  }
+
   function cycleLeft() {
     layoutPanes({ ...layout, left: LEFT_SCALES[(LEFT_SCALES.indexOf(panes.left) + 1) % LEFT_SCALES.length] });
   }
@@ -2014,7 +2082,7 @@
 
   $effect(() => {
     // Redraw when any of these change.
-    void [rr.reward, computed, pineOuts, onBalance, fund, pivotLevels, sessionKeys, redrawKey, list, preview, selected, tool, groupIds, marquee, groupMoved, erasing, hideDrawings, orderLines, orderDrag, candles, mode, width, height, hover, linkedIndex, geo, sessions, shadeSessions, zone, prefs.session_breaks, prefs.hilo_labels, analysis, show && { ...show }, earningsAt, ratingsAt, newsAt, dividendsAt, splitsAt, fillMarks, highlight];
+    void [rr.reward, computed, pineOuts, onBalance, fund, pivotLevels, sessionKeys, redrawKey, list, preview, selected, tool, groupIds, marquee, groupMoved, erasing, hideDrawings, orderLines, orderDrag, candles, mode, width, height, hover, linkedIndex, geo, sessions, shadeSessions, zone, prefs.session_breaks, prefs.hilo_labels, prefs.grid, prefs.watermark, analysis, show && { ...show }, earningsAt, ratingsAt, newsAt, dividendsAt, splitsAt, fillMarks, highlight];
     draw();
   });
 
@@ -2238,7 +2306,6 @@
   const selectedDrawing = $derived(selected == null ? null : (list.find((d) => d.id === selected) ?? null));
   const groupIds = $derived(selected != null && group.includes(selected) ? group.filter((id) => list.some((d) => d.id === id)) : []);
   const isSelected = (id: number) => id === selected || groupIds.includes(id);
-  const intervalCls = $derived(intervalClass(chart?.interval ?? ""));
   const times = $derived(candles.map((c) => c.t));
   const axisTimes = $derived([...times, ...futureTimes(times, chart?.interval ?? "", clock, MAX_FUTURE)]);
   const noteMarks = $derived(hideDrawings ? [] : list.flatMap((d) => {
@@ -3106,6 +3173,7 @@
     else if (e.key === "+" || e.key === "=") view = zoom(view, geo.n, 1 / 1.25, anchor);
     else if (e.key === "-") view = zoom(view, geo.n, 1.25, anchor);
     else if (e.key === "0") resetView();
+    else if (e.key === "End") { hover = null; view = latest(view, geo.n); }
     else return;
     if (hover != null) {
       view = reveal(view, geo.n, hover);
@@ -3325,6 +3393,17 @@
         </button>
       </div>
     {/each}
+  {/if}
+  {#if candles.length && geo.sizes}
+    {#each geo.slots as s, k (s.ids.join())}
+      {@const name = s.ids.map((x) => paneName(x)).join(" + ")}
+      <div class="pane-border" role="separator" tabindex="0" aria-orientation="horizontal" aria-label="Resize {name} pane" aria-valuenow={Math.round(geo.sizes.sizes[k + 1])} title="Drag to resize {name}; arrow keys nudge it, double-click resets all pane heights" style:top="{s.top - 3}px" style:left="{PAD.l}px" style:right="{PAD.r}px" onpointerdown={(e) => borderDown(e, k + 1)} onpointermove={borderMove} onpointerup={borderUp} onpointercancel={borderUp} onkeydown={(e) => borderKey(e, k + 1)} ondblclick={(e) => { e.stopPropagation(); setPanes({ ...layout, heights: undefined }); }}></div>
+    {/each}
+  {/if}
+  {#if candles.length && !atLatest(view, candles.length)}
+    <button class="jump-latest" title="Jump to latest bar (End)" aria-label="Jump to latest bar" style:right="{PAD.r + 6}px" style:bottom="{PAD.b + 6}px" onpointerdown={(e) => e.stopPropagation()} onclick={jumpLatest}>
+      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l6 6-6 6M13 6l6 6-6 6" /></svg>
+    </button>
   {/if}
   {#if loadingOlder}
     <div class="older-note" role="status">Loading older candles…</div>
@@ -3700,6 +3779,40 @@
   .pane-tools:focus-within,
   .pane-tools.maxed {
     opacity: 1;
+  }
+  .pane-border {
+    position: absolute;
+    height: 6px;
+    z-index: 1;
+    cursor: row-resize;
+  }
+  .pane-border:hover,
+  .pane-border:focus-visible {
+    background: color-mix(in srgb, var(--accent) 35%, transparent);
+    outline: none;
+  }
+  .jump-latest {
+    position: absolute;
+    z-index: 1;
+    width: 24px;
+    height: 24px;
+    padding: 4px;
+    border: 1px solid var(--faint);
+    border-radius: 6px;
+    background: var(--bg);
+    color: var(--muted);
+    cursor: pointer;
+  }
+  .jump-latest:hover {
+    color: var(--text);
+    background: var(--surface);
+  }
+  .jump-latest svg {
+    width: 100%;
+    height: 100%;
+    fill: none;
+    stroke: currentColor;
+    stroke-width: 2;
   }
   .pane-tools button {
     width: 18px;
