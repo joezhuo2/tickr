@@ -96,6 +96,7 @@
   import * as Quiz from "./lib/quiz";
   import PaperView from "./Paper.svelte";
   import * as Paper from "./lib/paper";
+  import { brokerAvailable } from "./lib/broker";
   import BacktestView from "./Backtest.svelte";
   import { clockFor } from "./lib/strategy";
   import * as Backtest from "./lib/backtest";
@@ -275,6 +276,7 @@
   let paperError = $state<string | null>(null);
   let paperNotice = $state<string | null>(null);
   let paperBook = $state.raw<Paper.Book | null>(null);
+  let paperAlpaca = $state(false);
   let navigating = false;
   let picking = 0;
   let now = $state(Date.now() / 1000);
@@ -373,6 +375,7 @@
     mode = init.chart_mode;
     refreshMode = init.refresh_mode ?? "balanced";
     chartAlerts.background = init.background_chart_alerts ?? false;
+    paperAlpaca = init.paper_alpaca ?? false;
     stream.ms = init.stream_ms ?? 250;
     scale = init.chart_scale;
     chartExtended = init.chart_extended_hours ?? true;
@@ -429,6 +432,7 @@
     textSize = init.text_size;
     palette = init.palette;
     chartAlerts.background = init.background_chart_alerts ?? false;
+    paperAlpaca = init.paper_alpaca ?? false;
     stream.ms = init.stream_ms ?? 250;
     watchlist = keep(watchlist, init.watchlist ?? []);
     groups = keep(groups, init.groups ?? []);
@@ -2878,6 +2882,9 @@
                   oncancel={paperCancel}
                   oncosts={paperCosts}
                   onreset={paperReset}
+                  brokerAvailable={brokerAvailable(dataProvider.has_keys, !!replay, !!practice)}
+                  brokerOn={paperAlpaca}
+                  onbroker={(on) => { paperAlpaca = on; invoke("set_paper_alpaca", { enabled: on }).catch(console.warn); }}
                 />
               {:else}
                 <div class="msg">{paperError ?? "Loading the simulated account…"}</div>
