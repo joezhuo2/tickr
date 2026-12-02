@@ -3175,7 +3175,7 @@
                 onannotate={annotatePracticeRun}
               />
             {/if}
-            {#if view === "paper"}
+            {#if !alertsOpen && view === "paper"}
               <div class="below">
               {#if paperAccount}
                 <PaperView
@@ -3203,7 +3203,7 @@
                 <div class="msg">{paperError ?? "Loading the simulated account…"}</div>
               {/if}
               </div>
-            {:else if view === "backtest"}
+            {:else if !alertsOpen && view === "backtest"}
               <div class="below">
               <BacktestView report={backtestReport} candles={backtestCandles} busy={backtestBusy} error={backtestOut.error ?? backtestNote} ctx={pineContext} clock={mainChart ? clockFor(mainChart.meta) : undefined} currency={mainChart?.meta.currency ?? "USD"} when={chartWhen} symbol={mainChart?.meta.symbol ?? symbol} {watchlist} loadBars={backtestBarsFor} onrun={(run) => { backtestBars = null; backtestRun = run; }} />
               </div>
