@@ -8,6 +8,7 @@
   import { addInstance, chainTargets, changeSettings, removeInstance, setSource, setStudies, studies, studySettings, toggleStudy } from "./lib/studyStore.svelte";
   import { MAX_EXTRAS, NO_TIMEFRAME, PIVOT_TYPES, SETTING_FIELDS, SETTING_LABELS, STUDY_TIMEFRAMES, type PivotType, type SettingGroup } from "./lib/studySettings";
   import { applyTemplate, captureTemplate } from "./lib/templates";
+  import { AUTO_NOTES } from "./lib/chartContext";
   import type { IndicatorConfig, IndicatorPreset, Overlays } from "./lib/types";
 
   let {
@@ -223,6 +224,8 @@
           {:else if id === "svp"}
             <label>Value area % <input type="number" min="50" max="95" step="1" value={studySettings.vpArea} onchange={(e) => changeSettings((s) => (s.vpArea = e.currentTarget.valueAsNumber))} /></label>
             <label><input type="checkbox" checked={studySettings.showPoc} onchange={(e) => changeSettings((s) => (s.showPoc = e.currentTarget.checked))} /> Show POC and value area</label>
+          {:else if AUTO_NOTES[id]}
+            <p class="muted">{AUTO_NOTES[id]}</p>
           {:else}
             <p class="muted">No settings.</p>
           {/if}
