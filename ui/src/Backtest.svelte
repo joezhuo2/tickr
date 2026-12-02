@@ -20,6 +20,7 @@
   import WalkForward from "./backtest/WalkForward.svelte";
   import MoreMetrics from "./backtest/MoreMetrics.svelte";
   import MonteCarlo from "./backtest/MonteCarlo.svelte";
+  import AiOptimizer from "./backtest/AiOptimizer.svelte";
   import Futures from "./backtest/Futures.svelte";
   import { futuresRules, readSetup, setupError } from "./lib/futures";
   import { parseStrategy, strategyPrompt, type AiStrategy } from "./lib/aiAssist";
@@ -449,13 +450,13 @@ if ta.crossunder(fast, slow)
     else (sortKey = key), (sortDesc = true);
   }
 
-  function applyRow(row: SweepRow) {
-    if (!swept) return;
+  function applyRow(row: SweepRow, axes = swept?.params) {
+    if (!axes) return;
     if (pine) {
-      inputs = tunedInputs(row);
+      inputs = tunedInputs(row, axes);
       return commit(current());
     }
-    const next = swept.params.reduce((acc, p, i) => withFilterParam(acc.rules, acc.filters, p.id, row.values[i]), { rules: current(), filters });
+    const next = axes.reduce((acc, p, i) => withFilterParam(acc.rules, acc.filters, p.id, row.values[i]), { rules: current(), filters });
     const rules = next.rules;
     filters = next.filters;
     entry = rules.entry;
@@ -466,8 +467,8 @@ if ta.crossunder(fast, slow)
     commit(rules);
   }
 
-  function tunedInputs(row: SweepRow): PineInputs {
-    return { ...inputs, ...Object.fromEntries((swept?.params ?? []).map((p, i) => [p.id, axisValue(p, row.values[i])])) };
+  function tunedInputs(row: SweepRow, axes = swept?.params ?? []): PineInputs {
+    return { ...inputs, ...Object.fromEntries(axes.map((p, i) => [p.id, axisValue(p, row.values[i])])) };
   }
 
   function tunedRules(row: SweepRow): Rules {
@@ -694,6 +695,10 @@ if ta.crossunder(fast, slow)
       {:else}
         <p class="muted">{pine ? "The script has no numeric, true/false or options input to sweep." : "The rules contain no numbers to sweep."}</p>
       {/if}
+    </section>
+    <section aria-label="AI optimizer">
+      <h3>AI optimizer</h3>
+      <AiOptimizer {params} {runner} {candles} metrics={METRICS} {show} onapply={applyRow} />
     </section>
     <section aria-label="Backtest trades">
       <h3>Trades {#if report.trades.length}<button type="button" class="link" onclick={exportTrades}>Export CSV</button>{/if}</h3>
