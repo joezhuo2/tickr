@@ -4,10 +4,10 @@
 
 <script lang="ts">
   import { alignTimes, axisTime, candleAt, candlesCsv, fullTime, netSentiment, num, price, quarterLabel, volume } from "./lib/format";
-  import { candleCountdown, classifyBars, displayOffset, futureTimes, isExtendedSession, isIntraday, zoneLabel, type Clock, type Session } from "./lib/session";
+  import { candleCountdown, classifyBars, displayOffset, futureTimes, isExtendedSession, isIntraday, sessionBreaks, zoneLabel, type Clock, type Session } from "./lib/session";
   import { isDerivativeMarket, hasVolume, priceDigits } from "./lib/instrument";
   import type { Analysis, Article, Candle, Chart, ChartMode, ChartScale, ChartTimeZone, EarningsReport, Line, Overlays, Pattern, RatingChange } from "./lib/types";
-  import { fitScale, forward, inverse, scaleLabel, scaleTicks, shiftRange, stretchRange } from "./lib/scale";
+  import { fitScale, fromY, scaleLabel, scaleTicks, shiftRange, stretchRange, toY, visibleExtremes } from "./lib/scale";
   import type { Drawing, DrawingIcon, DrawingPoint } from "./lib/types";
   import { DRAWING_COLORS, POINT_COUNT, arrowHead, channelLines, measuredMoveEnd, fibExtLevels, pitchforkLines, snapPrice, anchoredVwap, fibLevels, hitBox, positionLevels, rayEnd, timeToIndex, indexToTime, hitTest, hitPolyline, pathBounds, segmentDistance, simplifyPath, undoReducer, rulerMeasurement, type History, type Pixel } from "./lib/drawing";
   import { MAX_TEMPLATES, SHAPE_LABELS, calloutGeometry, patternRatios, hitCallout, inBounds, markerPath, necklineEnds, pointLabel, saveTemplate, shapeSegments, type DrawingStyle } from "./lib/drawing";
@@ -142,6 +142,7 @@
   const isDay = $derived(chart?.range === "1d");
   const prevClose = $derived(isDay ? (chart?.meta.prev_close ?? null) : null);
   const clock = $derived<Clock>({ timezone: chart?.meta.timezone, gmtoffset: chart?.meta.gmtoffset ?? 0 });
+  const zone = $derived(prefs.axis_zone || timeZone);
   const sessions = $derived(chart ? isDerivativeMarket(chart.meta.symbol) ? candles.map((): Session => "regular") : classifyBars(candles.map((c) => c.t), clock, chart.meta.periods, chart.interval) : []);
   const hasExtended = $derived(sessions.some(isExtendedSession));
 
@@ -221,7 +222,7 @@
 
   function dateOffset() {
     const last = candles[candles.length - 1]?.t ?? 0;
-    return chart ? displayOffset(last, timeZone, clock, chart.interval) : 0;
+    return chart ? displayOffset(last, zone, clock, chart.interval) : 0;
   }
 
   function dateValue(t: number | undefined) {
@@ -464,7 +465,7 @@
     }
     for (const l of orderLines) fitValues.push(l.price);
     const base = candles[i0]?.c ?? 0;
-    const cmp = scale === "percent" ? compareAligned.map((x) => ({ ...x, ...(x.aligned ? rebase(x.aligned, i0, i1, base) : { values: [], first: null }) })) : [];
+    const cmp = scale === "percent" || scale === "indexed" ? compareAligned.map((x) => ({ ...x, ...(x.aligned ? rebase(x.aligned, i0, i1, base) : { values: [], first: null }) })) : [];
     for (const x of cmp) for (let i = i0; i <= i1; i++) if (x.values[i] != null) fitValues.push(x.values[i]!);
     const fit = fitScale(prices, fitValues, scale, base);
     const activeScale = fit.scale;
@@ -483,7 +484,7 @@
       hi,
       vmax,
       scale: activeScale,
-      cmp: activeScale === "percent" ? cmp : [],
+      cmp: activeScale === "percent" || activeScale === "indexed" ? cmp : [],
       base,
       label: (v: number) => scaleLabel(v, activeScale, base, priceDigits(chart?.meta.symbol, v)),
       plotW,
@@ -494,7 +495,8 @@
       overlays: lay.overlays,
       slots: lay.slots.map((r) => ({ ...r, top: PAD.t + r.top })),
       x: (i: number) => PAD.l + step * (i - start + 0.5),
-      y: (v: number) => PAD.t + (1 - forward(v, lo, hi, activeScale)) * priceH,
+      y: (v: number) => PAD.t + toY(v, lo, hi, activeScale, prefs.invert_scale) * priceH,
+      price: (y: number) => fromY((y - PAD.t) / priceH, lo, hi, activeScale, prefs.invert_scale),
       vy: (v: number) => volTop + volH - (vmax > 0 ? (v / vmax) * volH : 0),
     };
   });
@@ -548,6 +550,24 @@
       ctx.restore();
     }
 
+    if (prefs.session_breaks && chart && isIntraday(chart.interval)) {
+      clipPlot(ctx);
+      ctx.strokeStyle = v("--muted");
+      ctx.globalAlpha = 0.45;
+      ctx.lineWidth = 1;
+      ctx.setLineDash([4, 4]);
+      ctx.beginPath();
+      for (const i of sessionBreaks(times, clock, g.from, g.to)) {
+        const x = Math.round(g.x(i) - g.step / 2) + 0.5;
+        ctx.moveTo(x, PAD.t);
+        ctx.lineTo(x, bottom);
+      }
+      ctx.stroke();
+      ctx.setLineDash([]);
+      ctx.globalAlpha = 1;
+      ctx.restore();
+    }
+
     // Grid and price axis.
     ctx.textBaseline = "middle";
     ctx.textAlign = "left";
@@ -580,7 +600,7 @@
       for (let i = off + Math.ceil((g.i0 - off) / every) * every; i <= g.j1; i += every) {
         const x = g.x(i);
         if (x < PAD.l || x > width - PAD.r || axisTimes[i] == null) continue;
-        ctx.fillText(axisTime(axisTimes[i], displayOffset(axisTimes[i], timeZone, clock, chart.interval), labels, chart.interval), x, height - 6);
+        ctx.fillText(axisTime(axisTimes[i], displayOffset(axisTimes[i], zone, clock, chart.interval), labels, chart.interval), x, height - 6);
       }
     }
 
@@ -618,7 +638,7 @@
       ctx.clip();
     }
 
-    if (g.scale === "percent") {
+    if (g.scale === "percent" || g.scale === "indexed") {
       const y = Math.round(g.y(g.base)) + 0.5;
       ctx.strokeStyle = v("--muted");
       ctx.setLineDash([3, 4]);
@@ -868,6 +888,11 @@
       axisTag(ctx, y, g.label(at), col, v("--bg"));
     }
 
+    if (prefs.hilo_labels && !g.hidePrice) {
+      const ext = visibleExtremes(candles, g.i0, g.i1, ohlc);
+      if (ext) for (const e of [ext.hi, ext.lo]) axisTag(ctx, Math.round(g.y(e.price)) + 0.5, g.label(e.price), v("--muted"), v("--bg"));
+    }
+
     drawPanes(ctx, g, v);
 
     // Crosshair.
@@ -919,7 +944,7 @@
       ctx.lineTo(x, bottom);
       ctx.stroke();
       ctx.setLineDash([]);
-      const label = fullTime(axisTimes[hover], displayOffset(axisTimes[hover], timeZone, clock, chart.interval), chart.interval);
+      const label = fullTime(axisTimes[hover], displayOffset(axisTimes[hover], zone, clock, chart.interval), chart.interval);
       const w = ctx.measureText(label).width + 10;
       const left = Math.max(PAD.l, Math.min(width - PAD.r - w, x - w / 2));
       ctx.fillStyle = v("--text");
@@ -1970,7 +1995,7 @@
 
   $effect(() => {
     // Redraw when any of these change.
-    void [rr.reward, computed, pineOuts, onBalance, pivotLevels, sessionKeys, redrawKey, list, preview, selected, tool, groupIds, marquee, groupMoved, erasing, hideDrawings, orderLines, orderDrag, candles, mode, width, height, hover, linkedIndex, geo, sessions, shadeSessions, timeZone, analysis, show && { ...show }, earningsAt, ratingsAt, newsAt, dividendsAt, splitsAt, fillMarks, highlight];
+    void [rr.reward, computed, pineOuts, onBalance, pivotLevels, sessionKeys, redrawKey, list, preview, selected, tool, groupIds, marquee, groupMoved, erasing, hideDrawings, orderLines, orderDrag, candles, mode, width, height, hover, linkedIndex, geo, sessions, shadeSessions, zone, prefs.session_breaks, prefs.hilo_labels, analysis, show && { ...show }, earningsAt, ratingsAt, newsAt, dividendsAt, splitsAt, fillMarks, highlight];
     draw();
   });
 
@@ -2342,7 +2367,7 @@
 
   function anchor(p: Pixel, snap = magnet): DrawingPoint {
     const at = view.start + (p.x - PAD.l) / geo.step - 0.5;
-    const priceAt = (y: number) => inverse(1 - (y - PAD.t) / geo.priceH, geo.lo, geo.hi, geo.scale);
+    const priceAt = geo.price;
     const price = priceAt(p.y);
     return {
       t: Math.round(indexToTime(axisTimes, at)),
@@ -2851,7 +2876,7 @@
         ctx.lineTo(c.x, c.y);
         ctx.stroke();
         ctx.restore();
-        ctx.fillText(num(inverse(1 - (e.y - PAD.t) / geo.priceH, geo.lo, geo.hi, geo.scale)), e.x + 4, e.y - 3);
+        ctx.fillText(num(geo.price(e.y)), e.x + 4, e.y - 3);
       } else if (d.kind === "fibext") {
         ctx.save();
         ctx.setLineDash([2, 3]);
@@ -2993,7 +3018,7 @@
     if (dragX != null) {
       if (view.start + (dragX - e.clientX) / geo.step < 0) onolder?.();
       view = pan(view, geo.n, (dragX - e.clientX) / geo.step);
-      if (manual) manual = shiftRange(geo.lo, geo.hi, geo.scale, (e.clientY - dragY) / geo.priceH);
+      if (manual) manual = shiftRange(geo.lo, geo.hi, geo.scale, (prefs.invert_scale ? dragY - e.clientY : e.clientY - dragY) / geo.priceH);
       dragX = e.clientX;
       dragY = e.clientY;
       hover = null;
@@ -3352,7 +3377,7 @@
       style:right={tip.left ? `${width - tip.x + 14}px` : "auto"}
     >
       <div class="when">
-        {fullTime(tip.c.t, displayOffset(tip.c.t, timeZone, clock, chart.interval), chart.interval)}{#if timeZone === "local" && isIntraday(chart.interval)} {zoneLabel(tip.c.t, timeZone, clock, chart.interval)}{/if}{#if tip.ext}<span class="ext">ext</span>{/if}
+        {fullTime(tip.c.t, displayOffset(tip.c.t, zone, clock, chart.interval), chart.interval)}{#if zone !== "exchange" && isIntraday(chart.interval)} {zoneLabel(tip.c.t, zone, clock, chart.interval)}{/if}{#if tip.ext}<span class="ext">ext</span>{/if}
       </div>
       <dl>
         {#if mode === "kagi" || mode === "linebreak"}

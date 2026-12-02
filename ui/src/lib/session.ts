@@ -73,9 +73,25 @@ export function isIntraday(interval: string): boolean {
   return unit === "m" || unit === "h";
 }
 
-export function displayOffset(t: number, zone: ChartTimeZone, clock: Clock, interval: string, localZone?: string): number {
-  if (zone === "local" && isIntraday(interval)) return offsetAt(t, localZone, localOffset(t));
-  return exchangeOffset(t, clock);
+export type AxisZone = ChartTimeZone | (string & {});
+
+export function isZone(zone: string): boolean {
+  return zone.length > 0 && zone.length <= 64 && wallClock(zone) !== null;
+}
+
+export function displayOffset(t: number, zone: AxisZone, clock: Clock, interval: string, localZone?: string): number {
+  if (zone === "exchange" || !isIntraday(interval)) return exchangeOffset(t, clock);
+  if (zone === "local") return offsetAt(t, localZone, localOffset(t));
+  return offsetAt(t, zone, exchangeOffset(t, clock));
+}
+
+export function sessionBreaks(times: readonly number[], clock: Clock, from = 0, to = times.length - 1): number[] {
+  const out: number[] = [];
+  const day = (t: number) => Math.floor((t + exchangeOffset(t, clock)) / DAY);
+  for (let i = Math.max(1, from); i <= Math.min(to, times.length - 1); i++) {
+    if (day(times[i]) !== day(times[i - 1])) out.push(i);
+  }
+  return out;
 }
 
 const abbreviations = new Map<string, Intl.DateTimeFormat | null>();
@@ -103,9 +119,9 @@ export function offsetLabel(offset: number): string {
   return `UTC${offset < 0 ? "-" : "+"}${hh}:${mm}`;
 }
 
-export function zoneLabel(t: number, zone: ChartTimeZone, clock: Clock, interval: string, localZone?: string): string {
-  const local = zone === "local" && isIntraday(interval);
-  const name = local ? localZone : (clock.timezone ?? undefined);
+export function zoneLabel(t: number, zone: AxisZone, clock: Clock, interval: string, localZone?: string): string {
+  const local = zone !== "exchange" && isIntraday(interval);
+  const name = !local ? (clock.timezone ?? undefined) : zone === "local" ? localZone : zone;
   const short = local || name ? abbreviation(t, name) : null;
   return short ?? offsetLabel(displayOffset(t, zone, clock, interval, localZone));
 }

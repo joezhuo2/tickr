@@ -15,11 +15,25 @@ export function inverse(position: number, lo: number, hi: number, scale: ChartSc
     : lo + position * (hi - lo);
 }
 
+export function toY(price: number, lo: number, hi: number, scale: ChartScale, invert = false): number {
+  const f = forward(price, lo, hi, scale);
+  return invert ? f : 1 - f;
+}
+
+export function fromY(fraction: number, lo: number, hi: number, scale: ChartScale, invert = false): number {
+  return inverse(invert ? fraction : 1 - fraction, lo, hi, scale);
+}
+
 export function percent(price: number, base: number): number {
   return (price - base) / Math.abs(base) * 100;
 }
 
+export function indexed(price: number, base: number): number {
+  return price / base * 100;
+}
+
 export function scaleLabel(price: number, scale: ChartScale, base: number, digits?: number): string {
+  if (scale === "indexed") return indexed(price, base).toFixed(1);
   if (scale !== "percent") return num(price, digits);
   const value = percent(price, base);
   return Math.abs(value) < 0.05 ? "0%" : `${value > 0 ? "+" : ""}${value.toFixed(1)}%`;
@@ -29,6 +43,7 @@ export function scaleTicks(lo: number, hi: number, scale: ChartScale, base: numb
   if (scale === "percent") {
     return niceTicks(percent(lo, base), percent(hi, base), count).map((v) => base + v / 100 * Math.abs(base));
   }
+  if (scale === "indexed") return niceTicks(indexed(lo, base), indexed(hi, base), count).map((v) => v / 100 * base);
   if (scale !== "log") return niceTicks(lo, hi, count);
   const span = Math.log10(hi) - Math.log10(lo);
   if (span < 0.3) return niceTicks(lo, hi, count);
@@ -46,7 +61,8 @@ export function scaleTicks(lo: number, hi: number, scale: ChartScale, base: numb
 
 export function fitScale(candles: number[], values: number[], requested: ChartScale, base: number) {
   const scale = requested === "log" && !candles.some((v) => v > 0 && Number.isFinite(v))
-    || requested === "percent" && (!Number.isFinite(base) || base === 0) ? "linear" : requested;
+    || requested === "percent" && (!Number.isFinite(base) || base === 0)
+    || requested === "indexed" && !(base > 0 && Number.isFinite(base)) ? "linear" : requested;
   let lo = Infinity;
   let hi = -Infinity;
   for (const value of [...candles, ...values]) {
@@ -76,4 +92,18 @@ export function stretchRange(lo: number, hi: number, scale: ChartScale, factor: 
 
 export function shiftRange(lo: number, hi: number, scale: ChartScale, fraction: number) {
   return { lo: inverse(fraction, lo, hi, scale), hi: inverse(1 + fraction, lo, hi, scale) };
+}
+
+export interface Extreme { i: number; price: number }
+
+export function visibleExtremes(candles: readonly { h: number; l: number; c: number }[], i0: number, i1: number, ohlc: boolean): { hi: Extreme; lo: Extreme } | null {
+  let hi: Extreme | null = null;
+  let lo: Extreme | null = null;
+  for (let i = Math.max(0, i0); i <= Math.min(candles.length - 1, i1); i++) {
+    const top = ohlc ? candles[i].h : candles[i].c;
+    const bottom = ohlc ? candles[i].l : candles[i].c;
+    if (Number.isFinite(top) && (!hi || top > hi.price)) hi = { i, price: top };
+    if (Number.isFinite(bottom) && (!lo || bottom < lo.price)) lo = { i, price: bottom };
+  }
+  return hi && lo ? { hi, lo } : null;
 }

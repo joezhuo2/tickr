@@ -9,9 +9,11 @@ import {
   futureTimes,
   isExtendedSession,
   isIntraday,
+  isZone,
   offsetAt,
   offsetLabel,
   scheduleFor,
+  sessionBreaks,
   zoneLabel,
   type Clock,
   type Session,
@@ -309,6 +311,23 @@ describe("display time zone", () => {
     expect(zoneLabel(open, "exchange", { timezone: "Mars/Olympus", gmtoffset: 19800 }, "5m")).toBe("UTC+05:30");
   });
 
+  it("shows UTC or any IANA zone for intraday bars", () => {
+    expect(displayOffset(open, "UTC", NY, "5m")).toBe(0);
+    expect(fullTime(open, displayOffset(open, "UTC", NY, "5m"), "5m")).toBe("Mon Mar 9, 2026 13:30");
+    expect(displayOffset(open, "Asia/Kolkata", NY, "5m")).toBe(19800);
+    expect(displayOffset(open, "Asia/Kolkata", NY, "1d")).toBe(-14400);
+    expect(displayOffset(open, "Not/AZone", NY, "5m")).toBe(-14400);
+    expect(zoneLabel(open, "UTC", NY, "5m")).toBe("UTC");
+    expect(zoneLabel(open, "Asia/Kolkata", NY, "1d")).toBe("EDT");
+  });
+
+  it("validates zone names", () => {
+    expect(isZone("UTC")).toBe(true);
+    expect(isZone("Europe/Berlin")).toBe(true);
+    expect(isZone("Not/AZone")).toBe(false);
+    expect(isZone("")).toBe(false);
+  });
+
   it("formats offsets", () => {
     expect(offsetLabel(0)).toBe("UTC");
     expect(offsetLabel(-14400)).toBe("UTC-04:00");
@@ -378,4 +397,21 @@ it("counts down to the close of the forming intraday candle", async () => {
   expect(candleCountdown("45m", 0, 2690)).toBe("0:10");
   expect(candleCountdown("4h", 0, 3600)).toBe("180:00");
   expect(candleCountdown("2d", 0, 1)).toBeNull();
+});
+
+describe("sessionBreaks", () => {
+  it("marks the first bar of each exchange day", () => {
+    const times = [
+      utc("2026-03-05T19:55:00Z"),
+      utc("2026-03-05T20:55:00Z"),
+      utc("2026-03-06T00:30:00Z"),
+      utc("2026-03-06T14:30:00Z"),
+      utc("2026-03-06T20:55:00Z"),
+      utc("2026-03-09T13:30:00Z"),
+    ];
+    expect(sessionBreaks(times, NY)).toEqual([3, 5]);
+    expect(sessionBreaks(times, NY, 4, 5)).toEqual([5]);
+    expect(sessionBreaks(times, { gmtoffset: 0 })).toEqual([2, 5]);
+    expect(sessionBreaks([], NY)).toEqual([]);
+  });
 });

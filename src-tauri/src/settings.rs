@@ -74,6 +74,7 @@ pub enum ChartScale {
     Linear,
     Log,
     Percent,
+    Indexed,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, Default)]
@@ -1010,6 +1011,13 @@ mod tests {
         let s2 = Settings { symbol: "MSFT".into(), chart_mode: ChartMode::Candles, refresh_mode: RefreshMode::LowPower, chart_scale: ChartScale::Log, ..s };
         s2.save(&p).unwrap();
         assert_eq!(Settings::load(&p), s2);
+    }
+
+    #[test]
+    fn chart_scale_reads_indexed() {
+        let s: Settings = serde_json::from_str(r#"{"chart_scale":"indexed"}"#).unwrap();
+        assert_eq!(s.chart_scale, ChartScale::Indexed);
+        assert_eq!(serde_json::to_value(ChartScale::Indexed).unwrap(), serde_json::json!("indexed"));
     }
 
     #[test]

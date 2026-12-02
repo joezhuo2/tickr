@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { fitScale, forward, inverse, scaleLabel, scaleTicks, shiftRange, stretchRange } from "./scale";
+import { fitScale, forward, fromY, inverse, scaleLabel, scaleTicks, shiftRange, stretchRange, toY, visibleExtremes } from "./scale";
 import { niceTicks } from "./format";
 
 describe("price scales", () => {
@@ -60,5 +60,48 @@ describe("manual price range", () => {
     const log = stretchRange(10, 1000, "log", 0.5);
     expect(log.lo).toBeCloseTo(10 ** 1.5);
     expect(log.hi).toBeCloseTo(10 ** 2.5);
+  });
+});
+
+describe("inverted and indexed scales", () => {
+  it.each(["linear", "log", "indexed"] as const)("maps %s prices to screen fractions both ways, inverted or not", (scale) => {
+    for (const invert of [false, true]) {
+      for (const price of [10, 55, 400, 1000]) {
+        expect(fromY(toY(price, 10, 1000, scale, invert), 10, 1000, scale, invert)).toBeCloseTo(price, 9);
+      }
+    }
+    expect(toY(1000, 10, 1000, scale)).toBeCloseTo(0);
+    expect(toY(1000, 10, 1000, scale, true)).toBeCloseTo(1);
+    expect(toY(10, 10, 1000, scale, true)).toBeCloseTo(0);
+  });
+
+  it("labels and ticks relative to 100 at the first visible bar", () => {
+    expect(scaleLabel(50, "indexed", 50)).toBe("100.0");
+    expect(scaleLabel(56.5, "indexed", 50)).toBe("113.0");
+    expect(scaleLabel(40, "indexed", 50)).toBe("80.0");
+    const ticks = scaleTicks(40, 60, "indexed", 50);
+    expect(ticks.map((t) => +(t / 50 * 100).toFixed(6))).toEqual(niceTicks(80, 120));
+  });
+
+  it("falls back to linear when the indexed base is not positive", () => {
+    expect(fitScale([10, 20], [], "indexed", 10).scale).toBe("indexed");
+    expect(fitScale([10, 20], [], "indexed", 0).scale).toBe("linear");
+    expect(fitScale([10, 20], [], "indexed", -5).scale).toBe("linear");
+  });
+});
+
+describe("visibleExtremes", () => {
+  const bars = [
+    { h: 12, l: 9, c: 10 },
+    { h: 15, l: 11, c: 14 },
+    { h: 13, l: 8, c: 9 },
+    { h: 20, l: 1, c: 5 },
+  ];
+
+  it("picks the visible high and low with their bars", () => {
+    expect(visibleExtremes(bars, 0, 2, true)).toEqual({ hi: { i: 1, price: 15 }, lo: { i: 2, price: 8 } });
+    expect(visibleExtremes(bars, 0, 2, false)).toEqual({ hi: { i: 1, price: 14 }, lo: { i: 2, price: 9 } });
+    expect(visibleExtremes(bars, -3, 9, true)).toEqual({ hi: { i: 3, price: 20 }, lo: { i: 3, price: 1 } });
+    expect(visibleExtremes([], 0, 5, true)).toBeNull();
   });
 });

@@ -2227,7 +2227,7 @@
         setMode(nextMode(mode));
         break;
       case "chart_scale":
-        setScale(scale === "linear" ? "log" : scale === "log" ? "percent" : "linear");
+        setScale(scale === "linear" ? "log" : scale === "log" ? "percent" : scale === "percent" ? "indexed" : "linear");
         break;
       case "chart_interval":
         changeInterval(nextInterval(range, interval, recentIntervals));
@@ -2535,6 +2535,7 @@
                 <option value="linear">Lin</option>
                 <option value="log">Log</option>
                 <option value="percent">%</option>
+                <option value="indexed" title="Indexed to 100 at the first visible candle">100</option>
               </select>
             </div>
           </div>

@@ -85,8 +85,8 @@ const ACTIONS: Record<string, { action: AppAction; title: string; detail: string
   "save chart image": { action: "save_image", title: "Save image…", detail: "Saves the chart as a PNG file" },
 };
 
-const SCALES: Record<string, ChartScale> = { log: "log", linear: "linear", lin: "linear", percent: "percent", "%": "percent" };
-const SCALE_LABELS: Record<ChartScale, string> = { linear: "linear", log: "log", percent: "percent" };
+const SCALES: Record<string, ChartScale> = { log: "log", linear: "linear", lin: "linear", percent: "percent", "%": "percent", indexed: "indexed", index: "indexed", "100": "indexed" };
+const SCALE_LABELS: Record<ChartScale, string> = { linear: "linear", log: "log", percent: "percent", indexed: "indexed to 100" };
 const RANGE_IDS = new Set(RANGES.map((r) => r.id));
 const DRAW_ALIASES: Record<string, Tool> = { trendline: "trend", line: "trend", hline: "hline", rr: "position", fibonacci: "fib", freehand: "pen" };
 const TICKER = /^\^?[a-z0-9][a-z0-9.\-=^]{0,19}$/;
