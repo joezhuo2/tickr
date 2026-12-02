@@ -7,6 +7,7 @@ pub mod ai;
 pub mod analysis;
 pub mod barcache;
 pub mod barimport;
+pub mod broker;
 pub mod alerts;
 pub mod alert_events;
 pub mod notify;
@@ -141,6 +142,10 @@ pub fn run() {
             commands::set_chart_mode,
             commands::set_refresh_mode,
             commands::set_background_chart_alerts,
+            commands::set_paper_alpaca,
+            broker::broker_state,
+            broker::broker_place,
+            broker::broker_cancel,
             commands::set_stream_ms,
             commands::set_chart_scale,
             commands::set_hotkey,

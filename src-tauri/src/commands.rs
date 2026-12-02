@@ -41,6 +41,7 @@ pub struct Init {
     chart_mode: ChartMode,
     refresh_mode: RefreshMode,
     background_chart_alerts: bool,
+    paper_alpaca: bool,
     stream_ms: u64,
     chart_scale: ChartScale,
     chart_extended_hours: bool,
@@ -105,6 +106,7 @@ pub fn init_payload(shared: &Shared) -> Init {
         chart_mode: s.chart_mode,
         refresh_mode: s.refresh_mode,
         background_chart_alerts: s.background_chart_alerts,
+        paper_alpaca: s.paper_alpaca,
         stream_ms: s.stream_ms,
         chart_scale: s.chart_scale,
         chart_extended_hours: s.chart_extended_hours,
@@ -514,6 +516,11 @@ pub fn set_background_chart_alerts(shared: State<'_, Arc<Shared>>, enabled: bool
 }
 
 #[tauri::command]
+pub fn set_paper_alpaca(shared: State<'_, Arc<Shared>>, enabled: bool) {
+    shared.update_settings(|s| s.paper_alpaca = enabled);
+}
+
+#[tauri::command]
 pub fn set_stream_ms(shared: State<'_, Arc<Shared>>, ms: u64) {
     shared.update_settings(|s| s.stream_ms = ms.clamp(100, 2000));
     shared.stream_wake.notify_one();
@@ -575,6 +582,7 @@ pub fn import_settings(app: AppHandle, shared: State<'_, Arc<Shared>>, text: Str
     next.mini_ticker = settings.mini_ticker;
     next.mini_ticker_geometry = settings.mini_ticker_geometry;
     next.backup_schedule = settings.backup_schedule.clone();
+    next.paper_alpaca = settings.paper_alpaca;
     let old_hotkey = settings.hotkey.clone();
     crate::hotkey::swap(&app, &old_hotkey, &next.hotkey)?;
     if let Err(e) = next.save(&shared.settings_path) {
