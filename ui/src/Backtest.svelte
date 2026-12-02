@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { untrack } from "svelte";
+  import { tick, untrack } from "svelte";
   import { num, price, signed } from "./lib/format";
   import { buildCondition, check, DEFAULT_CLOCK, type Condition, type Operand, type SessionClock } from "./lib/strategy";
   import { prefs, setPref } from "./lib/prefsStore.svelte";
@@ -35,6 +35,7 @@
   import { recordRun } from "./lib/runLog.svelte";
   import Audit from "./backtest/Audit.svelte";
   import Workflow from "./backtest/Workflow.svelte";
+  import FoldSection from "./FoldSection.svelte";
   import { markOptimized, recordGrade, trackStrategy } from "./lib/workflow.svelte";
 
   let {
@@ -205,7 +206,7 @@ if ta.crossunder(fast, slow)
     fillFromAi(c);
     sizing = { ...c.sizing };
     formError = rulesError();
-    if (!formError) commit(current());
+    if (!formError) runNow();
     return formError;
   }
 
@@ -216,14 +217,18 @@ if ta.crossunder(fast, slow)
   function runScript(e: SubmitEvent) {
     e.preventDefault();
     formError = scriptError;
-    if (!formError) commit(current());
+    if (!formError) runNow();
   }
 
   function run(e: SubmitEvent) {
     e.preventDefault();
     formError = rulesError();
-    if (formError) return;
+    if (!formError) runNow();
+  }
+
+  function runNow() {
     commit(current());
+    go("report");
   }
 
   function rulesError(): string | null {
@@ -268,9 +273,10 @@ if ta.crossunder(fast, slow)
     pendingRun = { mode, params: pine ? pineParams(script, inputs) : rulesParams(applied), prev: report };
     const run = { rules: pine ? script : applied, inputs, from, to };
     ran = !pine && filtered(rules, filters) ? rules : null;
-    if (!slowRun(bars, pine)) return onrun(run);
+    tradeRows = TRADE_ROWS;
     painting = true;
-    requestAnimationFrame(() => setTimeout(() => { onrun(run); painting = false; }));
+    const hold = slowRun(bars, pine) ? 0 : 250;
+    requestAnimationFrame(() => setTimeout(() => { onrun(run); setTimeout(() => (painting = false), hold); }));
   }
 
   let pendingRun: { mode: "rules" | "pine"; params: RunParams; prev: Report | null } | null = null;
@@ -281,6 +287,7 @@ if ta.crossunder(fast, slow)
   });
 
   function loadRun(r: RunEntry) {
+    go("strategy");
     mode = r.mode;
     if (r.mode === "pine") return void (inputs = paramsInputs(script, r.params));
     const x = paramsRules(r.params);
@@ -372,11 +379,22 @@ if ta.crossunder(fast, slow)
     if (runs.length) download(tradesCsv(runs), `tickr-backtest-symbols-${new Date().toISOString().slice(0, 10)}.csv`);
   }
   const TABS = [
+    { id: "strategy", label: "Strategy" },
     { id: "report", label: "Report" },
     { id: "optimize", label: "Optimize" },
     { id: "robust", label: "Robustness" },
+    { id: "runs", label: "Runs" },
   ] as const;
-  let tab = $state<(typeof TABS)[number]["id"]>("report");
+  type Tab = (typeof TABS)[number]["id"];
+  let tab = $state<Tab>("strategy");
+  let opened = $state<Record<Tab, boolean>>({ strategy: true, report: false, optimize: false, robust: false, runs: false });
+  const TRADE_ROWS = 200;
+  let tradeRows = $state(TRADE_ROWS);
+
+  function go(id: Tab) {
+    opened[id] = true;
+    tab = id;
+  }
   const mixed = $derived(!!report?.trades.some((t) => t.side));
   const runner = $derived.by(() => {
     const rules = applyFilters(current(), filters);
@@ -504,6 +522,7 @@ if ta.crossunder(fast, slow)
   }
 
   function loadVariant(s: SavedStrategy) {
+    go("strategy");
     trackStrategy(s.id);
     mode = s.mode;
     from = s.from;
@@ -555,7 +574,13 @@ if ta.crossunder(fast, slow)
       {#if busy}Loading candles…{:else if bars}{num(bars, 0)} candles, {when(candles[0].t)} to {when(candles[bars - 1].t)}{:else}No candles in that range{/if}
     </span>
   </div>
-  <Workflow {report} form={() => ({ symbol, mode, rules: pine ? null : applyFilters(current(), filters), pine: pine ? script : "", inputs: pine ? inputs : {}, from, to })} onbacktest={() => { formError = pine ? scriptError : rulesError(); if (!formError) commit(current()); }} onaudit={() => { tab = "robust"; auditor?.run(); }} onsweep={() => (tab = "optimize")} />
+  <Workflow {report} form={() => ({ symbol, mode, rules: pine ? null : applyFilters(current(), filters), pine: pine ? script : "", inputs: pine ? inputs : {}, from, to })} onbacktest={() => { formError = pine ? scriptError : rulesError(); if (!formError) runNow(); }} onaudit={() => { go("robust"); void tick().then(() => auditor?.run()); }} onsweep={() => go("optimize")} />
+  {#if formError ?? error}<p class="error" role="alert">{formError ?? error}</p>{/if}
+  <div class="seg" role="tablist" aria-label="Backtest sections">
+    {#each TABS as t (t.id)}<button type="button" role="tab" aria-selected={tab === t.id} class:on={tab === t.id} onclick={() => go(t.id)}>{t.label}</button>{/each}
+  </div>
+
+  <div role="tabpanel" aria-label="Strategy" hidden={tab !== "strategy"}>
   <p class="note">
     {#if from || to}Dates outside the chart load candles at the chart's interval from imported CSVs, cached history and the data provider when you run.{:else}With no dates the test follows the candles on the chart, including history you scroll back to. Pick dates to test any span, such as years of imported CSV candles.{/if}
     {#if pine}Orders fill at the next bar's open; stop and limit orders fill inside the bar, the stop first.{:else}Long, short, or both with separate short rules. Signals fill at the next bar's open, or at the entry stop price when one is set. Slippage moves signal, stop and end fills against you; take-profits fill at their price.{/if}
@@ -630,8 +655,10 @@ if ta.crossunder(fast, slow)
   </p>
   <p class="note">Use close, open, high, low, volume, sma(n), ema(n), rsi(n), atr(n), wma(n), hma(n), vwma(n), macd(fast, slow, signal), macd_signal(…), macd_hist(…), bb_upper(n, k), bb_mid(n, k), bb_lower(n, k), stoch_k(n, smooth, d), stoch_d(…), stochrsi(rsi, stoch, k, d), cci(n), mfi(n), willr(n), adx(n), aroon_up(n), aroon_down(n), cmf(n), roc(n), supertrend(n, multiplier), donchian_high(n), donchian_low(n), volume_sma(n) (left-out numbers use the study defaults, so macd() is 12, 26, 9), vwap, time (exchange HHMM, 945 = 9:45), or_high(minutes), or_low(minutes), day_high, day_low, prev_high, prev_low, prev_close, crosses_above(a, b), crosses_below(a, b), + − * /, &gt; &lt; &gt;= &lt;= ==, and, or, not.</p>
   {/if}
-  {#if formError ?? error}<p class="error" role="alert">{formError ?? error}</p>{/if}
+  </div>
 
+  {#if opened.report}
+  <div role="tabpanel" aria-label="Report" hidden={tab !== "report"}>
   {#if skeleton}
     <div class="skeleton" aria-busy="true" aria-label="Running backtest">
       <div class="stats">
@@ -652,10 +679,6 @@ if ta.crossunder(fast, slow)
       <div><span title="Mean over standard deviation of per-bar equity returns, annualized by the chart's bars per calendar year; no risk-free rate">Sharpe (per-bar, annualized)</span><strong>{show("sharpe", report.sharpe)}</strong></div>
     </div>
     <p class="note">{report.side === "short" ? "Short: entries sell and exits buy back, the stop-loss sits above the entry and the take-profit below, and a trade gains when the price falls. " : ""}{pine ? "Returns compound each trade at full size. " : "Trade returns are on each position's cost after commission and slippage; the curve is account equity. "}Buy and hold runs from the first close to the last close. Sharpe uses per-bar returns of the marked-to-market equity curve, annualized from the bars per year on the chart, with no risk-free rate.</p>
-    <div class="seg" role="tablist" aria-label="Backtest result sections">
-      {#each TABS as t (t.id)}<button type="button" role="tab" aria-selected={tab === t.id} class:on={tab === t.id} onclick={() => (tab = t.id)}>{t.label}</button>{/each}
-    </div>
-    <div role="tabpanel" aria-label="Report" hidden={tab !== "report"}>
     <MoreMetrics {report} {currency} />
     {#if shape && point}
       <section aria-label="Equity curve">
@@ -694,12 +717,13 @@ if ta.crossunder(fast, slow)
       </section>
     {/if}
     <section aria-label="Backtest trades">
-      <h3>Trades {#if report.trades.length}<button type="button" class="link" onclick={exportTrades}>Export CSV</button>{/if}</h3>
       {#if report.trades.length}
+        <FoldSection id="backtest-trades" label="Trades" count={report.trades.length} storageKey="tickr.backtestTradesOpen">
+        <button type="button" class="link" onclick={exportTrades}>Export CSV</button>
         <table>
           <thead><tr>{#if mixed}<th>Side</th>{/if}<th>{report.side === "short" ? "Sell" : "Entry"}</th><th>Price</th><th>{report.side === "short" ? "Buy back" : "Exit"}</th><th>Price</th><th>Return</th><th>Reason</th></tr></thead>
           <tbody>
-            {#each report.trades as t, i (i)}
+            {#each report.trades.slice(0, tradeRows) as t, i (i)}
               <tr>
                 {#if mixed}<td>{t.side === "short" ? "Short" : "Long"}</td>{/if}
                 <td>{when(t.entry_time)}</td>
@@ -712,12 +736,22 @@ if ta.crossunder(fast, slow)
             {/each}
           </tbody>
         </table>
+        {#if report.trades.length > tradeRows}<button type="button" class="link" onclick={() => (tradeRows = Infinity)}>Show all {num(report.trades.length, 0)} trades</button>{/if}
+        </FoldSection>
       {:else}
+        <h3>Trades</h3>
         <p class="muted">No trades: the entry condition never fired.</p>
       {/if}
     </section>
-    </div>
-    <div role="tabpanel" aria-label="Optimize" hidden={tab !== "optimize"}>
+  {:else}
+    {@render blank()}
+  {/if}
+  </div>
+  {/if}
+
+  {#if opened.optimize}
+  <div role="tabpanel" aria-label="Optimize" hidden={tab !== "optimize"}>
+  {#if report}
     <section aria-label="Parameter sweep">
       <h3>Parameter sweep</h3>
       {#if params.length}
@@ -761,17 +795,29 @@ if ta.crossunder(fast, slow)
       <h3>AI optimizer</h3>
       <AiOptimizer {params} {runner} {candles} metrics={METRICS} {show} onapply={applyRow} />
     </section>
-    </div>
-    <div role="tabpanel" aria-label="Robustness" hidden={tab !== "robust"}>
+  {:else}
+    {@render blank()}
+  {/if}
+  </div>
+  {/if}
+
+  {#if opened.robust}
+  <div role="tabpanel" aria-label="Robustness" hidden={tab !== "robust"}>
+  {#if report}
     <MonteCarlo {report} />
     <section aria-label="Out-of-sample">
       <h3>Out-of-sample</h3>
       <WalkForward {candles} run={runner} {when} sweep={{ params: chosen.map((id) => params.find((p) => p.id === id)!), points: plan.points, total: plan.total }} />
     </section>
     <Audit bind:this={auditor} {report} {candles} {runner} costs={pine ? null : numericCosts()} sweep={swept && !sweeping ? swept.rows : null} ongrade={recordGrade} />
-    </div>
+  {:else}
+    {@render blank()}
+  {/if}
+  </div>
   {/if}
 
+  {#if opened.runs}
+  <div role="tabpanel" aria-label="Runs" hidden={tab !== "runs"}>
   <RunTable scriptHash={hashSource(script)} onload={loadRun} />
 
   {#if loadBars}
@@ -803,11 +849,17 @@ if ta.crossunder(fast, slow)
       {/if}
     </section>
   {/if}
+  </div>
+  {/if}
 </div>
 
 {#if settings}
-  <PineSettings title="Strategy" {script} kind="strategy" {inputs} onapply={(next) => { inputs = next; settings = false; swept = null; if (!scriptError) commit(current()); }} onclose={() => (settings = false)} />
+  <PineSettings title="Strategy" {script} kind="strategy" {inputs} onapply={(next) => { inputs = next; settings = false; swept = null; if (!scriptError) runNow(); }} onclose={() => (settings = false)} />
 {/if}
+
+{#snippet blank()}
+  <p class="muted">{busy ? "Loading candles…" : "No report yet."} {#if !busy}<button type="button" class="link" onclick={() => go("strategy")}>Set up a strategy</button> and run a backtest.{/if}</p>
+{/snippet}
 
 {#snippet picker(name: "A" | "B", id: string, range: Range, set: (r: Range) => void)}
   <div class="pickrow">
