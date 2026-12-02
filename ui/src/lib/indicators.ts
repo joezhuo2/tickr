@@ -1,5 +1,5 @@
 import { num } from "./format";
-import { CHART_PATTERN_KINDS, type ChartPatternKind } from "./patternInfo";
+import { CHART_PATTERN_KINDS, PATTERN_KINDS, type ChartPatternKind } from "./patternInfo";
 import type { Analysis, Candle, IndicatorConfig, Overlays } from "./types";
 
 export function overlayVisibility(c: IndicatorConfig): Overlays {
@@ -33,9 +33,17 @@ export function chartPatternKinds(c: IndicatorConfig): ChartPatternKind[] {
   return CHART_PATTERN_KINDS.filter((k) => !c.chart_patterns_off.includes(k));
 }
 
-export function toggleChartPattern(c: IndicatorConfig, kind: ChartPatternKind, on: boolean): IndicatorConfig {
-  const off = c.chart_patterns_off.filter((k) => k !== kind);
-  return { ...c, chart_patterns_off: on ? off : [...off, kind] };
+export type PatternGroup = "patterns" | "chart_patterns";
+const PATTERN_GROUPS = { patterns: { off: "patterns_off", kinds: PATTERN_KINDS }, chart_patterns: { off: "chart_patterns_off", kinds: CHART_PATTERN_KINDS } } as const;
+
+export function patternOn(c: IndicatorConfig, group: PatternGroup, kind: string): boolean {
+  return c[group] && !c[PATTERN_GROUPS[group].off].includes(kind);
+}
+
+export function togglePattern(c: IndicatorConfig, group: PatternGroup, kind: string, on: boolean): IndicatorConfig {
+  const { off, kinds } = PATTERN_GROUPS[group];
+  const rest = (on && !c[group] ? kinds : c[off]).filter((k) => k !== kind);
+  return { ...c, [group]: c[group] || on, [off]: on ? rest : [...rest, kind] };
 }
 
 export function shouldAnalyze(shown: boolean, keep: boolean): boolean {

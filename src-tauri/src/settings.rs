@@ -675,6 +675,7 @@ pub struct IndicatorConfig {
     pub keep_analysis: bool,
     pub chart_patterns: bool,
     pub chart_patterns_off: Vec<String>,
+    pub patterns_off: Vec<String>,
 }
 
 pub const CHART_PATTERN_KINDS: [&str; 23] = [
@@ -700,7 +701,7 @@ impl Default for IndicatorConfig {
             rsi: line(14),
             macd: MacdConfig { fast: 12, slow: 26, signal: 9, color: String::new(), signal_color: String::new(), visible: false },
             fib: true, targets: true, patterns: true, keep_analysis: false,
-            chart_patterns: true, chart_patterns_off: Vec::new(),
+            chart_patterns: true, chart_patterns_off: Vec::new(), patterns_off: Vec::new(),
         }
     }
 }
@@ -729,6 +730,7 @@ pub fn validate_indicators(config: &IndicatorConfig, presets: &[IndicatorPreset]
         if !(1..=240).contains(&c.opening_range.minutes) { return Err("Opening range must be from 1 to 240 minutes".into()); }
         if !c.opening_range.extension.is_finite() || !(0.0..=5.0).contains(&c.opening_range.extension) { return Err("Opening range extension must be from 0 to 5".into()); }
         if c.chart_patterns_off.len() > CHART_PATTERN_KINDS.len() || c.chart_patterns_off.iter().any(|k| !CHART_PATTERN_KINDS.contains(&k.as_str())) { return Err("Unknown chart pattern".into()); }
+        if c.patterns_off.len() > 64 || c.patterns_off.iter().any(|k| serde_json::from_value::<crate::analysis::patterns::PatternKind>(k.as_str().into()).is_err()) { return Err("Unknown candlestick pattern".into()); }
         for color in c.sma.iter().chain(&c.ema).map(|l| l.color.as_str())
             .chain([c.bollinger.color.as_str(), &c.vwap.color, &c.opening_range.color, &c.levels.color, &c.volume_ma.color, &c.rsi.color, &c.macd.color, &c.macd.signal_color]) {
             if !color.is_empty() && !(color.len() == 7 && color.starts_with('#') && color.as_bytes()[1..].iter().all(u8::is_ascii_hexdigit)) {
@@ -1029,6 +1031,8 @@ mod tests {
             |c| c.opening_range.extension = -0.1, |c| c.opening_range.extension = f64::NAN,
             |c| c.chart_patterns_off = vec!["diamond_top".into()],
             |c| c.chart_patterns_off = vec!["double_top".into(); CHART_PATTERN_KINDS.len() + 1],
+            |c| c.patterns_off = vec!["bull_flag".into()],
+            |c| c.patterns_off = vec!["doji".into(); 65],
         ];
         for edit in invalid {
             let mut c = defaults.clone(); edit(&mut c);
@@ -1051,6 +1055,7 @@ mod tests {
         c.bollinger.k = 5.0;
         assert!(validate_indicators(&c, &[]).is_ok());
         c.chart_patterns_off = CHART_PATTERN_KINDS.iter().map(|k| k.to_string()).collect();
+        c.patterns_off = vec!["doji".into(), "three_white_soldiers".into()];
         assert!(validate_indicators(&c, &[]).is_ok());
     }
 

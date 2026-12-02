@@ -5,8 +5,8 @@
   import { INDICATOR_FILTERS, filterIndicators, indicatorCatalog, type IndicatorFilter, type IndicatorItem } from "./lib/indicatorCatalog";
   import StudyIntervals from "./StudyIntervals.svelte";
   import { indicatorPrefs, indicatorsPanel, setHidden, toggleFavorite } from "./lib/indicatorStore.svelte";
-  import { overlayVisibility, toggleChartPattern, toggleOverlay } from "./lib/indicators";
-  import { CHART_PATTERN_INFO, CHART_PATTERN_KINDS } from "./lib/patternInfo";
+  import { overlayVisibility, patternOn, togglePattern, toggleOverlay } from "./lib/indicators";
+  import { patternInfo } from "./lib/patternInfo";
   import { PREF_OPTIONS } from "./lib/prefs";
   import { prefs, setPref } from "./lib/prefsStore.svelte";
   import { addPineScript, openPineEditor, pineScripts, updatePineScript } from "./lib/pineStore.svelte";
@@ -57,6 +57,7 @@
   function isOn(x: IndicatorItem): boolean {
     if (x.kind === "study") return studies[ref(x) as StudyId];
     if (x.kind === "analysis") return !!visible?.[ref(x) as keyof Overlays];
+    if (x.kind === "patterns" || x.kind === "chart_patterns") return !!config && patternOn(config, x.kind, ref(x));
     return !!pineScripts.list.find((s) => String(s.id) === ref(x))?.on;
   }
 
@@ -85,7 +86,12 @@
     if (on) setHidden(hiddenKey(x), false);
     if (x.kind === "study") toggleStudy(ref(x) as StudyId, on);
     else if (x.kind === "pine") updatePineScript(Number(ref(x)), { on });
-    else if (config) void run(() => onsave(toggleOverlay(config, ref(x) as keyof Overlays, on)));
+    else if (!config) return;
+    else if (x.kind === "analysis") void run(() => onsave(toggleOverlay(config, ref(x) as keyof Overlays, on)));
+    else {
+      const group = x.kind;
+      void run(() => onsave(togglePattern(config, group, ref(x), on)));
+    }
   }
 
   function change(edit: (next: IndicatorConfig) => void) {
@@ -160,7 +166,7 @@
           {#each shown as x (x.id)}
             {@const fav = indicatorPrefs.favorites.includes(x.id)}
             <li class:on={x.id === selected}>
-              <input type="checkbox" role="switch" aria-label={`Show ${x.label}`} checked={isOn(x)} disabled={x.kind === "analysis" && (!config || busy)} onchange={(e) => turn(x, e.currentTarget.checked)} />
+              <input type="checkbox" role="switch" aria-label={`Show ${x.label}`} checked={isOn(x)} disabled={x.kind !== "study" && x.kind !== "pine" && (!config || busy)} onchange={(e) => turn(x, e.currentTarget.checked)} />
               <button type="button" class="pick" aria-current={x.id === selected} onclick={() => (selected = x.id)}>{x.label}{#if indicatorPrefs.hidden.includes(hiddenKey(x))}<small> hidden</small>{/if}</button>
               <button type="button" class="star" class:fav aria-label={fav ? `Remove ${x.label} from favorites` : `Add ${x.label} to favorites`} aria-pressed={fav} onclick={() => toggleFavorite(x.id)}>{fav ? "★" : "☆"}</button>
             </li>
@@ -212,14 +218,18 @@
                 {/if}
                 {#if k === "chart_patterns"}
                   <label>Minimum candles <select value={prefs.pattern_min_bars} onchange={(e) => setPref("pattern_min_bars", Number(e.currentTarget.value))}>{#each PREF_OPTIONS.pattern_min_bars as n (n)}<option value={n}>{n}</option>{/each}</select></label>
-                  {#each CHART_PATTERN_KINDS as p (p)}
-                    <label><input type="checkbox" checked={!config.chart_patterns_off.includes(p)} onchange={(e) => { if (config) void run(() => onsave(toggleChartPattern(config, p, e.currentTarget.checked))); }} /> {CHART_PATTERN_INFO[p].name}</label>
-                  {/each}
+                {/if}
+                {#if k === "patterns" || k === "chart_patterns"}
+                  <button type="button" class="btn" onclick={() => pickFilter(k === "patterns" ? "Candlesticks" : "Chart patterns")}>Pick {k === "patterns" ? "candlestick" : "chart"} patterns…</button>
                 {/if}
               </fieldset>
               <p class="muted">Drawn from the Analyze results: press Analyze in Technicals, or turn on Auto analyze.</p>
               <label><input type="checkbox" checked={config.keep_analysis} disabled={busy} onchange={(e) => change((c) => (c.keep_analysis = e.currentTarget.checked))} /> Auto analyze</label>
             {/if}
+          {:else if current.kind === "patterns" || current.kind === "chart_patterns"}
+            {@const info = patternInfo(id)}
+            {#if info}<p class="muted">{info.text}</p>{/if}
+            <p class="muted">Drawn from the Analyze results while {current.kind === "patterns" ? "Patterns" : "Chart patterns"} is on; turning one on here turns that layer on.</p>
           {:else if isGroup(id)}
             {@const group = id}
             {#each [{ key: group, label: SETTING_LABELS[group], params: studySettings[group] as Record<string, number>, tf: studySettings.timeframes[group] ?? "chart", input: studySettings.inputs[group] }, ...studySettings.extras.filter((x) => x.study === group).map((x) => ({ ...x, label: `${SETTING_LABELS[group]} ${x.key.slice(group.length + 1)}` }))].filter((inst) => !focus || inst.key === focus) as inst (inst.key)}

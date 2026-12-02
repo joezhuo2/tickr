@@ -1430,6 +1430,7 @@
   const activeAnalysis = $derived(analysis && analysisKey === cacheKey() ? analysis : null);
   const shownAnalysis = $derived(replay ? shownReplayAnalysis : activeAnalysis);
   const techAnalysis = $derived(shownAnalysis && quiz && quiz.mode !== "move" && quizGuess == null ? { ...shownAnalysis, patterns: [] } : shownAnalysis);
+  const chartAnalysis = $derived(techAnalysis && indicators?.patterns_off.length ? { ...techAnalysis, patterns: techAnalysis.patterns.filter((p) => !indicators!.patterns_off.includes(p.kind)) } : techAnalysis);
   const chartPatterns = $derived.by(() => {
     const a = techAnalysis;
     if (!a || !indicators || (quiz && quiz.mode !== "move" && quizGuess == null)) return [];
@@ -3064,7 +3065,7 @@
                     drawings={replay ? tempDrawings : drawings}
                     {drawingBusy}
                     saveDrawings={replay ? saveTempDrawings : saveDrawings}
-                    analysis={techAnalysis}
+                    analysis={chartAnalysis}
                     {overlays}
                     earnings={chartEarnings}
                     ratings={chartRatings}
