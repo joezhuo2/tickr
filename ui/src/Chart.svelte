@@ -26,12 +26,12 @@
   import { drawSeasonality, seasonality } from "./lib/seasonality";
   import { axisRange, type GotoResult } from "./lib/scrollback";
   import { clamp } from "./lib/viewport";
-  import { PANE_STUDIES, instanceOutput, obv, pivotPeriod, pivots, studyTimeframe, type Series } from "./lib/studies";
+  import { AUTOSCALE_STUDIES, CENTERED_STUDIES, PANE_STUDIES, instanceOutputs, obv, pivotPeriod, pivots, studyTimeframe, type Series } from "./lib/studies";
   import { removeInstance, studies, studySettings as ss } from "./lib/studyStore.svelte";
   import { runIndicator, type PineFill, type PineIndicator } from "./lib/pine";
   import { shown, tint as pineTint } from "./lib/pineStyle";
   import { pine } from "./lib/pineStore.svelte";
-  import { SETTING_LABELS, studyInstances, type StudyInstance } from "./lib/studySettings";
+  import { SETTING_LABELS, paramText, studyInstances, type StudyInstance } from "./lib/studySettings";
   import { displayCandles, isOhlc, isReshaped, type Brick } from "./lib/charttypes";
   import { typeSettings } from "./lib/typeStore.svelte";
   import { fadeIn } from "./lib/motion";
@@ -143,15 +143,15 @@
   // Analysis overlays: only when there is an analysis and a toggle set.
   const show = $derived(analysis && overlays ? overlays : null);
   const frame = $derived(chart ? { clock: { timezone: chart.meta.timezone, gmtoffset: chart.meta.gmtoffset }, periods: chart.meta.periods, extended: chart.extended } : undefined);
-  const computed = $derived(studyInstances(studies, ss).map((inst) => ({ inst, r: instanceOutput(inst, candles, chart?.interval, frame), htf: !!studyTimeframe(inst.tf, chart?.interval) })));
-  const byKey = $derived(new Map(computed.filter((x) => PANE_STUDIES.includes(x.inst.study)).map((x) => [x.inst.key, x])));
-  const overlayStudies = $derived(computed.filter((x) => !PANE_STUDIES.includes(x.inst.study)));
+  const computed = $derived.by(() => instanceOutputs(studyInstances(studies, ss), candles, chart?.interval, frame, compareAligned.map((x) => x.aligned)).map((x) => ({ ...x, htf: !x.parent && !!studyTimeframe(x.inst.tf, chart?.interval) })));
+  const byKey = $derived(new Map(computed.filter((x) => !x.parent && PANE_STUDIES.includes(x.inst.study)).map((x) => [x.inst.key, x])));
+  const overlayStudies = $derived(computed.filter((x) => !PANE_STUDIES.includes(x.parent?.study ?? x.inst.study)));
   const pineOut = $derived.by((): PineIndicator | null => {
     if (!pine.on || !candles.length) return null;
     try { return runIndicator(candles, pine.script, pine.inputs, { symbol: chart?.meta.symbol, interval: chart?.interval, timezone: chart?.meta.timezone }); } catch { return null; }
   });
   const layout = $derived(withPanes(panes, [...byKey.keys()] as PaneId[]));
-  const studyLegend = (inst: StudyInstance) => `${SETTING_LABELS[inst.study]} ${Object.values(inst.params).join(" ")}${inst.tf !== "chart" && studyTimeframe(inst.tf, chart?.interval) ? ` ${inst.tf}` : ""}`;
+  const studyLegend = (inst: StudyInstance) => `${SETTING_LABELS[inst.study]} ${paramText(inst)}${inst.tf !== "chart" && studyTimeframe(inst.tf, chart?.interval) ? ` ${inst.tf}` : ""}`;
   const TINTS = ["--ma-1", "--ma-2", "--accent", "--rsi"];
   const tint = (inst: StudyInstance, base: number) => TINTS[(base + Math.max(0, Number(inst.key.split("-")[1] ?? 1) - 1)) % TINTS.length];
   const onBalance = $derived(studies.obv ? obv(candles) : null);
@@ -1423,6 +1423,26 @@
           ctx.fill();
         }
         legend(legendText(name, [r.value[at]]), v(r.up[at] != null ? "--up" : "--down"));
+      } else if (inst.study === "alligator") {
+        for (const [values, col] of [[r.jaw, "--accent"], [r.teeth, "--down"], [r.lips, "--up"]] as const) line(values, col);
+        legend(legendText(name, [r.jaw[at], r.teeth[at], r.lips[at]]), v("--accent"));
+      } else if (inst.study === "fractals") {
+        for (const high of [true, false]) {
+          const marks = high ? r.up : r.down;
+          ctx.fillStyle = v(high ? "--down" : "--up");
+          ctx.beginPath();
+          for (let i = Math.max(0, g.i0); i <= g.i1; i++) {
+            const val = marks[i];
+            if (val == null) continue;
+            const y = g.y(val) + (high ? -4 : 4);
+            ctx.moveTo(g.x(i) - 3, y);
+            ctx.lineTo(g.x(i) + 3, y);
+            ctx.lineTo(g.x(i), y + (high ? -5 : 5));
+            ctx.closePath();
+          }
+          ctx.fill();
+        }
+        legend(name, v("--muted"));
       } else if (inst.study === "zigzag") {
         ctx.strokeStyle = v("--accent");
         ctx.beginPath();
@@ -1635,7 +1655,16 @@
       for (let i = g.i0; i <= g.i1; i++) { lo = Math.min(lo, x.r.value[i] ?? lo); hi = Math.max(hi, x.r.value[i] ?? hi); }
       return { y: (val) => top + h * (0.92 - ((val - lo) / (hi - lo)) * 0.84), ticks: [[100, "100"], [0, "0"], [-100, "-100"]] };
     }
-    if (x && (study === "roc" || study === "cmf" || study === "macd_study")) {
+    if (x && study === "correl") return { y: (val) => top + h * (0.5 - val / 2.4), ticks: [[1, "1"], [0, "0"], [-1, "-1"]] };
+    if (x && study && AUTOSCALE_STUDIES.includes(study)) {
+      let lo = Infinity, hi = -Infinity;
+      for (const s of Object.values(x.r)) for (let i = g.i0; i <= g.i1; i++) if (s[i] != null) { lo = Math.min(lo, s[i]!); hi = Math.max(hi, s[i]!); }
+      if (!(hi > lo)) [lo, hi] = Number.isFinite(lo) ? [lo - 1, lo + 1] : [0, 1];
+      const label = (t: number): [number, string] => [t, study === "ad" ? volume(t) : String(+t.toPrecision(4))];
+      return { y: (val) => top + h * (0.92 - ((val - lo) / (hi - lo)) * 0.84), ticks: study === "bbpct" ? [[1, "1"], [0, "0"]] : study === "vortex" ? [[1, "1"]] : [label(hi), label(lo)] };
+    }
+    if (study === "chop") return { y: (val) => top + (1 - val / 100) * h, ticks: [[61.8, "61.8"], [38.2, "38.2"]] };
+    if (x && study && CENTERED_STUDIES.includes(study)) {
       let extent = 1e-9;
       for (const s of Object.values(x.r)) for (let i = g.i0; i <= g.i1; i++) extent = Math.max(extent, Math.abs(s[i] ?? 0));
       return { y: (val) => top + h * (0.5 - val / (extent * 2.4)), ticks: [[0, "0"]] };
@@ -1666,7 +1695,7 @@
     ctx.clip();
     if (axis === "right" && id !== "obv") {
       for (const [t] of ticks) {
-        const solid = id === "macd" || study === "roc" || study === "cmf" || study === "macd_study" || t === 50 || (study === "cci" && t === 0);
+        const solid = id === "macd" || (!!study && CENTERED_STUDIES.includes(study)) || t === 50 || (study === "cci" && t === 0);
         ctx.strokeStyle = v(solid ? "--grid" : "--muted");
         ctx.setLineDash(solid ? [] : [2, 3]);
         ctx.beginPath();
@@ -1708,15 +1737,29 @@
       const { inst, r, htf } = x;
       const name = studyLegend(inst);
       const line = (values: Series, c: string) => { ctx.strokeStyle = c; plot(ctx, g, values, y, htf); };
-      if (inst.study === "stoch" || inst.study === "stochrsi") {
-        line(r.k, col);
-        line(r.d, v("--ma-2"));
-        legend = legendText(name, [r.k[at], r.d[at]], 1);
-      } else if (inst.study === "aroon") {
+      if (inst.study === "stoch" || inst.study === "stochrsi" || inst.study === "tsi") {
+        const [a, b] = inst.study === "tsi" ? [r.value, r.signal] : [r.k, r.d];
+        line(a, col);
+        line(b, v("--ma-2"));
+        legend = legendText(name, [a[at], b[at]], 1);
+      } else if (inst.study === "aroon" || inst.study === "dmi" || inst.study === "vortex") {
+        const [a, b] = inst.study === "aroon" ? [r.up, r.down] : [r.plus, r.minus];
         col = v("--up");
-        line(r.up, col);
-        line(r.down, v("--down"));
-        legend = legendText(name, [r.up[at], r.down[at]], 1);
+        line(a, col);
+        line(b, v("--down"));
+        legend = legendText(name, [a[at], b[at]], inst.study === "vortex" ? 3 : 1);
+      } else if (inst.study === "ao") {
+        for (const rising of [true, false]) {
+          ctx.beginPath();
+          for (let i = g.i0; i <= g.i1; i++) {
+            const value = r.value[i];
+            if (value == null || (value >= (r.value[i - 1] ?? value)) !== rising) continue;
+            ctx.rect(g.x(i) - g.step * 0.3, Math.min(y(value), y(0)), Math.max(1, g.step * 0.6), Math.abs(y(value) - y(0)));
+          }
+          ctx.fillStyle = v(rising ? "--up" : "--down");
+          ctx.fill();
+        }
+        legend = legendText(name, [r.value[at]], 2);
       } else if (inst.study === "macd_study") {
         ctx.globalAlpha = 0.5;
         for (const rising of [true, false]) {
@@ -1736,7 +1779,12 @@
       } else {
         col = v(inst.study === "cci" || inst.study === "roc" ? "--ma-1" : inst.study === "willr" ? "--ma-2" : inst.study === "rsi_study" ? "--rsi" : "--accent");
         line(r.value, col);
-        legend = legendText(name, [r.value[at]], inst.study === "cmf" ? 3 : inst.study === "roc" ? 2 : 1);
+        legend = inst.study === "ad" ? `${name}  ${volume(r.value[at] ?? 0)}` : legendText(name, [r.value[at]], inst.study === "cmf" || inst.study === "bbpct" || inst.study === "trix" || inst.study === "correl" ? 3 : inst.study === "roc" || inst.study === "atr" || inst.study === "bbw" || inst.study === "hv" ? 2 : 1);
+      }
+      for (const c of computed) {
+        if (c.parent?.key !== inst.key) continue;
+        line(c.r.value, v(tint(c.inst, 1)));
+        legend += `  ${legendText(studyLegend(c.inst), [c.r.value[at]], 2)}`;
       }
     } else if (id === "pine" && pineOut) {
       col = drawPine(ctx, g, v, pineOut, y, top, h);
