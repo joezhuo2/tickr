@@ -100,27 +100,29 @@ export function backtest(candles: readonly Candle[], rules: Rules, clock: Sessio
   const sizing = rules.sizing ?? DEFAULT_SIZING;
   const capital = rules.capital ?? DEFAULT_STARTING_CASH;
   const trades: Trade[] = [];
-  let pos = null as { dir: 1 | -1; t: number; price: number; qty: number; comm: number } | null;
+  let pos = null as { dir: 1 | -1; t: number; price: number; qty: number; frac: number; comm: number } | null;
   let pending = null as { close: boolean; open: 1 | -1 | 0 } | null;
-  let cash = capital;
+  let equity = 1;
   let peak = 1;
   const curve: CurvePoint[] = [];
   const side = (dir: number, opening: boolean) => ((dir > 0) === opening ? "buy" : "sell");
 
   const open = (t: number, raw: number, dir: 1 | -1) => {
     const price = slipped(side(dir, true), raw, costs.slippage_bps);
-    const qty = sizing.mode === "qty" ? sizing.value : sizing.mode === "cash" ? sizing.value / price : (cash * sizing.value) / 100 / price;
-    if (!(qty > 0) || !Number.isFinite(qty)) return;
-    const comm = commissionFor(costs, qty, price);
-    cash -= dir * qty * price + comm;
-    pos = { dir, t, price, qty, comm };
+    const cash = equity * capital;
+    const frac = sizing.mode === "percent" ? sizing.value / 100 : sizing.mode === "cash" ? sizing.value / cash : (sizing.value * price) / cash;
+    const qty = sizing.mode === "qty" ? sizing.value : sizing.mode === "cash" ? sizing.value / price : (frac * cash) / price;
+    if (!(qty > 0) || !Number.isFinite(qty) || !(frac > 0) || !Number.isFinite(frac)) return;
+    pos = { dir, t, price, qty, frac, comm: commissionFor(costs, qty, price) };
   };
   const close = (t: number, price: number, reason: ExitReason) => {
     const p = pos!;
-    const comm = commissionFor(costs, p.qty, price);
-    const r = (p.dir > 0 ? price / p.price - 1 : 1 - price / p.price) - (p.comm + comm) / (p.qty * p.price);
-    cash += p.dir * p.qty * price - comm;
-    trades.push({ entry_time: p.t, entry_price: p.price, exit_time: t, exit_price: price, return_pct: r * 100, reason, qty: p.qty, pnl: r * p.qty * p.price, ...(both ? { side: p.dir > 0 ? ("long" as const) : ("short" as const) } : {}) });
+    const comm = p.comm + commissionFor(costs, p.qty, price);
+    const base = p.dir > 0 ? price / p.price - 1 : 1 - price / p.price;
+    const r = p.frac * base - comm / capital / equity;
+    const pnl = r * equity * capital;
+    equity *= 1 + r;
+    trades.push({ entry_time: p.t, entry_price: p.price, exit_time: t, exit_price: price, return_pct: (base - comm / (p.qty * p.price)) * 100, reason, qty: p.qty, pnl, ...(both ? { side: p.dir > 0 ? ("long" as const) : ("short" as const) } : {}) });
     pos = null;
   };
 
@@ -147,14 +149,15 @@ export function backtest(candles: readonly Candle[], rules: Rules, clock: Sessio
       else if (pos) pending = leave[pos.dir][i] ? { close: true, open: 0 } : null;
       else pending = enter[1][i] ? { close: false, open: 1 } : enter[-1][i] ? { close: false, open: -1 } : null;
     }
-    const marked = (pos ? cash + pos.dir * pos.qty * c.c : cash) / capital;
+    const g = pos ? (pos.dir > 0 ? c.c / pos.price : 2 - c.c / pos.price) : 1;
+    const marked = pos ? equity * (pos.frac === 1 ? g : 1 + pos.frac * (g - 1)) - pos.comm / capital : equity;
     peak = Math.max(peak, marked);
     curve.push({ t: c.t, equity: marked, drawdown: 1 - marked / peak });
   }
 
   const last = candles[candles.length - 1];
   if (pos) close(last.t, slipped(side(pos.dir, false), last.c, costs.slippage_bps), "end");
-  return summarize(short ? "short" : "long", trades, curve, candles, cash / capital);
+  return summarize(short ? "short" : "long", trades, curve, candles, equity);
 }
 
 export function summarize(side: Side, trades: Trade[], curve: CurvePoint[], candles: readonly Candle[], equity: number): Report {
