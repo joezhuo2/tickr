@@ -1,5 +1,6 @@
 <script lang="ts">
   import { num, price, signed } from "./lib/format";
+  import { accountStats } from "./lib/paperStats";
   import { KIND_LABEL, LIMITS, cashError, costsError, positionOf, positionSize, qtyError, summary, unrealized, type Account, type Costs, type OrderKind, type OrderRequest, type Side } from "./lib/paper";
 
   let {
@@ -65,6 +66,14 @@
   const trades = $derived([...account.trades].reverse());
   const marketOff = $derived(kind === "market" && !!marketBlock);
   const ticketOff = $derived(!!disabled || marketOff);
+  const perf = $derived(accountStats(account));
+  const perfLine = $derived.by(() => {
+    const c = perf.curve;
+    if (c.length < 2) return null;
+    const lo = Math.min(...c.map((p) => p.equity));
+    const hi = Math.max(...c.map((p) => p.equity));
+    return c.map((p, i) => `${i ? "L" : "M"}${((i / (c.length - 1)) * 600).toFixed(1)} ${(4 + (1 - (p.equity - lo) / (hi - lo || 1)) * 52).toFixed(1)}`).join("");
+  });
   const sizing = $derived(positionSize(Number(sizeAccount ?? sum.equity), Number(riskPct), Number(sizeEntry ?? mark), Number(sizeStop)));
 
   function useSizing() {
@@ -268,6 +277,25 @@
     {/if}
   </section>
 
+  {#if perf.trades}
+    <section aria-label="Simulated account performance">
+      <h3>Performance</h3>
+      <div class="stats" role="group" aria-label="Closed trade statistics">
+        <div><span>Return</span><strong class={tone(sum.return_pct)}>{signed(sum.return_pct)}%</strong></div>
+        <div><span>Win rate</span><strong>{perf.win_rate != null ? `${num(perf.win_rate, 1)}%` : "—"}</strong></div>
+        <div><span>Profit factor</span><strong>{perf.profit_factor == null ? "—" : perf.profit_factor === Infinity ? "∞" : num(perf.profit_factor, 2)}</strong></div>
+        <div><span>Max drawdown</span><strong class={perf.max_drawdown > 0 ? "down" : ""}>{perf.max_drawdown > 0 ? "−" : ""}{num(perf.max_drawdown, 2)}%</strong></div>
+        <div><span>Average win</span><strong class="up">{perf.avg_win != null ? signed(perf.avg_win) : "—"}</strong></div>
+        <div><span>Average loss</span><strong class="down">{perf.avg_loss != null ? signed(perf.avg_loss) : "—"}</strong></div>
+        <div><span title="Mean over standard deviation of the equity change per closed trade, annualized by trades per calendar year; no risk-free rate">Sharpe (per trade)</span><strong>{perf.sharpe != null ? num(perf.sharpe, 2) : "—"}</strong></div>
+      </div>
+      {#if perfLine}
+        <svg class="perf" viewBox="0 0 600 60" preserveAspectRatio="none" role="img" aria-label="Equity after each closed trade"><path d={perfLine} /></svg>
+      {/if}
+      <p class="note">Return includes open positions at the current price; the other figures and the curve use closed trades only, after costs.</p>
+    </section>
+  {/if}
+
   <section aria-label="Simulated trade history">
     <h3>Closed trades</h3>
     {#if trades.length}
@@ -465,5 +493,16 @@
   }
   td {
     border-bottom: 1px solid var(--grid);
+  }
+  .perf {
+    display: block;
+    width: 100%;
+    height: 60px;
+  }
+  .perf path {
+    fill: none;
+    stroke: var(--accent);
+    stroke-width: 1.5;
+    vector-effect: non-scaling-stroke;
   }
 </style>
