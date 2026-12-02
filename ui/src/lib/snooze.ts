@@ -1,3 +1,5 @@
+import { isTradingDay } from "./holidays";
+
 export type SnoozeChoice = "1h" | "4h" | "open";
 
 const ZONE = "America/New_York";
@@ -6,16 +8,16 @@ const OPEN_MINUTE = 30;
 
 function wall(sec: number) {
   const out: Record<string, string> = {};
-  const parts = new Intl.DateTimeFormat("en-US", { timeZone: ZONE, hourCycle: "h23", year: "numeric", month: "numeric", day: "numeric", hour: "numeric", minute: "numeric", weekday: "short" }).formatToParts(sec * 1000);
+  const parts = new Intl.DateTimeFormat("en-US", { timeZone: ZONE, hourCycle: "h23", year: "numeric", month: "numeric", day: "numeric", hour: "numeric", minute: "numeric" }).formatToParts(sec * 1000);
   for (const p of parts) out[p.type] = p.value;
-  return { y: +out.year, m: +out.month, d: +out.day, h: +out.hour, mi: +out.minute, wd: out.weekday };
+  return { y: +out.year, m: +out.month, d: +out.day, h: +out.hour, mi: +out.minute };
 }
 
 export function nextOpen(now: number): number {
-  for (let i = 0; i < 8; i++) {
+  for (let i = 0; i < 10; i++) {
     const day = wall(now + i * 86_400);
-    if (day.wd === "Sat" || day.wd === "Sun") continue;
     const guess = Date.UTC(day.y, day.m - 1, day.d, OPEN_HOUR, OPEN_MINUTE) / 1000;
+    if (!isTradingDay(Date.UTC(day.y, day.m - 1, day.d) / 86_400_000)) continue;
     const at = wall(guess);
     const offset = Date.UTC(at.y, at.m - 1, at.d, at.h, at.mi) / 1000 - guess;
     if (guess - offset > now) return guess - offset;

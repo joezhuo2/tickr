@@ -17,6 +17,12 @@ describe("nextOpen", () => {
     expect(nextOpen(utc(2026, 1, 10, 12, 0))).toBe(utc(2026, 1, 12, 14, 30));
   });
 
+  it("skips market holidays and long weekends", () => {
+    expect(nextOpen(utc(2026, 11, 25, 22, 0))).toBe(utc(2026, 11, 27, 14, 30));
+    expect(nextOpen(utc(2026, 7, 2, 21, 0))).toBe(utc(2026, 7, 6, 13, 30));
+    expect(nextOpen(utc(2026, 1, 16, 21, 0))).toBe(utc(2026, 1, 20, 14, 30));
+  });
+
   it("follows daylight saving time", () => {
     expect(nextOpen(utc(2026, 7, 6, 12, 0))).toBe(utc(2026, 7, 6, 13, 30));
   });
