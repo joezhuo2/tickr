@@ -214,6 +214,7 @@ export interface Init {
   chart_mode: ChartMode;
   refresh_mode: RefreshMode;
   background_chart_alerts: boolean;
+  paper_alpaca?: boolean;
   stream_ms?: number;
   chart_scale: ChartScale;
   chart_extended_hours: boolean;

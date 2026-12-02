@@ -759,6 +759,7 @@ pub struct Settings {
     pub mini_ticker: bool,
     pub mini_ticker_geometry: Option<Geometry>,
     pub backup_schedule: crate::backup::Schedule,
+    pub paper_alpaca: bool,
 }
 
 fn seen_by_default() -> bool { true }
@@ -833,6 +834,7 @@ impl Default for Settings {
             mini_ticker: false,
             mini_ticker_geometry: None,
             backup_schedule: crate::backup::Schedule::default(),
+            paper_alpaca: false,
         }
     }
 }
@@ -1028,6 +1030,7 @@ mod tests {
         assert!(s.indicator_presets.is_empty());
         assert!(s.unload_on_minimize);
         assert!(!s.background_chart_alerts);
+        assert!(!s.paper_alpaca);
         assert!(s.groups.is_empty());
         assert!(s.screens.is_empty());
         assert!(s.auto_update);
