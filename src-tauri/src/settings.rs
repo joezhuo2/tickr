@@ -807,6 +807,7 @@ pub struct Settings {
     pub mini_ticker_geometry: Option<Geometry>,
     pub backup_schedule: crate::backup::Schedule,
     pub paper_alpaca: bool,
+    pub chart_windows: Vec<crate::chartwin::ChartWindow>,
 }
 
 fn seen_by_default() -> bool { true }
@@ -882,6 +883,7 @@ impl Default for Settings {
             mini_ticker_geometry: None,
             backup_schedule: crate::backup::Schedule::default(),
             paper_alpaca: false,
+            chart_windows: Vec::new(),
         }
     }
 }

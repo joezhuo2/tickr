@@ -149,6 +149,7 @@ pub fn get_init(shared: State<'_, Arc<Shared>>) -> Init {
 
 #[tauri::command]
 pub async fn get_chart(shared: State<'_, Arc<Shared>>, symbol: String, range: String, interval: String, extended: bool, secondary: Option<bool>) -> Result<Chart, String> {
+    if let Some(name) = barimport::csv_name(&symbol) { return crate::csvchart::chart(shared.inner(), &symbol, name, &range, &interval, extended).await; }
     let revision = shared.revision();
     let chart = match crate::provider::Provider::current(&shared).fetch_chart(&shared.http, &symbol, &range, &interval, extended).await {
         Ok(chart) => chart,
@@ -181,6 +182,7 @@ pub async fn get_history(shared: State<'_, Arc<Shared>>, symbol: String, interva
 #[tauri::command]
 pub async fn get_older(shared: State<'_, Arc<Shared>>, symbol: String, interval: String, start: i64, end: i64, extended: bool) -> Result<Vec<Candle>, String> {
     let symbol = symbol.trim().to_uppercase();
+    if let Some(name) = barimport::csv_name(&symbol) { return crate::csvchart::older(shared.inner(), name, &interval, start, end, extended).await; }
     let provider = crate::provider::Provider::current(&shared);
     let result = provider.fetch_older(&shared.http, &symbol, &interval, start, end, extended).await;
     if !barcache::cacheable(&interval) { return result.map(|(_, candles)| candles); }
@@ -213,6 +215,7 @@ pub async fn get_dividends(shared: State<'_, Arc<Shared>>, symbol: String) -> Re
 pub async fn get_bars(shared: State<'_, Arc<Shared>>, symbol: String, interval: String, start: i64, end: i64, extended: bool) -> Result<Vec<Candle>, String> {
     let symbol = symbol.trim().to_uppercase();
     if end <= start { return Err("bad date range".into()); }
+    if let Some(name) = barimport::csv_name(&symbol) { return crate::csvchart::range(shared.inner(), name, &interval, start, end, extended).await; }
     let provider = crate::provider::Provider::current(&shared);
     let empty = format!("No {interval} bars for {symbol} in that range");
     let Some(secs) = barimport::chart_secs(&interval) else {
@@ -404,7 +407,12 @@ pub async fn search(shared: State<'_, Arc<Shared>>, q: String) -> Result<Vec<Sea
     if q.is_empty() {
         return Ok(vec![]);
     }
-    quote::search(&shared.http, q).await
+    let csv = crate::csvchart::hits(shared.inner(), q).await;
+    match quote::search(&shared.http, q).await {
+        Ok(hits) => Ok([csv, hits].concat()),
+        Err(_) if !csv.is_empty() => Ok(csv),
+        Err(e) => Err(e),
+    }
 }
 
 /// Validates the symbol with a live fetch, then switches to it.
@@ -440,7 +448,7 @@ pub async fn open_chart_window(app: AppHandle, symbol: String) -> Result<(), Str
     if symbol.is_empty() {
         return Err("empty symbol".into());
     }
-    crate::window::open_chart(&app, &symbol).map_err(|e| e.to_string())
+    crate::chartwin::open(&app, crate::chartwin::ChartWindow { symbol, ..Default::default() }, true).map_err(|e| e.to_string())
 }
 
 #[tauri::command]
@@ -584,6 +592,7 @@ pub fn import_settings(app: AppHandle, shared: State<'_, Arc<Shared>>, text: Str
     next.data_provider = settings.data_provider.clone();
     next.alpaca_feed = settings.alpaca_feed.clone();
     next.geometry = settings.geometry;
+    next.chart_windows = settings.chart_windows.clone();
     next.autostart = settings.autostart;
     next.mini_ticker = settings.mini_ticker;
     next.mini_ticker_geometry = settings.mini_ticker_geometry;
@@ -1008,7 +1017,7 @@ pub(crate) fn clean_symbols(symbols: Vec<String>) -> Vec<String> {
     let mut out: Vec<String> = Vec::with_capacity(symbols.len());
     for s in symbols {
         let s = s.trim().to_uppercase();
-        if !s.is_empty() && !out.contains(&s) {
+        if !s.is_empty() && !out.contains(&s) && barimport::csv_name(&s).is_none() {
             out.push(s);
         }
     }
@@ -1562,7 +1571,7 @@ mod tests {
 
     #[test]
     fn clean_symbols_dedupes_and_normalizes() {
-        let got = clean_symbols(vec![" aapl ".into(), "MSFT".into(), "".into(), "AAPL".into(), "brk-b".into()]);
+        let got = clean_symbols(vec![" aapl ".into(), "MSFT".into(), "".into(), "AAPL".into(), "brk-b".into(), "csv:qqq".into()]);
         assert_eq!(got, ["AAPL", "MSFT", "BRK-B"]);
     }
 

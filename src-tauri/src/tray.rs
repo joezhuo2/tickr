@@ -265,6 +265,7 @@ fn on_menu(app: &AppHandle, ev: MenuEvent) {
         "open" => crate::window::open(app),
         "quit" => {
             crate::ticker::persist_geometry(&shared);
+            crate::chartwin::persist(&shared);
             app.exit(0);
         }
         "tray_rotate" | "tray_top_mover" => {
