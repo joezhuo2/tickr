@@ -115,8 +115,13 @@ update themselves: install v0.5.1 once from Releases.
   an alert notification opens tickr on that alert's symbol (on Windows, while
   the toast is on screen), and a tray click does the same while the dot shows.
 - **What's new:** after an update a small card lists the version's highlights
-  with a link to the full release notes. Reopen it with `what's new` in the
-  command search.
+  with a link that opens the changelog at that version. Reopen it with
+  `what's new` in the command search.
+- **Changelog:** the button between Settings and Alerts in the footer (or
+  `changelog` in the command search) opens every release's notes in an
+  overlay. Versions load as you scroll, the list on the left jumps to a
+  version, the search box filters to matching entries, and the arrow at the
+  bottom right returns to the top.
 - **Launch at login** is off until you turn it on. Once on, it survives
   upgrades: tickr re-registers itself if an installer removed the entry,
   unless you turned it off in Task Manager.
@@ -165,7 +170,7 @@ taskbar to keep it visible.
     `screener`, `alerts`, `settings` or `settings theme` (jumps to and flashes
     that setting), `second chart`, `new window`, `refresh`, `toggle overview`,
     `indicators`, `templates`, `keyboard shortcuts` (the shortcut sheet),
-    `what's new`, `why is it moving` and `export ics` (Events calendar file).
+    `what's new`, `changelog`, `why is it moving` and `export ics` (Events calendar file).
   - Links and data: `yahoo`, `tv` and `sec` open the current symbol on Yahoo
     Finance, TradingView or SEC EDGAR; `csv` lists imported CSV datasets,
     which open as `CSV:<name>`.
@@ -640,11 +645,15 @@ taskbar to keep it visible.
   Results include a monthly returns table and an **Export CSV** button for
   the trade list. Under **Run on several symbols**, type symbols or use your
   watchlist to run the same strategy on each, loading candles for the same
-  dates; the table shows each symbol and a total that averages their returns. While a
-  long backtest runs or its candles load, placeholder stats, equity curve and
-  trade rows show; quick runs do not flash them.
-- **Strategy research tools:** the backtest results are split into **Report**,
-  **Optimize** and **Robustness** tabs, with a research workflow on top.
+  dates; the table shows each symbol and a total that averages their returns. Every
+  run shows placeholder stats, an equity curve and rows until the report is
+  ready. The **Trades** list is collapsed until you expand it and shows 200
+  trades at a time.
+- **Strategy research tools:** the backtest is split into **Strategy**,
+  **Report**, **Optimize**, **Robustness** and **Runs** tabs, with a research
+  workflow on top. **Run backtest** opens the Report tab, and a tab loads the
+  first time you open it. The report reruns when the chart's bars change, not
+  on every chart refresh.
   - **AI Strategist:** describe a strategy in plain English and refine it in a
     chat. Each proposal is a card with instrument, entry, exit, parameters,
     stop, target, risk:reward and size, with **Run backtest**, **Edit params**
@@ -686,8 +695,8 @@ backtests stay in native currency.
 Every panel sits in one rail on the right edge, grouped as Symbol
 (Technicals, Analysts, Earnings, Stats, Ownership, Options, News), Market
 (Market, Events, Screener, Watchlist, Portfolio) and Tools (Paper,
-Backtest, Replay, Practice). The Alerts bell sits at the bottom left, next to
-Settings, and opens an overlay rather than a rail panel. Each button shows its hotkey in its tooltip, for example
+Backtest, Replay, Practice). The Alerts bell and the Changelog button sit at the
+bottom left, next to Settings, and open overlays rather than rail panels. Each button shows its hotkey in its tooltip, for example
 "Options (O)", and Up, Down, Home and End move along the rail.
 
 Each kind of panel opens in one place. Research panels (Technicals results,
