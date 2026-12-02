@@ -292,7 +292,7 @@ mod tests {
 
     #[test]
     fn recent_patterns_keep_unique_kinds_near_the_last_bar() {
-        use crate::analysis::patterns::{Direction, Trend};
+        use crate::analysis::{patterns::Trend, Direction};
         let p = |kind: PatternKind, end: usize| Pattern {
             kind,
             name: "",
