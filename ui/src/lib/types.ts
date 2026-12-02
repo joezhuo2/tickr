@@ -19,7 +19,7 @@ export interface ChartLayout {
   range: string;
   interval: string;
 }
-export type WatchlistSortKey = "change" | "price" | "volume";
+export type WatchlistSortKey = "change" | "price" | "volume" | "manual" | "flag";
 export type WatchlistSortDir = "desc" | "asc";
 export type WatchlistView = "cards" | "heatmap" | "table";
 export interface WatchlistColumns {

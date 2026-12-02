@@ -7,10 +7,12 @@ export const WATCHLIST_SORT_KEYS: { key: WatchlistSortKey; label: string }[] = [
   { key: "price", label: "Price" },
   { key: "change", label: "Change" },
   { key: "volume", label: "Volume" },
+  { key: "flag", label: "Flag" },
+  { key: "manual", label: "Order" },
 ];
 
 export function nextSort(sort: WatchlistSort, key: WatchlistSortKey): WatchlistSort {
-  if (sort.key !== key) return { key, dir: "desc" };
+  if (sort.key !== key || key === "manual") return { key, dir: "desc" };
   return { key, dir: sort.dir === "desc" ? "asc" : "desc" };
 }
 
