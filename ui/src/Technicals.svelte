@@ -1,6 +1,6 @@
 <script lang="ts">
   import { STUDIES } from "./lib/studies";
-  import { addInstance, changeSettings, removeInstance, studies, studySettings, toggleStudy } from "./lib/studyStore.svelte";
+  import { addInstance, chainTargets, changeSettings, removeInstance, setSource, studies, studySettings, toggleStudy } from "./lib/studyStore.svelte";
   import { checkPine } from "./lib/pine";
   import { pine, setPine } from "./lib/pineStore.svelte";
   import PineSettings from "./PineSettings.svelte";
@@ -363,12 +363,16 @@
       </div>
       {#each Object.keys(SETTING_FIELDS) as name}
         {@const group = name as SettingGroup}
-        {#each [{ key: group, label: SETTING_LABELS[group], params: studySettings[group] as Record<string, number>, tf: studySettings.timeframes[group] ?? "chart" }, ...studySettings.extras.filter((x) => x.study === group).map((x) => ({ ...x, label: `${SETTING_LABELS[group]} ${x.key.slice(group.length + 1)}` }))] as inst (inst.key)}
+        {#each [{ key: group, label: SETTING_LABELS[group], params: studySettings[group] as Record<string, number>, tf: studySettings.timeframes[group] ?? "chart", input: studySettings.inputs[group] }, ...studySettings.extras.filter((x) => x.study === group).map((x) => ({ ...x, label: `${SETTING_LABELS[group]} ${x.key.slice(group.length + 1)}` }))] as inst (inst.key)}
           {@const edit = (f: (p: Record<string, number>) => void) => changeSettings((s) => f(inst.key === group ? (s[group] as Record<string, number>) : s.extras.find((x) => x.key === inst.key)!.params))}
           <div class="indicator-row">
             <b>{inst.label.toUpperCase()}</b>
             {#each Object.entries(SETTING_FIELDS[group]) as [key, f]}
+              {#if "options" in f}
+                <label>{f.label} <select aria-label={`${inst.label} ${f.label}`} value={inst.input ? `study:${inst.input}` : String(inst.params[key])} onchange={(e) => setSource(group, inst.key, e.currentTarget.value)}>{#each f.options as o, i (o)}<option value={String(i)}>{o}</option>{/each}{#each chainTargets(group, inst.key) as t (t.value)}<option value={t.value}>{t.label}</option>{/each}</select></label>
+              {:else}
               <label>{f.label} <input type="number" aria-label={`${inst.label} ${f.label}`} min={f.min} max={f.max} step={f.step} value={inst.params[key]} onchange={(e) => edit((p) => (p[key] = e.currentTarget.valueAsNumber))} /></label>
+              {/if}
             {/each}
             {#if !NO_TIMEFRAME.includes(group)}
               <label title="Compute on a higher timeframe built from the chart's bars">Timeframe <select aria-label={`${inst.label} timeframe`} value={inst.tf} onchange={(e) => { const tf = e.currentTarget.value; changeSettings((s) => { if (inst.key === group) s.timeframes[group] = tf; else s.extras.find((x) => x.key === inst.key)!.tf = tf; }); }}><option value="chart">Chart</option>{#each STUDY_TIMEFRAMES as t (t)}<option value={t}>{t}</option>{/each}</select></label>

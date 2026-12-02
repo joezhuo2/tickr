@@ -1,5 +1,5 @@
 import { STUDIES, type StudyId } from "./studies";
-import { cleanSettings, nextKey, type SettingGroup, type StudySettings } from "./studySettings";
+import { CHAINABLE, cleanSettings, instanceLabel, nextKey, studyInstances, type SettingGroup, type StudySettings } from "./studySettings";
 
 const KEY = "tickr.studies";
 const SETTINGS_KEY = "tickr.studySettings";
@@ -37,4 +37,21 @@ export function addInstance(study: SettingGroup) {
 export function removeInstance(key: string) {
   if (key in studies) toggleStudy(key as StudyId, false);
   else changeSettings((s) => (s.extras = s.extras.filter((x) => x.key !== key)));
+}
+
+export function setSource(group: SettingGroup, key: string, value: string) {
+  const input = value.startsWith("study:") ? value.slice(6) : undefined;
+  changeSettings((s) => {
+    const extra = s.extras.find((x) => x.key === key);
+    const params = (extra ? extra.params : s[group]) as Record<string, number>;
+    if (!input) params.source = Number(value);
+    if (extra) extra.input = input;
+    else if (input) s.inputs[group] = input;
+    else delete s.inputs[group];
+  });
+}
+
+export function chainTargets(group: SettingGroup, key: string): { value: string; label: string }[] {
+  if (!CHAINABLE.includes(group)) return [];
+  return studyInstances(studies, studySettings).filter((x) => x.key !== key && !x.input).map((x) => ({ value: `study:${x.key}`, label: instanceLabel(x.key) }));
 }
