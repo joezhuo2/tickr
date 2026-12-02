@@ -3414,7 +3414,7 @@
   function flash(kind: "image" | "csv" | "file") {
     copied = kind;
     clearTimeout(flashTimer);
-    flashTimer = setTimeout(() => (copied = null), 1200);
+    flashTimer = setTimeout(() => (copied = null), 900);
   }
 
   function copyCsv() {
@@ -3674,15 +3674,16 @@
         hover = null;
       }}
     >
-      <button class:done={copied === "image"} title={hk("Copy chart image", "copy_image")} aria-label="Copy chart image" onclick={copyImage}>
-        <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="5" width="18" height="14" rx="2" /><circle cx="9" cy="10" r="1.5" /><path d="M21 16l-5-5-8 8" /></svg>
+      <button title={hk("Copy chart image", "copy_image")} aria-label="Copy chart image" onclick={copyImage}>
+        {#if copied === "image"}{@render doneIcon()}{:else}<svg class="swap" viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="5" width="18" height="14" rx="2" /><circle cx="9" cy="10" r="1.5" /><path d="M21 16l-5-5-8 8" /></svg>{/if}
       </button>
-      <button class:done={copied === "file"} title={hk("Save chart image…", "save_image")} aria-label="Save chart image" onclick={saveImage}>
-        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 4v11M7 10l5 5 5-5M5 20h14" /></svg>
+      <button title={hk("Save chart image…", "save_image")} aria-label="Save chart image" onclick={saveImage}>
+        {#if copied === "file"}{@render doneIcon()}{:else}<svg class="swap" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 4v11M7 10l5 5 5-5M5 20h14" /></svg>{/if}
       </button>
-      <button class:done={copied === "csv"} title={hk("Copy candles as CSV", "copy_csv")} aria-label="Copy candles as CSV" onclick={copyCsv}>
-        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M14 3H6a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V9z" /><path d="M14 3v6h6M8 13h8M8 17h8" /></svg>
+      <button title={hk("Copy candles as CSV", "copy_csv")} aria-label="Copy candles as CSV" onclick={copyCsv}>
+        {#if copied === "csv"}{@render doneIcon()}{:else}<svg class="swap" viewBox="0 0 24 24" aria-hidden="true"><path d="M14 3H6a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V9z" /><path d="M14 3v6h6M8 13h8M8 17h8" /></svg>{/if}
       </button>
+      {#snippet doneIcon()}<svg class="swap" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12.5l4.5 4.5L19 7.5" /></svg>{/snippet}
       {#if !barControls}
         <button title={hk("Go to date", "go_to_date")} aria-label="Go to date" aria-pressed={gotoOpen} onclick={() => (gotoOpen = !gotoOpen)}>
           <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="5" width="18" height="16" rx="2" /><path d="M3 10h18M8 3v4M16 3v4" /></svg>
@@ -4055,9 +4056,18 @@
     stroke-linecap: round;
     stroke-linejoin: round;
   }
-  .exports button.done,
-  .exports button.done:hover {
-    color: var(--up);
+  .exports svg.swap {
+    animation: icon-swap var(--motion-slow) var(--ease-out);
+  }
+  @keyframes icon-swap {
+    from {
+      opacity: 0;
+      transform: scale(0.6);
+    }
+    60% {
+      opacity: 1;
+      transform: scale(1.15);
+    }
   }
   .exports button:hover {
     background: var(--surface);
