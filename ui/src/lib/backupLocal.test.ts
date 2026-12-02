@@ -18,6 +18,7 @@ describe("backup local state", () => {
       "tickr.magnet": "1",
       "tickr.hideDrawings": "1",
       "tickr.technicalsSettingsOpen": "1",
+      "tickr.technicalsSignalsOpen": "1",
       "tickr.panes": JSON.stringify({ groups: [["price"], ["macd", "rsi"]], left: "percent" }),
       "tickr.rr": "3.5",
       "tickr.drawingStyles": JSON.stringify({ defaults: { trend: { color: "#ff0000", width: 2, dashed: true } }, templates: [{ name: "Red", color: "#ff0000", width: 3, dashed: false }] }),
@@ -33,6 +34,7 @@ describe("backup local state", () => {
     expect(dst.getItem("tickr.rr")).toBe("3.5");
     expect(JSON.parse(dst.getItem("tickr.drawingStyles")!)).toEqual({ defaults: { trend: { color: "#ff0000", width: 2, dashed: true } }, templates: [{ name: "Red", color: "#ff0000", width: 3, dashed: false }] });
     expect(dst.getItem("tickr.technicalsSettingsOpen")).toBe("1");
+    expect(dst.getItem("tickr.technicalsSignalsOpen")).toBe("1");
     expect(JSON.parse(dst.getItem("tickr.panes")!)).toEqual({ groups: [["price"], ["macd", "rsi"], ["stoch"], ["obv"], ["cci"], ["willr"], ["mfi"], ["stochrsi"], ["aroon"], ["cmf"], ["roc"], ["rsi_study"], ["macd_study"], ["atr"], ["adx"], ["dmi"], ["bbpct"], ["bbw"], ["ao"], ["trix"], ["tsi"], ["vortex"], ["chop"], ["hv"], ["ad"], ["correl"], ["seasonality"], ["pine"], ["revenue"], ["eps"], ["pe"]], left: "percent" });
     expect(JSON.parse(dst.getItem("tickr.studySettings")!).ichimoku.displacement).toBe(30);
     expect(JSON.parse(dst.getItem("tickr.studySettings")!).stoch.k).toBe(14);

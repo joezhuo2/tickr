@@ -22,6 +22,7 @@ export interface LocalBackup {
   magnet?: boolean;
   hide_drawings?: boolean;
   technicals_settings_open?: boolean;
+  technicals_signals_open?: boolean;
   panes?: PaneState;
   rr?: number;
   prefs?: Prefs;
@@ -38,7 +39,7 @@ export interface LocalBackup {
 
 type Store = Pick<Storage, "getItem" | "setItem">;
 
-const KEYS = { custom: "tickr.custom", studies: "tickr.studies", study_settings: "tickr.studySettings", chart_alerts: "tickr.chartAlerts", magnet: "tickr.magnet", hide_drawings: "tickr.hideDrawings", technicals_settings_open: "tickr.technicalsSettingsOpen", panes: "tickr.panes", rr: "tickr.rr", prefs: "tickr.prefs", chart_type_settings: "tickr.chartTypeSettings", drawing_styles: "tickr.drawingStyles", compare: "tickr.compare", pine_scripts: "tickr.pineScripts", pine_indicator: "tickr.pineIndicator", backtest: "tickr.backtest", indicator_favorites: "tickr.indicatorFavorites", hidden_indicators: "tickr.hiddenIndicators", chart_grid: GRID_KEY, chart_layouts: LAYOUTS_KEY };
+const KEYS = { custom: "tickr.custom", studies: "tickr.studies", study_settings: "tickr.studySettings", chart_alerts: "tickr.chartAlerts", magnet: "tickr.magnet", hide_drawings: "tickr.hideDrawings", technicals_settings_open: "tickr.technicalsSettingsOpen", technicals_signals_open: "tickr.technicalsSignalsOpen", panes: "tickr.panes", rr: "tickr.rr", prefs: "tickr.prefs", chart_type_settings: "tickr.chartTypeSettings", drawing_styles: "tickr.drawingStyles", compare: "tickr.compare", pine_scripts: "tickr.pineScripts", pine_indicator: "tickr.pineIndicator", backtest: "tickr.backtest", indicator_favorites: "tickr.indicatorFavorites", hidden_indicators: "tickr.hiddenIndicators", chart_grid: GRID_KEY, chart_layouts: LAYOUTS_KEY };
 
 function read(store: Store, key: string): unknown {
   try { return JSON.parse(store.getItem(key) ?? "null"); } catch { return null; }
@@ -97,6 +98,7 @@ export function collectLocal(store: Store): LocalBackup {
   out.magnet = store.getItem(KEYS.magnet) === "1";
   out.hide_drawings = store.getItem(KEYS.hide_drawings) === "1";
   out.technicals_settings_open = store.getItem(KEYS.technicals_settings_open) === "1";
+  out.technicals_signals_open = store.getItem(KEYS.technicals_signals_open) === "1";
   return out;
 }
 
@@ -111,6 +113,7 @@ export function parseLocal(text: string): LocalBackup {
   if (typeof l.magnet === "boolean") out.magnet = l.magnet;
   if (typeof l.hide_drawings === "boolean") out.hide_drawings = l.hide_drawings;
   if (typeof l.technicals_settings_open === "boolean") out.technicals_settings_open = l.technicals_settings_open;
+  if (typeof l.technicals_signals_open === "boolean") out.technicals_signals_open = l.technicals_signals_open;
   if ("panes" in l) out.panes = cleanPanes(l.panes);
   if ("chart_type_settings" in l) out.chart_type_settings = cleanTypeSettings(l.chart_type_settings);
   if (typeof l.rr === "number") out.rr = clampReward(l.rr);
@@ -147,6 +150,7 @@ export function applyLocal(store: Store, local: LocalBackup) {
     if (local.magnet !== undefined) store.setItem(KEYS.magnet, local.magnet ? "1" : "0");
     if (local.hide_drawings !== undefined) store.setItem(KEYS.hide_drawings, local.hide_drawings ? "1" : "0");
     if (local.technicals_settings_open !== undefined) store.setItem(KEYS.technicals_settings_open, local.technicals_settings_open ? "1" : "0");
+    if (local.technicals_signals_open !== undefined) store.setItem(KEYS.technicals_signals_open, local.technicals_signals_open ? "1" : "0");
   } catch { /* storage unavailable */ }
 }
 
