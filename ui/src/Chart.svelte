@@ -33,7 +33,8 @@
   import { removeInstance, studies, studySettings as ss } from "./lib/studyStore.svelte";
   import { runIndicator, type PineFill, type PineIndicator } from "./lib/pine";
   import { shown, tint as pineTint, type PineStyles } from "./lib/pineStyle";
-  import { pineScripts } from "./lib/pineStore.svelte";
+  import { openPineEditor, pineScripts, updatePineScript } from "./lib/pineStore.svelte";
+  import { isHidden, openIndicators, setHidden } from "./lib/indicatorStore.svelte";
   import { paneOf } from "./lib/pineScripts";
   import { SETTING_LABELS, paramText, studyInstances, type StudyInstance } from "./lib/studySettings";
   import { displayCandles, isOhlc, isReshaped, type Brick } from "./lib/charttypes";
@@ -155,7 +156,7 @@
     if (!candles.length) return [];
     const ctx = { symbol: chart?.meta.symbol, interval: chart?.interval, timezone: chart?.meta.timezone };
     return pineScripts.list.filter((s) => s.on).flatMap((s) => {
-      try { return [{ pane: paneOf(s.id) as PaneId, name: s.name, styles: s.styles, out: runIndicator(candles, s.source, s.inputs, ctx) }]; } catch { return []; }
+      try { return [{ id: s.id, pane: paneOf(s.id) as PaneId, name: s.name, styles: s.styles, out: runIndicator(candles, s.source, s.inputs, ctx) }]; } catch { return []; }
     });
   });
   const pineIn = (id: PaneId) => pineOuts.find((p) => p.pane === id && !p.out.overlay);
@@ -171,6 +172,23 @@
     return candles.map((c) => period(c.t));
   });
   let legendY = 0;
+  let legendHits: { key: string; x: number; y: number; w: number }[] = [];
+  let legendHover = $state<{ key: string; x: number; y: number; w: number } | null>(null);
+  const legendKey = (id: PaneId) => byKey.get(id)?.inst.key ?? (pineIn(id) ? `pine:${pineIn(id)!.id}` : id);
+  const legendName = (id: PaneId) => (byKey.has(id) ? studyLegend(byKey.get(id)!.inst) : (pineIn(id)?.name ?? paneName(id)));
+
+  function legendEdit(key: string) {
+    legendHover = null;
+    if (key.startsWith("pine:")) openPineEditor(Number(key.slice(5)));
+    else openIndicators(`study:${key.split("-")[0]}`, key);
+  }
+
+  function legendRemove(key: string) {
+    legendHover = null;
+    setHidden(key, false);
+    if (key.startsWith("pine:")) updatePineScript(Number(key.slice(5)), { on: false });
+    else removeInstance(key);
+  }
   let compareOpen = $state(false);
   let compareInput = $state("");
   let compareData = $state.raw<Record<string, Candle[]>>({});
@@ -312,9 +330,7 @@
     ctx.restore();
     if (va) profileLevels(ctx, g, profile, va, x0, x1, v);
   }
-  const rsiOn = $derived(!!show?.rsi);
-  const macdOn = $derived(!!show?.macd);
-  const paneOn = (id: PaneId) => (/^pine(-\d+)?$/.test(id) ? !!pineIn(id) : id === "rsi" ? rsiOn : id === "macd" ? macdOn : id === "obv" ? !!onBalance : id === "seasonality" ? !!seasonStats : byKey.has(id));
+  const paneOn = (id: PaneId) => (/^pine(-\d+)?$/.test(id) ? !!pineIn(id) : id === "obv" ? !!onBalance : id === "seasonality" ? !!seasonStats : byKey.has(id));
   const shownPanes = $derived(visibleGroups(layout.groups, paneOn));
   const leftAxis = $derived(panes.left !== "off" || shownPanes.some((g) => g.length > 1));
   let maxPane = $state<Slot | null>(null);
@@ -437,7 +453,6 @@
     // Keep overlays in view.
     if (analysis && show) {
       const fit = [
-        ...(show.mas ? analysis.series.mas : []),
         ...(show.bollinger ? analysis.series.bollinger : []),
         ...(show.vwap ? [analysis.series.vwap] : []),
         ...(show.opening_range ? analysis.series.opening_range.slice(0, 2) : []),
@@ -784,6 +799,7 @@
     if (g.scale === "log") ctx.restore();
 
     legendY = PAD.t + 2;
+    legendHits = [];
     if (show && analysis) drawOverlays(ctx, g, v);
     drawStudies(ctx, g, v);
     drawCompare(ctx, g, v);
@@ -1068,16 +1084,6 @@
       for (const line of [up, mid, lo]) strokeLine(ctx, line, g.y, g);
       legend(mid.label, mid.color || v("--bb"), [up, mid, lo]);
     }
-    if (s.mas) {
-      ctx.lineWidth = 1.2;
-      a.series.mas.forEach((line, k) => {
-        if (!line.visible) return;
-        const col = line.color || v(`--ma-${k % 5 + 1}`);
-        ctx.strokeStyle = col;
-        strokeLine(ctx, line, g.y, g);
-        legend(line.label, col, [line]);
-      });
-    }
     if (s.vwap) {
       ctx.lineWidth = 1.4;
       ctx.strokeStyle = (a.series.vwap.color || v("--vwap"));
@@ -1348,14 +1354,15 @@
     ctx.textBaseline = "top";
     ctx.lineWidth = 1.2;
     let lx = PAD.l + 4;
-    const legend = (text: string, col: string) => {
+    const legend = (text: string, col: string, key?: string) => {
       const w = ctx.measureText(text).width;
       if (lx + w > right && lx > PAD.l + 4) { lx = PAD.l + 4; legendY += 12; }
       ctx.fillStyle = col;
       ctx.fillText(text, lx, legendY);
+      if (key) legendHits.push({ key, x: lx, y: legendY, w });
       lx += w + 10;
     };
-    if (sessionKeys) {
+    if (sessionKeys && !isHidden("svp")) {
       let i = g.i0;
       while (i > 0 && sessionKeys[i - 1] === sessionKeys[i]) i--;
       for (let drawn = 0; i <= g.i1 && drawn < 80; drawn++) {
@@ -1365,7 +1372,8 @@
         i = j + 1;
       }
     }
-    if (pivotLevels) {
+    if (pivotLevels && isHidden("pivots")) legend("Pivots", v("--muted"), "pivots");
+    else if (pivotLevels) {
       const names = ["p", "r1", "r2", "s1", "s2"] as const;
       ctx.lineWidth = 1;
       for (const name of names) {
@@ -1389,10 +1397,14 @@
           ctx.textBaseline = "top";
         }
       }
-      legend(`Pivots ${ss.pivotType}`, v("--muted"));
+      legend(`Pivots ${ss.pivotType}`, v("--muted"), "pivots");
     }
     for (const { inst, r, htf } of overlayStudies) {
       const name = studyLegend(inst);
+      if (isHidden(inst.key)) {
+        legend(name, v("--muted"), inst.key);
+        continue;
+      }
       const line = (values: Series, col: string) => { ctx.strokeStyle = v(col); plot(ctx, g, values, g.y, htf); };
       ctx.lineWidth = 1.2;
       if (inst.study === "ichimoku") {
@@ -1413,18 +1425,18 @@
         }
         ctx.globalAlpha = 1;
         for (const [values, col] of [[r.tenkan, "--ma-1"], [r.kijun, "--ma-2"], [r.spanA, "--up"], [r.spanB, "--down"], [r.chikou, "--muted"]] as const) line(values, col);
-        legend(legendText(name, [r.tenkan[at], r.kijun[at], r.spanA[at], r.spanB[at]]), v("--ma-1"));
+        legend(legendText(name, [r.tenkan[at], r.kijun[at], r.spanA[at], r.spanB[at]]), v("--ma-1"), inst.key);
       } else if (inst.study === "supertrend") {
         line(r.up, "--up");
         line(r.down, "--down");
-        legend(legendText(name, [r.value[at]]), v(r.up[at] != null ? "--up" : "--down"));
+        legend(legendText(name, [r.value[at]]), v(r.up[at] != null ? "--up" : "--down"), inst.key);
       } else if (inst.study === "keltner" || inst.study === "donchian" || inst.study === "linreg") {
         ctx.lineWidth = 1;
         const [edge, mid, low] = inst.study === "keltner" ? ["--ma-2", "--ma-1", "--ma-2"] : inst.study === "donchian" ? ["--up", "--muted", "--down"] : ["--down", "--muted", "--up"];
         line(r.upper, edge);
         line(r.mid, mid);
         line(r.lower, low);
-        legend(legendText(name, [r.upper[at], r.mid[at], r.lower[at]]), v(inst.study === "keltner" ? edge : mid));
+        legend(legendText(name, [r.upper[at], r.mid[at], r.lower[at]]), v(inst.study === "keltner" ? edge : mid), inst.key);
       } else if (inst.study === "psar") {
         for (const rising of [true, false]) {
           const dots = rising ? r.up : r.down;
@@ -1438,10 +1450,10 @@
           }
           ctx.fill();
         }
-        legend(legendText(name, [r.value[at]]), v(r.up[at] != null ? "--up" : "--down"));
+        legend(legendText(name, [r.value[at]]), v(r.up[at] != null ? "--up" : "--down"), inst.key);
       } else if (inst.study === "alligator") {
         for (const [values, col] of [[r.jaw, "--accent"], [r.teeth, "--down"], [r.lips, "--up"]] as const) line(values, col);
-        legend(legendText(name, [r.jaw[at], r.teeth[at], r.lips[at]]), v("--accent"));
+        legend(legendText(name, [r.jaw[at], r.teeth[at], r.lips[at]]), v("--accent"), inst.key);
       } else if (inst.study === "fractals") {
         for (const high of [true, false]) {
           const marks = high ? r.up : r.down;
@@ -1458,7 +1470,7 @@
           }
           ctx.fill();
         }
-        legend(name, v("--muted"));
+        legend(name, v("--muted"), inst.key);
       } else if (inst.study === "zigzag") {
         ctx.strokeStyle = v("--accent");
         ctx.beginPath();
@@ -1470,14 +1482,19 @@
           started = true;
         });
         ctx.stroke();
-        legend(`${name}%`, v("--accent"));
+        legend(`${name}%`, v("--accent"), inst.key);
       } else {
         const col = tint(inst, Math.max(0, ["wma", "hma", "vwma", "sma", "ema"].indexOf(inst.study)));
         line(r.value, col);
-        legend(legendText(name, [r.value[at]]), v(col));
+        legend(legendText(name, [r.value[at]]), v(col), inst.key);
       }
     }
-    for (const p of pineOuts) if (p.out.overlay) legend(legendText(p.name, pineValues(p.out, at, p.styles)), drawPine(ctx, g, v, p.out, g.y, PAD.t, g.priceH, p.styles));
+    for (const p of pineOuts) {
+      if (!p.out.overlay) continue;
+      const key = `pine:${p.id}`;
+      if (isHidden(key)) legend(p.name, v("--muted"), key);
+      else legend(legendText(p.name, pineValues(p.out, at, p.styles)), drawPine(ctx, g, v, p.out, g.y, PAD.t, g.priceH, p.styles), key);
+    }
     ctx.restore();
     if (lx > PAD.l + 4) legendY += 12;
     ctx.font = `11px ${v("--font")}`;
@@ -1800,7 +1817,6 @@
   }
 
   function drawPane(ctx: CanvasRenderingContext2D, g: Geo, v: (name: string) => string, id: PaneId, top: number, h: number, ly: number, axis: "right" | "left" | null) {
-    const a = analysis;
     const at = hover != null && candles[hover] ? hover : g.i1;
     const right = width - PAD.r;
     const { y, ticks } = paneScale(id, g, top, h);
@@ -1834,31 +1850,10 @@
     ctx.lineWidth = 1.3;
     let legend = "";
     let col = v("--rsi");
-    if (id === "rsi" && a) {
-      col = a.series.rsi.color || col;
-      ctx.strokeStyle = col;
-      strokeLine(ctx, a.series.rsi, y, g);
-      legend = legendText(a.series.rsi.label, [valueAt(a.series.rsi, at)], 1);
-    } else if (id === "macd" && a) {
-      const [line, signal, histogram] = a.series.macd;
-      ctx.globalAlpha = 0.5;
-      for (const rising of [true, false]) {
-        ctx.beginPath();
-        for (let i = g.i0; i <= g.i1; i++) {
-          const value = valueAt(histogram, i);
-          if (value == null || value >= 0 !== rising) continue;
-          ctx.rect(g.x(i) - g.step * 0.3, Math.min(y(value), y(0)), Math.max(1, g.step * 0.6), Math.abs(y(value) - y(0)));
-        }
-        ctx.fillStyle = histogram.color || v(rising ? "--up" : "--down");
-        ctx.fill();
-      }
-      ctx.globalAlpha = 1;
-      col = line.color || col;
-      ctx.strokeStyle = col;
-      strokeLine(ctx, line, y, g);
-      ctx.strokeStyle = signal.color || v("--ma-2");
-      strokeLine(ctx, signal, y, g);
-      legend = legendText(line.label, a.series.macd.map((l) => valueAt(l, at)), 2);
+    const key = legendKey(id);
+    if (isHidden(key)) {
+      col = v("--muted");
+      legend = legendName(id);
     } else if (x) {
       const { inst, r, htf } = x;
       const name = studyLegend(inst);
@@ -1931,6 +1926,7 @@
     ctx.textAlign = "left";
     ctx.textBaseline = "top";
     ctx.fillText(legend, PAD.l + 4, ly);
+    if (legend) legendHits.push({ key, x: PAD.l + 4, y: ly, w: ctx.measureText(legend).width });
   }
 
   function drawPanes(ctx: CanvasRenderingContext2D, g: Geo, v: (name: string) => string) {
@@ -3002,6 +2998,8 @@
     }
     const r = wrap!.getBoundingClientRect();
     const x = e.clientX - r.left;
+    const ly = e.clientY - r.top;
+    legendHover = legendHits.find((h) => x >= h.x - 2 && x <= h.x + h.w + 64 && ly >= h.y - 3 && ly <= h.y + 13) ?? null;
     if (geo.n === 0 || x < PAD.l || x > width - PAD.r) {
       hover = null;
       return;
@@ -3091,11 +3089,9 @@
     const c = candles[hover];
     const x = geo.x(hover);
     const left = x > width / 2;
-    const rsi = show?.rsi && analysis ? valueAt(analysis.series.rsi, hover) : null;
-    const macd = show?.macd && analysis ? analysis.series.macd.map((line) => ({ label: line.label, value: valueAt(line, hover!) })) : [];
     const pats = show?.patterns ? (patternsAt.get(hover) ?? []) : [];
     const chartPats = show?.chart_patterns ? chartPatterns.filter((p) => p.points[0].t <= c.t && c.t <= p.points[p.points.length - 1].t) : [];
-    return { c, x, left, ext: isExtendedSession(sessions[hover]), rsi, macd, pats, chartPats, or: orMarks.filter((m) => m.i === hover), earn: earningsAt.get(hover), grades: ratingsAt.get(hover) ?? [], heads: newsAt.get(hover) ?? [], div: dividendsAt.get(hover), split: splitsAt.get(hover) };
+    return { c, x, left, ext: isExtendedSession(sessions[hover]), pats, chartPats, or: orMarks.filter((m) => m.i === hover), earn: earningsAt.get(hover), grades: ratingsAt.get(hover) ?? [], heads: newsAt.get(hover) ?? [], div: dividendsAt.get(hover), split: splitsAt.get(hover) };
   });
 </script>
 
@@ -3111,7 +3107,7 @@
   onpointermove={onMove}
   onpointerup={onUp}
   onpointercancel={cancelDrawing}
-  onpointerleave={() => (hover = null)}
+  onpointerleave={() => { hover = null; legendHover = null; }}
   ondblclick={(e) => {
     if ((e.target as Element).closest(".exports, .drawing-tools, .pane-tools, input")) return;
     if (tool === "polyline" && preview) { finishPolyline(); return; }
@@ -3196,6 +3192,21 @@
   {/if}
   {#if candles.length && !geo.hidePrice}
     <div class="axis-grip" style:top="{PAD.t}px" style:width="{PAD.r}px" style:height="{geo.priceH}px"></div>
+  {/if}
+  {#if candles.length && legendHover}
+    {@const h = legendHover}
+    {@const off = isHidden(h.key)}
+    <div class="pane-tools legend-tools" role="toolbar" aria-label="Indicator" style:left="{h.x + h.w + 4}px" style:top="{h.y - 3}px">
+      <button title={off ? "Show" : "Hide"} aria-label={off ? "Show indicator" : "Hide indicator"} aria-pressed={off} onclick={() => setHidden(h.key, !off)}>
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d={off ? "M2 12s3.6-6 10-6 10 6 10 6-3.6 6-10 6S2 12 2 12zM12 9a3 3 0 1 0 0 6 3 3 0 0 0 0-6zM4 4l16 16" : "M2 12s3.6-6 10-6 10 6 10 6-3.6 6-10 6S2 12 2 12zM12 9a3 3 0 1 0 0 6 3 3 0 0 0 0-6z"} /></svg>
+      </button>
+      <button title="Settings" aria-label="Indicator settings" onclick={() => legendEdit(h.key)}>
+        <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="3" /><path d="M12 2v3M12 19v3M2 12h3M19 12h3M4.9 4.9l2.1 2.1M17 17l2.1 2.1M4.9 19.1L7 17M17 7l2.1-2.1" /></svg>
+      </button>
+      <button title="Remove" aria-label="Remove indicator" onclick={() => legendRemove(h.key)}>
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18" /></svg>
+      </button>
+    </div>
   {/if}
   {#if candles.length}
     {#each paneTools as p, k (p.ids.join())}
@@ -3369,8 +3380,6 @@
         <dt>Close</dt><dd class={tip.c.c >= tip.c.o ? "up" : "down"}>{tip.c.c > tip.c.o ? "↑" : tip.c.c < tip.c.o ? "↓" : "→"} {price(tip.c.c, chart.meta.currency, chart.meta.symbol)}</dd>
         {/if}
         {#if hasVolume(chart.meta.symbol)}<dt>Volume</dt><dd>{volume(tip.c.v)}</dd>{/if}
-        {#if tip.rsi != null}<dt>RSI</dt><dd>{num(tip.rsi, 1)}</dd>{/if}
-        {#each tip.macd as line}{#if line.value != null}<dt>{line.label}</dt><dd>{num(line.value, 2)}</dd>{/if}{/each}
       </dl>
       {#if tip.earn}
         <div class="earn">
