@@ -120,7 +120,7 @@
   import PortfolioView from "./Portfolio.svelte";
   import * as Paper from "./lib/paper";
   import { brokerAvailable } from "./lib/broker";
-  import BacktestView from "./Backtest.svelte";
+  import BacktestOverlay from "./BacktestOverlay.svelte";
   import StrategyDashboard from "./backtest/Dashboard.svelte";
   import { clockFor } from "./lib/strategy";
   import * as Backtest from "./lib/backtest";
@@ -230,6 +230,7 @@
   let tourOpen = $state(false);
   let shortcutsOpen = $state(false);
   let alertsOpen = $state(false);
+  let backtestOpen = $state(false);
   let searchOpen = $state(false);
   let searchText = $state("");
   let zen = $state(false);
@@ -1382,6 +1383,7 @@
 
   $effect.pre(() => {
     if (replay && view !== "chart" && view !== "technicals" && (practice || view !== "paper")) view = "chart";
+    if (replay) backtestOpen = false;
   });
 
   async function runReplayAnalysis(background = false) {
@@ -1501,11 +1503,11 @@
 
   $effect(() => {
     const key = backtestKey;
-    if (!key || view !== "backtest" || replay || !chart || loading) return;
+    if (!key || replay || !chart || loading) return;
     if (untrack(() => backtestBars?.key) === key) return;
     untrack(() => void loadBacktestBars(key, backtestRun!));
   });
-  const chartFills = $derived(practice ? Practice.markers(practiceResult, replayBars) : view === "backtest" ? Backtest.markers(backtestReport) : paperFills);
+  const chartFills = $derived(practice ? Practice.markers(practiceResult, replayBars) : backtestReport && !replay && view !== "paper" ? Backtest.markers(backtestReport) : paperFills);
 
   function analyzeArgs(shown: Chart | null) {
     const custom = isCustom(interval) && shown?.interval === interval;
@@ -2069,7 +2071,7 @@
     watchlist: toggleWatchRail,
     portfolio: () => flip("portfolio"),
     paper: () => flip("paper"),
-    backtest: () => flip("backtest"),
+    backtest: () => (backtestOpen = !backtestOpen),
     dashboard: () => flip("dashboard"),
     replay: toggleReplay,
     practice: togglePractice,
@@ -2080,6 +2082,7 @@
     if (id === "watchlist") return watchShown;
     if (id === "replay") return !!replay && !practice;
     if (id === "practice") return !!practice || practiceOpen;
+    if (id === "backtest") return backtestOpen;
     return view === id;
   }
 
@@ -2171,6 +2174,7 @@
     if (practice) return "Exit practice first";
     if (replay && REPLAY_BLOCKED.includes(panel)) return "Exit bar replay first";
     if (panel === "alerts") alertsOpen = true;
+    else if (panel === "backtest") backtestOpen = true;
     else if (panel === "screener") {
       view = "watchlist";
       await tick();
@@ -2437,7 +2441,7 @@
     if (!ready || settingsOpen || tourOpen || shortcutsOpen || pineEditor.open || indicatorsPanel.open) return;
     const typing = e.target instanceof Element && !!e.target.closest("input, textarea, select, [contenteditable]");
     // The chart marks Esc handled when it only clears its crosshair, so zen checks before defaultPrevented.
-    if (zen && e.key === "Escape" && !searchOpen && !alertsOpen && !typing && !e.ctrlKey && !e.altKey && !e.metaKey) {
+    if (zen && e.key === "Escape" && !searchOpen && !alertsOpen && !backtestOpen && !typing && !e.ctrlKey && !e.altKey && !e.metaKey) {
       e.preventDefault();
       setZen(false);
       return;
@@ -2452,6 +2456,11 @@
     if (alertsOpen && e.key === "Escape") {
       e.preventDefault();
       alertsOpen = false;
+      return;
+    }
+    if (backtestOpen && e.key === "Escape") {
+      e.preventDefault();
+      backtestOpen = false;
       return;
     }
     if (typing) return;
@@ -2583,7 +2592,7 @@
         break;
       }
       case "backtest":
-        if (!e.repeat) view = view === "backtest" ? "chart" : "backtest";
+        if (!e.repeat) backtestOpen = !backtestOpen;
         break;
       case "market":
         if (!e.repeat) toggleMarket();
@@ -3213,13 +3222,9 @@
                 <div class="msg">{paperError ?? "Loading the simulated account…"}</div>
               {/if}
               </div>
-            {:else if view === "backtest"}
-              <div class="below" transition:expand>
-              <BacktestView report={backtestReport} candles={backtestCandles} busy={backtestBusy} error={backtestOut.error ?? backtestNote} ctx={pineContext} clock={mainChart ? clockFor(mainChart.meta) : undefined} currency={mainChart?.meta.currency ?? "USD"} when={chartWhen} symbol={mainChart?.meta.symbol ?? symbol} {watchlist} loadBars={backtestBarsFor} onrun={(run) => { backtestBars = null; backtestRun = run; }} />
-              </div>
             {:else if view === "dashboard"}
               <div class="below" transition:expand>
-              <StrategyDashboard loadBars={backtestBarsFor} ctx={pineContext} clock={mainChart ? clockFor(mainChart.meta) : undefined} currency={mainChart?.meta.currency ?? "USD"} when={chartWhen} onbacktest={() => (view = "backtest")} />
+              <StrategyDashboard loadBars={backtestBarsFor} ctx={pineContext} clock={mainChart ? clockFor(mainChart.meta) : undefined} currency={mainChart?.meta.currency ?? "USD"} when={chartWhen} onbacktest={() => (backtestOpen = true)} />
               </div>
             {/if}
             </div>
@@ -3262,6 +3267,7 @@
     {#if alertsOpen}
       <AlertsOverlay {symbol} {quote} {alerts} {groups} closeTitle={keyTip("Close alerts", keybinds.alerts)} onclose={() => (alertsOpen = false)} blocked={csv ? `Price alerts need live data; ${symbol} is an imported CSV.` : pair ? `Price alerts need one real symbol; ${symbol} is a spread or ratio.` : null} onchange={(next) => (alerts = next)} onopen={(s) => { alertsOpen = false; openWatched(s); }} interval={chart?.interval ?? ""} drawings={drawings[symbol.toUpperCase()] ?? []} onnote={(id) => { alertsOpen = false; view = "chart"; void tick().then(() => chartView?.showNote(id)); }} />
     {/if}
+    <BacktestOverlay open={backtestOpen} closeTitle={keyTip("Close backtest", keybinds.backtest)} onclose={() => (backtestOpen = false)} report={backtestReport} candles={backtestCandles} busy={backtestBusy} error={backtestOut.error ?? backtestNote} ctx={pineContext} clock={mainChart ? clockFor(mainChart.meta) : undefined} currency={mainChart?.meta.currency ?? "USD"} when={chartWhen} symbol={mainChart?.meta.symbol ?? symbol} {watchlist} loadBars={backtestBarsFor} onrun={(run) => { backtestBars = null; backtestRun = run; }} />
     {#if indicatorsPanel.open}
       <Indicators config={indicators ?? null} presets={indicatorPresets} onsave={saveIndicators} onsavepreset={savePreset} ondeletepreset={deletePreset} onrenamepreset={renamePreset} onclose={() => (indicatorsPanel.open = false)} />
     {/if}
