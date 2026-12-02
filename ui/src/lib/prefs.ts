@@ -5,9 +5,10 @@ export interface Prefs {
   sweep_runs: number;
   compare_max: number;
   pattern_min_bars: number;
+  symbol_memory: boolean;
 }
 
-export const DEFAULT_PREFS: Prefs = { max_candles: 20_000, live_candles: true, refresh_secs: 60, sweep_runs: 400, compare_max: 4, pattern_min_bars: 20 };
+export const DEFAULT_PREFS: Prefs = { max_candles: 20_000, live_candles: true, refresh_secs: 60, sweep_runs: 400, compare_max: 4, pattern_min_bars: 20, symbol_memory: false };
 
 export const PREF_OPTIONS = {
   max_candles: [10_000, 20_000, 50_000, 100_000, 200_000],
@@ -26,5 +27,6 @@ export function cleanPrefs(v: unknown): Prefs {
     if ((PREF_OPTIONS[key] as readonly unknown[]).includes(o[key])) out[key] = o[key] as number;
   }
   if (typeof o.live_candles === "boolean") out.live_candles = o.live_candles;
+  if (typeof o.symbol_memory === "boolean") out.symbol_memory = o.symbol_memory;
   return out;
 }

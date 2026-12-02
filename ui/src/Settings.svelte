@@ -4,6 +4,7 @@
   import { cssToHex } from "./lib/color";
   import { applyLocal, parseLocal, withLocal } from "./lib/backupLocal";
   import { invoke } from "@tauri-apps/api/core";
+  import { saveBlob } from "./lib/download";
   import { ago } from "./lib/format";
   import { accelerator, display } from "./lib/hotkey";
   import { DEFAULT_KEYBINDS, actionFor, bindKey, groupActions, keybindsCustomized, keyLabel, rebind, type Action, type Category } from "./lib/keybinds";
@@ -292,11 +293,7 @@
     backupError = false;
     try {
       const text = withLocal(await invoke<string>("export_settings"), localStorage);
-      const link = document.createElement("a");
-      link.href = URL.createObjectURL(new Blob([text], { type: "application/json" }));
-      link.download = `tickr-backup-${new Date().toISOString().slice(0, 10)}.json`;
-      link.click();
-      URL.revokeObjectURL(link.href);
+      saveBlob(new Blob([text], { type: "application/json" }), `tickr-backup-${new Date().toISOString().slice(0, 10)}.json`);
       backupStatus = "Exported";
     } catch (e) {
       backupStatus = String(e);
@@ -764,6 +761,11 @@
       </select>
     </label>
     <p class="hint">Extended-hours candles apply to the 1D chart. The tray quote has its own extended-hours setting. Local time applies to intraday candles; daily and longer candles keep exchange dates.</p>
+    <label class="row">
+      <span>Remember interval and type per symbol</span>
+      <input type="checkbox" checked={prefs.symbol_memory} onchange={(e) => setPref("symbol_memory", e.currentTarget.checked)} />
+    </label>
+    <p class="hint">Opens each symbol with the candle interval and chart type it last had. Remembers the last 200 symbols.</p>
     {:else if chartGroup === "live"}
     <h3>Live updates</h3>
     <label class="row">

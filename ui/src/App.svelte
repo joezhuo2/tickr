@@ -86,7 +86,8 @@
     type WatchDates,
     type WatchQuote,
   } from "./lib/types";
-  import { actionFor, bindKey, keyLabel, nextGroupTab, overlayFor, practiceAllows, replayAllows } from "./lib/keybinds";
+  import { actionFor, bindKey, keyLabel, nextGroupTab, overlayFor, practiceAllows, replayAllows, typesToSearch } from "./lib/keybinds";
+  import { storeView, storedView, type SymbolView } from "./lib/symbolMemory";
   import ReplayBar from "./ReplayBar.svelte";
   import * as Replay from "./lib/replay";
   import PracticeView from "./Practice.svelte";
@@ -182,6 +183,8 @@
   let tourOpen = $state(false);
   let alertsOpen = $state(false);
   let searchOpen = $state(false);
+  let searchText = $state("");
+  let zen = $state(false);
   let settingsJump = $state<SettingEntry | null>(null);
   let undoEntry = $state<UndoEntry | null>(null);
   let undoSeq = 0;
@@ -1500,6 +1503,8 @@
       exitReplay();
       symbol = qs.quote?.symbol ?? next.toUpperCase();
       recent = pushRecent(recent, symbol);
+      const remembered = prefs.symbol_memory ? storedView(localStorage, symbol) : null;
+      if (remembered) restoreView(remembered);
       clearAnalysis();
       logo = undefined;
       loadChart();
@@ -1599,19 +1604,35 @@
   function changeInterval(next: string) {
     if (next === interval) return;
     if (practice) exitReplay();
+    applyInterval(next);
+    clearAnalysis();
+    loadChart(true, false, !!replay);
+  }
+
+  function restoreView(v: SymbolView) {
+    if (v.mode !== mode) {
+      mode = v.mode;
+      if (persist) invoke("set_chart_mode", { mode: v.mode }).catch(console.warn);
+    }
+    if (v.interval !== interval) applyInterval(v.interval);
+  }
+
+  $effect(() => {
+    if (prefs.symbol_memory && symbol && !practice && !replay) storeView(localStorage, symbol, { interval, mode });
+  });
+
+  function applyInterval(next: string) {
     const r = Scrollback.rangeFor(range, next);
     const moved = r !== range;
     range = r;
     interval = validInterval(range, next);
     const saved = interval;
     if (isCustom(saved)) recentIntervals = pushRecent(recentIntervals, saved);
-    clearAnalysis();
     if (persist)
       chartSettingsWrite = chartSettingsWrite
         .then(() => (moved ? invoke<void>("set_range", { range: r }) : undefined))
         .then(() => invoke<void>("set_interval", { interval: saved }))
         .catch(console.warn);
-    loadChart(true, false, !!replay);
   }
 
   async function loadMarket(manual = false) {
@@ -1950,6 +1971,10 @@
         } else if (c.action === "analyze") {
           await showChart();
           if (!analyzing) void runAnalysis();
+        } else if (c.action === "zen") setZen(!zen);
+        else if (c.action === "save_image") {
+          const shown = await showChart();
+          if (!shown?.saveImage()) return "Load a chart first";
         }
         return null;
       case "replay":
@@ -2081,6 +2106,12 @@
     return null;
   }
 
+  function setZen(on: boolean) {
+    zen = on;
+    if (on) view = "chart";
+    getCurrentWindow().setFullscreen(on).catch(console.warn);
+  }
+
   function setMode(m: ChartMode) {
     if (view !== "technicals" && view !== "paper" && view !== "backtest") view = "chart";
     mode = m;
@@ -2088,7 +2119,15 @@
   }
 
   async function onKey(e: KeyboardEvent) {
-    if (!ready || settingsOpen || tourOpen || e.defaultPrevented) return;
+    if (!ready || settingsOpen || tourOpen) return;
+    const typing = e.target instanceof Element && !!e.target.closest("input, textarea, select, [contenteditable]");
+    // The chart marks Esc handled when it only clears its crosshair, so zen checks before defaultPrevented.
+    if (zen && e.key === "Escape" && !searchOpen && !alertsOpen && !typing && !e.ctrlKey && !e.altKey && !e.metaKey) {
+      e.preventDefault();
+      setZen(false);
+      return;
+    }
+    if (e.defaultPrevented) return;
     if ((e.ctrlKey || e.metaKey) && !e.altKey && !e.shiftKey && e.key.toLowerCase() === "k") {
       e.preventDefault();
       if (!e.repeat && !practice) searchOpen = !searchOpen;
@@ -2100,7 +2139,7 @@
       alertsOpen = false;
       return;
     }
-    if (e.target instanceof Element && e.target.closest("input, textarea, select, [contenteditable]")) return;
+    if (typing) return;
     if (e.altKey && !e.ctrlKey && !e.metaKey && !e.shiftKey && (e.key === "ArrowLeft" || e.key === "ArrowRight")) {
       e.preventDefault();
       if (!e.repeat) navigate(e.key === "ArrowLeft" ? goBack : goForward);
@@ -2132,6 +2171,14 @@
     }
     const key = bindKey(e);
     const action = key && actionFor(keybinds, key);
+    if (!action && !practice && !e.repeat && CHART_VIEWS.includes(view) && typesToSearch(keybinds, e)) {
+      e.preventDefault();
+      searchText = e.key;
+      searchOpen = true;
+      await tick();
+      searchText = "";
+      return;
+    }
     if (!action || (practice ? !practiceAllows(action) : replay && !replayAllows(action))) return;
     e.preventDefault();
     switch (action) {
@@ -2252,6 +2299,9 @@
       case "search":
         if (!e.repeat) searchOpen = true;
         break;
+      case "zen_mode":
+        if (!e.repeat) setZen(!zen);
+        break;
       case "previous_symbol":
         if (!e.repeat) navigate(previous);
         break;
@@ -2336,7 +2386,7 @@
 <svelte:window onkeydown={onKey} />
 
 {#if ready}
-  <div class="app">
+  <div class="app" class:zen>
     <main>
       {#if leftOn}
       <div class="left-wrap" transition:sideIn>
@@ -2840,13 +2890,19 @@
       <Tour {hotkey} onclose={() => { tourOpen = false; invoke("set_tour_seen").catch(console.warn); }} />
     {/if}
     {#if searchOpen}
-      <CommandSearch {recent} current={symbol} groups={groups.map((g) => g.name)} onrun={runCommand} onclose={() => (searchOpen = false)} />
+      <CommandSearch initial={searchText} {recent} current={symbol} groups={groups.map((g) => g.name)} onrun={runCommand} onclose={() => (searchOpen = false)} />
     {/if}
     <UndoFuse entry={undoEntry} ondone={() => (undoEntry = null)} />
   </div>
 {/if}
 
 <style>
+  .app.zen .left-wrap,
+  .app.zen .toolbar,
+  .app.zen .range-controls,
+  .app.zen > :global(footer) {
+    display: none;
+  }
   .app {
     height: 100%;
     display: flex;
