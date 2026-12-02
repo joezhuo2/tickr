@@ -2,7 +2,8 @@
   import { num, price, signed } from "./lib/format";
   import { buildCondition, check, DEFAULT_CLOCK, type Condition, type Operand, type SessionClock } from "./lib/strategy";
   import { prefs } from "./lib/prefsStore.svelte";
-  import { grid, MAX_RUNS, parameters, sweepRow, thin, toRow, withParam, type ExitReason, type Param, type Range, type Report, type Rules, type Side, type SweepRow } from "./lib/backtest";
+  import { backtest, DEFAULT_SIZING, grid, MAX_SYMBOLS, monthlyReturns, parameters, parseSymbols, sizingError, sweepRow, symbolRows, thin, toRow, tradesCsv, withParam, type ExitReason, type Param, type PositionSizing, type Range, type Report, type Rules, type SweepRow } from "./lib/backtest";
+  import { cashError, costsError, DEFAULT_COSTS, DEFAULT_STARTING_CASH, LIMITS, type Costs } from "./lib/paper";
   import { checkPine, pineInputs, runPine, type PineContext, type PineInputs } from "./lib/pine";
   import { record, sweepable } from "./lib/pineStyle";
   import PineSettings from "./PineSettings.svelte";
@@ -17,6 +18,9 @@
     clock = DEFAULT_CLOCK,
     currency,
     when,
+    symbol = "",
+    watchlist = [],
+    loadBars,
     onrun,
   }: {
     report: Report | null;
@@ -27,6 +31,9 @@
     clock?: SessionClock;
     currency: string;
     when: (t: number) => string;
+    symbol?: string;
+    watchlist?: readonly string[];
+    loadBars?: (symbol: string, from: string, to: string) => Promise<Candle[]>;
     onrun: (run: { rules: Rules | string; inputs: PineInputs; from: string; to: string }) => void;
   } = $props();
   const bars = $derived(candles.length);
@@ -103,7 +110,13 @@ if ta.crossunder(fast, slow)
   let entryStop = $state(typeof saved.entry_stop === "string" ? saved.entry_stop : "");
   let stop = $state<number | null>(typeof saved.stop_pct === "number" ? saved.stop_pct : null);
   let target = $state<number | null>(typeof saved.target_pct === "number" ? saved.target_pct : null);
-  let side = $state<Side>(saved.side === "short" ? "short" : "long");
+  let side = $state<NonNullable<Rules["side"]>>(saved.side === "short" || saved.side === "both" ? saved.side : "long");
+  let shortEntry = $state(typeof saved.short_entry === "string" ? saved.short_entry : "");
+  let shortExit = $state(typeof saved.short_exit === "string" ? saved.short_exit : "");
+  let capital = $state<number>(typeof saved.capital === "number" && !cashError(saved.capital) ? saved.capital : DEFAULT_STARTING_CASH);
+  let costs = $state<Costs>(saved.costs && typeof saved.costs === "object" && !costsError({ ...DEFAULT_COSTS, ...saved.costs }) ? { ...DEFAULT_COSTS, ...saved.costs } : { ...DEFAULT_COSTS });
+  let sizing = $state<PositionSizing>(saved.sizing && ["percent", "cash", "qty"].includes(saved.sizing.mode) && !sizingError(saved.sizing) ? { ...saved.sizing } : { ...DEFAULT_SIZING });
+  let symbolText = $state(typeof saved.symbols === "string" ? saved.symbols : "");
   let mode = $state<"rules" | "pine">(saved.mode === "pine" ? "pine" : "rules");
   let script = $state(typeof saved.pine === "string" ? saved.pine : PINE_EXAMPLE);
   let inputs = $state.raw<PineInputs>(record(saved.inputs) as PineInputs);
@@ -118,11 +131,13 @@ if ta.crossunder(fast, slow)
   const entryError = $derived(check(entry));
   const exitError = $derived(exit.trim() ? check(exit) : null);
   const stopError = $derived(entryStop.trim() ? check(entryStop, "num") : null);
+  const shortEntryError = $derived(side === "both" ? check(shortEntry) : null);
+  const shortExitError = $derived(side === "both" && shortExit.trim() ? check(shortExit) : null);
   const condition = $derived(buildCondition(left, op, right));
   const pine = $derived(mode === "pine");
   const scriptError = $derived(pine ? checkPine(script) : null);
 
-  function load(): Partial<Rules> & { mode?: unknown; pine?: unknown; inputs?: unknown; from?: unknown; to?: unknown } {
+  function load(): Partial<Rules> & { mode?: unknown; pine?: unknown; inputs?: unknown; from?: unknown; to?: unknown; symbols?: unknown } {
     try {
       const v = JSON.parse(localStorage.getItem(STORAGE_KEY) ?? "{}");
       return v && typeof v === "object" ? v : {};
@@ -154,18 +169,44 @@ if ta.crossunder(fast, slow)
 
   function run(e: SubmitEvent) {
     e.preventDefault();
-    formError = entryError ? `Entry: ${entryError}` : stopError ? `Entry stop price: ${stopError}` : exitError ? `Exit: ${exitError}` : !pctOk(stop) ? "Stop-loss must be between 0 and 100%" : !pctOk(target) ? "Take-profit must be between 0 and 100%" : null;
+    formError = rulesError();
     if (formError) return;
     commit(current());
   }
 
+  function rulesError(): string | null {
+    if (entryError) return `Entry: ${entryError}`;
+    if (stopError) return `Entry stop price: ${stopError}`;
+    if (exitError) return `Exit: ${exitError}`;
+    if (shortEntryError) return `Short entry: ${shortEntryError}`;
+    if (shortExitError) return `Short exit: ${shortExitError}`;
+    if (!pctOk(stop)) return "Stop-loss must be between 0 and 100%";
+    if (!pctOk(target)) return "Take-profit must be between 0 and 100%";
+    return cashError(Number(capital)) ?? sizingError({ ...sizing, value: Number(sizing.value) }) ?? costsError(numericCosts());
+  }
+
+  function numericCosts(): Costs {
+    return { commission: Number(costs.commission) || 0, commission_bps: Number(costs.commission_bps) || 0, slippage_bps: Number(costs.slippage_bps) || 0 };
+  }
+
   function current(): Rules {
-    return { entry: entry.trim(), entry_stop: entryStop.trim(), exit: exit.trim(), stop_pct: stop ?? null, target_pct: target ?? null, side };
+    return {
+      entry: entry.trim(),
+      entry_stop: entryStop.trim(),
+      exit: exit.trim(),
+      stop_pct: stop ?? null,
+      target_pct: target ?? null,
+      side,
+      ...(side === "both" ? { short_entry: shortEntry.trim(), short_exit: shortExit.trim() } : {}),
+      capital: Number(capital),
+      costs: numericCosts(),
+      sizing: { mode: sizing.mode, value: Number(sizing.value) },
+    };
   }
 
   function commit(rules: Rules) {
     try {
-      localStorage.setItem(STORAGE_KEY, JSON.stringify({ ...rules, mode, pine: script, inputs, from, to }));
+      localStorage.setItem(STORAGE_KEY, JSON.stringify({ ...rules, short_entry: shortEntry, short_exit: shortExit, mode, pine: script, inputs, from, to, symbols: symbolText }));
     } catch {}
     onrun({ rules: pine ? script : rules, inputs, from, to });
   }
@@ -192,6 +233,56 @@ if ta.crossunder(fast, slow)
     return { x, line, area, base: y(1) };
   });
   const point = $derived(curve[hover ?? curve.length - 1]);
+  const months = $derived(report ? monthlyReturns(report.curve, clock.gmtoffset) : []);
+  const MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
+
+  function download(text: string, name: string) {
+    const link = document.createElement("a");
+    link.href = URL.createObjectURL(new Blob([text], { type: "text/csv" }));
+    link.download = name;
+    link.click();
+    URL.revokeObjectURL(link.href);
+  }
+
+  function exportTrades() {
+    if (report) download(tradesCsv([{ symbol: symbol || "symbol", report }]), `tickr-backtest-${symbol || "trades"}-${new Date().toISOString().slice(0, 10)}.csv`);
+  }
+
+  type MultiRun = { symbol: string; report: Report | null; error: string | null };
+  let multi = $state.raw<MultiRun[] | null>(null);
+  let multiBusy = $state(false);
+  let multiDone = $state(0);
+  const multiSymbols = $derived(parseSymbols(symbolText));
+  const multiTable = $derived(multi ? symbolRows(multi) : null);
+
+  async function runMulti() {
+    if (!loadBars) return;
+    formError = pine ? scriptError : rulesError();
+    if (formError || !multiSymbols.length) return;
+    const rules = current();
+    const source = script;
+    commit(rules);
+    multiBusy = true;
+    multiDone = 0;
+    const out: MultiRun[] = [];
+    for (const sym of multiSymbols) {
+      try {
+        const bars = await loadBars(sym, from, to);
+        if (!bars.length) out.push({ symbol: sym, report: null, error: "No candles in that range" });
+        else out.push({ symbol: sym, report: pine ? runPine(bars, source, inputs, ctx ? { ...ctx, symbol: sym } : undefined) : backtest(bars, rules, clock), error: null });
+      } catch (e) {
+        out.push({ symbol: sym, report: null, error: e instanceof Error ? e.message : String(e) });
+      }
+      multiDone = out.length;
+      multi = out.slice();
+    }
+    multiBusy = false;
+  }
+
+  function exportMulti() {
+    const runs = (multi ?? []).flatMap((r) => (r.report ? [{ symbol: r.symbol, report: r.report }] : []));
+    if (runs.length) download(tradesCsv(runs), `tickr-backtest-symbols-${new Date().toISOString().slice(0, 10)}.csv`);
+  }
   const mixed = $derived(!!report?.trades.some((t) => t.side));
 
   function track(e: PointerEvent) {
@@ -320,7 +411,7 @@ if ta.crossunder(fast, slow)
   </div>
   <p class="note">
     {#if from || to}Dates outside the chart load candles at the chart's interval from imported CSVs, cached history and the data provider when you run.{:else}With no dates the test follows the candles on the chart, including history you scroll back to. Pick dates to test any span, such as years of imported CSV candles.{/if}
-    {#if pine}Orders fill at the next bar's open; stop and limit orders fill inside the bar, the stop first.{:else}Long or short. Signals fill at the next bar's open, or at the entry stop price when one is set; no costs.{/if}
+    {#if pine}Orders fill at the next bar's open; stop and limit orders fill inside the bar, the stop first.{:else}Long, short, or both with separate short rules. Signals fill at the next bar's open, or at the entry stop price when one is set. Slippage moves signal, stop and end fills against you; take-profits fill at their price.{/if}
   </p>
 
   {#if pine}
@@ -348,13 +439,30 @@ if ta.crossunder(fast, slow)
 
   <form onsubmit={run} aria-label="Strategy rules">
     <label class="expr">Entry <input class:bad={!!entryError} bind:value={entry} spellcheck="false" aria-invalid={!!entryError} /></label>
-    <label>Direction <select aria-label="Direction" bind:value={side}><option value="long">Long</option><option value="short">Short</option></select></label>
+    <label>Direction <select aria-label="Direction" bind:value={side}><option value="long">Long</option><option value="short">Short</option><option value="both">Long and short</option></select></label>
     <label class="expr" title="Optional. While the entry condition holds, buy when the next bar trades up through this price, at that price or the open if it gaps above. Short: sell when it trades down through it.">Entry stop price <input class:bad={!!stopError} bind:value={entryStop} spellcheck="false" placeholder="optional, e.g. or_high(15)" aria-invalid={!!stopError} /></label>
     <label class="expr">Exit <input class:bad={!!exitError} bind:value={exit} spellcheck="false" placeholder="optional" aria-invalid={!!exitError} /></label>
+    {#if side === "both"}
+      <label class="expr" title="Opens a short at the next bar's open; while long, it closes the long and reverses">Short entry <input class:bad={!!shortEntryError} bind:value={shortEntry} spellcheck="false" aria-invalid={!!shortEntryError} /></label>
+      <label class="expr">Short exit <input class:bad={!!shortExitError} bind:value={shortExit} spellcheck="false" placeholder="optional" aria-invalid={!!shortExitError} /></label>
+    {/if}
     <label>Stop-loss % <input type="number" min="0" max="100" step="any" placeholder="none" bind:value={stop} /></label>
     <label>Take-profit % <input type="number" min="0" max="100" step="any" placeholder="none" bind:value={target} /></label>
     <button type="submit" class="run" disabled={busy}>Run backtest</button>
+    <div class="account" role="group" aria-label="Account, sizing and costs">
+      <label>Capital <input type="number" min={LIMITS.minCash} max={LIMITS.maxCash} step="any" bind:value={capital} /></label>
+      <label>
+        Size
+        <select aria-label="Position sizing" bind:value={sizing.mode}><option value="percent">% of equity</option><option value="cash">Cash per trade</option><option value="qty">Shares per trade</option></select>
+        <input type="number" min="0" step="any" aria-label="Position size" bind:value={sizing.value} />
+      </label>
+      <label>Commission <input type="number" min="0" max={LIMITS.maxCommission} step="any" bind:value={costs.commission} /></label>
+      <label title="Commission in basis points of the traded value">bps <input type="number" min="0" max={LIMITS.maxBps} step="any" bind:value={costs.commission_bps} /></label>
+      <label>Slippage bps <input type="number" min="0" max={LIMITS.maxBps} step="any" bind:value={costs.slippage_bps} /></label>
+    </div>
   </form>
+  {#if side === "both" && entryStop.trim()}<p class="note">With long and short, the entry stop price applies to long entries only.</p>{/if}
+  {#if shortEntryError}<p class="note">Short entry: {shortEntryError}</p>{/if}
   {#if entryError}<p class="note">Entry: {entryError}</p>{/if}
   {#if stopError}<p class="note">Entry stop price: {stopError}</p>{/if}
   {#if exitError}<p class="note">Exit: {exitError}</p>{/if}
@@ -377,7 +485,7 @@ if ta.crossunder(fast, slow)
       <div><span>Profit factor</span><strong>{show("profit_factor", report.profit_factor)}</strong></div>
       <div><span title="Mean over standard deviation of per-bar equity returns, annualized by the chart's bars per calendar year; no risk-free rate">Sharpe (per-bar, annualized)</span><strong>{show("sharpe", report.sharpe)}</strong></div>
     </div>
-    <p class="note">{report.side === "short" ? "Short: entries sell and exits buy back, the stop-loss sits above the entry and the take-profit below, and a trade gains when the price falls. " : ""}Returns compound each trade at full size. Buy and hold runs from the first close to the last close. Sharpe uses per-bar returns of the marked-to-market equity curve, annualized from the bars per year on the chart, with no risk-free rate.</p>
+    <p class="note">{report.side === "short" ? "Short: entries sell and exits buy back, the stop-loss sits above the entry and the take-profit below, and a trade gains when the price falls. " : ""}{pine ? "Returns compound each trade at full size. " : "Trade returns are on each position's cost after commission and slippage; the curve is account equity. "}Buy and hold runs from the first close to the last close. Sharpe uses per-bar returns of the marked-to-market equity curve, annualized from the bars per year on the chart, with no risk-free rate.</p>
     {#if shape && point}
       <section aria-label="Equity curve">
         <h3>Equity curve</h3>
@@ -395,6 +503,23 @@ if ta.crossunder(fast, slow)
             {#if hover != null}<line class="cursor" x1={shape.x(hover)} x2={shape.x(hover)} y1="0" y2={DH} />{/if}
           </svg>
         </div>
+      </section>
+    {/if}
+    {#if months.length}
+      <section aria-label="Monthly returns">
+        <h3>Monthly returns</h3>
+        <table class="months">
+          <thead><tr><th>Year</th>{#each MONTHS as m (m)}<th>{m}</th>{/each}<th>Year</th></tr></thead>
+          <tbody>
+            {#each months as row (row.year)}
+              <tr>
+                <th>{row.year}</th>
+                {#each row.months as v, i (i)}<td class={v != null ? tone(v) : ""}>{v != null ? `${signed(v)}%` : ""}</td>{/each}
+                <td class={tone(row.total)}><strong>{signed(row.total)}%</strong></td>
+              </tr>
+            {/each}
+          </tbody>
+        </table>
       </section>
     {/if}
     <section aria-label="Parameter sweep">
@@ -452,7 +577,7 @@ if ta.crossunder(fast, slow)
       {/if}
     </section>
     <section aria-label="Backtest trades">
-      <h3>Trades</h3>
+      <h3>Trades {#if report.trades.length}<button type="button" class="link" onclick={exportTrades}>Export CSV</button>{/if}</h3>
       {#if report.trades.length}
         <table>
           <thead><tr>{#if mixed}<th>Side</th>{/if}<th>{report.side === "short" ? "Sell" : "Entry"}</th><th>Price</th><th>{report.side === "short" ? "Buy back" : "Exit"}</th><th>Price</th><th>Return</th><th>Reason</th></tr></thead>
@@ -472,6 +597,36 @@ if ta.crossunder(fast, slow)
         </table>
       {:else}
         <p class="muted">No trades: the entry condition never fired.</p>
+      {/if}
+    </section>
+  {/if}
+
+  {#if loadBars}
+    <section aria-label="Multi-symbol backtest">
+      <h3>Run on several symbols</h3>
+      <div class="sweep">
+        <label class="expr">Symbols <input bind:value={symbolText} spellcheck="false" autocapitalize="characters" placeholder="AAPL, MSFT, NVDA" /></label>
+        {#if watchlist.length}<button type="button" onclick={() => (symbolText = watchlist.slice(0, MAX_SYMBOLS).join(", "))}>Use watchlist</button>{/if}
+        <button type="button" disabled={multiBusy || busy || !multiSymbols.length} onclick={runMulti}>{multiBusy ? `Running ${multiDone + 1} of ${multiSymbols.length}…` : `Run on ${multiSymbols.length} symbol${multiSymbols.length === 1 ? "" : "s"}`}</button>
+        {#if multi?.some((r) => r.report?.trades.length) && !multiBusy}<button type="button" class="link" onclick={exportMulti}>Export trades CSV</button>{/if}
+      </div>
+      <p class="note">Each symbol loads candles at the chart's interval for the same dates (or the chart's span with no dates) and runs the strategy above with its own capital. The total averages the symbols' returns as equal slices and pools their trades; its drawdown is the worst symbol's. Up to {MAX_SYMBOLS} symbols.</p>
+      {#if multiTable}
+        <table aria-label="Results per symbol">
+          <thead><tr><th>Symbol</th>{#each METRICS as m (m.key)}<th>{m.label}</th>{/each}</tr></thead>
+          <tbody>
+            {#each multiTable.rows as row (row.symbol)}
+              <tr>
+                <td>{row.symbol}</td>
+                {#if row.error}<td colspan={METRICS.length} class="muted">{row.error}</td>{:else}{#each METRICS as m (m.key)}<td class={m.key === "total_return" ? tone(row.total_return) : ""}>{show(m.key, row[m.key])}</td>{/each}{/if}
+              </tr>
+            {/each}
+            <tr class="total">
+              <td><strong>{multiTable.total.symbol}</strong></td>
+              {#each METRICS as m (m.key)}<td class={m.key === "total_return" ? tone(multiTable.total.total_return) : ""}><strong>{show(m.key, multiTable.total[m.key])}</strong></td>{/each}
+            </tr>
+          </tbody>
+        </table>
       {/if}
     </section>
   {/if}
@@ -748,6 +903,25 @@ if ta.crossunder(fast, slow)
   .heat td {
     padding: 0;
     text-align: center;
+  }
+  .account {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 6px 10px;
+    flex: 1 1 100%;
+  }
+  .account input {
+    width: 80px;
+  }
+  .months {
+    width: auto;
+  }
+  .months td {
+    padding-right: 10px;
+  }
+  .total td {
+    border-top: 1px solid var(--faint);
   }
   .cell {
     width: 100%;

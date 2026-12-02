@@ -1397,6 +1397,22 @@
     backtestBusy = false;
   }
 
+  async function backtestBarsFor(sym: string, from: string, to: string): Promise<Candle[]> {
+    const base = cache.get(cacheKey())?.chart;
+    if (!base) throw new Error("No chart loaded");
+    const own = sym === base.meta.symbol ? base.candles : [];
+    const span = from || to ? Backtest.dateWindow(from, to, base.meta.gmtoffset) : { start: base.candles[0]?.t ?? 0, end: (base.candles[base.candles.length - 1]?.t ?? 0) + 1 };
+    const w = { start: span.start, end: Math.min(span.end, Math.floor(Date.now() / 1000) + 86_400) };
+    let bars: Candle[] = [];
+    try {
+      bars = await invoke<Candle[]>("get_bars", { symbol: sym, interval: base.interval, start: w.start, end: w.end, extended: base.extended ?? false });
+    } catch (e) {
+      if (!own.length) throw e;
+    }
+    const candles = Backtest.mergeBars(bars ?? [], own, w.start, w.end);
+    return aggregateChart({ ...base, meta: { ...base.meta, symbol: sym }, candles }, interval).candles;
+  }
+
   $effect(() => {
     const key = backtestKey;
     if (!key || view !== "backtest" || replay || !chart || loading) return;
@@ -2783,7 +2799,7 @@
               </div>
             {:else if view === "backtest"}
               <div class="below">
-              <BacktestView report={backtestReport} candles={backtestCandles} busy={backtestBusy} error={backtestOut.error ?? backtestNote} ctx={pineContext} clock={mainChart ? clockFor(mainChart.meta) : undefined} currency={mainChart?.meta.currency ?? "USD"} when={chartWhen} onrun={(run) => { backtestBars = null; backtestRun = run; }} />
+              <BacktestView report={backtestReport} candles={backtestCandles} busy={backtestBusy} error={backtestOut.error ?? backtestNote} ctx={pineContext} clock={mainChart ? clockFor(mainChart.meta) : undefined} currency={mainChart?.meta.currency ?? "USD"} when={chartWhen} symbol={mainChart?.meta.symbol ?? symbol} {watchlist} loadBars={backtestBarsFor} onrun={(run) => { backtestBars = null; backtestRun = run; }} />
               </div>
             {/if}
           </div>
