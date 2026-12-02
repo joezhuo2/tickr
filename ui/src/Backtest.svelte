@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { untrack } from "svelte";
   import { num, price, signed } from "./lib/format";
   import { buildCondition, check, DEFAULT_CLOCK, type Condition, type Operand, type SessionClock } from "./lib/strategy";
   import { prefs, setPref } from "./lib/prefsStore.svelte";
@@ -8,7 +9,7 @@
   import { checkPine, pineInputs, pineKind, runPine, type PineContext, type PineInputs } from "./lib/pine";
   import { record } from "./lib/pineStyle";
   import { axisText, axisValue, defaultRange, pineAxes, ruleAxes, spread, type Axis } from "./lib/sweepTune";
-  import { saveStrategy, strategies } from "./lib/strategyLib.svelte";
+  import { pendingLoad, saveStrategy, strategies } from "./lib/strategyLib.svelte";
   import type { SavedStrategy } from "./lib/strategyLib";
   import BestConfig from "./backtest/BestConfig.svelte";
   import SweepHeatmap from "./backtest/SweepHeatmap.svelte";
@@ -511,6 +512,13 @@ if ta.crossunder(fast, slow)
     if (r.sizing && !counted) sizing = { ...r.sizing };
     fut = r.contract ? { on: true, tick: r.contract.tick, point: r.contract.point, stop_ticks: r.stop_ticks ?? null, target_ticks: r.target_ticks ?? null, sizing: r.sizing?.mode === "risk" ? "risk" : "contracts", size: counted ? r.sizing!.value : fut.size } : { ...fut, on: false };
   }
+
+  $effect(() => {
+    const s = pendingLoad.strategy;
+    if (!s) return;
+    pendingLoad.strategy = null;
+    untrack(() => loadVariant(s));
+  });
 
   function show(key: Metric, v: number | null | undefined): string {
     if (v == null || Number.isNaN(v)) return "–";

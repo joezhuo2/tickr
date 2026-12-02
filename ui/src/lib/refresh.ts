@@ -1,4 +1,4 @@
-export type RefreshView = "chart" | "technicals" | "analysts" | "earnings" | "stats" | "options" | "ownership" | "market" | "events" | "news" | "watchlist" | "paper" | "backtest" | "portfolio";
+export type RefreshView = "chart" | "technicals" | "analysts" | "earnings" | "stats" | "options" | "ownership" | "market" | "events" | "news" | "watchlist" | "paper" | "backtest" | "dashboard" | "portfolio";
 
 export const REFRESH_LABELS: Record<RefreshView, string> = {
   chart: "Chart",
@@ -14,6 +14,7 @@ export const REFRESH_LABELS: Record<RefreshView, string> = {
   watchlist: "Watchlist",
   paper: "Paper trading",
   backtest: "Strategy backtest",
+  dashboard: "Strategy dashboard",
   portfolio: "Portfolio",
 };
 

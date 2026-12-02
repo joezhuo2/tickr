@@ -15,6 +15,7 @@ export type RailId =
   | "portfolio"
   | "paper"
   | "backtest"
+  | "dashboard"
   | "replay"
   | "practice";
 
@@ -48,6 +49,7 @@ export const RAIL_GROUPS: { label: string; items: RailItem[] }[] = [
     items: [
       { id: "paper", label: "Paper", title: "Simulated paper trading", key: "paper", icon: '<path d="M6 3h12v18l-3-2-3 2-3-2-3 2z" /><path d="M9 8h6M9 12h6M9 16h3" />' },
       { id: "backtest", label: "Backtest", title: "Backtest a rule-based strategy", key: "backtest", icon: '<path d="M8 7l-5 5 5 5M16 7l5 5-5 5M14 4l-4 16" />' },
+      { id: "dashboard", label: "Strategy dashboard", title: "Strategy dashboard", key: "dashboard", icon: '<rect x="3" y="3" width="8" height="8" rx="1.5" /><rect x="13" y="3" width="8" height="5" rx="1.5" /><rect x="13" y="10" width="8" height="11" rx="1.5" /><path d="M3 18l3-3 2 2 3-4" />' },
       { id: "replay", label: "Replay", title: "Bar replay", key: "chart_replay", icon: '<path d="M4 12a8 8 0 1 0 2.3-5.6M4 4v4h4" /><path d="M10 9l5 3-5 3z" />' },
       { id: "practice", label: "Practice", title: "Practice on a random historical setup", key: "practice", icon: '<path d="M2 9l10-5 10 5-10 5z" /><path d="M6 11v5c3 2 9 2 12 0v-5M22 9v6" />' },
     ],

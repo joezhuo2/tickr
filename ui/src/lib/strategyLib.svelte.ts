@@ -8,6 +8,8 @@ function read(): unknown {
 
 export const strategies = $state<{ list: SavedStrategy[] }>({ list: cleanStrategies(read()) });
 
+export const pendingLoad = $state<{ strategy: SavedStrategy | null }>({ strategy: null });
+
 addEventListener("storage", (e) => {
   if (e.key === STRATEGIES_KEY) strategies.list = cleanStrategies(read());
 });
