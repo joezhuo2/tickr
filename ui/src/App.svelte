@@ -231,6 +231,7 @@
   let shortcutsOpen = $state(false);
   let alertsOpen = $state(false);
   let backtestOpen = $state(false);
+  let backtestMarks = $state(false);
   let searchOpen = $state(false);
   let searchText = $state("");
   let zen = $state(false);
@@ -1384,6 +1385,8 @@
   $effect.pre(() => {
     if (replay && view !== "chart" && view !== "technicals" && (practice || view !== "paper")) view = "chart";
     if (replay) backtestOpen = false;
+    if (backtestOpen) backtestMarks = true;
+    else if (view !== "chart") backtestMarks = false;
   });
 
   async function runReplayAnalysis(background = false) {
@@ -1507,7 +1510,7 @@
     if (untrack(() => backtestBars?.key) === key) return;
     untrack(() => void loadBacktestBars(key, backtestRun!));
   });
-  const chartFills = $derived(practice ? Practice.markers(practiceResult, replayBars) : backtestReport && !replay && view !== "paper" ? Backtest.markers(backtestReport) : paperFills);
+  const chartFills = $derived(practice ? Practice.markers(practiceResult, replayBars) : backtestMarks && backtestReport && !replay ? Backtest.markers(backtestReport) : paperFills);
 
   function analyzeArgs(shown: Chart | null) {
     const custom = isCustom(interval) && shown?.interval === interval;
