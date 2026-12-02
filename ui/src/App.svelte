@@ -1815,6 +1815,8 @@
     }
   }
 
+  const keyTip = (label: string, key: string) => (key ? `${label} (${keyLabel(key)})` : label);
+
   function toggleOptions() {
     view = view === "options" ? "chart" : "options";
     if (view === "options") loadOptions();
@@ -2609,21 +2611,6 @@
             </button>
           </div>
           <div class="views">
-            <div class="seg">
-              <button class:on={view === "options"} aria-pressed={view === "options"} disabled={!!replay} onclick={toggleOptions}>Options</button>
-            </div>
-            <div class="seg">
-              <button class:on={view === "ownership"} aria-pressed={view === "ownership"} disabled={!!replay} onclick={() => (view = view === "ownership" ? "chart" : "ownership")}>Ownership</button>
-            </div>
-            <div class="seg">
-              <button class:on={view === "market"} aria-pressed={view === "market"} disabled={!!replay} onclick={toggleMarket}>Market</button>
-            </div>
-            <div class="seg">
-              <button class:on={view === "events"} aria-pressed={view === "events"} disabled={!!replay} onclick={toggleEvents}>Events</button>
-            </div>
-            <div class="seg">
-              <button class:on={view === "news"} aria-pressed={view === "news"} disabled={!!replay} onclick={toggleNews}>News</button>
-            </div>
             {#if !docked && DOCKABLE.has(view)}
               <div class="seg">
                 <button class="icon" aria-pressed={false} aria-label="Dock" title="Keep the chart beside the watchlist and panels" onclick={toggleDock}>
@@ -2670,32 +2657,45 @@
             {/each}
           </div>
           <IntervalPicker label="Candle interval" value={interval} recent={recentIntervals} disabled={!!practice} onchange={changeInterval} />
-          {#if range === "1d"}
-            <div class="seg" role="group" aria-label="Extended hours">
-              <button class:on={chartExtended} aria-pressed={chartExtended} title="Show pre-market and after-hours candles" disabled={!!practice} onclick={() => saveChartExtended(!chartExtended)}>Ext</button>
-            </div>
-          {/if}
-          <div class="seg" role="tablist" aria-label="Panels">
-            <button class="icon" role="tab" aria-label="Technicals" aria-selected={view === "technicals"} class:on={view === "technicals"} title={`Technicals (${keyLabel(keybinds.technicals)})`} onclick={() => (view = view === "technicals" ? "chart" : "technicals")}>
+          <div class="seg" role="group" aria-label="Panels and modes">
+            <button class="icon" aria-label="Technicals" aria-pressed={view === "technicals"} class:on={view === "technicals"} title={`Technicals (${keyLabel(keybinds.technicals)})`} onclick={() => (view = view === "technicals" ? "chart" : "technicals")}>
               <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 20h18M4 16l4-6 4 3 4-7 4 4" /></svg>
             </button>
-            <button class="icon" role="tab" aria-label="Analysts" aria-selected={view === "analysts"} class:on={view === "analysts"} title={`Analysts (${keyLabel(keybinds.analysts)})`} disabled={!!replay} onclick={() => (view = view === "analysts" ? "chart" : "analysts")}>
+            <button class="icon" aria-label="Analysts" aria-pressed={view === "analysts"} class:on={view === "analysts"} title={`Analysts (${keyLabel(keybinds.analysts)})`} disabled={!!replay} onclick={() => (view = view === "analysts" ? "chart" : "analysts")}>
               <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="8" /><circle cx="12" cy="12" r="3.5" /><path d="M12 12l8-8" /></svg>
             </button>
-            <button class="icon" role="tab" aria-label="Earnings" aria-selected={view === "earnings"} class:on={view === "earnings"} title={`Earnings (${keyLabel(keybinds.earnings)})`} disabled={!!replay} onclick={() => (view = view === "earnings" ? "chart" : "earnings")}>
+            <button class="icon" aria-label="Earnings" aria-pressed={view === "earnings"} class:on={view === "earnings"} title={`Earnings (${keyLabel(keybinds.earnings)})`} disabled={!!replay} onclick={() => (view = view === "earnings" ? "chart" : "earnings")}>
               <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9" /><path d="M15 9.5c0-1.4-1.3-2.5-3-2.5s-3 1-3 2.3c0 3 6 1.7 6 4.7 0 1.4-1.3 2.5-3 2.5s-3-1.1-3-2.5M12 5.5v13" /></svg>
             </button>
-            <button class="icon" role="tab" aria-label="Stats" aria-selected={view === "stats"} class:on={view === "stats"} title="Stats and financials" disabled={!!replay} onclick={toggleStats}>
+            <button class="icon" aria-label="Stats" aria-pressed={view === "stats"} class:on={view === "stats"} title="Stats and financials" disabled={!!replay} onclick={toggleStats}>
               <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 20h16M7 16v-5M12 16V5M17 16V9" /></svg>
             </button>
-            <button class="icon" role="tab" aria-label="Paper" aria-selected={view === "paper"} class:on={view === "paper"} title={`Simulated paper trading (${keyLabel(keybinds.paper)})`} disabled={!!practice} onclick={() => (view = view === "paper" ? "chart" : "paper")}>
+            <button class="icon" aria-label="Paper" aria-pressed={view === "paper"} class:on={view === "paper"} title={`Simulated paper trading (${keyLabel(keybinds.paper)})`} disabled={!!practice} onclick={() => (view = view === "paper" ? "chart" : "paper")}>
               <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 3h12v18l-3-2-3 2-3-2-3 2z" /><path d="M9 8h6M9 12h6M9 16h3" /></svg>
             </button>
-            <button class="icon" role="tab" aria-label="Strategy" aria-selected={view === "backtest"} class:on={view === "backtest"} title={`Backtest a rule-based strategy (${keyLabel(keybinds.backtest)})`} disabled={!!replay} onclick={() => (view = view === "backtest" ? "chart" : "backtest")}>
+            <button class="icon" aria-label="Strategy" aria-pressed={view === "backtest"} class:on={view === "backtest"} title={`Backtest a rule-based strategy (${keyLabel(keybinds.backtest)})`} disabled={!!replay} onclick={() => (view = view === "backtest" ? "chart" : "backtest")}>
               <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 7l-5 5 5 5M16 7l5 5-5 5M14 4l-4 16" /></svg>
             </button>
-          </div>
-          <div class="seg" role="group" aria-label="Bar replay">
+            <button class="icon" aria-label="Options" aria-pressed={view === "options"} class:on={view === "options"} title={keyTip("Options", keybinds.options)} disabled={!!replay} onclick={toggleOptions}>
+              <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="5" width="18" height="14" rx="2" /><path d="M3 10h18M3 14.5h18M12 5v14" /></svg>
+            </button>
+            <button class="icon" aria-label="Ownership" aria-pressed={view === "ownership"} class:on={view === "ownership"} title="Ownership" disabled={!!replay} onclick={() => (view = view === "ownership" ? "chart" : "ownership")}>
+              <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="9" cy="8" r="3" /><path d="M3 20c0-3.3 2.7-6 6-6s6 2.7 6 6" /><circle cx="17" cy="9" r="2.5" /><path d="M16.5 14.2c2.6.5 4.5 2.9 4.5 5.8" /></svg>
+            </button>
+            <button class="icon" aria-label="Market" aria-pressed={view === "market"} class:on={view === "market"} title={keyTip("Market", keybinds.market)} disabled={!!replay} onclick={toggleMarket}>
+              <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9" /><path d="M3 12h18M12 3c3 3.2 3 14.8 0 18M12 3c-3 3.2-3 14.8 0 18" /></svg>
+            </button>
+            <button class="icon" aria-label="Events" aria-pressed={view === "events"} class:on={view === "events"} title={keyTip("Events", keybinds.events)} disabled={!!replay} onclick={toggleEvents}>
+              <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="5" width="18" height="16" rx="2" /><path d="M3 10h18M8 3v4M16 3v4" /></svg>
+            </button>
+            <button class="icon" aria-label="News" aria-pressed={view === "news"} class:on={view === "news"} title={keyTip("News", keybinds.news)} disabled={!!replay} onclick={toggleNews}>
+              <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 5h13v14H6a2 2 0 0 1-2-2z" /><path d="M17 9h3v8a2 2 0 0 1-2 2M8 9h5M8 13h5M8 17h3" /></svg>
+            </button>
+            {#if range === "1d"}
+              <button class="icon" class:on={chartExtended} aria-pressed={chartExtended} aria-label="Extended hours" title="Show pre-market and after-hours candles" disabled={!!practice} onclick={() => saveChartExtended(!chartExtended)}>
+                <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20 14.5A8 8 0 1 1 9.5 4a6.5 6.5 0 0 0 10.5 10.5z" /></svg>
+              </button>
+            {/if}
             <button
               class="icon"
               class:on={!!replay && !practice}
@@ -2706,8 +2706,6 @@
               onclick={toggleReplay}>
               <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 12a8 8 0 1 0 2.3-5.6M4 4v4h4" /><path d="M10 9l5 3-5 3z" /></svg>
             </button>
-          </div>
-          <div class="seg" role="group" aria-label="Practice">
             <button
               class="icon"
               class:on={!!practice || practiceOpen}
