@@ -1,5 +1,5 @@
 ﻿import { describe, expect, it } from "vitest";
-import { DRAWING_NAMES, MAX_TEMPLATES, PEN_MAX_POINTS, POINT_COUNT, SHAPE_LABELS, calloutGeometry, cleanDrawingStyles, drawingSummary, harmonicRatios, hitCallout, inBounds, markerPath, necklineEnds, pointLabel, saveTemplate, shapeSegments, arrowHead, channelLines, measuredMoveEnd, fibExtLevels, pitchforkLines, snapPrice, hitPolyline, hitTest, indexToTime, pathBounds, polylineDistance, rulerMeasurement, segmentDistance, simplifyPath, timeToIndex, undoReducer, type History } from "./drawing";
+import { DRAWING_NAMES, MAX_TEMPLATES, PEN_MAX_POINTS, POINT_COUNT, SHAPE_LABELS, calloutGeometry, cleanDrawingStyles, drawingSummary, harmonicRatios, hitCallout, inBounds, markerPath, necklineEnds, pointLabel, saveTemplate, shapeSegments, arrowHead, clickSelects, pressAction, channelLines, measuredMoveEnd, fibExtLevels, pitchforkLines, snapPrice, hitPolyline, hitTest, indexToTime, pathBounds, polylineDistance, rulerMeasurement, segmentDistance, simplifyPath, timeToIndex, undoReducer, type History } from "./drawing";
 import { forward, inverse, scaleLabel } from "./scale";
 import type { Drawing } from "./types";
 
@@ -271,5 +271,23 @@ describe("pattern and annotation tools", () => {
     for (let i = 0; i < 30; i++) many = saveTemplate(many, `T${i}`, blue);
     expect(many).toHaveLength(MAX_TEMPLATES);
     expect(saveTemplate(many, "  ", blue)).toBe(many);
+  });
+});
+
+describe("pressAction", () => {
+  it("pans on an unselected drawing and only moves or resizes the selected one", () => {
+    expect(pressAction(null, 1, [])).toBe("pan");
+    expect(pressAction({ id: 2, endpoint: -1 }, 1, [])).toBe("pan");
+    expect(pressAction({ id: 2, endpoint: -1 }, null, [])).toBe("pan");
+    expect(pressAction({ id: 1, endpoint: -1 }, 1, [])).toBe("move");
+    expect(pressAction({ id: 1, endpoint: 2 }, 1, [])).toBe("handle");
+    expect(pressAction({ id: 3, endpoint: -1 }, 1, [1, 3])).toBe("move");
+  });
+
+  it("selects the pressed drawing only when released without moving", () => {
+    const pressed = { id: 7, start: { x: 10, y: 10 } };
+    expect(clickSelects(pressed, { x: 12, y: 11 })).toBe(7);
+    expect(clickSelects(pressed, { x: 20, y: 10 })).toBeNull();
+    expect(clickSelects(null, { x: 10, y: 10 })).toBeNull();
   });
 });

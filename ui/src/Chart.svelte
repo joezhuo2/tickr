@@ -9,7 +9,7 @@
   import type { Analysis, Article, Candle, Chart, ChartMode, ChartScale, ChartTimeZone, EarningsReport, Keybinds, Line, Overlays, Pattern, RatingChange } from "./lib/types";
   import { fitScale, fromY, scaleLabel, scaleTicks, shiftRange, stretchRange, toY, visibleExtremes } from "./lib/scale";
   import type { Drawing, DrawingIcon, DrawingPoint } from "./lib/types";
-  import { DRAWING_COLORS, POINT_COUNT, arrowHead, channelLines, measuredMoveEnd, fibExtLevels, pitchforkLines, snapPrice, anchoredVwap, fibLevels, hitBox, positionLevels, positionPoints, positionR, rayEnd, timeToIndex, indexToTime, hitTest, hitPolyline, pathBounds, segmentDistance, simplifyPath, undoReducer, rulerMeasurement, type History, type Pixel } from "./lib/drawing";
+  import { DRAWING_COLORS, POINT_COUNT, arrowHead, channelLines, measuredMoveEnd, fibExtLevels, pitchforkLines, snapPrice, anchoredVwap, fibLevels, hitBox, positionLevels, positionPoints, positionR, pressAction, clickSelects, rayEnd, timeToIndex, indexToTime, hitTest, hitPolyline, pathBounds, segmentDistance, simplifyPath, undoReducer, rulerMeasurement, type History, type Pixel } from "./lib/drawing";
   import { MAX_TEMPLATES, SHAPE_LABELS, calloutGeometry, patternRatios, hitCallout, inBounds, markerPath, necklineEnds, pointLabel, saveTemplate, shapeSegments, type DrawingStyle } from "./lib/drawing";
   import { INTERVAL_CLASSES, WIDTHS, clampWidth, copyDrawing, intervalClass, nextDrawingId, toggleVisible, visibleOn } from "./lib/drawing";
   import { ICONS, PEN_MAX_POINTS, brushWidth, dropRepeats, fibFanRays, fibTimeZones, gannFanRays, hitBrush, hitEllipse, iconBounds, iconShape } from "./lib/drawing";
@@ -2421,6 +2421,7 @@
   let stayInTool = $state(readFlag("tickr.stayInTool"));
   let group = $state<number[]>([]);
   let marquee = $state<{ start: Pixel; end: Pixel } | null>(null);
+  let pressed: { id: number; start: Pixel } | null = null;
   let groupMoved = $state<Drawing[] | null>(null);
   let erasing = $state<number[] | null>(null);
   let magnet = $state(readMagnet());
@@ -2555,6 +2556,7 @@
     noteEdit = null;
     notePicking = false;
     gesture = null;
+    pressed = null;
     dragX = null;
     axisY = null;
     orderDrag = null;
@@ -2821,10 +2823,13 @@
         } else marquee = { start: p, end: p };
         return;
       }
+      const action = pressAction(hit && { id: hit.drawing.id, endpoint: hit.endpoint }, selected, groupIds);
       if (!hit || !groupIds.includes(hit.drawing.id)) group = [];
-      selected = hit?.drawing.id ?? null;
-      if (hit && !hit.drawing.locked) gesture = { start: p, original: hit.drawing, endpoint: hit.endpoint, moved: false, second: false };
-      else if (!hit) { dragX = e.clientX; dragY = e.clientY; }
+      if (action === "pan" || !hit) {
+        selected = null;
+        pressed = hit && { id: hit.drawing.id, start: p };
+        dragX = e.clientX; dragY = e.clientY;
+      } else if (!hit.drawing.locked) gesture = { start: p, original: hit.drawing, endpoint: hit.endpoint, moved: false, second: false };
       return;
     }
     if (tool === "eraser") {
@@ -2974,6 +2979,9 @@
       else if (preview && gesture.moved) placed = Math.max(placed, 2);
       gesture = null;
     }
+    const click = clickSelects(pressed, pixel(e));
+    if (click != null) selected = click;
+    pressed = null;
     dragX = null;
     axisY = null;
     if (wrap?.hasPointerCapture(e.pointerId)) wrap.releasePointerCapture(e.pointerId);
@@ -3364,6 +3372,7 @@
     if (moveDrawing(e)) return;
     if (tool !== "cursor" || (e.target instanceof Element && e.target.closest(".drawing-tools, .pane-tools, input"))) { hover = null; return; }
     if (dragX != null) {
+      if (clickSelects(pressed, at) == null) pressed = null;
       if (view.start + (dragX - e.clientX) / geo.step < 0) onolder?.();
       view = pan(view, geo.n, (dragX - e.clientX) / geo.step);
       if (manual) manual = shiftRange(geo.lo, geo.hi, geo.scale, (prefs.invert_scale ? dragY - e.clientY : e.clientY - dragY) / geo.priceH);
