@@ -6,6 +6,37 @@ All notable changes to tickr are listed here. The format follows
 
 ## [Unreleased]
 
+## [0.12.6] - 2026-12-02
+
+### Added
+- **Drag R:R stop and target:** the stop and the target of an R:R box drag on
+  their own, and each shows its distance in R (for example -0.5R or 4R)
+  against the box's original 1R risk. A new box starts at -1R and the R:R
+  from Settings, then keeps its own target.
+- **Themed date picker:** date fields (backtest range, portfolio purchase
+  date, chart Go to date and bar replay start on daily charts) open a
+  calendar that follows the app theme, with keyboard navigation.
+
+### Changed
+- **Backtest opens in an overlay:** the rail button, the `.` hotkey, the
+  `backtest` command and the Dashboard open Backtest in a large overlay
+  instead of a drawer under the chart. It keeps its inputs and results when
+  closed, closes with Esc, and its trades stay marked on the chart until
+  another panel opens.
+- **Smooth jump to now and reset zoom:** jumping to the latest bar and
+  resetting zoom ease to the new view instead of snapping.
+- **Export buttons:** copy image, save image and copy CSV show a quick
+  check-mark animation instead of turning green.
+
+### Fixed
+- Indicators, Pine scripts and drawings now draw across the volume and news
+  strip at the bottom of the main chart, and drawings there can be selected
+  and dragged.
+- The Strategy backtest panel fills its space instead of leaving the bottom
+  half blank.
+- Tooltips stay themed when hovering the small tool-group corners while the
+  drawings list is open.
+
 ## [0.12.5] - 2026-12-02
 
 ### Added
