@@ -18,6 +18,22 @@ All notable changes to tickr are listed here. The format follows
 - **Fundamentals panes:** the Revenue, EPS and P/E studies plot quarterly
   revenue, quarterly EPS and price over trailing-twelve-month EPS as step
   lines under the price, lined up with each report date.
+- **Up to eight charts:** a **Grid** menu next to 1 / Side / Stack offers 3
+  to 8 charts (1+2, columns, rows, 2×2, 1+3, 1+4, 3×2, 1+6, 4×2), each extra
+  chart with its own symbol, range and interval. Crosshairs and Sync link all
+  of them, and the grid and each chart's settings are remembered.
+- **Scroll back on extra charts:** dragging an extra chart past its first
+  candle loads older candles, as on the main chart.
+- **Spread and ratio symbols:** type `NVDA/SPY` for a ratio or `AAPL-MSFT`
+  for a spread to chart the pair as candles on the main or any extra chart.
+  Real tickers with a dash such as BRK-B still open as themselves; news,
+  alerts, paper trading and other single-symbol panels say they need one
+  real symbol.
+- **Named chart layouts:** save the whole chart setup (symbol, range,
+  interval, chart type, studies and panes, the chart grid and Pine scripts
+  on or off) under a name, then load, rename, overwrite or delete it from
+  the toolbar or with `layout <name>` and `save layout <name>` in the
+  command search. Layouts are included in Backup.
 - **More studies:** Studies adds ATR, ADX, DMI (+DI/-DI), Bollinger %B,
   Bollinger width, Awesome Oscillator, TRIX, TSI, Vortex, Choppiness index,
   historical volatility, Accumulation/Distribution and Correlation in their
@@ -108,6 +124,12 @@ All notable changes to tickr are listed here. The format follows
 - **Save chart image:** the chart's export buttons and the `save image`
   command save the chart as a PNG file, next to the existing copy to
   clipboard.
+
+### Changed
+- **Toolbar:** Options, Ownership, Market, Events and News are icon buttons
+  in the same group as Technicals, Analysts and the other panels, and
+  extended hours, Replay and Practice sit in that group too. Each has a
+  themed tooltip with its hotkey.
 
 ### Fixed
 - The chart's future time axis skips US market holidays and ends half-days
