@@ -267,3 +267,20 @@ describe("columns and data", () => {
     expect(formatField(fieldOf("pe")!, bare)).toBe("—");
   });
 });
+
+describe("pattern rules", () => {
+  it("match any listed pattern and format by name", () => {
+    const item = row("P", { patterns: ["hammer", "double_bottom"] });
+    const rule = (values: string[]): ScreenRule => ({ kind: "pattern", op: "any", value: 0, values });
+    expect(matchesRule(item, rule(["double_bottom"]))).toBe(true);
+    expect(matchesRule(item, rule(["doji", "bear_flag"]))).toBe(false);
+    expect(matchesRule(row("Q"), rule(["hammer"]))).toBe(false);
+    expect(formatField(fieldOf("pattern")!, item)).toBe("Hammer, Double bottom");
+    expect(formatField(fieldOf("pattern")!, row("Q"))).toBe("—");
+  });
+
+  it("sort rows with patterns before rows without", () => {
+    const items = [row("A"), row("B", { patterns: ["doji"] })];
+    expect(sortItems(items, "pattern", "asc").map((r) => r.symbol)).toEqual(["B", "A"]);
+  });
+});

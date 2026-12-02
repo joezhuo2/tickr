@@ -97,4 +97,19 @@ describe("backup local state", () => {
     expect(l.custom!.main).toBe("");
     expect(l.panes!.left).toBe("off");
   });
+
+  it("round-trips screener options and heatmap choices", () => {
+    const src = fake({
+      "tickr.screenOptions": JSON.stringify({ universe: "ndx", interval: "15m", refresh: 300, alert: true }),
+      "tickr.heatmapPrefs": JSON.stringify({ index: "crypto", size: "volume", color: "perf_1w" }),
+    });
+    const l = parseLocal(withLocal("{}", src));
+    expect(l.screen_options).toEqual({ universe: "ndx", interval: "15m", refresh: 300, alert: true });
+    expect(l.heatmap_prefs).toEqual({ index: "crypto", size: "volume", color: "perf_1w" });
+    const dst = fake();
+    applyLocal(dst, l);
+    expect(JSON.parse(dst.getItem("tickr.screenOptions")!)).toEqual(l.screen_options);
+    expect(JSON.parse(dst.getItem("tickr.heatmapPrefs")!)).toEqual(l.heatmap_prefs);
+    expect(parseLocal(JSON.stringify({ local: { screen_options: { universe: "dow" } } })).screen_options!.universe).toBe("watchlist");
+  });
 });

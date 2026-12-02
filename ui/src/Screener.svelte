@@ -6,11 +6,24 @@
   import { direction } from "./lib/format";
   import { publishSp500 } from "./lib/breadthStore.svelte";
   import {
+    DEFAULT_OPTIONS,
+    OPTIONS_KEY,
+    REFRESHES,
+    TIMEFRAMES,
+    UNIVERSES,
+    cleanScreenOptions,
+    matchAlert,
+    needsBars,
+    newMatches,
+    withChartPatterns,
+    type ScreenOptions,
+    type Universe,
+  } from "./lib/screenExtras";
+  import {
     FIELDS,
     FIELD_GROUPS,
     MAX_NAME,
     MAX_RULES,
-    SECTORS,
     canSave,
     cleanColumns,
     fieldOf,
@@ -65,19 +78,21 @@
 
   const BATCH = 25;
   const UNIVERSE_KEY = "tickr.screenUniverse";
-  type Universe = "watchlist" | "sp500";
 
-  function storedUniverse(): Universe {
+  function storedOptions(): ScreenOptions {
     try {
-      return localStorage.getItem(UNIVERSE_KEY) === "sp500" ? "sp500" : "watchlist";
+      return cleanScreenOptions(JSON.parse(localStorage.getItem(OPTIONS_KEY) ?? "null"), localStorage.getItem(UNIVERSE_KEY));
     } catch {
-      return "watchlist";
+      return { ...DEFAULT_OPTIONS };
     }
   }
 
   let nextId = 0;
-  let universe = $state<Universe>(storedUniverse());
-  let sp500 = $state<string[]>([]);
+  let options = $state<ScreenOptions>(storedOptions());
+  const universe = $derived(options.universe);
+  let lists = $state<Partial<Record<Universe, string[]>>>({});
+  let lastMatches: Set<string> | null = null;
+  let matchKey = "";
   let done = $state(0);
   let fundDone = $state(0);
   let fundTotal = $state(0);
@@ -117,7 +132,9 @@
   );
   const cols = $derived(cleanColumns(columns).flatMap((k) => fieldOf(k) ?? []));
   const bySymbol = $derived(new Map(rows.map((r) => [r.symbol, r])));
-  const pool = $derived(universe === "sp500" ? sp500 : symbols);
+  const pool = $derived(universe === "watchlist" ? symbols : (lists[universe] ?? []));
+  const wantsBars = $derived(needsBars(rules));
+  const frame = $derived(TIMEFRAMES.find((t) => t.id === options.interval) ?? TIMEFRAMES[0]);
   const loaded = $derived(pool.flatMap((s) => bySymbol.get(s) ?? []));
   const items = $derived(mergeItems(loaded, funds));
   const failed = $derived(loaded.filter((r) => r.error));
@@ -185,15 +202,27 @@
     return def.signed && typeof v === "number" ? direction(v) : "";
   }
 
-  function setUniverse(next: Universe) {
-    if (next === universe) return;
-    universe = next;
-    rows = [];
+  function setOption(patch: Partial<ScreenOptions>) {
+    const next = { ...options, ...patch };
+    if (next.universe !== options.universe || next.interval !== options.interval) rows = [];
+    options = next;
     try {
-      localStorage.setItem(UNIVERSE_KEY, next);
+      localStorage.setItem(OPTIONS_KEY, JSON.stringify(next));
     } catch {
       /* storage unavailable */
     }
+  }
+
+  function checkNewMatches() {
+    const current = matches.map((r) => r.symbol);
+    const k = `${key}|${JSON.stringify(rules)}`;
+    if (k !== matchKey) {
+      matchKey = k;
+      lastMatches = null;
+    }
+    const added = newMatches(lastMatches, current);
+    lastMatches = new Set(current);
+    if (options.alert && drafts.length && added.length) invoke("send_notification", matchAlert(added, name)).catch(console.warn);
   }
 
   function retry() {
@@ -218,20 +247,23 @@
     }
   }
 
-  async function load() {
+  async function load(fresh = false) {
     const mine = ++seq;
     cancelled = false;
-    if (universe === "sp500" && !sp500.length) {
+    if (universe !== "watchlist" && !lists[universe]) {
+      const id = universe;
       try {
-        sp500 = await invoke<string[]>("get_sp500_symbols");
+        const got = await invoke<string[]>("get_universe_symbols", { universe: id });
+        lists = { ...lists, [id]: got };
       } catch (e) {
         if (mine === seq) loadError = String(e);
-        return;
       }
       return;
     }
     const list = [...pool];
     const scope = universe;
+    const interval = options.interval;
+    const bars = wantsBars;
     if (!list.length) {
       rows = [];
       loading = false;
@@ -244,14 +276,16 @@
       await batches(
         list,
         () => mine === seq,
-        (chunk) => invoke<ScreenRow[]>("get_screener_data", { symbols: chunk, universe }),
+        (chunk) => invoke<ScreenRow[]>("get_screener_data", { symbols: chunk, universe: scope, interval, fresh, bars }),
         (got, n) => {
-          const fresh = new Set(got.map((r) => r.symbol));
-          rows = [...got, ...rows.filter((r) => !fresh.has(r.symbol))];
+          const incoming = got.map(withChartPatterns);
+          const seen = new Set(incoming.map((r) => r.symbol));
+          rows = [...incoming, ...rows.filter((r) => !seen.has(r.symbol))];
           done = n;
-          if (scope === "sp500") publishSp500(rows, list.length);
+          if (scope === "sp500" && interval === "1d") publishSp500(rows, list.length);
         },
       );
+      if (mine === seq) checkNewMatches();
     } catch (e) {
       if (mine === seq) loadError = String(e);
     } finally {
@@ -286,10 +320,18 @@
     }
   }
 
-  const key = $derived(`${universe}:${[...pool].sort().join(",")}`);
+  const key = $derived(`${universe}:${options.interval}:${[...pool].sort().join(",")}`);
   $effect(() => {
     key;
-    untrack(load);
+    wantsBars;
+    untrack(() => load());
+  });
+  $effect(() => {
+    if (!options.refresh) return;
+    const timer = setInterval(() => {
+      if (!loading) untrack(() => load(true));
+    }, options.refresh * 1000);
+    return () => clearInterval(timer);
   });
   $effect(() => {
     key;
@@ -299,8 +341,26 @@
 
 <div class="screener">
   <div class="universe" role="group" aria-label="Universe">
-    <button class:on={universe === "watchlist"} aria-pressed={universe === "watchlist"} onclick={() => setUniverse("watchlist")}>Watchlist</button>
-    <button class:on={universe === "sp500"} aria-pressed={universe === "sp500"} onclick={() => setUniverse("sp500")}>S&amp;P 500</button>
+    {#each UNIVERSES as u (u.id)}
+      <button class:on={universe === u.id} aria-pressed={universe === u.id} onclick={() => setOption({ universe: u.id })}>{u.label}</button>
+    {/each}
+  </div>
+  <div class="universe" role="group" aria-label="Timeframe">
+    {#each TIMEFRAMES as t (t.id)}
+      <button class:on={options.interval === t.id} aria-pressed={options.interval === t.id} aria-label={`Evaluate rules on ${t.bars}`} onclick={() => setOption({ interval: t.id })}>{t.label}</button>
+    {/each}
+    <label class="opt">
+      Refresh
+      <select aria-label="Auto-refresh" value={options.refresh} onchange={(e) => setOption({ refresh: Number(e.currentTarget.value) })}>
+        {#each REFRESHES as r (r.secs)}
+          <option value={r.secs}>{r.label}</option>
+        {/each}
+      </select>
+    </label>
+    <label class="opt" title="Notify when a refresh finds a symbol that newly matches">
+      <input type="checkbox" checked={options.alert} onchange={(e) => setOption({ alert: e.currentTarget.checked })} />
+      Alert on new match
+    </label>
   </div>
 
   {#if screens.length}
@@ -340,20 +400,20 @@
             <select
               multiple
               size="4"
-              aria-label="Sectors"
+              aria-label={`${def.label} values`}
               aria-invalid={!ok}
               class:bad={!ok}
               onchange={(e) => (d.values = [...e.currentTarget.selectedOptions].map((o) => o.value))}
             >
-              {#each SECTORS as s (s)}
-                <option value={s} selected={d.values.includes(s)}>{s}</option>
+              {#each def.options ?? [] as s (s.value)}
+                <option value={s.value} selected={d.values.includes(s.value)}>{s.label}</option>
               {/each}
             </select>
           {:else if def.text}
-            <select aria-label="Sector" aria-invalid={!ok} class:bad={!ok} value={d.values[0] ?? ""} onchange={(e) => (d.values = e.currentTarget.value ? [e.currentTarget.value] : [])}>
+            <select aria-label={def.label} aria-invalid={!ok} class:bad={!ok} value={d.values[0] ?? ""} onchange={(e) => (d.values = e.currentTarget.value ? [e.currentTarget.value] : [])}>
               <option value="">Choose…</option>
-              {#each SECTORS as s (s)}
-                <option value={s}>{s}</option>
+              {#each def.options ?? [] as s (s.value)}
+                <option value={s.value}>{s.label}</option>
               {/each}
             </select>
           {:else}
@@ -411,7 +471,7 @@
 
   <p class="status" aria-live="polite">
     {#if loading && !loaded.length}
-      Loading daily bars… {done} of {pool.length}
+      Loading {frame.bars}… {done} of {pool.length}
       <button class="link" onclick={cancel}>Cancel</button>
     {:else if loadError}
       Could not load: {loadError}
@@ -453,6 +513,17 @@
               <td class:text={c.text} class={tone(c, r)}>{cell(c, r)}</td>
             {/each}
           </tr>
+        {:else}
+          {#if (loading && !loaded.length) || (!loadError && universe !== "watchlist" && !lists[universe])}
+            {#each [0, 1, 2, 3, 4, 5, 6, 7] as i (i)}
+              <tr class="skrow" aria-hidden="true">
+                <th scope="row"><span class="sk" style:width="{44 + ((i * 17) % 24)}px"></span></th>
+                {#each cols as c (c.key)}
+                  <td><span class="sk"></span></td>
+                {/each}
+              </tr>
+            {/each}
+          {/if}
         {/each}
       </tbody>
     </table>
@@ -492,6 +563,28 @@
   }
   .link {
     margin-left: 4px;
+  }
+  .universe {
+    flex-wrap: wrap;
+    align-items: center;
+  }
+  .opt {
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+    margin-left: 6px;
+    color: var(--muted);
+    font-size: 11px;
+    font-weight: 600;
+  }
+  .skrow .sk {
+    display: inline-block;
+    width: 40px;
+    height: 10px;
+    border-radius: 3px;
+  }
+  .skrow:hover {
+    background: none;
   }
   .universe button:hover,
   .link:hover {

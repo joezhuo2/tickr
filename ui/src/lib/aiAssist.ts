@@ -1,5 +1,5 @@
 import { kindLevelError, usesLevel } from "./alerts";
-import { FIELDS, MAX_RULES, SECTORS, fieldOf, opsFor, ruleLabel, ruleValid } from "./screener";
+import { FIELDS, MAX_RULES, PATTERN_CHOICES, SECTORS, fieldOf, opsFor, ruleLabel, ruleValid } from "./screener";
 import { DERIVED, FIELDS as PRICE_FIELDS, FUNCTIONS, INDICATORS, MAX_PERIOD, check } from "./strategy";
 import type { AlertKind, ScreenOp, ScreenRule } from "./types";
 
@@ -87,7 +87,8 @@ All rules must match. At most ${MAX_RULES} rules. Percent fields take percent nu
 Fields:
 ${fields}
 Sectors: ${SECTORS.join(", ")}
-Use only these fields, ops and sectors. If the request cannot be expressed, reply {"rules":[]}.`;
+Patterns (values for pattern): ${PATTERN_CHOICES.map((c) => c.value).join(", ")}
+Use only these fields, ops, sectors and patterns. If the request cannot be expressed, reply {"rules":[]}.`;
 }
 
 export function parseScreen(reply: string): Parsed<ScreenRule[]> {
@@ -108,8 +109,8 @@ export function parseScreen(reply: string): Parsed<ScreenRule[]> {
         if (!(absent(r.value) || r.value === 0) || !absent(r.value2)) throw new Error(`${what}: ${def.label} takes sector names, not numbers`);
         if (!Array.isArray(r.values) || !r.values.length) throw new Error(`${what}: ${def.label} needs a list of sectors`);
         const values = r.values.map((v) => {
-          const s = typeof v === "string" ? SECTORS.find((x) => x.toLowerCase() === v.trim().toLowerCase()) : undefined;
-          if (!s) throw new Error(`${what}: unknown sector ${quote(v)}`);
+          const s = typeof v === "string" ? def.options?.find((x) => x.value.toLowerCase() === v.trim().toLowerCase())?.value : undefined;
+          if (!s) throw new Error(`${what}: unknown ${def.label.toLowerCase()} ${quote(v)}`);
           return s;
         });
         rule = { kind: def.key, op, value: 0, values: [...new Set(values)] };

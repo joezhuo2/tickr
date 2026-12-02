@@ -2,7 +2,23 @@
   import { invoke } from "@tauri-apps/api/core";
   import { direction, num, signed, volume } from "./lib/format";
   import { priceDigits } from "./lib/instrument";
-  import { heatColor, tileDetail } from "./lib/heatmap";
+  import { untrack } from "svelte";
+  import { tileDetail } from "./lib/heatmap";
+  import {
+    COLOR_BY,
+    DEFAULT_HEAT_PREFS,
+    HEAT_INDEXES,
+    HEAT_PREFS_KEY,
+    SIZE_BY,
+    cleanHeatPrefs,
+    metricOf,
+    needsPerf,
+    sizeWeights,
+    tileColor,
+    type HeatColorBy,
+    type HeatPrefs,
+    type HeatSizeBy,
+  } from "./lib/heatmapMetrics";
   import { HOTLISTS, hotlist, type HotlistId } from "./lib/hotlists";
   import { layoutMarket, SECTOR_HEAD, sectorNames } from "./lib/marketmap";
   import type { HeatQuote, Market, Mover } from "./lib/types";
@@ -37,32 +53,74 @@
   const hot = $derived(market ? hotlist(market, list) : []);
 
   let mode = $state<"overview" | "heatmap" | "correlation">("overview");
+  let heat = $state<HeatPrefs>(storedHeat());
   let rows = $state.raw<HeatQuote[] | undefined>(undefined);
+  let rowsKey = "";
   let mapError = $state<string | null>(null);
   let sector = $state<string | null>(null);
   let mapW = $state(0);
   let mapH = $state(0);
+  const perf = $derived(needsPerf(heat));
+  const weights = $derived(rows ? sizeWeights(rows, heat.size) : new Map<string, number>());
+  const maxVolume = $derived(Math.max(0, ...(rows ?? []).map((r) => r.volume ?? 0)));
   const names = $derived(rows ? sectorNames(rows) : []);
-  const blocks = $derived(rows ? layoutMarket(rows, sector, mapW, mapH) : []);
+  const blocks = $derived(rows ? layoutMarket(rows, sector, mapW, mapH, (r) => weights.get(r.symbol) ?? 0) : []);
   const bySymbol = $derived(new Map((rows ?? []).map((r) => [r.symbol, r])));
+  const colorLabel = $derived(COLOR_BY.find((c) => c.id === heat.color)?.label ?? "");
+
+  function storedHeat(): HeatPrefs {
+    try {
+      return cleanHeatPrefs(JSON.parse(localStorage.getItem(HEAT_PREFS_KEY) ?? "null"));
+    } catch {
+      return { ...DEFAULT_HEAT_PREFS };
+    }
+  }
+
+  function setHeat(patch: Partial<HeatPrefs>) {
+    if (patch.index && patch.index !== heat.index) {
+      rows = undefined;
+      sector = null;
+    }
+    heat = { ...heat, ...patch };
+    try {
+      localStorage.setItem(HEAT_PREFS_KEY, JSON.stringify(heat));
+    } catch {
+      /* storage unavailable */
+    }
+  }
 
   async function loadMap() {
+    const index = heat.index;
+    const withPerf = perf;
+    const k = `${index}:${withPerf}`;
+    rowsKey = k;
     try {
-      rows = await invoke<HeatQuote[]>("get_heatmap");
+      const got = await invoke<HeatQuote[]>("get_heatmap", { index, perf: withPerf });
+      if (rowsKey !== k) return;
+      rows = got;
       mapError = null;
     } catch (e) {
-      mapError = String(e);
+      if (rowsKey === k) mapError = String(e);
     }
   }
 
   $effect(() => {
-    if (mode === "heatmap" && market) void loadMap();
+    heat.index;
+    perf;
+    if (mode === "heatmap" && market) untrack(loadMap);
   });
+
+  function metricText(r: HeatQuote): string {
+    const v = metricOf(r, heat.color);
+    if (heat.color === "volume") return v == null ? "—" : volume(v);
+    return v == null ? "—" : `${signed(v)}%`;
+  }
 
   function tip(symbol: string): string {
     const r = bySymbol.get(symbol);
     if (!r) return symbol;
-    return `${r.name} (${r.symbol}): ${num(r.price)} (${signed(r.change_pct)}%), market cap $${volume(r.market_cap)}`;
+    const extra = heat.color === "change" ? "" : `, ${colorLabel} ${metricText(r)}`;
+    return `${r.name} (${r.symbol}): ${num(r.price, priceDigits(r.symbol, r.price))} (${signed(r.change_pct)}%), market cap $${volume(r.market_cap)}${extra}`;
   }
 </script>
 
@@ -101,6 +159,25 @@
   <Correlation {symbols} {onopen} />
 {:else if mode === "heatmap"}
   <div class="mapwrap">
+    <div class="controls">
+      <div class="seg" role="group" aria-label="Index">
+        {#each HEAT_INDEXES as x (x.id)}
+          <button class:on={heat.index === x.id} aria-pressed={heat.index === x.id} onclick={() => setHeat({ index: x.id })}>{x.label}</button>
+        {/each}
+      </div>
+      <label class="pick">
+        Size
+        <select aria-label="Tile size" value={heat.size} onchange={(e) => setHeat({ size: e.currentTarget.value as HeatSizeBy })}>
+          {#each SIZE_BY as s (s.id)}<option value={s.id}>{s.label}</option>{/each}
+        </select>
+      </label>
+      <label class="pick">
+        Color
+        <select aria-label="Tile color" value={heat.color} onchange={(e) => setHeat({ color: e.currentTarget.value as HeatColorBy })}>
+          {#each COLOR_BY as c (c.id)}<option value={c.id}>{c.label}</option>{/each}
+        </select>
+      </label>
+    </div>
     <div class="seg" role="group" aria-label="Sector">
       <button class:on={sector === null} aria-pressed={sector === null} onclick={() => (sector = null)}>All</button>
       {#each names as n (n)}
@@ -122,16 +199,16 @@
             <div class="inner" style="top: {SECTOR_HEAD}px">
               {#each b.tiles as t (t.id)}
                 {@const d = tileDetail(t.w, t.h)}
-                {@const pct = bySymbol.get(t.id)?.change_pct}
+                {@const q = bySymbol.get(t.id)}
                 <button
                   class="tile"
-                  style="left: {t.x}px; top: {t.y}px; width: {t.w}px; height: {t.h}px; background: {heatColor(pct)}"
+                  style="left: {t.x}px; top: {t.y}px; width: {t.w}px; height: {t.h}px; background: {tileColor(q, heat.color, maxVolume)}"
                   title={tip(t.id)}
                   aria-label={tip(t.id)}
                   onclick={() => onopen(t.id)}
                 >
                   {#if d !== "none"}<span class="tsym" class:big={d === "full"}>{t.id}</span>{/if}
-                  {#if d === "full"}<span class="tchg">{pct == null ? "—" : `${signed(pct)}%`}</span>{/if}
+                  {#if d === "full"}<span class="tchg">{q ? metricText(q) : "—"}</span>{/if}
                 </button>
               {/each}
             </div>
@@ -186,6 +263,28 @@
   .mapsk {
     flex: 1;
     min-height: 0;
+  }
+  .controls {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 8px;
+  }
+  .pick {
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+    color: var(--muted);
+    font-size: 12px;
+  }
+  .pick select {
+    padding: 2px 6px;
+    border: 1px solid var(--faint);
+    border-radius: 6px;
+    background: var(--surface);
+    color: var(--text);
+    font: inherit;
+    font-size: 12px;
   }
   .map {
     flex: 1;

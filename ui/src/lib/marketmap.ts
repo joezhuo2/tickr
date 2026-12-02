@@ -12,10 +12,13 @@ export interface SectorBlock {
   tiles: HeatTile[];
 }
 
-function group(rows: HeatQuote[], sector: string | null): Map<string, HeatQuote[]> {
+type Weight = (r: HeatQuote) => number;
+const byCap: Weight = (r) => r.market_cap;
+
+function group(rows: HeatQuote[], sector: string | null, weight: Weight = byCap): Map<string, HeatQuote[]> {
   const groups = new Map<string, HeatQuote[]>();
   for (const r of rows) {
-    if (!(r.market_cap > 0) || (sector && r.sector !== sector)) continue;
+    if (!(weight(r) > 0) || (sector && r.sector !== sector)) continue;
     const list = groups.get(r.sector);
     if (list) list.push(r);
     else groups.set(r.sector, [r]);
@@ -28,9 +31,9 @@ export function sectorNames(rows: HeatQuote[]): string[] {
   return [...group(rows, null)].sort((a, b) => cap(b[1]) - cap(a[1])).map(([name]) => name);
 }
 
-export function layoutMarket(rows: HeatQuote[], sector: string | null, width: number, height: number): SectorBlock[] {
-  const groups = group(rows, sector);
-  const weights = [...groups].map(([id, list]) => ({ id, weight: list.reduce((s, r) => s + r.market_cap, 0) }));
+export function layoutMarket(rows: HeatQuote[], sector: string | null, width: number, height: number, weight: Weight = byCap): SectorBlock[] {
+  const groups = group(rows, sector, weight);
+  const weights = [...groups].map(([id, list]) => ({ id, weight: list.reduce((s, r) => s + weight(r), 0) }));
   return layoutHeatmap(weights, width, height).map((b) => ({
     name: b.id,
     x: b.x,
@@ -38,7 +41,7 @@ export function layoutMarket(rows: HeatQuote[], sector: string | null, width: nu
     w: b.w,
     h: b.h,
     tiles: layoutHeatmap(
-      groups.get(b.id)!.map((r) => ({ id: r.symbol, weight: r.market_cap })),
+      groups.get(b.id)!.map((r) => ({ id: r.symbol, weight: weight(r) })),
       b.w,
       Math.max(0, b.h - SECTOR_HEAD),
     ),
