@@ -29,15 +29,19 @@
   import type { Command, Panel } from "./lib/command";
   import type { SettingEntry } from "./lib/settingsSearch";
   import { addedAlert } from "./lib/alerts";
-  import { studies, toggleStudy } from "./lib/studyStore.svelte";
+  import { changeSettings, studies, studySettings, toggleStudy } from "./lib/studyStore.svelte";
+  import { panes as studyPanes, setPanes } from "./lib/paneStore.svelte";
+  import { STUDIES } from "./lib/studies";
+  import { cleanSetup, pineFlags, type ChartSetup } from "./lib/layouts";
+  import Layouts from "./Layouts.svelte";
   import { addCompare, compare, removeCompare } from "./lib/compareStore.svelte";
-  import SecondChart from "./SecondChart.svelte";
+  import ExtraChart from "./ExtraChart.svelte";
   import IntervalPicker from "./IntervalPicker.svelte";
   import { aggregateChart, withTick } from "./lib/aggregate";
   import { prefs, stream } from "./lib/prefsStore.svelte";
   import Settings from "./Settings.svelte";
   import PineEditor from "./PineEditor.svelte";
-  import { pineEditor } from "./lib/pineStore.svelte";
+  import { pineEditor, pineScripts, setPineScripts } from "./lib/pineStore.svelte";
   import NotAvailable from "./NotAvailable.svelte";
   import { isDerivativeMarket } from "./lib/instrument";
   import Technicals from "./Technicals.svelte";
@@ -119,6 +123,9 @@
   import { DEFAULT_EVENT_FILTER, localDay, weekRange, type EventsTab } from "./lib/calendar";
   import { DEFAULT_WATCHLIST_COLUMNS, DEFAULT_WATCHLIST_SORT } from "./lib/watchlistSort";
   import type { TimeWindow } from "./lib/chartsync";
+  import { fetchChart, fetchOlder as olderBars } from "./lib/chartFetch";
+  import { comboQuote, isCombo, parseCombo } from "./lib/combo";
+  import { GRIDS, chartCount, extraPanes, fromLayout, gridOf, loadGrid, orientationOf, storeGrid, withPane, type ExtraPane, type GridState } from "./lib/chartgrid";
 
   // Injected before load, so the first frame already has real content.
   const reloaded = sessionStorage.getItem("tickr-reload-state") !== null;
@@ -176,8 +183,9 @@
   let chartTimeZone = $state<ChartTimeZone>("exchange");
   let layout = $state<ChartLayout>({ split: false, orientation: "side", sync_range: false, symbol: "", range: "", interval: "auto" });
   let layoutWrite = Promise.resolve();
-  let secondView: SecondChart | undefined = $state();
-  type Pane = "main" | "second";
+  let grid = $state<GridState>({ grid: "side", panes: [] });
+  let extraViews = $state<(ExtraChart | undefined)[]>([]);
+  type Pane = "main" | number;
   let syncHover = $state.raw<{ source: Pane; t: number } | null>(null);
   let syncWindow = $state.raw<{ source: Pane; w: TimeWindow } | null>(null);
   let hotkey = $state("");
@@ -397,6 +405,7 @@
     shadeSessions = init.chart_shade_sessions ?? true;
     chartTimeZone = init.chart_time_zone ?? "exchange";
     if (init.chart_layout) layout = persist ? init.chart_layout : { ...init.chart_layout, split: false };
+    grid = persist ? loadGrid(localStorage, layout) : fromLayout(layout);
     hotkey = init.hotkey;
     defaultHotkey = init.default_hotkey;
     hotkeyError = init.hotkey_error;
@@ -486,10 +495,12 @@
   }
 
   function openWindow() {
-    if (symbol) invoke("open_chart_window", { symbol }).catch(console.warn);
+    if (symbol && !isCombo(symbol)) invoke("open_chart_window", { symbol }).catch(console.warn);
   }
 
-  const quote = $derived(qs.quote && qs.quote.symbol === symbol ? qs.quote : null);
+  const pair = $derived(isCombo(symbol));
+  const quote = $derived(pair ? (chart && chart.meta.symbol === symbol ? comboQuote(chart) : null) : qs.quote && qs.quote.symbol === symbol ? qs.quote : null);
+  const PAIR_BLOCKED: Record<string, string> = { news: "News", analysts: "Analyst ratings", earnings: "Earnings", stats: "Stats and financials", options: "Options", ownership: "Ownership data" };
 
   const shownChart = $derived(chart && chart.meta.symbol.toUpperCase() === symbol.toUpperCase() ? chart : null);
   const offset = $derived(localOffset(now));
@@ -500,16 +511,16 @@
       : null,
   );
   const status = $derived(
-    quoteStatus({ hasQuote: !!quote, error: qs.error, reading: quoteReading, session: quote?.session ?? null, delay: quote?.delay_secs, now, offset }),
+    quoteStatus({ hasQuote: !!quote, error: pair ? null : qs.error, reading: quoteReading, session: quote?.session ?? null, delay: quote?.delay_secs, now, offset }),
   );
   const quoteStale = $derived(
-    quote ? quoteNote(quoteReading, now, offset, { source: quote.source, error: qs.error, stream: dataProvider.stream.kind, delay: quote.delay_secs }) : null,
+    quote ? quoteNote(quoteReading, now, offset, { source: quote.source, error: pair ? null : qs.error, stream: dataProvider.stream.kind, delay: quote.delay_secs }) : null,
   );
   const chartStale = $derived(
     shownChart
       ? chartNote(chartReading, shownChart.interval, now, offset, {
           source: shownChart.source,
-          error: qs.error,
+          error: pair ? null : qs.error,
           stream: dataProvider.stream.kind,
           lowPower: refreshMode === "low_power",
           delay: shownChart.delay_secs,
@@ -559,7 +570,7 @@
     if (!w) return false;
     olderBusy = true;
     try {
-      const older = await invoke<Candle[]>("get_older", { symbol: base.meta.symbol, interval: base.interval, start: w.start, end: w.end, extended: base.extended ?? false });
+      const older = await olderBars(base.meta.symbol, { interval: base.interval, start: w.start, end: w.end, extended: base.extended ?? false });
       const add = older.filter((k) => k.t < first);
       if (!add.length) {
         olderDone.add(key);
@@ -599,7 +610,7 @@
     }
     loading = true;
     try {
-      const c = await invoke<Chart>("get_chart", { symbol, range, interval: baseFor(interval, range) ?? interval, extended: chartExtended });
+      const c = await fetchChart(symbol, { range, interval: baseFor(interval, range) ?? interval, extended: chartExtended });
       if (mine !== chartSeq) return;
       const merged = withOlder(key, c);
       cache.set(key, { chart: merged, at: Date.now() });
@@ -1193,6 +1204,10 @@
     paperError = null;
     paperNotice = null;
     if (!account) return false;
+    if (isCombo(req.symbol)) {
+      paperError = "Paper trading needs one real symbol, not a spread or ratio";
+      return false;
+    }
     let r: Paper.Outcome;
     if (replay) {
       if (req.kind === "market" && paperMarketBlock) {
@@ -1451,7 +1466,7 @@
 
   function analyzeArgs(shown: Chart | null) {
     const custom = isCustom(interval) && shown?.interval === interval;
-    return { symbol, range, interval: baseFor(interval, range) ?? interval, extended: chartExtended, candles: custom || olderKept.has(cacheKey()) ? shown?.candles : undefined };
+    return { symbol, range, interval: baseFor(interval, range) ?? interval, extended: chartExtended, candles: custom || pair || olderKept.has(cacheKey()) ? shown?.candles : undefined };
   }
 
   /** Runs the local technical analysis on the chart on screen. */
@@ -1539,9 +1554,21 @@
 
   async function switchSymbol(next: string): Promise<string | null> {
     try {
-      qs = persist ? await invoke<QuoteState>("set_symbol", { symbol: next }) : await ownQuote(next);
+      const combo = parseCombo(next);
+      const text = next.trim().toUpperCase().replace(/\s+/g, "");
+      let both = combo?.op === "/";
+      if (!both) {
+        try {
+          qs = persist ? await invoke<QuoteState>("set_symbol", { symbol: next }) : await ownQuote(next);
+        } catch (e) {
+          if (!combo) throw e;
+          await fetchChart(text, { range, interval: baseFor(interval, range) ?? interval, extended: chartExtended });
+          if (!isCombo(text)) throw e;
+          both = true;
+        }
+      }
       exitReplay();
-      symbol = qs.quote?.symbol ?? next.toUpperCase();
+      symbol = both ? text : (qs.quote?.symbol ?? next.toUpperCase());
       recent = pushRecent(recent, symbol);
       const remembered = prefs.symbol_memory ? storedView(localStorage, symbol) : null;
       if (remembered) restoreView(remembered);
@@ -1549,20 +1576,24 @@
       logo = undefined;
       loadChart();
       analyst = undefined;
-      loadLogo();
-      loadAnalyst();
       earnings = undefined;
-      loadEarnings();
       ratingChanges = [];
-      loadRatingChanges();
       stats = undefined;
-      loadStats();
       financials = undefined;
       financialsSym = "";
       financialsError = null;
+      options = undefined;
+      if (both) {
+        news = [];
+        return null;
+      }
+      loadLogo();
+      loadAnalyst();
+      loadEarnings();
+      loadRatingChanges();
+      loadStats();
       if (view === "stats") loadFinancials();
       loadNews();
-      options = undefined;
       if (view === "options") loadOptions();
       return null;
     } catch (e) {
@@ -1618,6 +1649,7 @@
   }
 
   function toggleWatched(next: string) {
+    if (isCombo(next) && !watchlist.includes(next)) return;
     saveWatchlist(watchlist.includes(next) ? watchlist.filter((s) => s !== next) : [...watchlist, next]);
   }
 
@@ -1811,9 +1843,9 @@
     if (persist) invoke("refresh_quote").catch((e) => finishQuote?.(String(e)));
     else void pollOwn();
     const chartDone = loadChart(true, true);
-    void secondView?.load(true);
+    for (const v of extraViews) void v?.load(true);
     let panelDone: Promise<string | void>;
-    switch (activeView) {
+    switch (pair && activeView in PAIR_BLOCKED ? "chart" : activeView) {
       case "news": panelDone = newsScope === "symbol" ? loadNews(true) : loadFeed(newsScope, [...feedSymbols], true); break;
       case "earnings": panelDone = loadEarnings(true); break;
       case "stats": panelDone = Promise.all([loadStats(true), loadFinancials(true)]).then(([a, b]) => a ?? b); break;
@@ -1865,6 +1897,58 @@
     if (persist) layoutWrite = layoutWrite.then(() => invoke<ChartLayout>("set_chart_layout", { layout: next })).then(() => undefined, console.warn);
   }
 
+  function saveGrid(next: GridState) {
+    grid = next;
+    if (persist) storeGrid(localStorage, next);
+  }
+
+  function chooseGrid(id: string) {
+    saveGrid({ ...grid, grid: id });
+    saveLayout({ split: true, orientation: orientationOf(id) });
+  }
+
+  function savePane(i: number, patch: Partial<ExtraPane>) {
+    if (patch.interval && isCustom(patch.interval)) recentIntervals = pushRecent(recentIntervals, patch.interval);
+    saveGrid(withPane(grid, i, patch));
+  }
+
+  let layoutsView: Layouts | undefined = $state();
+
+  function captureSetup(): ChartSetup {
+    return cleanSetup({
+      symbol,
+      range,
+      interval,
+      mode,
+      studies: $state.snapshot(studies),
+      study_settings: $state.snapshot(studySettings),
+      panes: $state.snapshot(studyPanes),
+      split: layout.split,
+      sync_range: layout.sync_range,
+      grid: $state.snapshot(grid),
+      pine_on: pineScripts.list.filter((s) => s.on).map((s) => s.id),
+    })!;
+  }
+
+  async function applySetup(s: ChartSetup): Promise<string | null> {
+    if (practice) return "Exit practice first";
+    if (s.symbol !== symbol) {
+      const error = await pickSymbol(s.symbol);
+      if (error) return error;
+    }
+    setRange(s.range);
+    changeInterval(s.interval);
+    if (s.mode !== mode) setMode(s.mode);
+    view = "chart";
+    for (const st of STUDIES) if (studies[st.id] !== (s.studies[st.id] === true)) toggleStudy(st.id, s.studies[st.id] === true);
+    changeSettings((x) => Object.assign(x, structuredClone(s.study_settings)));
+    setPanes(structuredClone(s.panes));
+    setPineScripts(pineFlags(pineScripts.list, s.pine_on));
+    saveGrid(structuredClone(s.grid));
+    saveLayout({ split: s.split, sync_range: s.sync_range, orientation: orientationOf(s.grid.grid) });
+    return null;
+  }
+
   function hoverFrom(source: Pane, t: number | null) {
     if (t != null) syncHover = { source, t };
     else if (syncHover?.source === source) syncHover = null;
@@ -1886,6 +1970,10 @@
   let dockDrag: { x: number; w: number } | null = null;
   const docked = $derived(dockOn && DOCKABLE.has(view));
   const showSecond = $derived(split && view === "chart");
+  const gridDef = $derived(gridOf(grid.grid));
+  const manyCharts = $derived(view === "chart" && layout.split && chartCount(gridDef) > 2);
+  const shownPanes = $derived(showSecond ? extraPanes(grid, chartCount(gridDef)) : []);
+  const gridStyle = $derived(shownPanes.length > 1 ? `grid-template-columns: repeat(${gridDef.cols}, minmax(0, 1fr)); grid-template-rows: repeat(${gridDef.rows}, minmax(0, 1fr)); --main-rows: ${gridDef.mainRows}` : undefined);
 
   function toggleDock() {
     dockOn = !dockOn;
@@ -1977,6 +2065,7 @@
         return symbol === before.symbol && range === before.range && interval === before.interval ? null : () => restoreChart(before);
       }
       case "alert": {
+        if (isCombo(c.symbol)) return "Price alerts need one real symbol, not a spread or ratio";
         const before = alerts;
         try {
           alerts = await invoke<PriceAlert[]>("add_alert", { symbol: c.symbol, kind: c.alert, direction: c.direction, level: c.level, recurring: false, cooldownMins: 15, regularOnly: false });
@@ -1987,6 +2076,7 @@
         return added ? async () => (alerts = await invoke<PriceAlert[]>("delete_alert", { id: added.id })) : null;
       }
       case "chart_alert": {
+        if (isCombo(c.symbol)) return "Indicator alerts need one real symbol, not a spread or ratio";
         const r = addChartAlert(c.symbol, chart?.interval ?? "", c.expr, c.expr, null);
         if ("error" in r) return r.error;
         return () => setChartAlerts(chartAlerts.list.filter((a) => a.id !== r.id));
@@ -2005,6 +2095,7 @@
         else if (c.action === "practice") {
           if (!practiceOpen) togglePractice();
         } else if (c.action === "second_chart") toggleSplit();
+        else if (c.action === "layouts") layoutsView?.show();
         else if (c.action === "new_window") {
           if (replay) return "Exit bar replay first";
           openWindow();
@@ -2025,6 +2116,12 @@
         }
         if (c.date) restartReplay(c.date);
         return null;
+      case "layout": {
+        if (practice) return "Exit practice first";
+        const before = captureSetup();
+        const error = c.save ? (layoutsView?.save(c.name) ?? "Layouts are not available") : await (layoutsView?.load(c.name) ?? "Layouts are not available");
+        return error ?? (c.save ? null : () => applySetup(before));
+      }
       case "mode": {
         const before = mode;
         if (before === c.mode) return null;
@@ -2061,6 +2158,7 @@
         return () => saveChartExtended(before);
       }
       case "watch": {
+        if (c.on && isCombo(c.symbol)) return "The watchlist needs real symbols, not a spread or ratio";
         if (watchlist.includes(c.symbol) === c.on) return null;
         const undo = watchSnapshot();
         await saveWatchlist(c.on ? [...watchlist, c.symbol] : watchlist.filter((s) => s !== c.symbol));
@@ -2398,8 +2496,10 @@
       olderDone.clear();
       clearAnalysis();
       void loadChart(true);
-      secondView?.clearCache();
-      void secondView?.load(true);
+      for (const v of extraViews) {
+        v?.clearCache();
+        void v?.load(true);
+      }
     });
     const unStream = listen<StreamStatus>("stream-status", (e) => (dataProvider.stream = e.payload));
     invoke<DataProvider>("get_data_provider").then((c) => (dataProvider = c)).catch(console.warn);
@@ -2624,16 +2724,23 @@
             ></span>{/if}
           <div class="seg" role="group" aria-label="Chart layout">
             {#each [{ id: "single", label: "1", title: "One chart" }, { id: "side", label: "Side", title: "Two charts side by side" }, { id: "stacked", label: "Stack", title: "Two charts stacked" }] as l (l.id)}
-              {@const on = view === "chart" && (l.id === "single" ? !layout.split : layout.split && layout.orientation === l.id)}
-              <button class:on aria-pressed={on} title={l.title} aria-label={l.title} disabled={!!practice} onclick={() => saveLayout(l.id === "single" ? { split: false } : { split: true, orientation: l.id as ChartLayout["orientation"] })}>{l.label}</button>
+              {@const on = view === "chart" && (l.id === "single" ? !layout.split : layout.split && grid.grid === l.id)}
+              <button class:on aria-pressed={on} title={l.title} aria-label={l.title} disabled={!!practice} onclick={() => (l.id === "single" ? saveLayout({ split: false }) : chooseGrid(l.id))}>{l.label}</button>
             {/each}
-            <button class="icon" title="Open {symbol} in a new window ({keyLabel(keybinds.new_window)})" aria-label="Open in new window" disabled={!!replay} onclick={openWindow}>
+            <select class="grid-pick" class:on={manyCharts} aria-label="Chart grid" title="Show three to eight charts" disabled={!!practice} value={manyCharts ? grid.grid : ""} onchange={(e) => { if (e.currentTarget.value) chooseGrid(e.currentTarget.value); }}>
+              <option value="" disabled>Grid</option>
+              {#each GRIDS.filter((g) => chartCount(g) > 2) as g (g.id)}
+                <option value={g.id} title={g.title}>{g.label}</option>
+              {/each}
+            </select>
+            <Layouts bind:this={layoutsView} capture={captureSetup} onapply={applySetup} disabled={!!practice} />
+            <button class="icon" title="Open {symbol} in a new window ({keyLabel(keybinds.new_window)})" aria-label="Open in new window" disabled={!!replay || pair} onclick={openWindow}>
               <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M14 4h6v6M20 4l-8 8M18 14v4a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h4" /></svg>
             </button>
           </div>
           {#if layout.split}
             <div class="seg" role="group" aria-label="Chart sync">
-              <button class:on={layout.sync_range} aria-pressed={layout.sync_range} title="Pan and zoom both charts together" disabled={!!practice} onclick={() => saveLayout({ sync_range: !layout.sync_range })}>Sync</button>
+              <button class:on={layout.sync_range} aria-pressed={layout.sync_range} title="Pan and zoom the charts together" disabled={!!practice} onclick={() => saveLayout({ sync_range: !layout.sync_range })}>Sync</button>
             </div>
           {/if}
         </div>
@@ -2697,7 +2804,9 @@
           />
         {/if}
             {#snippet panel()}
-            {#if view === "watchlist"}
+            {#if pair && view in PAIR_BLOCKED}
+              <NotAvailable {symbol} what={`${PAIR_BLOCKED[view]} (spreads and ratios chart only)`} />
+            {:else if view === "watchlist"}
               <Watchlist bind:this={watchlistView} {refreshMode} symbols={watchlist} {groups} current={symbol} sort={watchlistSort} view={watchlistLayout} columns={watchlistColumns} {screens} {screenColumns} bind:tab={groupTab} onopen={openWatched} onstar={toggleWatched} ongroups={saveGroups} onsort={saveSort} onview={saveWatchlistLayout} oncolumns={saveWatchlistColumns} onsavescreen={saveScreen} ondeletescreen={deleteScreen} onscreencolumns={saveScreenColumns} />
             {:else if view === "analysts" && isDerivativeMarket(symbol)}
               <NotAvailable {symbol} what="Analyst ratings" />
@@ -2760,7 +2869,7 @@
         {:else}
           <div class="pane">
             <div class="dock">
-              <div class="charts" class:docked class:stacked={showSecond && layout.orientation === "stacked"}>
+              <div class="charts" class:docked class:stacked={showSecond && grid.grid === "stacked"} class:grid={!!gridStyle} style={gridStyle}>
                 {#if mainChart}
                   <ChartView
                     bind:this={chartView}
@@ -2779,9 +2888,9 @@
                     earnings={chartEarnings}
                     ratings={chartRatings}
                     news={chartNews}
-                    linkedTime={showSecond && syncHover?.source === "second" ? syncHover.t : null}
+                    linkedTime={showSecond && syncHover && syncHover.source !== "main" ? syncHover.t : null}
                     onhovertime={showSecond ? (t) => hoverFrom("main", t) : undefined}
-                    linkedWindow={showSecond && layout.sync_range && syncWindow?.source === "second" ? syncWindow.w : null}
+                    linkedWindow={showSecond && layout.sync_range && syncWindow && syncWindow.source !== "main" ? syncWindow.w : null}
                     onwindow={showSecond && layout.sync_range ? (w) => (syncWindow = { source: "main", w }) : undefined}
                     replay={!!replay}
                     fills={chartFills}
@@ -2805,10 +2914,11 @@
                 {:else}
                   <ChartSkeleton />
                 {/if}
-                {#if showSecond}
-                  <SecondChart
-                    bind:this={secondView}
-                    {layout}
+                {#each shownPanes as pane, i (i)}
+                  <ExtraChart
+                    bind:this={extraViews[i]}
+                    layout={pane}
+                    index={i}
                     mainSymbol={symbol}
                     mainRange={range}
                     mainInterval={interval}
@@ -2826,13 +2936,13 @@
                     saveDrawings={replay ? saveTempDrawings : saveDrawings}
                     replayAt={replay ? replayCutoff : null}
                     finer={replayChart?.candles ?? []}
-                    linkedTime={syncHover?.source === "main" ? syncHover.t : null}
-                    onhovertime={(t) => hoverFrom("second", t)}
-                    linkedWindow={layout.sync_range && syncWindow?.source === "main" ? syncWindow.w : null}
-                    onwindow={layout.sync_range ? (w) => (syncWindow = { source: "second", w }) : undefined}
-                    onlayout={saveLayout}
+                    linkedTime={syncHover && syncHover.source !== i ? syncHover.t : null}
+                    onhovertime={(t) => hoverFrom(i, t)}
+                    linkedWindow={layout.sync_range && syncWindow && syncWindow.source !== i ? syncWindow.w : null}
+                    onwindow={layout.sync_range ? (w) => (syncWindow = { source: i, w }) : undefined}
+                    onlayout={(patch) => savePane(i, patch)}
                   />
-                {/if}
+                {/each}
               </div>
               {#if docked}
                 <!-- svelte-ignore a11y_no_noninteractive_tabindex, a11y_no_noninteractive_element_interactions -->
@@ -2946,7 +3056,7 @@
             <h2>Alerts</h2>
             <button class="close" aria-label="Close" onclick={() => (alertsOpen = false)}>×</button>
           </header>
-          <Alerts {symbol} {quote} {alerts} onchange={(next) => (alerts = next)} onopen={(s) => { alertsOpen = false; openWatched(s); }} interval={chart?.interval ?? ""} drawings={drawings[symbol.toUpperCase()] ?? []} onnote={(id) => { alertsOpen = false; view = "chart"; void tick().then(() => chartView?.showNote(id)); }} />
+          <Alerts {symbol} {quote} {alerts} blocked={pair ? `Price alerts need one real symbol; ${symbol} is a spread or ratio.` : null} onchange={(next) => (alerts = next)} onopen={(s) => { alertsOpen = false; openWatched(s); }} interval={chart?.interval ?? ""} drawings={drawings[symbol.toUpperCase()] ?? []} onnote={(id) => { alertsOpen = false; view = "chart"; void tick().then(() => chartView?.showNote(id)); }} />
         </div>
       </div>
     {/if}
@@ -3005,6 +3115,12 @@
   }
   .charts.stacked {
     flex-direction: column;
+  }
+  .charts.grid {
+    display: grid;
+  }
+  .charts.grid > :global(:first-child) {
+    grid-row: span var(--main-rows);
   }
   .dock {
     flex: 1;
@@ -3243,6 +3359,17 @@
   .seg button:disabled {
     opacity: 0.4;
     cursor: default;
+  }
+  .grid-pick {
+    border: 0;
+    background: none;
+    color: var(--muted);
+    border-radius: 5px;
+    font-size: 12px;
+  }
+  .grid-pick.on {
+    background: var(--bg);
+    color: var(--text);
   }
   .range-controls {
     display: flex;

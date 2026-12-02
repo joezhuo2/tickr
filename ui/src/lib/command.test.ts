@@ -12,6 +12,13 @@ describe("symbols and chart", () => {
     expect(cmd("^gspc")).toEqual({ kind: "open", symbol: "^GSPC" });
   });
 
+  it("opens ratios and spreads", () => {
+    expect(cmd("nvda/spy")).toEqual({ kind: "open", symbol: "NVDA/SPY" });
+    expect(cmd("nvda/spy 1y")).toEqual({ kind: "open", symbol: "NVDA/SPY", range: "1y" });
+    expect(cmd("aapl-msft")).toEqual({ kind: "open", symbol: "AAPL-MSFT" });
+    expect(cmd("a/b/c")).toBeNull();
+  });
+
   it("opens a ticker with an interval and/or range", () => {
     expect(cmd("nvda 5m")).toEqual({ kind: "open", symbol: "NVDA", interval: "5m" });
     expect(cmd("nvda 1y")).toEqual({ kind: "open", symbol: "NVDA", range: "1y" });
@@ -120,6 +127,20 @@ describe("navigation", () => {
     expect(cmd("toggle overview")).toEqual({ kind: "action", action: "toggle_overview" });
     expect(cmd("analyze")).toEqual({ kind: "action", action: "analyze" });
     expect(cmd("practice")).toEqual({ kind: "action", action: "practice" });
+  });
+
+  it("opens, loads and saves chart layouts", () => {
+    const withLayouts = { ...ctx, layouts: ["Earnings week", "Daily"] };
+    expect(cmd("layouts")).toEqual({ kind: "action", action: "layouts" });
+    expect(cmd("layout")).toEqual({ kind: "action", action: "layouts" });
+    expect(cmd("layout daily", withLayouts)).toEqual({ kind: "layout", name: "Daily", save: false });
+    expect(cmd("layout earn", withLayouts)).toEqual({ kind: "layout", name: "Earnings week", save: false });
+    expect(cmd("layout swing", withLayouts)).toBeNull();
+    expect(first("layout swing", withLayouts).detail).toContain("Earnings week, Daily");
+    expect(cmd("save layout daily", withLayouts)).toEqual({ kind: "layout", name: "Daily", save: true });
+    expect(first("save layout daily", withLayouts).detail).toBe("Overwrites Daily with the current chart setup");
+    expect(cmd("save layout swing")).toEqual({ kind: "layout", name: "swing", save: true });
+    expect(cmd("save layout")).toBeNull();
   });
 });
 

@@ -8,7 +8,8 @@
   import { noteTitle, notesOf } from "./lib/notes";
   import type { AlertKind, PriceAlert, Quote } from "./lib/types";
 
-  let { symbol, quote, alerts, onchange, onopen, interval = "", drawings = [], onnote }: {
+  let { symbol, quote, alerts, onchange, onopen, interval = "", drawings = [], onnote, blocked = null }: {
+    blocked?: string | null;
     interval?: string;
     drawings?: import("./lib/types").Drawing[];
     symbol: string;
@@ -129,6 +130,9 @@
     <h2>Alerts</h2>
     <p>Set an alert for {symbol}. One-shot alerts fire once when crossed; rearm to use one again. Recurring alerts stay armed and fire again after a fresh crossing and the cooldown.</p>
   </header>
+  {#if blocked}
+    <p class="hint">{blocked}</p>
+  {:else}
   <form onsubmit={add}>
     <span class="symbol">{symbol}</span>
     <label>
@@ -181,6 +185,7 @@
     <label class="check">Expires <input class="when" type="datetime-local" aria-label="Alert expiry" bind:value={expires} disabled={busy} /></label>
     <button class="add" type="submit" disabled={busy}>Add alert</button>
   </form>
+  {/if}
   {#if error}<p class="error" role="alert">{error}</p>{/if}
   <p class="hint">Armed symbols are checked about every 15 seconds while tickr is running, even with the window closed. The first price after arming or restarting establishes a baseline; trailing alerts check a stop reached while tickr was closed. Allow tickr notifications in your system settings.</p>
   {#if alerts.length}
