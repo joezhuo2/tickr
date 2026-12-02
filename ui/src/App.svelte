@@ -121,6 +121,7 @@
   import * as Paper from "./lib/paper";
   import { brokerAvailable } from "./lib/broker";
   import BacktestView from "./Backtest.svelte";
+  import StrategyDashboard from "./backtest/Dashboard.svelte";
   import { clockFor } from "./lib/strategy";
   import * as Backtest from "./lib/backtest";
   import { runPine, type PineInputs } from "./lib/pine";
@@ -2069,6 +2070,7 @@
     portfolio: () => flip("portfolio"),
     paper: () => flip("paper"),
     backtest: () => flip("backtest"),
+    dashboard: () => flip("dashboard"),
     replay: toggleReplay,
     practice: togglePractice,
   };
@@ -2163,7 +2165,7 @@
   }
 
   const CHART_VIEWS: RefreshView[] = ["chart", "technicals", "paper", "backtest"];
-  const REPLAY_BLOCKED: Panel[] = ["news", "options", "ownership", "market", "events", "analysts", "earnings", "stats", "backtest", "portfolio"];
+  const REPLAY_BLOCKED: Panel[] = ["news", "options", "ownership", "market", "events", "analysts", "earnings", "stats", "backtest", "dashboard", "portfolio"];
 
   async function openPanel(panel: Panel): Promise<string | null> {
     if (practice) return "Exit practice first";
@@ -2643,6 +2645,7 @@
       case "ownership":
       case "screener":
       case "portfolio":
+      case "dashboard":
         if (e.repeat) break;
         if (view === action) view = "chart";
         else void openPanel(action);
@@ -3216,6 +3219,10 @@
             {:else if view === "backtest"}
               <div class="below" transition:expand>
               <BacktestView report={backtestReport} candles={backtestCandles} busy={backtestBusy} error={backtestOut.error ?? backtestNote} ctx={pineContext} clock={mainChart ? clockFor(mainChart.meta) : undefined} currency={mainChart?.meta.currency ?? "USD"} when={chartWhen} symbol={mainChart?.meta.symbol ?? symbol} {watchlist} loadBars={backtestBarsFor} onrun={(run) => { backtestBars = null; backtestRun = run; }} />
+              </div>
+            {:else if view === "dashboard"}
+              <div class="below" transition:expand>
+              <StrategyDashboard loadBars={backtestBarsFor} ctx={pineContext} clock={mainChart ? clockFor(mainChart.meta) : undefined} currency={mainChart?.meta.currency ?? "USD"} when={chartWhen} onbacktest={() => (view = "backtest")} />
               </div>
             {/if}
             </div>
