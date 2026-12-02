@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { paneLayout } from "./indicators";
-import { cleanPanes, defaultPanes, mergeUp, movePane, paneName, paneRects, unmerge, visibleGroups, withPanes, type PaneId } from "./panes";
+import { cleanPanes, defaultPanes, mergeUp, movePane, paneName, MIN_PANE_PX, paneRects, resizePanes, unmerge, visibleGroups, withPanes, type PaneId } from "./panes";
 
 const all = () => true;
 const only = (...ids: PaneId[]) => (id: PaneId) => ids.includes(id);
@@ -65,6 +65,35 @@ describe("paneRects", () => {
     expect(p.slots).toEqual([]);
     expect(p.priceH).toBe(paneLayout(400, false, false, 0).priceH);
     expect(paneRects(400, visibleGroups(defaultPanes().groups, only("rsi")), "macd").slots).toHaveLength(1);
+  });
+
+  it("resizes the panes on either side of a border and keeps the rest", () => {
+    const vis = visibleGroups(defaultPanes().groups, only("rsi", "macd"));
+    const r = paneRects(400, vis, null);
+    expect(r.sizes!.keys).toEqual(["price", "rsi", "macd"]);
+    const heights = resizePanes({}, r.sizes!, 2, 30);
+    const s = paneRects(400, vis, null, heights);
+    expect(s.sizes!.sizes[1]).toBeCloseTo(r.sizes!.sizes[1] + 30, 1);
+    expect(s.sizes!.sizes[2]).toBeCloseTo(r.sizes!.sizes[2] - 30, 1);
+    expect(s.sizes!.sizes[0]).toBeCloseTo(r.sizes!.sizes[0], 1);
+    expect(s.slots[1].top).toBeCloseTo(s.sizes!.sizes[0] + s.sizes!.sizes[1], 6);
+    const tall = paneRects(400, vis, null, resizePanes({}, r.sizes!, 1, 60));
+    expect(tall.priceH).toBeGreaterThan(r.priceH);
+    expect(tall.volTop + tall.volH).toBeLessThan(tall.slots[0].top);
+  });
+
+  it("keeps a minimum pane height and ignores maximized layouts", () => {
+    const vis = visibleGroups(defaultPanes().groups, only("rsi", "macd"));
+    const r = paneRects(400, vis, null);
+    const s = paneRects(400, vis, null, resizePanes({}, r.sizes!, 2, 1000));
+    expect(s.sizes!.sizes[2]).toBeCloseTo(MIN_PANE_PX, 1);
+    expect(resizePanes({ a: 1 }, r.sizes!, 0, 10)).toEqual({ a: 1 });
+    expect(paneRects(400, vis, "rsi", { rsi: 3 }).slots).toEqual([{ ids: ["rsi"], top: 0, h: 400 }]);
+  });
+
+  it("keeps stored heights only for known panes", () => {
+    expect(cleanPanes({ groups: [["price"], ["rsi"]], heights: { rsi: 2, price: 0.5, bogus: 1, macd: "x", stoch: 99, cci: 3 } }).heights).toEqual({ rsi: 2, price: 0.5, cci: 3 });
+    expect(cleanPanes({ groups: [["price"]], heights: { bogus: 1 } })).not.toHaveProperty("heights");
   });
 });
 

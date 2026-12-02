@@ -1,3 +1,6 @@
+import { cleanVisible } from "./studyVisibility";
+import type { IntervalClass } from "./types";
+
 export const PIVOT_TYPES = ["classic", "fibonacci", "camarilla", "woodie"] as const;
 export type PivotType = (typeof PIVOT_TYPES)[number];
 
@@ -62,7 +65,7 @@ export interface StudyInstance { key: string; study: SettingGroup; params: Recor
 
 export type StudySettings = {
   [G in SettingGroup]: { [F in keyof (typeof SETTING_FIELDS)[G]]: number };
-} & { pivotType: PivotType; timeframes: Partial<Record<SettingGroup, string>>; inputs: Partial<Record<SettingGroup, string>>; extras: StudyInstance[]; showPoc: boolean; vpArea: number };
+} & { pivotType: PivotType; timeframes: Partial<Record<SettingGroup, string>>; inputs: Partial<Record<SettingGroup, string>>; extras: StudyInstance[]; showPoc: boolean; vpArea: number; visible: Record<string, IntervalClass[]> };
 
 export const SETTING_LABELS: Record<SettingGroup, string> = {
   stoch: "Stochastic",
@@ -152,6 +155,7 @@ export function cleanSettings(v: unknown): StudySettings {
   }).slice(0, MAX_EXTRAS);
   out.vpArea = typeof o.vpArea === "number" && Number.isFinite(o.vpArea) ? Math.min(95, Math.max(50, Math.round(o.vpArea))) : 70;
   out.showPoc = typeof o.showPoc === "boolean" ? o.showPoc : true;
+  out.visible = cleanVisible(o.visible, seen);
   return out as StudySettings;
 }
 

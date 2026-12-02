@@ -11,5 +11,6 @@ export const panes = $state(load());
 export function setPanes(next: PaneState) {
   panes.groups = next.groups;
   panes.left = next.left;
+  panes.heights = next.heights;
   try { localStorage.setItem(KEY, JSON.stringify(panes)); } catch { /* storage unavailable */ }
 }

@@ -1,5 +1,21 @@
 import { describe, expect, it } from "vitest";
-import { center, firstAtOrAfter, clamp, follow, full, isFull, MAX_FUTURE, MIN_BARS, MIN_SHOWN, pan, reveal, RIGHT_MARGIN, visible, zoom } from "./viewport";
+import { atLatest, center, firstAtOrAfter, clamp, latest, follow, full, isFull, MAX_FUTURE, MIN_BARS, MIN_SHOWN, pan, reveal, RIGHT_MARGIN, visible, zoom } from "./viewport";
+
+describe("jump to latest", () => {
+  it("tells when the last bar is scrolled out of view", () => {
+    expect(atLatest(full(100), 100)).toBe(true);
+    expect(atLatest({ start: 60, count: 40 }, 100)).toBe(true);
+    expect(atLatest({ start: 59, count: 40 }, 100)).toBe(false);
+    expect(atLatest({ start: 0, count: 0 }, 0)).toBe(true);
+  });
+
+  it("scrolls to the newest bar at the same zoom so new bars are followed", () => {
+    const v = latest({ start: 10, count: 40 }, 100);
+    expect(v).toEqual({ start: 100 + RIGHT_MARGIN - 40, count: 40 });
+    expect(atLatest(v, 100)).toBe(true);
+    expect(follow(v, 100, 101).start).toBe(v.start + 1);
+  });
+});
 
 describe("clamp", () => {
   it("stops at the first bar", () => {
