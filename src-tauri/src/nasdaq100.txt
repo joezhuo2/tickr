@@ -1,0 +1,111 @@
+#Information Technology
+AAPL|Apple Inc.
+AMAT|Applied Materials, Inc.
+INTC|Intel Corporation
+KLAC|KLA Corporation
+LRCX|Lam Research Corporation
+ADSK|Autodesk, Inc.
+MSFT|Microsoft Corporation
+ADBE|Adobe Inc.
+CSCO|Cisco Systems, Inc.
+QCOM|QUALCOMM Incorporated
+SNPS|Synopsys, Inc.
+INTU|Intuit Inc.
+MCHP|Microchip Technology Incorporated
+ASML|ASML Holding N.V. New York Registry Shares
+MSTR|Strategy Inc
+NVDA|NVIDIA Corporation
+MRVL|Marvell Technology, Inc.
+ADI|Analog Devices, Inc.
+AMD|Advanced Micro Devices, Inc.
+CDNS|Cadence Design Systems, Inc.
+MU|Micron Technology, Inc.
+TER|Teradyne, Inc.
+TXN|Texas Instruments Incorporated
+WDC|Western Digital Corporation
+STX|Seagate Technology Holdings PLC
+MPWR|Monolithic Power Systems, Inc.
+AVGO|Broadcom Inc.
+FTNT|Fortinet, Inc.
+NXPI|NXP Semiconductors N.V.
+PANW|Palo Alto Networks, Inc.
+WDAY|Workday, Inc.
+SHOP|Shopify Inc.
+LITE|Lumentum Holdings Inc.
+CRWD|CrowdStrike Holdings, Inc.
+DDOG|Datadog, Inc.
+PLTR|Palantir Technologies Inc.
+APP|Applovin Corporation
+ARM|Arm Holdings plc
+ALAB|Astera Labs, Inc.
+SNDK|Sandisk Corporation
+CRWV|CoreWeave, Inc.
+#Financials
+PYPL|PayPal Holdings, Inc.
+#Health Care
+AMGN|Amgen Inc.
+REGN|Regeneron Pharmaceuticals, Inc.
+IDXX|IDEXX Laboratories, Inc.
+VRTX|Vertex Pharmaceuticals Incorporated
+GILD|Gilead Sciences, Inc.
+ISRG|Intuitive Surgical, Inc.
+ALNY|Alnylam Pharmaceuticals, Inc.
+DXCM|DexCom, Inc.
+MRNA|Moderna, Inc.
+GEHC|GE HealthCare Technologies Inc.
+#Consumer Discretionary
+ROST|Ross Stores, Inc.
+SBUX|Starbucks Corporation
+ORLY|O'Reilly Automotive, Inc.
+AMZN|Amazon.com, Inc.
+BKNG|Booking Holdings Inc.
+MAR|Marriott International
+MELI|MercadoLibre, Inc.
+TSLA|Tesla, Inc.
+PDD|PDD Holdings Inc.
+ABNB|Airbnb, Inc.
+DASH|DoorDash, Inc.
+#Communication Services
+CMCSA|Comcast Corporation
+TTWO|Take-Two Interactive Software, Inc.
+NFLX|Netflix, Inc.
+GOOGL|Alphabet Inc.
+TMUS|T-Mobile US, Inc.
+NBIS|Nebius Group N.V.
+META|Meta Platforms, Inc.
+GOOG|Alphabet Inc.
+SPCX|Space Exploration Technologies Corp.
+#Industrials
+PCAR|PACCAR Inc.
+CTAS|Cintas Corporation
+PAYX|Paychex, Inc.
+FAST|Fastenal Company
+ODFL|Old Dominion Freight Line, Inc.
+CPRT|Copart, Inc. (DE)
+ADP|Automatic Data Processing, Inc.
+CSX|CSX Corporation
+HON|Honeywell International Inc.
+ROP|Roper Technologies, Inc.
+AXON|Axon Enterprise, Inc.
+RKLB|Rocket Lab Corporation
+TRI|Thomson Reuters Corporation Common Shares
+FER|Ferrovial N.V.
+HONA|Honeywell Aerospace Inc.
+#Consumer Staples
+MNST|Monster Beverage Corporation
+COST|Costco Wholesale Corporation
+PEP|PepsiCo, Inc.
+WMT|Walmart Inc.
+MDLZ|Mondelez International, Inc.
+KDP|Keurig Dr Pepper Inc.
+CCEP|Coca-Cola Europacific Partners plc
+#Energy
+FANG|Diamondback Energy, Inc.
+BKR|Baker Hughes Company
+#Utilities
+AEP|American Electric Power Company, Inc.
+XEL|Xcel Energy Inc.
+EXC|Exelon Corporation
+CEG|Constellation Energy Corporation
+#Materials
+LIN|Linde plc
