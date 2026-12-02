@@ -15,6 +15,8 @@
   import SavedVariants from "./backtest/SavedVariants.svelte";
   import PineSettings from "./PineSettings.svelte";
   import AiAsk from "./AiAsk.svelte";
+  import Strategist from "./backtest/Strategist.svelte";
+  import type { StrategyCard } from "./lib/strategist";
   import Filters from "./backtest/Filters.svelte";
   import { applyFilters, filtered, filtersError, restoreFilters, withFilterParam, type Filter } from "./lib/filters";
   import WalkForward from "./backtest/WalkForward.svelte";
@@ -191,6 +193,14 @@ if ta.crossunder(fast, slow)
     stop = s.stop_pct;
     target = s.target_pct;
     formError = null;
+  }
+
+  function runCard(c: StrategyCard): string | null {
+    fillFromAi(c);
+    sizing = { ...c.sizing };
+    formError = rulesError();
+    if (!formError) commit(current());
+    return formError;
   }
 
   function pctOk(v: number | null): boolean {
@@ -546,6 +556,7 @@ if ta.crossunder(fast, slow)
   <p class="note">Pine v5 and v6: if / else, for, while and switch, your own functions, tuples, arrays, strings, var, the history operator x[n], every input.* type (open Settings for them as fields and toggles), time, session and timeframe values, request.security on this symbol at a higher timeframe, and the ta.*, math.*, str.*, array.* and color.* libraries. Strategies: strategy.entry, order, exit, close, close_all and cancel with market, stop, limit and trailing orders, quantities, pyramiding, commission and slippage. With no default_qty_type each order commits the full equity. Indent blocks with four spaces. Labels, lines, boxes, tables and alerts are accepted but draw nothing; types, methods, enums, libraries, matrices, maps and other symbols in request.security are reported with their line.</p>
   {:else}
   <AiAsk label="Describe a strategy" placeholder="e.g. buy when RSI drops under 30, sell above 70, 5% stop" system={strategyPrompt()} parse={parseStrategy} onfill={fillFromAi} />
+  <Strategist {symbol} interval={ctx?.interval} {busy} onrun={runCard} />
   <div class="builder" role="group" aria-label="Condition builder">
     {@render operand(left, (o) => (left = o), "Left")}
     <select aria-label="Condition" bind:value={op}>
