@@ -189,6 +189,8 @@ export function markers(report: Report | null): { t: number; side: "buy" | "sell
 
 export const MAX_RUNS = 400;
 
+export const slowRun = (bars: number, pine: boolean): boolean => bars >= (pine ? 4_000 : 20_000);
+
 export interface Param {
   id: string;
   label: string;
