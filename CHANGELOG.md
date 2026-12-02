@@ -6,6 +6,37 @@ All notable changes to tickr are listed here. The format follows
 
 ## [Unreleased]
 
+## [0.12.8] - 2026-12-02
+
+### Added
+- **Changelog overlay:** a Changelog button sits between Settings and Alerts
+  in the footer. It opens every release's notes in an overlay: versions load
+  as you scroll with placeholders, the list on the left jumps to a version,
+  the search box filters to matching entries, and an arrow at the bottom
+  right returns to the top. `changelog` in the command search opens it too.
+  ([#381](https://github.com/joezhuo2/tickr/issues/381))
+- **Backtest tabs:** Strategy backtest is split into Strategy, Report,
+  Optimize, Robustness and Runs tabs. Run backtest opens the Report tab, and
+  a tab loads the first time you open it.
+
+### Changed
+- **What's new opens the changelog:** the link on the What's new card opens
+  the changelog overlay at that version instead of the release page in your
+  browser.
+- **Trades list folds:** the backtest's Trades list is collapsed until you
+  expand it, with the same slide as other folding sections, and shows 200
+  trades at a time with a Show all button.
+  ([#378](https://github.com/joezhuo2/tickr/issues/378))
+
+### Fixed
+- **Backtest lag:** the report no longer reruns and redraws on every chart
+  refresh; it reruns when the chart's bars change or you press Run backtest.
+  Tabs you have not opened and a collapsed Trades list draw nothing.
+  ([#379](https://github.com/joezhuo2/tickr/issues/379))
+- **Backtest skeleton on every run:** changing settings and pressing Run
+  backtest now shows the placeholder stats, curve and rows, also when the
+  run is quick. ([#380](https://github.com/joezhuo2/tickr/issues/380))
+
 ## [0.12.7] - 2026-12-02
 
 ### Added
