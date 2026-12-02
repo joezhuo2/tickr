@@ -122,6 +122,7 @@ pub fn run() {
             commands::set_indicators,
             commands::save_indicator_preset,
             commands::delete_indicator_preset,
+            commands::rename_indicator_preset,
             commands::search,
             commands::set_symbol,
             commands::open_chart_window,

@@ -29,6 +29,15 @@ export function changeSettings(edit: (s: StudySettings) => void) {
   try { localStorage.setItem(SETTINGS_KEY, JSON.stringify(studySettings)); } catch { /* storage unavailable */ }
 }
 
+export function setStudies(on: Record<StudyId, boolean>, settings: StudySettings) {
+  Object.assign(studies, on);
+  Object.assign(studySettings, cleanSettings(settings));
+  try {
+    localStorage.setItem(KEY, JSON.stringify(studies));
+    localStorage.setItem(SETTINGS_KEY, JSON.stringify(studySettings));
+  } catch { /* storage unavailable */ }
+}
+
 export function addInstance(study: SettingGroup) {
   if (!studies[study]) toggleStudy(study, true);
   else changeSettings((s) => s.extras.push({ key: nextKey(study, s), study, params: {}, tf: "chart" }));

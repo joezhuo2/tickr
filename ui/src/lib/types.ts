@@ -338,6 +338,7 @@ export interface Keybinds extends Record<MoreToolAction, string> {
   next_group: string;
   previous_symbol: string;
   zen_mode: string;
+  indicators: string;
 }
 
 export interface Impact {
@@ -855,7 +856,7 @@ export interface IndicatorConfig {
   chart_patterns: boolean;
   chart_patterns_off: string[];
 }
-export interface IndicatorPreset { name: string; config: IndicatorConfig }
+export interface IndicatorPreset { name: string; config: IndicatorConfig; extra?: { studies: Record<string, boolean>; settings: unknown; pine: Record<string, boolean> } | null }
 
 export interface ServiceStatus {
   id: "quote" | "news" | "ai";

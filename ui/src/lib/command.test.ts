@@ -127,6 +127,7 @@ describe("navigation", () => {
     expect(cmd("toggle overview")).toEqual({ kind: "action", action: "toggle_overview" });
     expect(cmd("analyze")).toEqual({ kind: "action", action: "analyze" });
     expect(cmd("practice")).toEqual({ kind: "action", action: "practice" });
+    expect(cmd("indicators")).toEqual({ kind: "action", action: "indicators" });
   });
 
   it("opens, loads and saves chart layouts", () => {
@@ -203,8 +204,8 @@ describe("watchlist", () => {
 
 describe("studies and drawings", () => {
   it("toggles overlays and studies by their names", () => {
-    expect(cmd("rsi")).toEqual({ kind: "toggle", toggle: { type: "overlay", key: "rsi" }, label: "RSI pane", on: null });
-    expect(cmd("macd")).toMatchObject({ toggle: { type: "overlay", key: "macd" } });
+    expect(cmd("rsi")).toEqual({ kind: "toggle", toggle: { type: "study", id: "rsi_study" }, label: "RSI", on: null });
+    expect(cmd("macd")).toMatchObject({ toggle: { type: "study", id: "macd_study" } });
     expect(cmd("vwap on")).toMatchObject({ toggle: { type: "overlay", key: "vwap" }, on: true });
     expect(cmd("bollinger off")).toMatchObject({ toggle: { type: "overlay", key: "bollinger" }, on: false });
     expect(cmd("ichimoku")).toMatchObject({ toggle: { type: "study", id: "ichimoku" } });

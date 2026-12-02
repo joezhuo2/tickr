@@ -450,6 +450,7 @@ pub struct Keybinds {
     pub toggle_volume_ma: String,
     pub toggle_volume_profile: String,
     pub zen_mode: String,
+    pub indicators: String,
 }
 
 impl Default for Keybinds {
@@ -541,6 +542,7 @@ impl Default for Keybinds {
             toggle_volume_ma: "8".into(),
             toggle_volume_profile: "9".into(),
             zen_mode: "F11".into(),
+            indicators: String::new(),
         }
     }
 }
@@ -660,7 +662,11 @@ impl Default for IndicatorConfig {
 pub struct IndicatorPreset {
     pub name: String,
     pub config: IndicatorConfig,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub extra: Option<serde_json::Value>,
 }
+
+pub const MAX_TEMPLATE_EXTRA: usize = 64 * 1024;
 
 pub fn validate_indicators(config: &IndicatorConfig, presets: &[IndicatorPreset]) -> Result<(), String> {
     if presets.len() > 50 { return Err("At most 50 indicator presets are allowed".into()); }
@@ -854,9 +860,14 @@ pub fn settings_path() -> PathBuf {
 
 impl Settings {
     pub fn save_indicator_preset(&mut self, name: &str) -> Result<(), String> {
+        self.save_indicator_template(name, None)
+    }
+
+    pub fn save_indicator_template(&mut self, name: &str, extra: Option<serde_json::Value>) -> Result<(), String> {
         let name = validate_preset_name(name)?;
+        if extra.as_ref().is_some_and(|x| !x.is_object() || x.to_string().len() > MAX_TEMPLATE_EXTRA) { return Err("Template studies must be an object of at most 64 KB".into()); }
         let mut presets = self.indicator_presets.clone();
-        let preset = IndicatorPreset { name: name.clone(), config: self.indicators.clone() };
+        let preset = IndicatorPreset { name: name.clone(), config: self.indicators.clone(), extra };
         if let Some(p) = presets.iter_mut().find(|p| p.name == name) { *p = preset; }
         else { presets.push(preset); }
         validate_indicators(&self.indicators, &presets)?;
@@ -867,6 +878,14 @@ impl Settings {
     pub fn delete_indicator_preset(&mut self, name: &str) -> Result<(), String> {
         let name = validate_preset_name(name)?;
         self.indicator_presets.retain(|p| p.name != name);
+        Ok(())
+    }
+
+    pub fn rename_indicator_preset(&mut self, from: &str, to: &str) -> Result<(), String> {
+        let (from, to) = (validate_preset_name(from)?, validate_preset_name(to)?);
+        if from != to && self.indicator_presets.iter().any(|p| p.name == to) { return Err(format!("A template named {to} already exists")); }
+        let preset = self.indicator_presets.iter_mut().find(|p| p.name == from).ok_or("No such template")?;
+        preset.name = to;
         Ok(())
     }
 
@@ -974,6 +993,25 @@ mod tests {
         assert!(validate_indicators(&c, &[]).is_ok());
         c.chart_patterns_off = CHART_PATTERN_KINDS.iter().map(|k| k.to_string()).collect();
         assert!(validate_indicators(&c, &[]).is_ok());
+    }
+
+    #[test]
+    fn indicator_templates_keep_studies_rename_and_load_old_presets() {
+        let old: Settings = serde_json::from_str(r#"{"indicator_presets":[{"name":"Old","config":{}}]}"#).unwrap();
+        assert_eq!(old.indicator_presets[0].extra, None);
+        assert!(!serde_json::to_string(&old).unwrap().contains("extra"));
+        let mut s = Settings::default();
+        let extra = serde_json::json!({ "studies": { "kama": true }, "settings": {}, "pine": { "1": false } });
+        s.save_indicator_template("Swing", Some(extra.clone())).unwrap();
+        assert_eq!(s.indicator_presets[0].extra, Some(extra));
+        assert!(s.save_indicator_template("Bad", Some(serde_json::json!([1]))).is_err());
+        assert!(s.save_indicator_template("Big", Some(serde_json::json!({ "x": "y".repeat(MAX_TEMPLATE_EXTRA) }))).is_err());
+        s.save_indicator_preset("Daily").unwrap();
+        assert!(s.rename_indicator_preset("Swing", "Daily").is_err());
+        assert!(s.rename_indicator_preset("Missing", "New").is_err());
+        s.rename_indicator_preset(" Swing ", "Weekly").unwrap();
+        assert_eq!(s.indicator_presets.iter().map(|p| p.name.as_str()).collect::<Vec<_>>(), ["Weekly", "Daily"]);
+        assert!(s.indicator_presets[0].extra.is_some());
     }
 
     #[test]
@@ -1107,6 +1145,7 @@ mod tests {
         assert_eq!(s.keybinds.previous_symbol, "b");
         assert_eq!([&s.keybinds.toggle_opening_range, &s.keybinds.toggle_levels, &s.keybinds.toggle_volume_ma, &s.keybinds.toggle_volume_profile], ["6", "7", "8", "9"]);
         assert_eq!(s.keybinds.zen_mode, "F11");
+        assert_eq!(s.keybinds.indicators, "");
         assert!(!s.dots.news);
         assert!(s.dots.earnings && s.dots.analysts);
     }

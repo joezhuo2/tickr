@@ -50,6 +50,7 @@ const BASE: Omit<Keybinds, MoreToolAction> = {
   toggle_volume_ma: "8",
   toggle_volume_profile: "9",
   zen_mode: "F11",
+  indicators: "",
 };
 
 const DEFAULTS: Keybinds = { ...BASE, draw_eraser: "", ...(Object.fromEntries(MORE_TOOLS.map((m) => [`draw_${m.tool}`, ""])) as Record<`draw_${MoreTool}`, string>) };
@@ -236,9 +237,10 @@ describe("indicator toggles", () => {
   it("binds 6 to 9 to overlay toggles that stay available in replay", async () => {
     const { overlayFor } = await import("./keybinds");
     expect(["6", "7", "8", "9"].map((k) => overlayFor(actionFor(DEFAULTS, k)!))).toEqual(["opening_range", "levels", "volume_ma", "volume_profile"]);
-    expect([overlayFor("toggle_watchlist"), overlayFor("technicals")]).toEqual([null, null]);
+    expect([overlayFor("toggle_watchlist"), overlayFor("technicals"), overlayFor("indicators")]).toEqual([null, null, null]);
     expect(replayAllows("toggle_levels")).toBe(true);
-    expect(ACTIONS.filter((a) => a.category === "indicators")).toHaveLength(4);
+    expect(ACTIONS.filter((a) => a.category === "indicators")).toHaveLength(5);
+    expect(DEFAULTS.indicators).toBe("");
   });
 });
 
