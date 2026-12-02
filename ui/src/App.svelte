@@ -1181,7 +1181,7 @@
       }
       r = Paper.marketOrder(account, req.symbol, req.side, req.qty, quote.price, quoteTime(quote) ?? quote.market_time, req.bracket ?? null);
     } else {
-      r = Paper.placeOrder(account, req, quote ? (quoteTime(quote) ?? quote.market_time) : 0);
+      r = Paper.placeOrder(account, req, quote ? (quoteTime(quote) ?? quote.market_time) : 0, quote?.price ?? null);
     }
     if (!r.ok) {
       paperError = r.error;
@@ -1189,7 +1189,7 @@
     }
     setPaperAccount(r.account);
     if (r.fill) paperNotice = `Simulated ${r.fill.side} ${r.fill.qty} ${r.fill.symbol} filled at ${r.fill.price.toFixed(2)}`;
-    else if (r.order) paperNotice = r.order.kind === "market" ? "Simulated market order queued for the next bar's open" : `Simulated ${r.order.kind} order placed`;
+    else if (r.order) paperNotice = r.order.kind === "market" ? "Simulated market order queued for the next bar's open" : `Simulated ${Paper.KIND_LABEL[r.order.kind].toLowerCase()} order placed`;
     return true;
   }
 
@@ -1257,9 +1257,9 @@
       const t = quoteTime(q);
       if (t == null) return;
       const r = Paper.processPrice(paper, q.symbol, q.price, t);
-      if (!r.events.length) return;
+      if (r.account === paper) return;
       savePaper(r.account);
-      if (!replay) paperNotice = paperEventText(r.events);
+      if (!replay && r.events.length) paperNotice = paperEventText(r.events);
     });
   });
 

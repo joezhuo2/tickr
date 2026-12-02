@@ -1,6 +1,6 @@
 <script lang="ts">
   import { num, price, signed } from "./lib/format";
-  import { LIMITS, cashError, costsError, positionOf, positionSize, qtyError, summary, unrealized, type Account, type Costs, type OrderKind, type OrderRequest, type Side } from "./lib/paper";
+  import { KIND_LABEL, LIMITS, cashError, costsError, positionOf, positionSize, qtyError, summary, unrealized, type Account, type Costs, type OrderKind, type OrderRequest, type Side } from "./lib/paper";
 
   let {
     account,
@@ -40,6 +40,9 @@
   let kind = $state<OrderKind>("market");
   let qty = $state<number | undefined>(1);
   let limit = $state<number | undefined>(undefined);
+  let stopLimit = $state<number | undefined>(undefined);
+  let trail = $state<number | undefined>(undefined);
+  let trailUnit = $state<"amount" | "pct">("amount");
   let stopLoss = $state<number | undefined>(undefined);
   let takeProfit = $state<number | undefined>(undefined);
   let confirming = $state(false);
@@ -94,10 +97,23 @@
   function submit(e: SubmitEvent) {
     e.preventDefault();
     formError = qtyError(Number(qty));
-    if (!formError && kind !== "market" && !(Number(limit) > 0)) formError = `${kind === "limit" ? "Limit" : "Stop"} price must be a positive number`;
+    const trailing = kind === "trailing_stop";
+    if (!formError && kind !== "market" && !trailing && !(Number(limit) > 0)) formError = `${kind === "limit" ? "Limit" : "Stop"} price must be a positive number`;
+    if (!formError && kind === "stop_limit" && !(Number(stopLimit) > 0)) formError = "Limit price must be a positive number";
+    if (!formError && trailing && !(Number(trail) > 0)) formError = "Trail must be a positive number";
     if (formError || ticketOff) return;
     const exit = (v: number | undefined) => (v == null || (v as unknown) === "" ? null : Number(v));
-    onorder({ symbol, side, qty: Number(qty), kind, price: kind === "market" ? null : Number(limit), bracket: { stop: exit(stopLoss), target: exit(takeProfit) } });
+    onorder({
+      symbol,
+      side,
+      qty: Number(qty),
+      kind,
+      price: kind === "market" || trailing ? null : Number(limit),
+      limit: kind === "stop_limit" ? Number(stopLimit) : null,
+      trail_amount: trailing && trailUnit === "amount" ? Number(trail) : null,
+      trail_pct: trailing && trailUnit === "pct" ? Number(trail) : null,
+      bracket: { stop: exit(stopLoss), target: exit(takeProfit) },
+    });
   }
 
   function saveCosts(e: SubmitEvent) {
@@ -201,10 +217,18 @@
           <option value="market">Market</option>
           <option value="limit">Limit</option>
           <option value="stop">Stop</option>
+          <option value="stop_limit">Stop-limit</option>
+          <option value="trailing_stop">Trailing stop</option>
         </select>
       </label>
-      {#if kind !== "market"}
+      {#if kind === "trailing_stop"}
+        <label title="Distance the stop trails behind the best price since the order was placed: below the high for a sell, above the low for a buy">Trail <input class="px" type="number" min="0" step="any" required bind:value={trail} /></label>
+        <select aria-label="Trail unit" bind:value={trailUnit}><option value="amount">{currency}</option><option value="pct">%</option></select>
+      {:else if kind !== "market"}
         <label>{kind === "limit" ? "Limit" : "Stop"} <input class="px" type="number" min="0" step="any" required bind:value={limit} /></label>
+        {#if kind === "stop_limit"}
+          <label title="Once the stop trades, the order rests as a limit order at this price">Limit <input class="px" type="number" min="0" step="any" required bind:value={stopLimit} /></label>
+        {/if}
       {/if}
       <label title="Optional. Placed as a stop order when the entry fills.">Stop-loss <input class="px" type="number" min="0" step="any" placeholder="none" bind:value={stopLoss} /></label>
       <label title="Optional. Placed as a limit order when the entry fills; filling one exit cancels the other.">Take-profit <input class="px" type="number" min="0" step="any" placeholder="none" bind:value={takeProfit} /></label>
@@ -232,7 +256,7 @@
             <tr>
               <td class={o.side === "buy" ? "up" : "down"}>{o.side === "buy" ? "Buy" : "Sell"}</td>
               <td>{num(o.qty, 0)}</td>
-              <td>{o.kind === "market" ? "Market (next open)" : o.kind === "limit" ? "Limit" : "Stop"}{o.oco != null ? " · OCO" : ""}{o.bracket ? ` · bracket ${[o.bracket.stop, o.bracket.target].map((p) => (p != null ? price(p, currency) : "—")).join(" / ")}` : ""}</td>
+              <td>{o.kind === "market" ? "Market (next open)" : KIND_LABEL[o.kind]}{o.kind === "stop_limit" && o.limit != null ? ` · limit ${price(o.limit, currency)}${o.triggered ? " · triggered" : ""}` : ""}{o.kind === "trailing_stop" ? ` · trail ${o.trail_pct != null ? `${num(o.trail_pct, 2)}%` : price(o.trail_amount ?? 0, currency)}` : ""}{o.oco != null ? " · OCO" : ""}{o.bracket ? ` · bracket ${[o.bracket.stop, o.bracket.target].map((p) => (p != null ? price(p, currency) : "—")).join(" / ")}` : ""}</td>
               <td>{o.price != null ? price(o.price, currency) : "—"}</td>
               <td><button class="ghost" aria-label={`Cancel ${o.side} ${o.qty} ${o.kind} order`} onclick={() => oncancel(o.id)}>Cancel</button></td>
             </tr>
