@@ -55,6 +55,7 @@
   import NotAvailable from "./NotAvailable.svelte";
   import { isDerivativeMarket } from "./lib/instrument";
   import { isCsvSymbol, needsLive } from "./lib/csvSymbol";
+  import { importText } from "./lib/tickImport";
   import { LINK_EVENT, frameThrottle, readLink } from "./lib/windowLink";
   import Technicals from "./Technicals.svelte";
   import Watchlist from "./Watchlist.svelte";
@@ -900,7 +901,7 @@
     try {
       for (const file of files) {
         try {
-          const r = await invoke<{ symbol: string; interval: string; bars: number }>("import_bars", { name: file.name, text: await file.text() });
+          const r = await invoke<{ symbol: string; interval: string; bars: number }>("import_bars", { name: file.name, text: await importText(file) });
           done.push(`${r.symbol} ${r.interval} (${r.bars.toLocaleString()} bars)`);
           interval = r.interval;
         } catch (e) {
