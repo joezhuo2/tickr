@@ -92,7 +92,7 @@
     <input class="hue" type="range" min="0" max="359" step="1" aria-label="Hue" value={Math.round(hsv.h)} oninput={(e) => set({ ...hsv, h: Number(e.currentTarget.value) })} />
     <div class="swatches" role="group" aria-label="Presets">
       {#each presets as p (p)}
-        <button class="swatch" class:on={p === text} aria-label={`Use ${p}`} aria-pressed={p === text} style:background={p} onclick={() => pick(p)}></button>
+        <button class="swatch color-box" class:on={p === text} aria-label={`Use ${p}`} aria-pressed={p === text} style:background={p} onclick={() => pick(p)}></button>
       {/each}
     </div>
     <div class="foot">

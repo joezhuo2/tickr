@@ -2,7 +2,7 @@
   import { num, price, signed } from "./lib/format";
   import { buildCondition, check, DEFAULT_CLOCK, type Condition, type Operand, type SessionClock } from "./lib/strategy";
   import { prefs } from "./lib/prefsStore.svelte";
-  import { backtest, DEFAULT_SIZING, grid, MAX_RUNS, MAX_SYMBOLS, monthlyReturns, parameters, parseSymbols, sizingError, sweepRow, symbolRows, thin, toRow, tradesCsv, withParam, type ExitReason, type Param, type PositionSizing, type Range, type Report, type Rules, type SweepRow } from "./lib/backtest";
+  import { backtest, DEFAULT_SIZING, grid, MAX_RUNS, MAX_SYMBOLS, monthlyReturns, parameters, parseSymbols, sizingError, slowRun, sweepRow, symbolRows, thin, toRow, tradesCsv, withParam, type ExitReason, type Param, type PositionSizing, type Range, type Report, type Rules, type SweepRow } from "./lib/backtest";
   import { cashError, costsError, DEFAULT_COSTS, DEFAULT_STARTING_CASH, LIMITS, type Costs } from "./lib/paper";
   import { checkPine, pineInputs, pineKind, runPine, type PineContext, type PineInputs } from "./lib/pine";
   import { record, sweepable } from "./lib/pineStyle";
@@ -224,8 +224,20 @@ if ta.crossunder(fast, slow)
     try {
       localStorage.setItem(STORAGE_KEY, JSON.stringify({ ...rules, short_entry: shortEntry, short_exit: shortExit, mode, pine: script, inputs, from, to, symbols: symbolText }));
     } catch {}
-    onrun({ rules: pine ? script : rules, inputs, from, to });
+    const run = { rules: pine ? script : rules, inputs, from, to };
+    if (!slowRun(bars, pine)) return onrun(run);
+    painting = true;
+    requestAnimationFrame(() => setTimeout(() => { onrun(run); painting = false; }));
   }
+
+  let painting = $state(false);
+  let waited = $state(false);
+  $effect(() => {
+    if (!busy) return void (waited = false);
+    const t = setTimeout(() => (waited = true), 150);
+    return () => clearTimeout(t);
+  });
+  const skeleton = $derived(painting || (busy && waited));
 
   function tone(v: number): string {
     return v > 0 ? "up" : v < 0 ? "down" : "";
@@ -497,7 +509,15 @@ if ta.crossunder(fast, slow)
   {/if}
   {#if formError ?? error}<p class="error" role="alert">{formError ?? error}</p>{/if}
 
-  {#if report}
+  {#if skeleton}
+    <div class="skeleton" aria-busy="true" aria-label="Running backtest">
+      <div class="stats">
+        {#each { length: 8 }, i (i)}<div><span class="sk label"></span><span class="sk value"></span></div>{/each}
+      </div>
+      <span class="sk curve"></span>
+      {#each { length: 4 }, i (i)}<span class="sk row"></span>{/each}
+    </div>
+  {:else if report}
     <div class="stats" role="group" aria-label="Backtest results">
       <div><span>Total return</span><strong class={tone(report.total_return)}>{signed(report.total_return)}%</strong></div>
       <div><span>Buy and hold</span><strong class={tone(report.buy_hold)}>{signed(report.buy_hold)}%</strong></div>
@@ -817,6 +837,25 @@ if ta.crossunder(fast, slow)
   .stats strong {
     font-size: 14px;
     font-weight: 600;
+  }
+  .skeleton .stats div {
+    gap: 4px;
+  }
+  .skeleton .label {
+    width: 70px;
+    height: 10px;
+  }
+  .skeleton .value {
+    width: 48px;
+    height: 16px;
+  }
+  .skeleton .curve {
+    height: 110px;
+    margin: 14px 0 10px;
+  }
+  .skeleton .row {
+    height: 14px;
+    margin: 6px 0;
   }
   .error {
     color: var(--down);
