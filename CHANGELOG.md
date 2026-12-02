@@ -62,6 +62,11 @@ All notable changes to tickr are listed here. The format follows
   their own entry and exit rules; an opposite entry reverses the position.
 - **Monthly returns and trade export:** backtest results include a monthly
   returns table, and the trade list exports as CSV.
+- **Alpaca paper trading:** with Alpaca keys saved, the Paper view can send
+  orders to your Alpaca paper account instead of the local simulation, and
+  shows that account's equity, cash, buying power, positions and open
+  orders. tickr only ever talks to Alpaca's paper trading host, never live
+  trading, and only sends an order when you press the ticket's button.
 - **Multi-symbol backtests:** run the same strategy over a typed list of
   symbols or your watchlist and compare one row per symbol with a total.
 - **Tray rotation and top mover:** the tray icon can cycle through your
