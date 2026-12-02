@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { ALERT_CALLS, MAX_CHART_ALERTS, PRESETS, addError, claim, combine, due, holds, lineBroken, lineValue, live, pineFires, setPineSource, type ChartAlert } from "./chartAlerts";
+import { ALERT_CALLS, MAX_CHART_ALERTS, PRESETS, addError, claim, combine, due, holds, lineBroken, lineValue, live, pineFires, setPineSource, zoneBounds, zoneCrossed, type ChartAlert } from "./chartAlerts";
 import type { Candle } from "./types";
 
 const closes = (...values: number[]): Candle[] => values.map((c, i) => ({ t: i * 60, o: c, h: c, l: c, c, v: 1 }));
@@ -118,5 +118,27 @@ describe("snooze and expiry", () => {
     expect(due([alert({ pine: { script: 8, cond: "Up" } })], "AAPL", "5m", closes(9, 11))).toHaveLength(0);
     expect(pineFires({ alerts: [{ title: "Up", message: "", prev: true, last: true }], calls: [] }, "Up")).toBe(false);
     setPineSource(() => null);
+  });
+});
+
+describe("channel and box alerts", () => {
+  const box = (on: "enter" | "exit") => ({ kind: "box" as const, points: [{ t: 0, price: 110 }, { t: 60, price: 100 }], on });
+
+  it("fires when the close enters or exits a box price range", () => {
+    expect(zoneCrossed(box("enter"), closes(95, 95, 105))).toBe(true);
+    expect(zoneCrossed(box("enter"), closes(95, 105, 106))).toBe(false);
+    expect(zoneCrossed(box("exit"), closes(105, 105, 111))).toBe(true);
+    expect(zoneCrossed(box("exit"), closes(105, 99, 98))).toBe(false);
+    expect(zoneCrossed(box("enter"), closes(105))).toBe(false);
+    expect(holds({ expr: null, line: null, zone: box("enter") }, closes(120, 100))).toBe(true);
+  });
+
+  it("extends a channel in bar space and offsets it by the third point", () => {
+    const times = [0, 60, 120, 180];
+    const channel = { kind: "channel" as const, points: [{ t: 0, price: 10 }, { t: 60, price: 11 }, { t: 0, price: 14 }] };
+    expect(zoneBounds(channel, times, 3)).toEqual([13, 17]);
+    expect(zoneBounds({ kind: "channel", points: channel.points.slice(0, 2) }, times, 3)).toBeNull();
+    expect(zoneCrossed({ ...channel, on: "exit" }, closes(12, 13, 18))).toBe(true);
+    expect(zoneCrossed({ ...channel, on: "enter" }, closes(20, 20, 15))).toBe(true);
   });
 });

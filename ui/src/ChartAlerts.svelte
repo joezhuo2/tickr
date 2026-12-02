@@ -1,12 +1,12 @@
 <script lang="ts">
   import SnoozeMenu from "./SnoozeMenu.svelte";
-  import { PRESETS, combine, live, type ChartAlert, type LineSpec } from "./lib/chartAlerts";
+  import { PRESETS, combine, live, type ChartAlert, type LineSpec, type ZoneSpec } from "./lib/chartAlerts";
   import { check } from "./lib/strategy";
   import { localInputToEpoch } from "./lib/snooze";
   import { addChartAlert, chartAlerts, setChartAlerts } from "./lib/chartAlertStore.svelte";
   import { inBackground } from "./lib/chartAlertSchedule";
   import { fireTime } from "./lib/alerts";
-  import { lineLabel, lineName, lineOf } from "./lib/lineAlertLink";
+  import { lineLabel, lineName, lineOf, zoneLabel, zoneName, zoneOf } from "./lib/lineAlertLink";
   import type { Drawing } from "./lib/types";
 
   let { symbol, interval, drawings, expr = $bindable(PRESETS[0].expr) }: { symbol: string; interval: string; drawings: Drawing[]; expr?: string } = $props();
@@ -17,14 +17,17 @@
   let parts = $state<string[]>([]);
   let join = $state<"and" | "or">("and");
   let expires = $state("");
+  let zoneId = $state("");
+  let zoneOn = $state<"enter" | "exit">("enter");
 
   const lines = $derived(drawings.flatMap((d) => { const line = lineOf(d); return line ? [{ d, line }] : []; }));
+  const zones = $derived(drawings.flatMap((d) => { const zone = zoneOf(d); return zone ? [{ d, zone }] : []; }));
   const KIND_NAMES: Partial<Record<Drawing["kind"], string>> = { trend: "Trend", ray: "Ray", hline: "Level", hray: "Horizontal ray" };
 
-  function add(label: string, condition: string | null, line: LineSpec | null, drawing: number | null = null) {
+  function add(label: string, condition: string | null, line: LineSpec | null, drawing: number | null = null, zone: ZoneSpec | null = null) {
     const expiresAt = expires ? localInputToEpoch(expires) : null;
     if (expires && (expiresAt == null || expiresAt <= Date.now() / 1000)) { error = "Pick an expiry in the future"; return; }
-    const r = addChartAlert(symbol, interval, label, condition, line, expiresAt, null, drawing);
+    const r = addChartAlert(symbol, interval, label, condition, line, expiresAt, null, drawing, zone);
     error = "error" in r ? r.error : null;
     if (!("error" in r)) { parts = []; expires = ""; }
   }
@@ -44,6 +47,12 @@
     const l = lines.find((x) => String(x.d.id) === lineId);
     if (!l) { error = "Pick a trendline, ray or level drawn on this symbol"; return; }
     add(lineLabel(direction, l.line), null, { ...l.line, direction }, l.d.id);
+  }
+
+  function addZone() {
+    const z = zones.find((x) => String(x.d.id) === zoneId);
+    if (!z) { error = "Pick a box or channel drawn on this symbol"; return; }
+    add(zoneLabel(zoneOn, z.zone), null, null, z.d.id, { ...z.zone, on: zoneOn });
   }
 
   function patch(id: number, change: Partial<ChartAlert>) {
@@ -86,8 +95,19 @@
     </select>
     <button type="submit" disabled={!lines.length}>Add line alert</button>
   </form>
+  <form onsubmit={(e) => { e.preventDefault(); addZone(); }}>
+    <select aria-label="Box or channel" bind:value={zoneId} disabled={!zones.length}>
+      <option value="">{zones.length ? "Box or channel" : "No boxes or channels on this symbol"}</option>
+      {#each zones as z (z.d.id)}<option value={String(z.d.id)}>{zoneName(z.zone)}</option>{/each}
+    </select>
+    <select aria-label="Enter or exit" bind:value={zoneOn}>
+      <option value="enter">Close enters</option>
+      <option value="exit">Close exits</option>
+    </select>
+    <button type="submit" disabled={!zones.length}>Add zone alert</button>
+  </form>
   {#if error}<p class="error" role="alert">{error}</p>{/if}
-  <p class="hint">Conditions use the Strategy syntax (sma, ema, rsi, atr, vwap, crosses_above, crosses_below, and comparisons such as close > 200). Use Add another condition to join several with AND or OR. They are checked each time the chart refreshes while this symbol and candle interval are on the main chart, and fire once. Turn on Settings, Chart, "Check indicator and drawing alerts in the background" to check every symbol and interval while tickr runs, even with the window hidden. A line alert follows its drawing: moving or editing the line updates the alert, and deleting the drawing pauses the alert at its last line and marks it "drawing deleted". Line alerts saved before this version keep their fixed line.</p>
+  <p class="hint">Conditions use the Strategy syntax (sma, ema, rsi, atr, vwap, crosses_above, crosses_below, and comparisons such as close > 200). Use Add another condition to join several with AND or OR. They are checked each time the chart refreshes while this symbol and candle interval are on the main chart, and fire once. Turn on Settings, Chart, "Check indicator and drawing alerts in the background" to check every symbol and interval while tickr runs, even with the window hidden. A line alert follows its drawing: moving or editing the line updates the alert, and deleting the drawing pauses the alert at its last line and marks it "drawing deleted". A zone alert fires when a candle closes inside a box's price range or a channel after closing outside it (enters), or the reverse (exits), and follows its drawing the same way. Line alerts saved before this version keep their fixed line.</p>
   {#if chartAlerts.list.length}
     <ul aria-label="Saved chart alerts">
       {#each chartAlerts.list as a (a.id)}

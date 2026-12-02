@@ -1,5 +1,6 @@
 import { invoke } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
+import { playAlertSound } from "./alertSound";
 
 export interface AlertMode { paused: boolean; dnd: boolean; dnd_until: number | null }
 
@@ -26,11 +27,13 @@ export function ackAlerts() {
 export function startAlertMode(): () => void {
   invoke<AlertMode>("get_alert_mode").then(apply).catch(console.warn);
   const un = listen<AlertMode>("alert-mode", (e) => apply(e.payload));
+  const unSound = listen<{ sound: string }>("alert-fired", (e) => playAlertSound(e.payload.sound));
   const onFocus = () => ackAlerts();
   if (!document.hidden && document.hasFocus()) ackAlerts();
   window.addEventListener("focus", onFocus);
   return () => {
     window.removeEventListener("focus", onFocus);
     void un.then((f) => f());
+    void unSound.then((f) => f());
   };
 }

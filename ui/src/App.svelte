@@ -12,7 +12,7 @@
   import { getCurrentWindow } from "@tauri-apps/api/window";
   import { onMount, tick, untrack } from "svelte";
   import Analysts from "./Analysts.svelte";
-  import Alerts from "./Alerts.svelte";
+  import AlertsOverlay from "./AlertsOverlay.svelte";
   import ChartView from "./Chart.svelte";
   import ChartSkeleton from "./ChartSkeleton.svelte";
   import EarningsView from "./Earnings.svelte";
@@ -2070,7 +2070,6 @@
     backtest: () => flip("backtest"),
     replay: toggleReplay,
     practice: togglePractice,
-    alerts: () => (alertsOpen = !alertsOpen),
   };
 
   function railOn(id: RailId): boolean {
@@ -2078,7 +2077,6 @@
     if (id === "watchlist") return watchShown;
     if (id === "replay") return !!replay && !practice;
     if (id === "practice") return !!practice || practiceOpen;
-    if (id === "alerts") return alertsOpen;
     return view === id;
   }
 
@@ -2086,7 +2084,7 @@
     if (id === "technicals" || id === "practice") return false;
     if (id === "paper" || id === "watchlist") return !!practice;
     if (id === "replay") return !!practice || (!replay && !canStartReplay);
-    if (id === "screener" || id === "alerts") return !!replay || !!practice;
+    if (id === "screener") return !!replay || !!practice;
     return !!replay;
   }
 
@@ -3186,7 +3184,7 @@
               />
               </div>
             {/if}
-            {#if !alertsOpen && view === "paper"}
+            {#if view === "paper"}
               <div class="below" transition:expand>
               {#if paperAccount}
                 <PaperView
@@ -3214,18 +3212,9 @@
                 <div class="msg">{paperError ?? "Loading the simulated account…"}</div>
               {/if}
               </div>
-            {:else if !alertsOpen && view === "backtest"}
+            {:else if view === "backtest"}
               <div class="below" transition:expand>
               <BacktestView report={backtestReport} candles={backtestCandles} busy={backtestBusy} error={backtestOut.error ?? backtestNote} ctx={pineContext} clock={mainChart ? clockFor(mainChart.meta) : undefined} currency={mainChart?.meta.currency ?? "USD"} when={chartWhen} symbol={mainChart?.meta.symbol ?? symbol} {watchlist} loadBars={backtestBarsFor} onrun={(run) => { backtestBars = null; backtestRun = run; }} />
-              </div>
-            {/if}
-            {#if alertsOpen}
-              <div class="drawer-alerts" role="region" aria-label="Alerts">
-                <header>
-                  <h2>Alerts</h2>
-                  <button class="close" aria-label="Close alerts" title={keyTip("Close alerts", keybinds.alerts)} onclick={() => (alertsOpen = false)}>×</button>
-                </header>
-                <Alerts {symbol} {quote} {alerts} blocked={csv ? `Price alerts need live data; ${symbol} is an imported CSV.` : pair ? `Price alerts need one real symbol; ${symbol} is a spread or ratio.` : null} onchange={(next) => (alerts = next)} onopen={(s) => { alertsOpen = false; openWatched(s); }} interval={chart?.interval ?? ""} drawings={drawings[symbol.toUpperCase()] ?? []} onnote={(id) => { alertsOpen = false; view = "chart"; void tick().then(() => chartView?.showNote(id)); }} />
               </div>
             {/if}
             </div>
@@ -3254,6 +3243,9 @@
       {delayText}
       settingsOn={settingsOpen}
       onsettings={() => (settingsOpen = !settingsOpen)}
+      alertsOn={alertsOpen}
+      alertsTitle={keyTip("Alerts", keybinds.alerts)}
+      onalerts={replay || practice ? undefined : () => (alertsOpen = !alertsOpen)}
       {refreshing}
       {refreshStatus}
       onrefresh={refresh}
@@ -3261,6 +3253,9 @@
     {#if shortcutsOpen}<ShortcutSheet {keybinds} onclose={() => (shortcutsOpen = false)} />{/if}
     {#if settingsOpen}
       <Settings bind:custom bind:theme bind:textSize bind:palette bind:refreshMode extended={chartExtended} shade={shadeSessions} timeZone={chartTimeZone} onextended={saveChartExtended} onshade={saveShadeSessions} ontimezone={saveChartTimeZone} bind:hotkey bind:error={hotkeyError} {defaultHotkey} bind:keybinds bind:dots {indicators} onindicators={saveIndicators} jump={settingsJump} ontour={() => { settingsOpen = false; settingsJump = null; tourOpen = true; }} onclose={() => { settingsOpen = false; settingsJump = null; }} />
+    {/if}
+    {#if alertsOpen}
+      <AlertsOverlay {symbol} {quote} {alerts} {groups} closeTitle={keyTip("Close alerts", keybinds.alerts)} onclose={() => (alertsOpen = false)} blocked={csv ? `Price alerts need live data; ${symbol} is an imported CSV.` : pair ? `Price alerts need one real symbol; ${symbol} is a spread or ratio.` : null} onchange={(next) => (alerts = next)} onopen={(s) => { alertsOpen = false; openWatched(s); }} interval={chart?.interval ?? ""} drawings={drawings[symbol.toUpperCase()] ?? []} onnote={(id) => { alertsOpen = false; view = "chart"; void tick().then(() => chartView?.showNote(id)); }} />
     {/if}
     {#if indicatorsPanel.open}
       <Indicators config={indicators ?? null} presets={indicatorPresets} onsave={saveIndicators} onsavepreset={savePreset} ondeletepreset={deletePreset} onrenamepreset={renamePreset} onclose={() => (indicatorsPanel.open = false)} />
@@ -3402,27 +3397,15 @@
     cursor: col-resize;
     touch-action: none;
   }
-  .drawer-alerts {
-    flex: 0 1 auto;
-    max-height: 56%;
-    min-height: 160px;
-    display: flex;
-    flex-direction: column;
-    border-top: 1px solid var(--faint);
-    padding-top: 8px;
-  }
-  .drawer-alerts header,
   .watch-rail header {
     display: flex;
     align-items: center;
     justify-content: space-between;
   }
-  .drawer-alerts h2,
   .watch-rail h2 {
     margin: 0;
     font-size: 13px;
   }
-  .drawer-alerts .close,
   .watch-rail .close {
     border: 0;
     background: none;
@@ -3431,7 +3414,6 @@
     color: var(--muted);
     cursor: pointer;
   }
-  .drawer-alerts .close:hover,
   .watch-rail .close:hover {
     color: var(--text);
   }

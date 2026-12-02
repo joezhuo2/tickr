@@ -9,6 +9,7 @@ pub mod barcache;
 pub mod barimport;
 pub mod broker;
 pub mod alerts;
+pub mod alert_center;
 pub mod alert_events;
 pub mod alert_tray;
 pub mod econ_alerts;
@@ -141,6 +142,15 @@ pub fn run() {
             commands::set_interval,
             commands::set_drawings,
             commands::send_notification,
+            alert_center::get_alert_center,
+            alert_center::set_alert_sound,
+            alert_center::clear_alert_history,
+            alert_center::add_webhook,
+            alert_center::delete_webhook,
+            alert_center::test_webhook,
+            alert_center::add_group_alert,
+            alert_center::set_group_alert_enabled,
+            alert_center::delete_group_alert,
             commands::get_older,
             commands::get_dividends,
             commands::clear_bar_cache,

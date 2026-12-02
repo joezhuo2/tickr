@@ -710,7 +710,10 @@ pub fn send_notification(app: AppHandle, shared: State<'_, Arc<Shared>>, title: 
     if let Some(s) = &symbol {
         crate::alert_tray::record(&app, &shared, s);
     }
-    if crate::alert_tray::quiet(&lock(&shared.settings), now_secs()) {
+    let quiet = crate::alert_tray::quiet(&lock(&shared.settings), now_secs());
+    let price = lock(&shared.quote).quote.as_ref().filter(|q| Some(&q.symbol) == symbol.as_ref()).map(|q| q.price);
+    crate::alert_center::deliver(&app, &shared, vec![crate::alert_center::Fired { at: now_secs(), symbol: symbol.clone().unwrap_or_default(), text: body.clone(), price }], quiet);
+    if quiet {
         return Ok(());
     }
     notification_permission(&app)?;
