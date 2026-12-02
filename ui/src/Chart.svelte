@@ -9,7 +9,7 @@
   import type { Analysis, Article, Candle, Chart, ChartMode, ChartScale, ChartTimeZone, EarningsReport, Keybinds, Line, Overlays, Pattern, RatingChange } from "./lib/types";
   import { fitScale, fromY, scaleLabel, scaleTicks, shiftRange, stretchRange, toY, visibleExtremes } from "./lib/scale";
   import type { Drawing, DrawingIcon, DrawingPoint } from "./lib/types";
-  import { DRAWING_COLORS, POINT_COUNT, arrowHead, channelLines, measuredMoveEnd, fibExtLevels, pitchforkLines, snapPrice, anchoredVwap, fibLevels, hitBox, positionLevels, rayEnd, timeToIndex, indexToTime, hitTest, hitPolyline, pathBounds, segmentDistance, simplifyPath, undoReducer, rulerMeasurement, type History, type Pixel } from "./lib/drawing";
+  import { DRAWING_COLORS, POINT_COUNT, arrowHead, channelLines, measuredMoveEnd, fibExtLevels, pitchforkLines, snapPrice, anchoredVwap, fibLevels, hitBox, positionLevels, positionPoints, positionR, rayEnd, timeToIndex, indexToTime, hitTest, hitPolyline, pathBounds, segmentDistance, simplifyPath, undoReducer, rulerMeasurement, type History, type Pixel } from "./lib/drawing";
   import { MAX_TEMPLATES, SHAPE_LABELS, calloutGeometry, patternRatios, hitCallout, inBounds, markerPath, necklineEnds, pointLabel, saveTemplate, shapeSegments, type DrawingStyle } from "./lib/drawing";
   import { INTERVAL_CLASSES, WIDTHS, clampWidth, copyDrawing, intervalClass, nextDrawingId, toggleVisible, visibleOn } from "./lib/drawing";
   import { ICONS, PEN_MAX_POINTS, brushWidth, dropRepeats, fibFanRays, fibTimeZones, gannFanRays, hitBrush, hitEllipse, iconBounds, iconShape } from "./lib/drawing";
@@ -538,8 +538,8 @@
         if (d.kind !== "position" || d.hidden || !visibleOn(d, intervalCls)) continue;
         const [ia, ib] = d.points.map((p) => timeToIndex(times, p.t));
         if (Math.max(ia, ib, Math.min(ia, ib) + minBars) < i0 || Math.min(ia, ib) > i1) continue;
-        const [entry, stop] = d.points.map((p) => p.price);
-        fitValues.push(entry, stop, positionLevels(entry, stop, rr.reward).target);
+        const [entry, stop, target] = positionPoints(d.points, rr.reward).map((p) => p.price);
+        fitValues.push(entry, stop, target);
       }
     }
     for (const l of orderLines) fitValues.push(l.price);
@@ -2649,6 +2649,7 @@
       if (points.length >= 4) addDrawing({ ...d, points }); else cancelDrawing();
       return;
     }
+    if (d.kind === "position") { addDrawing({ ...d, points: positionPoints(d.points, rr.reward) }); return; }
     if (d.kind !== "callout") { addDrawing(d); return; }
     const at = screen(d.points[1]);
     preview = null;
@@ -2718,7 +2719,7 @@
   }
 
   function positionTargetY(d: Drawing): number {
-    return geo.y(positionLevels(d.points[0].price, d.points[1].price, rr.reward).target);
+    return geo.y(positionPoints(d.points, rr.reward)[2].price);
   }
 
   function positionRight(a: Pixel, b: Pixel): number {
@@ -2760,7 +2761,7 @@
       if ((d.kind === "arrowup" || d.kind === "arrowdown") && inBounds(p, pathBounds(markerPath(a, d.kind === "arrowup")), 3)) return { drawing: d, endpoint: -1 };
       if (d.kind === "icon" && inBounds(p, iconBounds(a), 3)) return { drawing: d, endpoint: -1 };
       if (handles(d.kind)) {
-        const pts = d.points.map(screen);
+        const pts = (d.kind === "position" ? positionPoints(d.points, rr.reward).slice(0, 3) : d.points).map(screen);
         const b = pts[1];
         const c = pts[2] ?? b;
         const right = width - PAD.r;
@@ -2924,11 +2925,18 @@
         hover = null;
         return true;
       }
-      const points = original.points.map((a, i) => {
+      const base = original.kind === "position" ? positionPoints(original.points, rr.reward) : original.points;
+      const points = base.map((a, i) => {
         if (endpoint >= 0) return i === endpoint ? point : a;
         const old = screen(a);
         return anchor({ x: old.x + p.x - start.x, y: old.y + p.y - start.y }, false);
       });
+      if (original.kind === "position" && endpoint >= 0) {
+        const t = points[endpoint === 2 ? 2 : 1].t;
+        points[1] = { ...points[1], t };
+        points[2] = { ...points[2], t };
+        if (endpoint === 0) points[3] = { t: point.t, price: base[3].price + point.price - base[0].price };
+      }
       if (points.every((a) => a.price > 0 && Number.isFinite(a.price))) preview = { ...original, points };
     } else if (preview) preview = { ...preview, points: preview.points.map((q, i) => (i < placed ? q : point)) };
     hover = null;
@@ -2988,7 +2996,7 @@
     for (const d of items) {
       const a = screen(d.points[0]);
       const two = handles(d.kind);
-      const pts = d.points.map(screen);
+      const pts = (d.kind === "position" ? positionPoints(d.points, rr.reward).slice(0, 3) : d.points).map(screen);
       const b = two ? pts[1] : a;
       const c = pts[2] ?? b;
       const wide = !["hline", "trend", "rect", "text", "pen", "arrow", "ellipse", "polyline", "brush"].includes(d.kind);
@@ -3125,6 +3133,8 @@
         }
       } else if (d.kind === "position") {
         const pos = positionLevels(d.points[0].price, d.points[1].price, rr.reward);
+        const levels = positionPoints(d.points, rr.reward);
+        const r = positionR(levels);
         const targetY = positionTargetY(d);
         const x1 = positionRight(a, b);
         ctx.globalAlpha = 0.14;
@@ -3134,7 +3144,7 @@
         ctx.fillRect(box.minX, Math.min(a.y, targetY), x1 - box.minX, Math.abs(a.y - targetY));
         ctx.globalAlpha = 1;
         ctx.fillStyle = v("--text");
-        for (const [y, label] of [[a.y, `${pos.long ? "Long" : "Short"} ${num(d.points[0].price)}`], [b.y, `Stop ${num(d.points[1].price)} (${num(pos.riskPct, 2)}%)`], [targetY, `${pos.reward}R ${num(pos.target)}`]] as const) {
+        for (const [y, label] of [[a.y, `${pos.long ? "Long" : "Short"} ${num(d.points[0].price)}`], [b.y, `Stop ${num(d.points[1].price)} (${num(pos.riskPct, 2)}%) ${+r.stop.toFixed(2)}R`], [targetY, `${+r.target.toFixed(2)}R ${num(levels[2].price)}`]] as const) {
           ctx.beginPath();
           ctx.moveTo(box.minX, y);
           ctx.lineTo(x1, y);

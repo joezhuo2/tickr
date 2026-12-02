@@ -333,7 +333,8 @@ pub fn validate_drawing_list(drawings: &[Drawing]) -> Result<(), String> {
     for d in drawings {
         let valid = match d.kind.as_str() {
             "hline" | "text" | "avwap" | "vline" | "hray" | "note" | "arrowup" | "arrowdown" | "icon" | "pricelabel" => d.points.len() == 1,
-            "trend" | "rect" | "ray" | "fib" | "position" | "arrow" | "prange" | "drange" | "vprofile" | "callout" | "gannfan" | "fibfan" | "fibtime" | "ellipse" | "fibcircle" | "fibarc" | "gannbox" | "trendangle" | "infoline" => d.points.len() == 2,
+            "trend" | "rect" | "ray" | "fib" | "arrow" | "prange" | "drange" | "vprofile" | "callout" | "gannfan" | "fibfan" | "fibtime" | "ellipse" | "fibcircle" | "fibarc" | "gannbox" | "trendangle" | "infoline" => d.points.len() == 2,
+            "position" => matches!(d.points.len(), 2 | 4),
             "channel" | "fibext" | "pitchfork" | "measuredmove" | "fibchannel" | "schiff" | "modschiff" | "triangle" | "arc" | "curve" => d.points.len() == 3,
             "corrective" | "abcd" => d.points.len() == 4,
             "xabcd" | "headshoulders" => d.points.len() == 5,
@@ -1517,6 +1518,9 @@ mod tests {
         }
         for (n, ok) in [(4, true), (480, true), (0, false), (2, false), (6, false), (484, false)] {
             assert_eq!(validate_drawing_list(&[make("barspattern", n)]).is_ok(), ok);
+        }
+        for (n, ok) in [(2, true), (4, true), (3, false)] {
+            assert_eq!(validate_drawing_list(&[make("position", n)]).is_ok(), ok);
         }
         let icon = Drawing { icon: "star".into(), ..make("icon", 1) };
         assert!(validate_drawing_list(std::slice::from_ref(&icon)).is_ok());
