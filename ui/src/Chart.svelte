@@ -39,7 +39,8 @@
   import { SETTING_LABELS, paramText, studyInstances, type StudyInstance } from "./lib/studySettings";
   import { displayCandles, isOhlc, isReshaped, type Brick } from "./lib/charttypes";
   import { typeSettings } from "./lib/typeStore.svelte";
-  import { fadeIn } from "./lib/motion";
+  import { duration, fadeIn } from "./lib/motion";
+  import { cubicOut } from "svelte/easing";
   import type { Tool } from "./lib/drawTools";
   import DrawingStrip from "./DrawingStrip.svelte";
   import { patternInfo } from "./lib/patternInfo";
@@ -47,7 +48,7 @@
   import ColorPicker from "./ColorPicker.svelte";
   import { MAIN_PRESETS } from "./lib/display";
   import { NOTE_MAX, noteBar, noteTitle, snapNoteTime } from "./lib/notes";
-  import { atLatest, center, firstAtOrAfter, follow, full, isFull, latest, MAX_FUTURE, pan, reveal, visible, zoom, type View } from "./lib/viewport";
+  import { atLatest, center, firstAtOrAfter, follow, full, isFull, latest, lerpView, MAX_FUTURE, pan, reveal, visible, zoom, type View } from "./lib/viewport";
   import { barAt, viewWindow, windowView, type TimeWindow } from "./lib/chartsync";
   import { saveBlob } from "./lib/download";
   import { fundamentalSeries, type Fundamental } from "./lib/fundamentals";
@@ -2252,10 +2253,31 @@
 
   function jumpLatest() {
     hover = null;
-    view = latest(view, geo.n);
-    emitWindow();
+    glide(latest(view, geo.n));
     wrap?.focus();
   }
+
+  let glideFrame = 0;
+  let glided: View | null = null;
+  function glide(to: View) {
+    cancelAnimationFrame(glideFrame);
+    glided = null;
+    const from = view;
+    const d = duration("slow");
+    const t0 = performance.now();
+    const step = (now: number) => {
+      if (glided && view !== glided) return;
+      const t = d ? Math.min(1, (now - t0) / d) : 1;
+      view = lerpView(from, to, cubicOut(t));
+      glided = view;
+      emitWindow();
+      if (t < 1) glideFrame = requestAnimationFrame(step);
+      else glided = null;
+    };
+    step(t0);
+  }
+
+  $effect(() => () => cancelAnimationFrame(glideFrame));
 
   function cycleLeft() {
     layoutPanes({ ...layout, left: LEFT_SCALES[(LEFT_SCALES.indexOf(panes.left) + 1) % LEFT_SCALES.length] });
@@ -2377,9 +2399,8 @@
 
   function resetView() {
     manual = null;
-    view = full(candles.length);
     hover = null;
-    emitWindow();
+    glide(full(candles.length));
   }
 
   function emitWindow() {
@@ -3379,7 +3400,7 @@
     else if (e.key === "+" || e.key === "=") view = zoom(view, geo.n, 1 / 1.25, anchor);
     else if (e.key === "-") view = zoom(view, geo.n, 1.25, anchor);
     else if (e.key === "0") resetView();
-    else if (e.key === "End") { hover = null; view = latest(view, geo.n); }
+    else if (e.key === "End") { hover = null; glide(latest(view, geo.n)); }
     else return;
     if (hover != null) {
       view = reveal(view, geo.n, hover);
@@ -3394,7 +3415,7 @@
   function flash(kind: "image" | "csv" | "file") {
     copied = kind;
     clearTimeout(flashTimer);
-    flashTimer = setTimeout(() => (copied = null), 1200);
+    flashTimer = setTimeout(() => (copied = null), 900);
   }
 
   function copyCsv() {
@@ -3654,15 +3675,16 @@
         hover = null;
       }}
     >
-      <button class:done={copied === "image"} title={hk("Copy chart image", "copy_image")} aria-label="Copy chart image" onclick={copyImage}>
-        <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="5" width="18" height="14" rx="2" /><circle cx="9" cy="10" r="1.5" /><path d="M21 16l-5-5-8 8" /></svg>
+      <button title={hk("Copy chart image", "copy_image")} aria-label="Copy chart image" onclick={copyImage}>
+        {#if copied === "image"}{@render doneIcon()}{:else}<svg class="swap" viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="5" width="18" height="14" rx="2" /><circle cx="9" cy="10" r="1.5" /><path d="M21 16l-5-5-8 8" /></svg>{/if}
       </button>
-      <button class:done={copied === "file"} title={hk("Save chart image…", "save_image")} aria-label="Save chart image" onclick={saveImage}>
-        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 4v11M7 10l5 5 5-5M5 20h14" /></svg>
+      <button title={hk("Save chart image…", "save_image")} aria-label="Save chart image" onclick={saveImage}>
+        {#if copied === "file"}{@render doneIcon()}{:else}<svg class="swap" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 4v11M7 10l5 5 5-5M5 20h14" /></svg>{/if}
       </button>
-      <button class:done={copied === "csv"} title={hk("Copy candles as CSV", "copy_csv")} aria-label="Copy candles as CSV" onclick={copyCsv}>
-        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M14 3H6a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V9z" /><path d="M14 3v6h6M8 13h8M8 17h8" /></svg>
+      <button title={hk("Copy candles as CSV", "copy_csv")} aria-label="Copy candles as CSV" onclick={copyCsv}>
+        {#if copied === "csv"}{@render doneIcon()}{:else}<svg class="swap" viewBox="0 0 24 24" aria-hidden="true"><path d="M14 3H6a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V9z" /><path d="M14 3v6h6M8 13h8M8 17h8" /></svg>{/if}
       </button>
+      {#snippet doneIcon()}<svg class="swap" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12.5l4.5 4.5L19 7.5" /></svg>{/snippet}
       {#if !barControls}
         <button title={hk("Go to date", "go_to_date")} aria-label="Go to date" aria-pressed={gotoOpen} onclick={() => (gotoOpen = !gotoOpen)}>
           <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="5" width="18" height="16" rx="2" /><path d="M3 10h18M8 3v4M16 3v4" /></svg>
@@ -4035,9 +4057,18 @@
     stroke-linecap: round;
     stroke-linejoin: round;
   }
-  .exports button.done,
-  .exports button.done:hover {
-    color: var(--up);
+  .exports svg.swap {
+    animation: icon-swap var(--motion-slow) var(--ease-out);
+  }
+  @keyframes icon-swap {
+    from {
+      opacity: 0;
+      transform: scale(0.6);
+    }
+    60% {
+      opacity: 1;
+      transform: scale(1.15);
+    }
   }
   .exports button:hover {
     background: var(--surface);
