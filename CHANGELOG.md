@@ -6,6 +6,22 @@ All notable changes to tickr are listed here. The format follows
 
 ## [Unreleased]
 
+## [0.12.9] - 2026-12-02
+
+### Changed
+- **Backtest progress:** while a backtest runs, the placeholders show a
+  progress bar and the seconds elapsed, and the finished report fades in.
+
+### Fixed
+- **Backtest froze the window:** the backtest now runs in the background, so
+  the placeholders appear at once and shimmer, and you can scroll and use
+  other buttons while it runs. A newer run replaces one still in progress.
+  ([#383](https://github.com/joezhuo2/tickr/issues/383))
+- **"Set up a strategy" with a strategy loaded:** Report, Optimize and
+  Robustness no longer tell you to set up a strategy when one is loaded.
+  They offer Run backtest on the current strategy and stay on the tab.
+  ([#383](https://github.com/joezhuo2/tickr/issues/383))
+
 ## [0.12.8] - 2026-12-02
 
 ### Added

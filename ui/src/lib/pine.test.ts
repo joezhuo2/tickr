@@ -1385,3 +1385,14 @@ describe("alertcondition and alert", () => {
     expect(run([1, 2, 6]).calls).toEqual(["big"]);
   });
 });
+
+describe("worker transfer", () => {
+  it("reports survive structured clone", () => {
+    const candles = wave(120);
+    const pine = runPine(candles, script(`if bar_index % 10 == 0\n    strategy.entry("L", strategy.long)\nif bar_index % 10 == 5\n    strategy.close("L")`));
+    const rules = backtest(candles, { entry: "close > sma(5)", exit: "close < sma(5)", stop_pct: null, target_pct: null });
+    expect(pine.count).toBeGreaterThan(0);
+    expect(structuredClone(pine)).toEqual(pine);
+    expect(structuredClone(rules)).toEqual(rules);
+  });
+});

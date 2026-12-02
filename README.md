@@ -646,13 +646,15 @@ taskbar to keep it visible.
   the trade list. Under **Run on several symbols**, type symbols or use your
   watchlist to run the same strategy on each, loading candles for the same
   dates; the table shows each symbol and a total that averages their returns. Every
-  run shows placeholder stats, an equity curve and rows until the report is
-  ready. The **Trades** list is collapsed until you expand it and shows 200
+  run shows placeholder stats, an equity curve and rows with a progress bar
+  and the seconds elapsed until the report is ready; the run happens in the
+  background, so the window keeps scrolling and responding. The **Trades** list is collapsed until you expand it and shows 200
   trades at a time.
 - **Strategy research tools:** the backtest is split into **Strategy**,
   **Report**, **Optimize**, **Robustness** and **Runs** tabs, with a research
   workflow on top. **Run backtest** opens the Report tab, and a tab loads the
-  first time you open it. The report reruns when the chart's bars change, not
+  first time you open it. A tab with no report yet offers **Run backtest** on
+  the current strategy. The report reruns when the chart's bars change, not
   on every chart refresh.
   - **AI Strategist:** describe a strategy in plain English and refine it in a
     chat. Each proposal is a card with instrument, entry, exit, parameters,
