@@ -3,9 +3,10 @@
   import { buildCondition, check, DEFAULT_CLOCK, type Condition, type Operand, type SessionClock } from "./lib/strategy";
   import { prefs } from "./lib/prefsStore.svelte";
   import { grid, MAX_RUNS, parameters, sweepRow, thin, toRow, withParam, type ExitReason, type Param, type Range, type Report, type Rules, type Side, type SweepRow } from "./lib/backtest";
-  import { checkPine, pineInputs, runPine, type PineContext, type PineInputs } from "./lib/pine";
+  import { checkPine, pineInputs, pineKind, runPine, type PineContext, type PineInputs } from "./lib/pine";
   import { record, sweepable } from "./lib/pineStyle";
   import PineSettings from "./PineSettings.svelte";
+  import { addPineScript, pineScripts } from "./lib/pineStore.svelte";
   import type { Candle } from "./lib/types";
 
   let {
@@ -110,6 +111,7 @@ if ta.crossunder(fast, slow)
   let from = $state(typeof saved.from === "string" ? saved.from : "");
   let to = $state(typeof saved.to === "string" ? saved.to : "");
   let settings = $state(false);
+  let savedAs = $state("");
   let left = $state<Operand>({ kind: "close", n: 0 });
   let op = $state<Condition>(">");
   let right = $state<Operand>({ kind: "sma", n: 50 });
@@ -329,6 +331,12 @@ if ta.crossunder(fast, slow)
     <button type="submit" class="run" disabled={busy || !!scriptError}>Run backtest</button>
     <button type="button" disabled={!!scriptError} title="Inputs of this script, as toggles and fields" onclick={() => (settings = true)}>Settings…{Object.keys(inputs).length ? ` (${Object.keys(inputs).length} changed)` : ""}</button>
     <button type="button" onclick={() => { script = PINE_EXAMPLE; inputs = {}; }}>Load example</button>
+    <select aria-label="Load a saved Pine script" value="" onchange={(e) => { const s = pineScripts.list.find((x) => x.id === Number(e.currentTarget.value)); if (s) { script = s.source; inputs = { ...s.inputs }; savedAs = ""; } e.currentTarget.value = ""; }}>
+      <option value="">Load saved script…</option>
+      {#each pineScripts.list.filter((s) => pineKind(s.source) === "strategy") as s (s.id)}<option value={s.id}>{s.name}</option>{/each}
+    </select>
+    <button type="button" disabled={!!scriptError} title="Add this strategy to the saved Pine scripts" onclick={() => { const id = addPineScript({ source: script, inputs }); savedAs = pineScripts.list.find((s) => s.id === id)?.name ?? ""; }}>Save to list</button>
+    {#if savedAs}<span class="note" role="status">Saved as {savedAs}</span>{/if}
   </form>
   <p id="pine-error" class="error" role="status">{scriptError ?? ""}</p>
   <p class="note">Pine v5 and v6: if / else, for, while and switch, your own functions, tuples, arrays, strings, var, the history operator x[n], every input.* type (open Settings for them as fields and toggles), time, session and timeframe values, request.security on this symbol at a higher timeframe, and the ta.*, math.*, str.*, array.* and color.* libraries. Strategies: strategy.entry, order, exit, close, close_all and cancel with market, stop, limit and trailing orders, quantities, pyramiding, commission and slippage. With no default_qty_type each order commits the full equity. Indent blocks with four spaces. Labels, lines, boxes, tables and alerts are accepted but draw nothing; types, methods, enums, libraries, matrices, maps and other symbols in request.security are reported with their line.</p>
