@@ -492,16 +492,16 @@
       : null,
   );
   const status = $derived(
-    quoteStatus({ hasQuote: !!quote, error: qs.error, reading: quoteReading, session: quote?.session ?? null, delay: quote?.delay_secs, now, offset }),
+    quoteStatus({ hasQuote: !!quote, error: pair ? null : qs.error, reading: quoteReading, session: quote?.session ?? null, delay: quote?.delay_secs, now, offset }),
   );
   const quoteStale = $derived(
-    quote ? quoteNote(quoteReading, now, offset, { source: quote.source, error: qs.error, stream: dataProvider.stream.kind, delay: quote.delay_secs }) : null,
+    quote ? quoteNote(quoteReading, now, offset, { source: quote.source, error: pair ? null : qs.error, stream: dataProvider.stream.kind, delay: quote.delay_secs }) : null,
   );
   const chartStale = $derived(
     shownChart
       ? chartNote(chartReading, shownChart.interval, now, offset, {
           source: shownChart.source,
-          error: qs.error,
+          error: pair ? null : qs.error,
           stream: dataProvider.stream.kind,
           lowPower: refreshMode === "low_power",
           delay: shownChart.delay_secs,
