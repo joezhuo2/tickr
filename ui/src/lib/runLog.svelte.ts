@@ -1,4 +1,4 @@
-import { addRun, cleanRuns, pinRun, RUNS_KEY, trimRuns, type RunEntry } from "./runLog";
+import { addRun, cleanRuns, makeRun, pinRun, RUNS_KEY, trimRuns, type RunEntry } from "./runLog";
 
 function read(): unknown {
   try { return JSON.parse(localStorage.getItem(RUNS_KEY) ?? "null"); } catch { return null; }
@@ -23,8 +23,9 @@ function save(list: RunEntry[]) {
   runLog.list = list;
 }
 
-export function recordRun(run: RunEntry) {
-  const next = addRun(runLog.list, run);
+export function recordRun(o: Omit<Parameters<typeof makeRun>[0], "id" | "time">) {
+  const time = Date.now();
+  const next = addRun(runLog.list, makeRun({ ...o, id: Math.max(time, ...runLog.list.map((r) => r.id + 1)), time }));
   if (next !== runLog.list) save(next);
 }
 

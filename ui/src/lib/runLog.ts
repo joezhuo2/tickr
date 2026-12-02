@@ -176,7 +176,7 @@ export function cleanRuns(v: unknown): RunEntry[] {
     const params = Object.fromEntries(Object.entries(r.params as Record<string, unknown>).filter(([, x]) => ["number", "string", "boolean"].includes(typeof x))) as RunParams;
     const metrics = Object.fromEntries(RUN_METRICS.map((k) => [k, isNum(r.metrics[k]) ? r.metrics[k] : null])) as RunMetrics;
     const curve = (r.curve as unknown[]).filter((p): p is CurvePoint => !!p && typeof p === "object" && ["t", "equity", "drawdown"].every((k) => typeof (p as Record<string, unknown>)[k] === "number")).slice(0, CURVE_POINTS + 1);
-    const pin = r.pinned === true && !pinned;
+    const pin: boolean = r.pinned === true && !pinned;
     pinned ||= pin;
     out.push({
       id: r.id,
