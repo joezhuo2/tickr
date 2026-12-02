@@ -21,6 +21,7 @@
   import OptionsView from "./Options.svelte";
   import OwnershipView from "./Ownership.svelte";
   import StatsView from "./Stats.svelte";
+  import PriceStats from "./PriceStats.svelte";
   import Left from "./Left.svelte";
   import News from "./News.svelte";
   import CommandSearch from "./CommandSearch.svelte";
@@ -2862,6 +2863,7 @@
             {:else if view === "stats"}
               <div class="stats-scroll">
                 <StatsView {symbol} {stats} />
+                <PriceStats {symbol} />
                 {#if isDerivativeMarket(symbol)}
                   <NotAvailable {symbol} what="Financials" />
                 {:else}
