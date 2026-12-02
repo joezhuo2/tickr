@@ -11,7 +11,7 @@
   <span class="variants">
     <select aria-label="Saved variants" bind:value={picked} onchange={() => chosen && onload(chosen)}>
       <option value="">Saved variants…</option>
-      {#each strategies.list as s (s.id)}<option value={String(s.id)}>{s.name}{s.symbol ? ` · ${s.symbol}` : ""}{s.mode === "pine" ? " · Pine" : ""}</option>{/each}
+      {#each strategies.list as s (s.id)}<option value={String(s.id)}>{s.name}{s.symbol ? ` · ${s.symbol}` : ""}{s.mode === "pine" ? " · Pine" : ""} · {s.stage}{s.grade ? ` ${s.grade}` : ""}</option>{/each}
     </select>
     {#if chosen}<button type="button" title="Delete this saved variant" onclick={() => { deleteStrategy(chosen.id); picked = ""; }}>Delete</button>{/if}
   </span>

@@ -28,6 +28,9 @@
   import RunTable from "./backtest/RunTable.svelte";
   import { hashSource, paramsInputs, paramsRules, pineParams, rulesParams, type RunEntry, type RunParams } from "./lib/runLog";
   import { recordRun } from "./lib/runLog.svelte";
+  import Audit from "./backtest/Audit.svelte";
+  import Workflow from "./backtest/Workflow.svelte";
+  import { markOptimized, recordGrade, trackStrategy } from "./lib/workflow.svelte";
 
   let {
     report,
@@ -274,6 +277,7 @@ if ta.crossunder(fast, slow)
   }
 
   let painting = $state(false);
+  let auditor = $state<ReturnType<typeof Audit>>();
   let waited = $state(false);
   $effect(() => {
     if (!busy) return void (waited = false);
@@ -451,6 +455,7 @@ if ta.crossunder(fast, slow)
 
   function applyRow(row: SweepRow) {
     if (!swept) return;
+    markOptimized();
     if (pine) {
       inputs = tunedInputs(row);
       return commit(current());
@@ -480,6 +485,7 @@ if ta.crossunder(fast, slow)
   }
 
   function loadVariant(s: SavedStrategy) {
+    trackStrategy(s.id);
     mode = s.mode;
     from = s.from;
     to = s.to;
@@ -523,6 +529,7 @@ if ta.crossunder(fast, slow)
       {#if busy}Loading candles…{:else if bars}{num(bars, 0)} candles, {when(candles[0].t)} to {when(candles[bars - 1].t)}{:else}No candles in that range{/if}
     </span>
   </div>
+  <Workflow {report} form={() => ({ symbol, mode, rules: pine ? null : applyFilters(current(), filters), pine: pine ? script : "", inputs: pine ? inputs : {}, from, to })} onbacktest={() => { formError = pine ? scriptError : rulesError(); if (!formError) commit(current()); }} onaudit={() => auditor?.run()} />
   <p class="note">
     {#if from || to}Dates outside the chart load candles at the chart's interval from imported CSVs, cached history and the data provider when you run.{:else}With no dates the test follows the candles on the chart, including history you scroll back to. Pick dates to test any span, such as years of imported CSV candles.{/if}
     {#if pine}Orders fill at the next bar's open; stop and limit orders fill inside the bar, the stop first.{:else}Long, short, or both with separate short rules. Signals fill at the next bar's open, or at the entry stop price when one is set. Slippage moves signal, stop and end fills against you; take-profits fill at their price.{/if}
@@ -722,6 +729,7 @@ if ta.crossunder(fast, slow)
       <h3>Out-of-sample</h3>
       <WalkForward {candles} run={runner} {when} sweep={{ params: chosen.map((id) => params.find((p) => p.id === id)!), points: plan.points, total: plan.total }} />
     </section>
+    <Audit bind:this={auditor} {report} {candles} {runner} costs={pine ? null : numericCosts()} sweep={swept && !sweeping ? swept.rows : null} ongrade={recordGrade} />
   {/if}
 
   <RunTable scriptHash={hashSource(script)} onload={loadRun} />
