@@ -8,6 +8,8 @@
   import { record, sweepable } from "./lib/pineStyle";
   import PineSettings from "./PineSettings.svelte";
   import AiAsk from "./AiAsk.svelte";
+  import Futures from "./backtest/Futures.svelte";
+  import { futuresRules, readSetup, setupError } from "./lib/futures";
   import { parseStrategy, strategyPrompt, type AiStrategy } from "./lib/aiAssist";
   import { addPineScript, pineScripts } from "./lib/pineStore.svelte";
   import type { Candle } from "./lib/types";
@@ -120,6 +122,7 @@ if ta.crossunder(fast, slow)
   let costs = $state<Costs>(saved.costs && typeof saved.costs === "object" && !costsError({ ...DEFAULT_COSTS, ...saved.costs }) ? { ...DEFAULT_COSTS, ...saved.costs } : { ...DEFAULT_COSTS });
   let sizing = $state<PositionSizing>(saved.sizing && ["percent", "cash", "qty"].includes(saved.sizing.mode) && !sizingError(saved.sizing) ? { ...saved.sizing } : { ...DEFAULT_SIZING });
   let symbolText = $state(typeof saved.symbols === "string" ? saved.symbols : "");
+  let fut = $state(readSetup((saved as Record<string, unknown>).futures));
   let mode = $state<"rules" | "pine">(saved.mode === "pine" ? "pine" : "rules");
   let script = $state(typeof saved.pine === "string" ? saved.pine : PINE_EXAMPLE);
   let inputs = $state.raw<PineInputs>(record(saved.inputs) as PineInputs);
@@ -196,6 +199,8 @@ if ta.crossunder(fast, slow)
     if (exitError) return `Exit: ${exitError}`;
     if (shortEntryError) return `Short entry: ${shortEntryError}`;
     if (shortExitError) return `Short exit: ${shortExitError}`;
+    const futError = setupError(fut, symbol);
+    if (futError) return futError;
     if (!pctOk(stop)) return "Stop-loss must be between 0 and 100%";
     if (!pctOk(target)) return "Take-profit must be between 0 and 100%";
     return cashError(Number(capital)) ?? sizingError({ ...sizing, value: Number(sizing.value) }) ?? costsError(numericCosts());
@@ -217,12 +222,13 @@ if ta.crossunder(fast, slow)
       capital: Number(capital),
       costs: numericCosts(),
       sizing: { mode: sizing.mode, value: Number(sizing.value) },
+      ...futuresRules(fut, symbol),
     };
   }
 
   function commit(rules: Rules) {
     try {
-      localStorage.setItem(STORAGE_KEY, JSON.stringify({ ...rules, short_entry: shortEntry, short_exit: shortExit, mode, pine: script, inputs, from, to, symbols: symbolText }));
+      localStorage.setItem(STORAGE_KEY, JSON.stringify({ ...rules, short_entry: shortEntry, short_exit: shortExit, mode, pine: script, inputs, from, to, symbols: symbolText, futures: fut, stop_pct: stop ?? null, target_pct: target ?? null, sizing }));
     } catch {}
     const run = { rules: pine ? script : rules, inputs, from, to };
     if (!slowRun(bars, pine)) return onrun(run);
@@ -496,6 +502,7 @@ if ta.crossunder(fast, slow)
       <label>Slippage bps <input type="number" min="0" max={LIMITS.maxBps} step="any" bind:value={costs.slippage_bps} /></label>
     </div>
   </form>
+  <Futures bind:setup={fut} {symbol} />
   {#if side === "both" && entryStop.trim()}<p class="note">With long and short, the entry stop price applies to long entries only.</p>{/if}
   {#if shortEntryError}<p class="note">Short entry: {shortEntryError}</p>{/if}
   {#if entryError}<p class="note">Entry: {entryError}</p>{/if}

@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { backtest, parameters, sizingError, withParam, type Rules } from "./backtest";
-import { contractFor, contractPnl, DEFAULT_SETUP, futuresOn, futuresRules, priceToTicks, readSetup, roundToTick, setupError, specFor, ticksToPrice, tickValue } from "./futures";
+import { autoContract, contractFor, contractPnl, DEFAULT_SETUP, futuresOn, futuresRules, priceToTicks, readSetup, roundToTick, setupError, specFor, ticksToPrice, tickValue } from "./futures";
+import { runPine } from "./pine";
 import type { Candle } from "./types";
 
 const bar = (t: number, o: number, h: number, l: number, c: number): Candle => ({ t, o, h, l, c, v: 1 });
@@ -35,6 +36,8 @@ describe("contract specs", () => {
   it("switches on for futures symbols and takes hand-entered specs", () => {
     expect(futuresOn(DEFAULT_SETUP, "ES=F") && futuresOn(DEFAULT_SETUP, "CSV:NQ_1M")).toBe(true);
     expect(futuresOn(DEFAULT_SETUP, "MET") || futuresOn(DEFAULT_SETUP, "AAPL")).toBe(false);
+    expect(autoContract("es=f")?.root).toBe("ES");
+    expect(autoContract("MET")).toBeNull();
     expect(specFor(DEFAULT_SETUP, "AAPL")).toBeNull();
     expect(specFor({ ...DEFAULT_SETUP, on: true, tick: 0.5, point: 10 }, "CSV:FOO")).toEqual({ tick: 0.5, point: 10 });
     expect(specFor({ ...DEFAULT_SETUP, point: 20 }, "ES=F")).toEqual({ tick: 0.25, point: 20 });
@@ -84,5 +87,17 @@ describe("futures backtests", () => {
     ]);
     expect(withParam(r, "stop_ticks", 4).stop_ticks).toBe(4);
     expect(parameters(rules({ contract: undefined, stop_ticks: 10 })).some((p) => p.id === "stop_ticks")).toBe(false);
+  });
+});
+
+describe("Pine symbol info", () => {
+  it("takes syminfo.pointvalue and mintick from Yahoo futures and CSV imports only", () => {
+    const has = (symbol: string, point: number, tick: number) => {
+      const src = `//@version=5\nstrategy("t")\nif bar_index == 0 and syminfo.pointvalue == ${point} and syminfo.mintick == ${tick}\n    strategy.entry("L", strategy.long)`;
+      return runPine([flat(0, 10), flat(1, 10), flat(2, 10)], src, {}, { symbol }).count === 1;
+    };
+    expect(has("ES=F", 50, 0.25)).toBe(true);
+    expect(has("CSV:MES_1M", 5, 0.25)).toBe(true);
+    expect(has("MET", 1, 0.01)).toBe(true);
   });
 });
