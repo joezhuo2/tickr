@@ -123,6 +123,13 @@ describe("unsupported constructs name the line and the construct", () => {
 describe("expressions", () => {
   const one = (body: string) => value(closes(10), body)[0];
 
+  it("divides integers fractionally in version 6 unless cast with int()", () => {
+    const v6 = (body: string) => pineValues(closes(10), `//@version=6\nstrategy("t")\n${body}\n`, "x")[0];
+    expect(v6("x = 7 / 2")).toBe(3.5);
+    expect(v6("x = int(7 / 2)")).toBe(3);
+    expect(v6("m = 605\nx = int(m / 60) * 100 + m % 60")).toBe(1005);
+  });
+
   it("follows arithmetic precedence and integer division", () => {
     expect(one("x = 2 + 3 * 4 - 6 / 3")).toBe(12);
     expect(one("x = (2 + 3) * -4")).toBe(-20);
