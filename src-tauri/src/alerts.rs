@@ -415,7 +415,7 @@ pub fn emit(app: &AppHandle, shared: &Shared) {
 fn observe(app: &AppHandle, shared: &Shared, symbol: &str, q: &Quote) {
     let changed;
     let mut fired = false;
-    let mut log = Vec::new();
+    let mut entries = Vec::new();
     let quiet;
     {
         let mut settings = lock(&shared.settings);
@@ -434,7 +434,7 @@ fn observe(app: &AppHandle, shared: &Shared, symbol: &str, q: &Quote) {
                 let body = describe(alert, symbol, current, &q.currency);
                 let shown = crate::notify::show(app, quiet, format!("tickr · {symbol} price alert"), body.clone(), symbol);
                 if shown {
-                    log.push(crate::alert_center::Fired { at: now_secs(), symbol: symbol.to_string(), text: body, price: Some(current) });
+                    entries.push(crate::alert_center::Fired { at: now_secs(), symbol: symbol.to_string(), text: body, price: Some(current) });
                 }
                 fired |= shown;
                 shown
@@ -455,7 +455,7 @@ fn observe(app: &AppHandle, shared: &Shared, symbol: &str, q: &Quote) {
     if fired {
         crate::tray::update(app, shared);
     }
-    crate::alert_center::deliver(app, shared, log, quiet);
+    crate::alert_center::deliver(app, shared, entries, quiet);
 }
 
 /// Checks the selected symbol's alerts against its streamed quote, so a
