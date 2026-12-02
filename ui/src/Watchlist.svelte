@@ -8,9 +8,11 @@
   import Screener from "./Screener.svelte";
   import WatchTable from "./WatchTable.svelte";
   import AnimatedNumber from "./AnimatedNumber.svelte";
+  import { keyTip } from "./lib/keybinds";
 
   let {
     symbols,
+    screenKey = "",
     refreshMode,
     groups,
     current,
@@ -31,6 +33,7 @@
     onscreencolumns,
   }: {
     symbols: string[];
+    screenKey?: string;
     refreshMode: RefreshMode;
     groups: Group[];
     /** The symbol shown in the chart, highlighted. */
@@ -276,7 +279,7 @@
         <span class="tools">
           <button class:on={tableOn} aria-pressed={tableOn} onclick={() => toggleView("table")}>Table</button>
           <button class:on={mapOn} aria-pressed={mapOn} onclick={() => toggleView("heatmap")}>Heatmap</button>
-          <button class:on={screening} aria-pressed={screening} onclick={() => (screening = !screening)}>Screen</button>
+          <button class:on={screening} aria-pressed={screening} title={keyTip("Screen the watchlist", screenKey)} onclick={() => (screening = !screening)}>Screen</button>
         </span>
       {/if}
     </div>

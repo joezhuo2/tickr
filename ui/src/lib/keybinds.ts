@@ -67,6 +67,25 @@ export const ACTIONS: { id: Action; label: string; category: Category }[] = [
   { id: "previous_symbol", label: "Previous symbol", category: "general" },
   { id: "settings", label: "Toggle Settings", category: "general" },
   { id: "zen_mode", label: "Toggle zen mode (fullscreen chart)", category: "general" },
+  { id: "dock", label: "Toggle dock (chart beside panels)", category: "general" },
+  { id: "extended_hours", label: "Toggle extended hours", category: "chart" },
+  { id: "go_to_date", label: "Go to date", category: "chart" },
+  { id: "compare", label: "Compare symbols", category: "chart" },
+  { id: "reset_zoom", label: "Reset zoom", category: "chart" },
+  { id: "auto_scale", label: "Auto price scale", category: "chart" },
+  { id: "left_scale", label: "Cycle left price scale", category: "chart" },
+  { id: "layouts", label: "Open chart layouts", category: "chart" },
+  { id: "chart_sync", label: "Toggle chart sync", category: "chart" },
+  { id: "save_image", label: "Save chart image", category: "chart" },
+  { id: "copy_image", label: "Copy chart image", category: "chart" },
+  { id: "copy_csv", label: "Copy candles as CSV", category: "chart" },
+  { id: "magnet", label: "Toggle magnet", category: "draw" },
+  { id: "stay_in_tool", label: "Toggle stay in tool", category: "draw" },
+  { id: "hide_drawings", label: "Hide / show drawings", category: "draw" },
+  { id: "object_tree", label: "Toggle object tree", category: "draw" },
+  { id: "stats", label: "Open Stats and financials", category: "panels" },
+  { id: "ownership", label: "Open Ownership", category: "panels" },
+  { id: "screener", label: "Open Screener", category: "panels" },
 ];
 
 export const DEFAULT_KEYBINDS: Keybinds = {
@@ -119,7 +138,35 @@ export const DEFAULT_KEYBINDS: Keybinds = {
   toggle_volume_profile: "9",
   zen_mode: "F11",
   indicators: "",
+  dock: "",
+  extended_hours: "F4",
+  go_to_date: "",
+  compare: "",
+  reset_zoom: "",
+  auto_scale: "",
+  left_scale: "",
+  layouts: "",
+  chart_sync: "",
+  save_image: "",
+  copy_image: "",
+  copy_csv: "",
+  magnet: "",
+  stay_in_tool: "",
+  hide_drawings: "",
+  object_tree: "",
+  stats: "F2",
+  ownership: "",
+  screener: "",
 };
+
+export const CHART_HOTKEYS = ["go_to_date", "compare", "reset_zoom", "auto_scale", "left_scale", "save_image", "copy_image", "copy_csv", "magnet", "stay_in_tool", "hide_drawings", "object_tree"] as const satisfies readonly Action[];
+export type ChartHotkey = (typeof CHART_HOTKEYS)[number];
+
+export const isChartHotkey = (a: Action): a is ChartHotkey => (CHART_HOTKEYS as readonly Action[]).includes(a);
+
+const VIEW_HOTKEYS = new Set<Action>(["reset_zoom", "auto_scale", "left_scale", "dock"]);
+
+export const keyTip = (label: string, key: string) => (key ? `${label} (${keyLabel(key)})` : label);
 
 export function moreToolFor(action: Action): Tool | null {
   if (action === "draw_eraser") return "eraser";
@@ -161,13 +208,13 @@ const DRAW_ACTIONS = ACTIONS.filter((a) => a.category === "draw").map((a) => a.i
 const REPLAY_ACTIONS = new Set<Action>([...DRAW_ACTIONS, "chart_mode", "chart_scale", "chart_interval", "chart_replay", "practice", "range", "refresh", "technicals", "paper", "analyze", "toggle_opening_range", "toggle_levels", "toggle_volume_ma", "toggle_volume_profile", "search", "previous_symbol", "watchlist", "add_watchlist", "settings", "side_panel", "chart_split", "zen_mode", "indicators"]);
 
 export function replayAllows(action: Action): boolean {
-  return REPLAY_ACTIONS.has(action);
+  return REPLAY_ACTIONS.has(action) || VIEW_HOTKEYS.has(action) || action === "save_image" || action === "copy_image";
 }
 
 const PRACTICE_ACTIONS = new Set<Action>(["chart_mode", "chart_scale", "practice", "technicals", "analyze", "settings", "side_panel", ...DRAW_ACTIONS]);
 
 export function practiceAllows(action: Action): boolean {
-  return PRACTICE_ACTIONS.has(action);
+  return PRACTICE_ACTIONS.has(action) || VIEW_HOTKEYS.has(action);
 }
 
 /** The overlay an indicator toggle action switches. */
