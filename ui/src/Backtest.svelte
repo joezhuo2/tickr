@@ -8,6 +8,8 @@
   import { record, sweepable } from "./lib/pineStyle";
   import PineSettings from "./PineSettings.svelte";
   import AiAsk from "./AiAsk.svelte";
+  import MoreMetrics from "./backtest/MoreMetrics.svelte";
+  import MonteCarlo from "./backtest/MonteCarlo.svelte";
   import { parseStrategy, strategyPrompt, type AiStrategy } from "./lib/aiAssist";
   import { addPineScript, pineScripts } from "./lib/pineStore.svelte";
   import type { Candle } from "./lib/types";
@@ -529,6 +531,7 @@ if ta.crossunder(fast, slow)
       <div><span title="Mean over standard deviation of per-bar equity returns, annualized by the chart's bars per calendar year; no risk-free rate">Sharpe (per-bar, annualized)</span><strong>{show("sharpe", report.sharpe)}</strong></div>
     </div>
     <p class="note">{report.side === "short" ? "Short: entries sell and exits buy back, the stop-loss sits above the entry and the take-profit below, and a trade gains when the price falls. " : ""}{pine ? "Returns compound each trade at full size. " : "Trade returns are on each position's cost after commission and slippage; the curve is account equity. "}Buy and hold runs from the first close to the last close. Sharpe uses per-bar returns of the marked-to-market equity curve, annualized from the bars per year on the chart, with no risk-free rate.</p>
+    <MoreMetrics {report} {currency} />
     {#if shape && point}
       <section aria-label="Equity curve">
         <h3>Equity curve</h3>
@@ -565,6 +568,7 @@ if ta.crossunder(fast, slow)
         </table>
       </section>
     {/if}
+    <MonteCarlo {report} />
     <section aria-label="Parameter sweep">
       <h3>Parameter sweep</h3>
       {#if params.length}
