@@ -112,4 +112,13 @@ describe("backup local state", () => {
     expect(JSON.parse(dst.getItem("tickr.heatmapPrefs")!)).toEqual(l.heatmap_prefs);
     expect(parseLocal(JSON.stringify({ local: { screen_options: { universe: "dow" } } })).screen_options!.universe).toBe("watchlist");
   });
+
+  it("round-trips saved strategies", () => {
+    const src = fake({ "tickr.strategies": JSON.stringify([{ id: 2, name: "Tuned", mode: "pine", pine: "x", inputs: { len: 30 }, stage: "optimize" }]) });
+    const l = parseLocal(withLocal("{}", src));
+    expect(l.strategies).toMatchObject([{ id: 2, name: "Tuned", inputs: { len: 30 }, stage: "optimize" }]);
+    const dst = fake();
+    applyLocal(dst, l);
+    expect(JSON.parse(dst.getItem("tickr.strategies")!)).toEqual(l.strategies);
+  });
 });
