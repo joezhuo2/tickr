@@ -53,7 +53,3 @@ export function rows(inputs: readonly PineInput[]): { group: string; rows: PineI
   }
   return out;
 }
-
-export function sweepable(inputs: readonly PineInput[], overrides: PineInputs): { id: string; label: string; value: number }[] {
-  return inputs.filter((x) => (x.type === "int" || x.type === "float") && !x.options).map((x) => ({ id: x.id, label: x.title, value: Number(valueOf(x, overrides)) }));
-}

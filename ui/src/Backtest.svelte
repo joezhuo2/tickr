@@ -1,11 +1,18 @@
 <script lang="ts">
   import { num, price, signed } from "./lib/format";
   import { buildCondition, check, DEFAULT_CLOCK, type Condition, type Operand, type SessionClock } from "./lib/strategy";
-  import { prefs } from "./lib/prefsStore.svelte";
+  import { prefs, setPref } from "./lib/prefsStore.svelte";
+  import { PREF_OPTIONS } from "./lib/prefs";
   import { backtest, DEFAULT_SIZING, grid, MAX_RUNS, MAX_SYMBOLS, monthlyReturns, parameters, parseSymbols, sizingError, slowRun, sweepRow, symbolRows, thin, toRow, tradesCsv, withParam, type ExitReason, type Param, type PositionSizing, type Range, type Report, type Rules, type SweepRow } from "./lib/backtest";
   import { cashError, costsError, DEFAULT_COSTS, DEFAULT_STARTING_CASH, LIMITS, type Costs } from "./lib/paper";
   import { checkPine, pineInputs, pineKind, runPine, type PineContext, type PineInputs } from "./lib/pine";
-  import { record, sweepable } from "./lib/pineStyle";
+  import { record } from "./lib/pineStyle";
+  import { axisText, axisValue, defaultRange, pineAxes, ruleAxes, spread, type Axis } from "./lib/sweepTune";
+  import { saveStrategy, strategies } from "./lib/strategyLib.svelte";
+  import type { SavedStrategy } from "./lib/strategyLib";
+  import BestConfig from "./backtest/BestConfig.svelte";
+  import SweepHeatmap from "./backtest/SweepHeatmap.svelte";
+  import SavedVariants from "./backtest/SavedVariants.svelte";
   import PineSettings from "./PineSettings.svelte";
   import AiAsk from "./AiAsk.svelte";
   import { parseStrategy, strategyPrompt, type AiStrategy } from "./lib/aiAssist";
@@ -328,13 +335,14 @@ if ta.crossunder(fast, slow)
   ] as const;
   type Metric = (typeof METRICS)[number]["key"];
 
-  const params = $derived(pine ? sweepable(pineInputs(script), inputs) : parameters(current()));
+  const params = $derived(pine ? pineAxes(pineInputs(script), inputs) : ruleAxes(parameters(current())));
   let pickA = $state("");
   let pickB = $state("");
   let rangeA = $state<Range>({ from: 0, to: 0, step: 1 });
   let rangeB = $state<Range>({ from: 0, to: 0, step: 1 });
-  let swept = $state<{ params: Param[]; rows: SweepRow[]; skipped: number } | null>(null);
+  let swept = $state<{ params: Axis[]; rows: SweepRow[]; skipped: number } | null>(null);
   let sweeping = $state(false);
+  let sweepDone = $state(0);
   let sortKey = $state<Metric>("total_return");
   let sortDesc = $state(true);
 
@@ -349,27 +357,9 @@ if ta.crossunder(fast, slow)
       return x == null || y == null ? (x == null ? 1 : 0) - (y == null ? 1 : 0) : sortDesc ? y - x : x - y;
     });
   });
-  const heat = $derived.by(() => {
-    if (!swept || swept.params.length !== 2) return null;
-    const finite = swept.rows.map((r) => r[sortKey]).filter((v): v is number => v != null && Number.isFinite(v));
-    const lo = Math.min(...finite);
-    const hi = Math.max(...finite);
-    const key = (v: number[]) => `${v[0]}|${v[1]}`;
-    const cells = new Map(swept.rows.map((r) => [key(r.values), r]));
-    const ys = [...new Set(swept.rows.map((r) => r.values[0]))];
-    const xs = [...new Set(swept.rows.map((r) => r.values[1]))];
-    const shade = (v: number | null) => {
-      if (v == null) return "";
-      const t = hi === lo ? 0.5 : (Math.min(v, hi) - lo) / (hi - lo);
-      const good = sortKey === "max_drawdown" ? 1 - t : t;
-      return `background: color-mix(in srgb, var(${good >= 0.5 ? "--up" : "--down"}) ${Math.round(Math.abs(good - 0.5) * 140)}%, transparent)`;
-    };
-    return { xs, ys, rows: ys.map((y) => xs.map((x) => cells.get(key([y, x])))), shade };
-  });
-
   function pickParam(which: "A" | "B", id: string) {
-    const v = params.find((p) => p.id === id)?.value ?? 0;
-    const range = { from: v, to: v * 2, step: Math.max(1, Math.round(v / 5)) };
+    const axis = params.find((p) => p.id === id);
+    const range = axis ? defaultRange(axis) : { from: 0, to: 0, step: 1 };
     if (which === "A") (pickA = id), (rangeA = range);
     else (pickB = id), (rangeB = range);
   }
@@ -381,19 +371,34 @@ if ta.crossunder(fast, slow)
     const used = params.filter((p) => ids.includes(p.id));
     const ordered = ids.map((id) => used.find((p) => p.id === id)!);
     sweeping = true;
+    sweepDone = 0;
     swept = { params: ordered, rows: [], skipped: 0 };
     const rows: SweepRow[] = [];
     let skipped = 0;
+    let paused = performance.now();
     for (const [i, values] of plan.points.entries()) {
       try {
-        rows.push(source == null ? sweepRow(candles, base, ids, values, clock) : toRow(runPine(candles, source, { ...inputs, ...Object.fromEntries(ids.map((id, k) => [id, values[k]])) }, ctx), values));
+        rows.push(source == null ? sweepRow(candles, base, ids, values, clock) : toRow(runPine(candles, source, { ...inputs, ...Object.fromEntries(ordered.map((p, k) => [p.id, axisValue(p, values[k])])) }, ctx), values));
       } catch {
         skipped++;
       }
-      if (i % 10 === 9) await new Promise((r) => setTimeout(r));
+      if (performance.now() - paused > 40) {
+        sweepDone = i + 1;
+        await new Promise((r) => setTimeout(r));
+        paused = performance.now();
+      }
     }
     swept = { params: ordered, rows, skipped };
     sweeping = false;
+  }
+
+  const raise = $derived(PREF_OPTIONS.sweep_runs.find((n) => n >= plan.total && n > prefs.sweep_runs));
+
+  function spread32() {
+    const a = params.find((p) => p.id === pickA);
+    const b = params.find((p) => p.id === pickB);
+    if (a) rangeA = spread(rangeA, 32, a);
+    if (b) rangeB = spread(rangeB, 32, b);
   }
 
   function sortBy(key: Metric) {
@@ -404,16 +409,48 @@ if ta.crossunder(fast, slow)
   function applyRow(row: SweepRow) {
     if (!swept) return;
     if (pine) {
-      inputs = { ...inputs, ...Object.fromEntries(swept.params.map((p, i) => [p.id, row.values[i]])) };
+      inputs = tunedInputs(row);
       return commit(current());
     }
-    const rules = swept.params.reduce((acc, p, i) => withParam(acc, p.id, row.values[i]), current());
+    const rules = tunedRules(row);
     entry = rules.entry;
     entryStop = rules.entry_stop ?? "";
     exit = rules.exit;
     stop = rules.stop_pct;
     target = rules.target_pct;
     commit(rules);
+  }
+
+  function tunedInputs(row: SweepRow): PineInputs {
+    return { ...inputs, ...Object.fromEntries((swept?.params ?? []).map((p, i) => [p.id, axisValue(p, row.values[i])])) };
+  }
+
+  function tunedRules(row: SweepRow): Rules {
+    return (swept?.params ?? []).reduce((acc, p, i) => withParam(acc, p.id, row.values[i]), current());
+  }
+
+  function saveVariant(name: string, row: SweepRow): string {
+    const id = saveStrategy({ name, symbol, mode, rules: pine ? null : tunedRules(row), pine: pine ? script : "", inputs: pine ? tunedInputs(row) : {}, from, to, stage: "optimize", stats: { total_return: row.total_return, sharpe: row.sharpe, max_drawdown: row.max_drawdown, count: row.count } });
+    return strategies.list.find((s) => s.id === id)?.name ?? name;
+  }
+
+  function loadVariant(s: SavedStrategy) {
+    mode = s.mode;
+    from = s.from;
+    to = s.to;
+    swept = null;
+    formError = null;
+    if (s.mode === "pine") {
+      script = s.pine;
+      inputs = { ...s.inputs };
+      return;
+    }
+    const r = s.rules;
+    if (!r) return;
+    fillFromAi({ entry: r.entry, exit: r.exit, entry_stop: r.entry_stop ?? "", side: r.side ?? "long", short_entry: r.short_entry ?? "", short_exit: r.short_exit ?? "", stop_pct: r.stop_pct, target_pct: r.target_pct });
+    if (r.capital != null) capital = r.capital;
+    if (r.costs) costs = { ...r.costs };
+    if (r.sizing) sizing = { ...r.sizing };
   }
 
   function show(key: Metric, v: number | null | undefined): string {
@@ -430,6 +467,7 @@ if ta.crossunder(fast, slow)
   <div class="head">
     <h2>Strategy backtest</h2>
     <label>Written as <select aria-label="Strategy type" bind:value={mode} onchange={() => ((formError = null), (swept = null))}><option value="rules">Rules</option><option value="pine">Pine Script</option></select></label>
+    <SavedVariants onload={loadVariant} />
     <label title="First day to test, in exchange time. Empty starts at the first candle on the chart.">From <input class="date" type="date" bind:value={from} max={to || undefined} /></label>
     <label title="Last day to test, in exchange time. Empty ends at the last candle on the chart.">To <input class="date" type="date" bind:value={to} min={from || undefined} /></label>
     {#if from || to}<button type="button" class="link" onclick={() => (from = to = "")}>Use chart candles</button>{/if}
@@ -571,29 +609,14 @@ if ta.crossunder(fast, slow)
         <div class="sweep">
           {@render picker("A", pickA, rangeA, (r) => (rangeA = r))}
           {@render picker("B", pickB, rangeB, (r) => (rangeB = r))}
-          <button type="button" disabled={sweeping || !plan.points.length || !bars} onclick={sweep}>{sweeping ? "Sweeping…" : `Run sweep${plan.points.length ? ` (${plan.points.length})` : ""}`}</button>
+          <button type="button" disabled={sweeping || !plan.points.length || !bars} onclick={sweep}>{sweeping ? `Sweeping ${num(sweepDone, 0)} of ${num(plan.points.length, 0)}…` : `Run sweep${plan.points.length ? ` (${num(plan.points.length, 0)})` : ""}`}</button>
+          {#if chosen.length === 2}<button type="button" class="link" disabled={sweeping} title="Spread each numeric range over 32 values: 1,024 combinations for two numeric parameters" onclick={spread32}>32 × 32 grid</button>{/if}
         </div>
-        {#if plan.capped}<p class="error" role="alert">That grid is {num(plan.total, 0)} runs; the limit is {num(prefs.sweep_runs, 0)}. Narrow a range, raise a step, or raise the limit in Settings.</p>{/if}
+        {#if plan.capped}<p class="error" role="alert">That grid is {num(plan.total, 0)} runs; the limit is {num(prefs.sweep_runs, 0)}. Narrow a range, raise a step, or raise the limit{#if raise}: <button type="button" class="link" onclick={() => setPref("sweep_runs", raise)}>raise it to {num(raise, 0)}</button>{:else} in Settings{/if}.</p>{/if}
         {#if swept && !sweeping}
           {#if swept.skipped}<p class="note">{swept.skipped} of {swept.rows.length + swept.skipped} runs were skipped because the rules failed with those values.</p>{/if}
-          {#if heat}
-            <p class="note">Heatmap of {METRICS.find((m) => m.key === sortKey)?.label}: rows {swept.params[0].label}, columns {swept.params[1].label}. Click a cell to apply it.</p>
-            <table class="heat" aria-label="Sweep heatmap">
-              <thead><tr><th></th>{#each heat.xs as x (x)}<th>{x}</th>{/each}</tr></thead>
-              <tbody>
-                {#each heat.rows as cells, i (i)}
-                  <tr>
-                    <th>{heat.ys[i]}</th>
-                    {#each cells as c, j (j)}
-                      <td style={heat.shade(c?.[sortKey] ?? null)}>
-                        {#if c}<button type="button" class="cell" title="Apply {heat.ys[i]}, {heat.xs[j]}" onclick={() => applyRow(c)}>{show(sortKey, c[sortKey])}</button>{:else}–{/if}
-                      </td>
-                    {/each}
-                  </tr>
-                {/each}
-              </tbody>
-            </table>
-          {/if}
+          <BestConfig params={swept.params} rows={swept.rows} skipped={swept.skipped} onapply={applyRow} onsave={saveVariant} />
+          {#if swept.params.length === 2 && swept.rows.length}<SweepHeatmap params={swept.params} rows={swept.rows} metrics={METRICS} {show} onapply={applyRow} />{/if}
           <table aria-label="Sweep results">
             <thead>
               <tr>
@@ -608,7 +631,7 @@ if ta.crossunder(fast, slow)
             <tbody>
               {#each sorted as row, i (i)}
                 <tr class="pick" tabindex="0" title="Apply these parameters" onclick={() => applyRow(row)} onkeydown={(e) => e.key === "Enter" && applyRow(row)}>
-                  {#each row.values as v, j (j)}<td>{v}</td>{/each}
+                  {#each row.values as v, j (j)}<td>{axisText(swept.params[j], v)}</td>{/each}
                   {#each METRICS as m (m.key)}<td class={m.key === "total_return" ? tone(row.total_return) : ""}>{show(m.key, row[m.key])}</td>{/each}
                 </tr>
               {/each}
@@ -616,7 +639,7 @@ if ta.crossunder(fast, slow)
           </table>
         {/if}
       {:else}
-        <p class="muted">{pine ? "The script has no input.int or input.float with a plain number to sweep." : "The rules contain no numbers to sweep."}</p>
+        <p class="muted">{pine ? "The script has no numeric, true/false or options input to sweep." : "The rules contain no numbers to sweep."}</p>
       {/if}
     </section>
     <section aria-label="Backtest trades">
@@ -955,17 +978,6 @@ if ta.crossunder(fast, slow)
     text-decoration: none;
     font-weight: 500;
   }
-  .heat {
-    width: auto;
-    margin: 4px 0 8px;
-  }
-  .heat th {
-    padding-right: 10px;
-  }
-  .heat td {
-    padding: 0;
-    text-align: center;
-  }
   .account {
     display: flex;
     flex-wrap: wrap;
@@ -984,12 +996,5 @@ if ta.crossunder(fast, slow)
   }
   .total td {
     border-top: 1px solid var(--faint);
-  }
-  .cell {
-    width: 100%;
-    border: 0;
-    border-radius: 0;
-    background: none;
-    padding: 3px 8px;
   }
 </style>
