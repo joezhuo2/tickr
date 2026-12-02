@@ -219,6 +219,56 @@
     }
   }
 
+  type BarImport = { symbol: string; interval: string; bars?: number | null; first?: number | null; last?: number | null };
+  let barImports = $state<BarImport[]>([]);
+  let importStatus = $state("");
+  let importError = $state(false);
+  let importBusy = $state(false);
+  let csvInput = $state<HTMLInputElement>();
+  const day = (t: number) => new Date(t * 1000).toISOString().slice(0, 10);
+
+  async function loadBarImports() {
+    try {
+      barImports = (await invoke<BarImport[]>("list_bar_imports")) ?? [];
+    } catch (e) {
+      console.warn("list imports", e);
+    }
+  }
+  void loadBarImports();
+
+  async function importBars(files: File[]) {
+    if (importBusy || !files.length) return;
+    importBusy = true;
+    importError = false;
+    const done: string[] = [];
+    const failed: string[] = [];
+    for (const file of files) {
+      importStatus = `Importing ${file.name}…`;
+      try {
+        const r = await invoke<{ symbol: string; interval: string; bars: number }>("import_bars", { name: file.name, text: await file.text() });
+        done.push(`${r.symbol} ${r.interval} (${r.bars.toLocaleString()} candles)`);
+      } catch (e) {
+        failed.push(`${file.name}: ${e}`);
+      }
+    }
+    await loadBarImports();
+    importError = failed.length > 0;
+    importStatus = [done.length ? `Imported ${done.join(", ")}.` : "", ...failed].filter(Boolean).join(" ");
+    importBusy = false;
+  }
+
+  async function removeBarImport(item: BarImport) {
+    try {
+      await invoke("delete_bar_import", { symbol: item.symbol, interval: item.interval });
+      importStatus = `Removed ${item.symbol} ${item.interval}`;
+      importError = false;
+    } catch (e) {
+      importStatus = String(e);
+      importError = true;
+    }
+    await loadBarImports();
+  }
+
   let historyStatus = $state("");
   let historyError = $state(false);
 
@@ -870,6 +920,28 @@
       <button class="link" onclick={clearHistory}>Clear cached history</button>
     </div>
     <p class="hint" class:error={historyError} role="status">{historyStatus || "Intraday candles you load are kept on this computer, so scrolling back reaches past Yahoo's limit over time."}</p>
+    <div class="row">
+      <button class="link" disabled={importBusy} onclick={() => csvInput?.click()}>Import candles from CSV…</button>
+      <input
+        bind:this={csvInput}
+        type="file"
+        accept=".csv,text/csv"
+        multiple
+        hidden
+        onchange={(e) => {
+          const files = [...(e.currentTarget.files ?? [])];
+          e.currentTarget.value = "";
+          void importBars(files);
+        }}
+      />
+    </div>
+    <p class="hint" class:error={importError} role="status">{importStatus || "1, 5 or 15-minute candles from CSV files with timestamp, open, high, low, close and volume columns, named like MU_5m.csv. They fill the chart when you scroll back past the provider's history, and so reach bar replay, paper trading, practice and backtests over a date range."}</p>
+    {#each barImports as item (`${item.symbol} ${item.interval}`)}
+      <div class="row">
+        <span>{item.symbol} {item.interval}{item.bars ? ` · ${item.bars.toLocaleString()} candles` : ""}{item.first && item.last ? ` · ${day(item.first)} to ${day(item.last)}` : ""}</span>
+        <button class="link" disabled={importBusy} onclick={() => removeBarImport(item)}>Remove</button>
+      </div>
+    {/each}
     <label class="row">
       <span>SEC contact email</span>
       <input class="field" type="email" autocomplete="off" spellcheck="false" placeholder="you@example.com" bind:value={secEmail} onchange={saveSecEmail} />

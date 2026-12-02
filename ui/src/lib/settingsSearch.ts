@@ -45,7 +45,7 @@ export const SETTINGS: SettingEntry[] = [
   ...chart("analysis", ["Auto analyze", ...OVERLAY_TOGGLES.map((o) => o.label)]),
   ...chart("patterns", ["Minimum candles for patterns"]),
   ...chart("patterns", CHART_PATTERN_KINDS.map((k) => CHART_PATTERN_INFO[k].name)),
-  ...entry("data", "Market data", ["Provider", "Clear cached history", "SEC contact email"]),
+  ...entry("data", "Market data", ["Provider", "Clear cached history", "Import candles from CSV", "SEC contact email"]),
   ...entry("ai", "AI", ["News analysis", "Base URL", "Model", "News model", "Events model", "API key"]),
   ...entry("backup", "Backup", ["Export", "Import"]),
   ...entry("connections", "Connections", ["Copy diagnostics", "Save crash reports", "Clear crash reports"]),
