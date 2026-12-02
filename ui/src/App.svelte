@@ -2940,7 +2940,7 @@
                 }}
               />
             {:else if view === "watchlist"}
-              <Watchlist bind:this={watchlistView} screenKey={keybinds.screener} {refreshMode} symbols={watchlist} {groups} current={symbol} sort={watchlistSort} view={watchlistLayout} columns={watchlistColumns} {screens} {screenColumns} bind:tab={groupTab} onopen={openWatched} onstar={toggleWatched} ongroups={saveGroups} onsort={saveSort} onview={saveWatchlistLayout} oncolumns={saveWatchlistColumns} onsavescreen={saveScreen} ondeletescreen={deleteScreen} onscreencolumns={saveScreenColumns} />
+              <Watchlist bind:this={watchlistView} screenKey={keybinds.screener} {refreshMode} symbols={watchlist} {groups} current={symbol} sort={watchlistSort} view={watchlistLayout} columns={watchlistColumns} {screens} {screenColumns} bind:tab={groupTab} onopen={openWatched} onstar={toggleWatched} onwatchlist={saveWatchlist} ongroups={saveGroups} onsort={saveSort} onview={saveWatchlistLayout} oncolumns={saveWatchlistColumns} onsavescreen={saveScreen} ondeletescreen={deleteScreen} onscreencolumns={saveScreenColumns} />
             {:else if view === "analysts" && isDerivativeMarket(symbol)}
               <NotAvailable {symbol} what="Analyst ratings" />
             {:else if view === "earnings" && isDerivativeMarket(symbol)}
@@ -3239,7 +3239,7 @@
               <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 5l7 7-7 7" /></svg>
             </button>
           </header>
-          <Watchlist bind:this={watchlistView} {refreshMode} symbols={watchlist} {groups} current={symbol} sort={watchlistSort} view={watchlistLayout} columns={watchlistColumns} {screens} {screenColumns} bind:tab={groupTab} onopen={(s) => { if (s !== symbol) void pickSymbol(s); }} onstar={toggleWatched} ongroups={saveGroups} onsort={saveSort} onview={saveWatchlistLayout} oncolumns={saveWatchlistColumns} onsavescreen={saveScreen} ondeletescreen={deleteScreen} onscreencolumns={saveScreenColumns} />
+          <Watchlist bind:this={watchlistView} {refreshMode} symbols={watchlist} {groups} current={symbol} sort={watchlistSort} view={watchlistLayout} columns={watchlistColumns} {screens} {screenColumns} bind:tab={groupTab} onopen={(s) => { if (s !== symbol) void pickSymbol(s); }} onstar={toggleWatched} onwatchlist={saveWatchlist} ongroups={saveGroups} onsort={saveSort} onview={saveWatchlistLayout} oncolumns={saveWatchlistColumns} onsavescreen={saveScreen} ondeletescreen={deleteScreen} onscreencolumns={saveScreenColumns} />
         </aside>
       {/if}
       <PanelRail groups={railGroups} onpick={(id) => RAIL_PICK[id]()} />
@@ -3452,7 +3452,7 @@
   }
   aside.watch-rail :global(.grid) {
     grid-template-columns: minmax(0, 1fr);
-    grid-auto-rows: 64px;
+    --row-h: 64px;
   }
   aside.watch-rail :global(.sort) {
     flex-wrap: wrap;

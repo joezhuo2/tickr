@@ -240,6 +240,7 @@ fn validate(s: &mut Settings) -> Result<(), String> {
     s.portfolio = crate::portfolio::clean(std::mem::take(&mut s.portfolio))?;
     s.watchlist = crate::commands::clean_symbols(std::mem::take(&mut s.watchlist));
     s.groups = crate::commands::clean_groups(std::mem::take(&mut s.groups), &s.watchlist);
+    s.watch_meta = std::mem::take(&mut s.watch_meta).cleaned();
     Ok(())
 }
 

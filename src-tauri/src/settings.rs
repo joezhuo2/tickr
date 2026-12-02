@@ -133,6 +133,8 @@ pub enum WatchlistSortKey {
     Change,
     Price,
     Volume,
+    Manual,
+    Flag,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, Default)]
@@ -787,6 +789,7 @@ pub struct Settings {
     pub watchlist_columns: WatchlistColumns,
     pub screens: Vec<SavedScreen>,
     pub screen_columns: Vec<String>,
+    pub watch_meta: crate::watchmeta::WatchMeta,
     pub event_filter: EventFilter,
     /// Look for new releases in the background.
     pub auto_update: bool,
@@ -871,6 +874,7 @@ impl Default for Settings {
             watchlist_columns: WatchlistColumns::default(),
             screens: Vec::new(),
             screen_columns: Vec::new(),
+            watch_meta: Default::default(),
             event_filter: EventFilter::default(),
             auto_update: true,
             keybinds: Keybinds::default(),
