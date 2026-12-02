@@ -26,6 +26,7 @@
   import Left from "./Left.svelte";
   import News from "./News.svelte";
   import CommandSearch from "./CommandSearch.svelte";
+  import ShortcutSheet from "./ShortcutSheet.svelte";
   import Tour from "./Tour.svelte";
   import UndoFuse, { type UndoEntry } from "./UndoFuse.svelte";
   import type { Command, Panel } from "./lib/command";
@@ -215,6 +216,7 @@
   let dots = $state<Dots>() as Dots;
   let settingsOpen = $state(false);
   let tourOpen = $state(false);
+  let shortcutsOpen = $state(false);
   let alertsOpen = $state(false);
   let searchOpen = $state(false);
   let searchText = $state("");
@@ -2230,6 +2232,7 @@
         return null;
       case "action":
         if (c.action === "tour") tourOpen = true;
+        else if (c.action === "shortcuts") shortcutsOpen = true;
         else if (c.action === "toggle_overview") toggleLeft();
         else if (c.action === "refresh") void refresh();
         else if (practice) return "Exit practice first";
@@ -2407,7 +2410,7 @@
   }
 
   async function onKey(e: KeyboardEvent) {
-    if (!ready || settingsOpen || tourOpen || pineEditor.open || indicatorsPanel.open) return;
+    if (!ready || settingsOpen || tourOpen || shortcutsOpen || pineEditor.open || indicatorsPanel.open) return;
     const typing = e.target instanceof Element && !!e.target.closest("input, textarea, select, [contenteditable]");
     // The chart marks Esc handled when it only clears its crosshair, so zen checks before defaultPrevented.
     if (zen && e.key === "Escape" && !searchOpen && !alertsOpen && !typing && !e.ctrlKey && !e.altKey && !e.metaKey) {
@@ -2595,6 +2598,9 @@
         break;
       case "zen_mode":
         if (!e.repeat) setZen(!zen);
+        break;
+      case "shortcuts":
+        if (!e.repeat) shortcutsOpen = true;
         break;
       case "indicators":
         if (!e.repeat) openIndicators();
@@ -2899,8 +2905,6 @@
                 error={replay ? replayAnalysisError : analysisError}
                 bars={mainChart?.candles.length ?? 0}
                 gmtoffset={analysisOffset}
-                config={indicators ?? null}
-                onsave={saveIndicators}
                 onanalyze={() => runAnalysis()}
                 symbol={replay || practice ? "" : symbol}
                 {chartPatterns}
@@ -3221,6 +3225,7 @@
       {refreshStatus}
       onrefresh={refresh}
     />
+    {#if shortcutsOpen}<ShortcutSheet {keybinds} onclose={() => (shortcutsOpen = false)} />{/if}
     {#if settingsOpen}
       <Settings bind:custom bind:theme bind:textSize bind:palette bind:refreshMode extended={chartExtended} shade={shadeSessions} timeZone={chartTimeZone} onextended={saveChartExtended} onshade={saveShadeSessions} ontimezone={saveChartTimeZone} bind:hotkey bind:error={hotkeyError} {defaultHotkey} bind:keybinds bind:dots {indicators} onindicators={saveIndicators} jump={settingsJump} ontour={() => { settingsOpen = false; settingsJump = null; tourOpen = true; }} onclose={() => { settingsOpen = false; settingsJump = null; }} />
     {/if}

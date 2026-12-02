@@ -85,6 +85,7 @@ export const ACTIONS: { id: Action; label: string; category: Category }[] = [
   { id: "stats", label: "Open Stats and financials", category: "panels" },
   { id: "ownership", label: "Open Ownership", category: "panels" },
   { id: "screener", label: "Open Screener", category: "panels" },
+  { id: "shortcuts", label: "Keyboard shortcuts", category: "general" },
 ];
 
 export const DEFAULT_KEYBINDS: Keybinds = {
@@ -155,6 +156,7 @@ export const DEFAULT_KEYBINDS: Keybinds = {
   stats: "F2",
   ownership: "",
   screener: "",
+  shortcuts: "?",
 };
 
 export const CHART_HOTKEYS = ["go_to_date", "compare", "reset_zoom", "auto_scale", "left_scale", "save_image", "copy_image", "copy_csv", "magnet", "stay_in_tool", "hide_drawings", "object_tree"] as const satisfies readonly Action[];
@@ -203,13 +205,13 @@ export function rebind(binds: Keybinds, id: Action, key: string): Keybinds {
 
 const DRAW_ACTIONS = ACTIONS.filter((a) => a.category === "draw").map((a) => a.id);
 
-const REPLAY_ACTIONS = new Set<Action>([...DRAW_ACTIONS, "chart_mode", "chart_scale", "chart_interval", "chart_replay", "practice", "range", "refresh", "technicals", "paper", "analyze", "toggle_opening_range", "toggle_levels", "toggle_volume_ma", "toggle_volume_profile", "search", "previous_symbol", "watchlist", "add_watchlist", "settings", "side_panel", "chart_split", "zen_mode", "indicators"]);
+const REPLAY_ACTIONS = new Set<Action>([...DRAW_ACTIONS, "chart_mode", "chart_scale", "chart_interval", "chart_replay", "practice", "range", "refresh", "technicals", "paper", "analyze", "toggle_opening_range", "toggle_levels", "toggle_volume_ma", "toggle_volume_profile", "search", "previous_symbol", "watchlist", "add_watchlist", "settings", "side_panel", "chart_split", "zen_mode", "indicators", "shortcuts"]);
 
 export function replayAllows(action: Action): boolean {
   return REPLAY_ACTIONS.has(action) || VIEW_HOTKEYS.has(action) || action === "save_image" || action === "copy_image";
 }
 
-const PRACTICE_ACTIONS = new Set<Action>(["chart_mode", "chart_scale", "practice", "technicals", "analyze", "settings", "side_panel", ...DRAW_ACTIONS]);
+const PRACTICE_ACTIONS = new Set<Action>(["chart_mode", "chart_scale", "practice", "technicals", "analyze", "settings", "side_panel", "shortcuts", ...DRAW_ACTIONS]);
 
 export function practiceAllows(action: Action): boolean {
   return PRACTICE_ACTIONS.has(action) || VIEW_HOTKEYS.has(action);

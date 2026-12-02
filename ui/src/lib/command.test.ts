@@ -129,6 +129,8 @@ describe("navigation", () => {
     expect(cmd("practice")).toEqual({ kind: "action", action: "practice" });
     expect(cmd("indicators")).toEqual({ kind: "action", action: "indicators" });
     expect(cmd("export ics")).toEqual({ kind: "action", action: "export_ics" });
+    expect(cmd("keyboard shortcuts")).toEqual({ kind: "action", action: "shortcuts" });
+    expect(cmd("shortcuts")).toEqual({ kind: "action", action: "shortcuts" });
   });
 
   it("opens, loads and saves chart layouts", () => {

@@ -69,6 +69,7 @@ const BASE: Omit<Keybinds, MoreToolAction> = {
   stats: "F2",
   ownership: "",
   screener: "",
+  shortcuts: "?",
 };
 
 const DEFAULTS: Keybinds = { ...BASE, draw_eraser: "", ...(Object.fromEntries(MORE_TOOLS.map((m) => [`draw_${m.tool}`, ""])) as Record<`draw_${MoreTool}`, string>) };

@@ -11,14 +11,15 @@
   import { DEFAULT_KEYBINDS, actionFor, bindKey, groupActions, keybindsCustomized, keyLabel, rebind, type Action, type Category } from "./lib/keybinds";
   import { backdrop, dialog, expand, paneIn } from "./lib/motion";
   import { onMount, tick } from "svelte";
-  import { CHART_GROUPS, matchSettings, type ChartGroup, type SettingEntry } from "./lib/settingsSearch";
+  import { ANALYSIS_HOME, CHART_GROUPS, matchSettings, type ChartGroup, type SettingEntry } from "./lib/settingsSearch";
   import { HOME_CURRENCIES, PREF_OPTIONS, STREAM_MS_OPTIONS } from "./lib/prefs";
   import { prefs, setPref, stream } from "./lib/prefsStore.svelte";
   import { isZone } from "./lib/session";
   import { chartAlerts } from "./lib/chartAlertStore.svelte";
   import { toHhmm, toMinutes } from "./lib/quiet";
   import { rr, setReward } from "./lib/rrStore.svelte";
-  import { OVERLAY_TOGGLES, overlayVisibility, toggleChartPattern, toggleOverlay } from "./lib/indicators";
+  import { toggleChartPattern } from "./lib/indicators";
+  import { openIndicators } from "./lib/indicatorStore.svelte";
   import { CHART_PATTERN_INFO, CHART_PATTERN_KINDS } from "./lib/patternInfo";
   import type { IndicatorConfig, Quiet } from "./lib/types";
   import type { ChartTimeZone, ConnectionsReport, ServiceStatus, AiConfig, AiTestResult, DataProvider, Dots, Keybinds, RefreshMode, Theme, TextSize, Palette } from "./lib/types";
@@ -510,6 +511,7 @@
     { id: "display", label: "Display" },
     { id: "hotkeys", label: "Hotkeys" },
     { id: "chart", label: "Chart" },
+    { id: "notifications", label: "Notifications" },
     { id: "data", label: "Market data" },
     { id: "ai", label: "AI" },
     { id: "backup", label: "Backup" },
@@ -549,9 +551,15 @@
   let content: HTMLDivElement | undefined = $state();
   const found = $derived(matchSettings(find));
 
+  function openAnalysis(id: string) {
+    onclose();
+    openIndicators(id);
+  }
+
   async function goTo(entry: SettingEntry) {
     findOpen = false;
     find = "";
+    if (entry.indicator) return openAnalysis(entry.indicator);
     tab = entry.tab;
     if (entry.group) keyGroup = entry.group;
     if (entry.part) chartGroup = entry.part;
@@ -967,7 +975,35 @@
       <input type="checkbox" checked={chartAlerts.background} onchange={(e) => { chartAlerts.background = e.currentTarget.checked; invoke("set_background_chart_alerts", { enabled: chartAlerts.background }).catch(console.warn); }} />
     </label>
     <p class="hint">Downloads candles for each symbol and interval with an armed alert about once per bar (at most every 15 minutes) while tickr runs, and keeps the window loaded in memory when it is minimized or closed to the tray.</p>
-    {:else if chartGroup === "notifications"}
+    {:else if indicators}
+      {@const config = indicators}
+      {#if chartGroup === "analysis"}
+      <h3>Technical analysis</h3>
+      <p class="hint">Auto analyze and the analysis overlays (Bollinger bands, VWAP, key levels, Fibonacci, targets, patterns and the rest) live in Indicators, next to their colors and lengths. Auto analyze runs the local analysis whenever a chart loads or refreshes; it never calls the AI.</p>
+      <div class="row">
+        <span>Analysis overlays and Auto analyze</span>
+        <button class="link" onclick={() => openAnalysis(ANALYSIS_HOME)}>Open Indicators</button>
+      </div>
+      {:else}
+      <h3>Chart patterns to detect</h3>
+      <label class="row">
+        <span>Minimum candles for patterns</span>
+        <select class="field" value={prefs.pattern_min_bars} onchange={(e) => setPref("pattern_min_bars", Number(e.currentTarget.value))}>
+          {#each PREF_OPTIONS.pattern_min_bars as n (n)}<option value={n}>{n}</option>{/each}
+        </select>
+      </label>
+      {#each CHART_PATTERN_KINDS as k (k)}
+        <label class="row">
+          <span>{CHART_PATTERN_INFO[k].name}</span>
+          <input type="checkbox" checked={!config.chart_patterns_off.includes(k)} disabled={analysisBusy} onchange={(e) => saveAnalysis(toggleChartPattern(config, k, e.currentTarget.checked))} />
+        </label>
+      {/each}
+      {/if}
+      {#if analysisError}<p class="error">{analysisError}</p>{/if}
+    {/if}
+
+    {/if}
+    {#if tab === "notifications"}
     <h3>Notifications</h3>
     {#if quiet}
       <label class="row">
@@ -997,39 +1033,6 @@
       {/if}
       <p class="hint">One notification with the top watchlist movers, watchlist earnings in the next 5 days and alerts triggered in the last 24 hours. It uses your computer's time zone and follows Do not disturb.</p>
     {/if}
-    {:else if indicators}
-      {@const config = indicators}
-      {#if chartGroup === "analysis"}
-      <h3>Technical analysis</h3>
-      <label class="row">
-        <span>Auto analyze</span>
-        <input type="checkbox" checked={config.keep_analysis} disabled={analysisBusy} onchange={(e) => saveAnalysis({ ...config, keep_analysis: e.currentTarget.checked })} />
-      </label>
-      <p class="hint">Runs the local technical analysis whenever a symbol, range or interval loads, on refresh and when new candles arrive, so you don't need to press Analyze. It never calls the AI. The items below are what the chart shows afterwards.</p>
-      {#each OVERLAY_TOGGLES as o (o.key)}
-        <label class="row">
-          <span>{o.label}</span>
-          <input type="checkbox" checked={overlayVisibility(config)[o.key]} disabled={analysisBusy} onchange={(e) => saveAnalysis(toggleOverlay(config, o.key, e.currentTarget.checked))} />
-        </label>
-      {/each}
-      {:else}
-      <h3>Chart patterns to detect</h3>
-      <label class="row">
-        <span>Minimum candles for patterns</span>
-        <select class="field" value={prefs.pattern_min_bars} onchange={(e) => setPref("pattern_min_bars", Number(e.currentTarget.value))}>
-          {#each PREF_OPTIONS.pattern_min_bars as n (n)}<option value={n}>{n}</option>{/each}
-        </select>
-      </label>
-      {#each CHART_PATTERN_KINDS as k (k)}
-        <label class="row">
-          <span>{CHART_PATTERN_INFO[k].name}</span>
-          <input type="checkbox" checked={!config.chart_patterns_off.includes(k)} disabled={analysisBusy} onchange={(e) => saveAnalysis(toggleChartPattern(config, k, e.currentTarget.checked))} />
-        </label>
-      {/each}
-      {/if}
-      {#if analysisError}<p class="error">{analysisError}</p>{/if}
-    {/if}
-
     {/if}
     {#if tab === "data"}
     <h3>Market data</h3>

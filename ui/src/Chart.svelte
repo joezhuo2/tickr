@@ -6,7 +6,7 @@
   import { alignTimes, axisTime, candleAt, candlesCsv, fullTime, netSentiment, num, price, quarterLabel, volume } from "./lib/format";
   import { candleCountdown, classifyBars, displayOffset, futureTimes, isExtendedSession, isIntraday, sessionBreaks, zoneLabel, type Clock, type Session } from "./lib/session";
   import { isDerivativeMarket, hasVolume, priceDigits } from "./lib/instrument";
-  import type { Analysis, Article, Candle, Chart, ChartMode, ChartScale, ChartTimeZone, EarningsReport, Line, Overlays, Pattern, RatingChange } from "./lib/types";
+  import type { Analysis, Article, Candle, Chart, ChartMode, ChartScale, ChartTimeZone, EarningsReport, Keybinds, Line, Overlays, Pattern, RatingChange } from "./lib/types";
   import { fitScale, fromY, scaleLabel, scaleTicks, shiftRange, stretchRange, toY, visibleExtremes } from "./lib/scale";
   import type { Drawing, DrawingIcon, DrawingPoint } from "./lib/types";
   import { DRAWING_COLORS, POINT_COUNT, arrowHead, channelLines, measuredMoveEnd, fibExtLevels, pitchforkLines, snapPrice, anchoredVwap, fibLevels, hitBox, positionLevels, rayEnd, timeToIndex, indexToTime, hitTest, hitPolyline, pathBounds, segmentDistance, simplifyPath, undoReducer, rulerMeasurement, type History, type Pixel } from "./lib/drawing";
@@ -40,7 +40,8 @@
   import { displayCandles, isOhlc, isReshaped, type Brick } from "./lib/charttypes";
   import { typeSettings } from "./lib/typeStore.svelte";
   import { fadeIn } from "./lib/motion";
-  import { MORE_TOOLS, TOOLS, type Tool } from "./lib/drawTools";
+  import type { Tool } from "./lib/drawTools";
+  import DrawingStrip from "./DrawingStrip.svelte";
   import { patternInfo } from "./lib/patternInfo";
   import type { ChartPattern } from "./lib/chartPatterns";
   import ColorPicker from "./ColorPicker.svelte";
@@ -55,7 +56,7 @@
   import { autoVwaps, expectedMove, insiderMarks, loadChains, loadInsiders, type InsiderMark } from "./lib/chartContext";
   import { macd as macdSeries, rsiSeries, source as priceSource } from "./lib/studies";
   import { keyTip, type ChartHotkey } from "./lib/keybinds";
-  import type { Insider, Keybinds, Options } from "./lib/types";
+  import type { Insider, Options } from "./lib/types";
   import { adjustCandles, canAdjust } from "./lib/adjust";
   import { dividendHistory, wantDividends } from "./lib/dividendStore.svelte";
   import { activeStudies, studyShown } from "./lib/studyVisibility";
@@ -149,7 +150,7 @@
   let axisY: number | null = null;
   let manual = $state<{ lo: number; hi: number } | null>(null);
 
-  const PAD = $derived.by(() => ({ l: leftAxis ? 62 : 6, r: 62, t: 38, b: 22 }));
+  const PAD = $derived.by(() => ({ l: (leftAxis ? 62 : 6) + 32, r: 62, t: 38, b: 22 }));
 
   let nowSec = $state(Date.now() / 1000);
   const countdown = $derived(chart && !replay ? candleCountdown(chart.interval, chart.candles[chart.candles.length - 1]?.t, nowSec) : null);
@@ -3467,22 +3468,15 @@
 >
   <canvas bind:this={canvas} style:width="{width}px" style:height="{height}px"></canvas>
   {#if chart}
-    <div class="drawing-bar">
-    <div class="drawing-tools" role="toolbar" aria-label="Drawing tools">
-      {#each TOOLS as item}
-        <button aria-label={item.label} aria-pressed={tool === item.tool} title={item.label} onclick={() => chooseTool(item.tool)}><svg viewBox="0 0 24 24" aria-hidden="true"><path d={item.icon} /></svg></button>
-      {/each}
-      <select aria-label="More drawing tools" value={MORE_TOOLS.some((m) => m.tool === tool) ? tool : ""} onchange={(e) => chooseTool((e.currentTarget.value || "cursor") as Tool)}>
-        <option value="">More</option>
-        {#each MORE_TOOLS as item}<option value={item.tool}>{item.label}</option>{/each}
-      </select>
+    <DrawingStrip {tool} keybinds={keybinds ?? undefined} onpick={chooseTool}>
       <button aria-label="Undo" aria-pressed={false} title="Undo (Ctrl+Z); redo (Ctrl+Shift+Z)" disabled={!history.past.length || drawingBusy} onclick={() => { cancelDrawing(); void changeDrawings("undo"); }}><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 14L4 9l5-5M4 9h10a6 6 0 0 1 0 12h-3" /></svg></button>
       <button aria-label="Delete" aria-pressed={false} title="Delete (Delete / Backspace)" disabled={selected == null || drawingBusy || !!selectedDrawing?.locked} onclick={removeDrawing}><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h16M10 11v6M14 11v6M6 7l1 13h10l1-13M9 7V4h6v3" /></svg></button>
       <button aria-label="Stay in tool" aria-pressed={stayInTool} title={hk("Stay in tool: keep the drawing tool armed after each drawing", "stay_in_tool")} onclick={toggleStayInTool}><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 11V7a5 5 0 0 1 10 0v4M5 11h14v10H5zM12 15v2" /></svg></button>
       <button aria-label="Magnet" aria-pressed={magnet} title={hk("Magnet: snap new points and dragged endpoints to the open, high, low or close", "magnet")} onclick={toggleMagnet}><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 4v8a6 6 0 0 0 12 0V4h-4v8a2 2 0 0 1-4 0V4zM6 8h4M14 8h4" /></svg></button>
       <button aria-label="Hide drawings" aria-pressed={hideDrawings} title={hk("Hide all drawings", "hide_drawings")} onclick={toggleHideDrawings}><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M2 12s3.6-6 10-6 10 6 10 6-3.6 6-10 6S2 12 2 12zM12 9a3 3 0 1 0 0 6 3 3 0 0 0 0-6zM4 4l16 16" /></svg></button>
       <button aria-label="Object tree" aria-pressed={treeOpen} title={hk("List, select, show, hide, lock and delete this chart's drawings", "object_tree")} onclick={() => (treeOpen = !treeOpen)}><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 6h11M9 12h11M9 18h11M4 6h.01M4 12h.01M4 18h.01" /></svg></button>
-    </div>
+    </DrawingStrip>
+    <div class="drawing-bar">
     {#if tool === "icon" || selectedDrawing?.kind === "icon"}
       <div class="drawing-tools drawing-style" role="toolbar" aria-label="Icon">
         {#each ICONS as item}
@@ -3812,7 +3806,7 @@
   .drawing-bar {
     position: absolute;
     top: 5px;
-    left: 6px;
+    left: 40px;
     right: 96px;
     display: flex;
     flex-direction: column;
@@ -3838,16 +3832,6 @@
     color: var(--muted);
   }
   .drawing-tools button[aria-pressed="true"] { background: var(--surface); color: var(--text); }
-  .drawing-tools button svg {
-    display: block;
-    width: 16px;
-    height: 16px;
-    fill: none;
-    stroke: currentColor;
-    stroke-width: 1.8;
-    stroke-linejoin: round;
-    stroke-linecap: round;
-  }
   .drawing-tools button:disabled { opacity: 0.4; }
   .drawing-tools select { font-size: 10px; padding: 2px 4px; }
   .drawing-style { align-items: center; }
@@ -3921,7 +3905,7 @@
   .older-note.goto-note.low { top: auto; right: auto; bottom: 60px; left: 8px; }
   .older-note {
     position: absolute;
-    left: 8px;
+    left: 40px;
     top: 46px;
     padding: 2px 8px;
     border-radius: 4px;
@@ -3932,7 +3916,7 @@
   }
   .stale-note {
     position: absolute;
-    left: 8px;
+    left: 40px;
     bottom: 30px;
     max-width: min(420px, calc(100% - 16px));
     padding: 3px 8px;

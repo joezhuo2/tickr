@@ -359,6 +359,7 @@ export interface Keybinds extends Record<MoreToolAction, string> {
   stats: string;
   ownership: string;
   screener: string;
+  shortcuts: string;
 }
 
 export interface Impact {

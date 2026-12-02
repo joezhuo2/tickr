@@ -471,6 +471,7 @@ pub struct Keybinds {
     pub stats: String,
     pub ownership: String,
     pub screener: String,
+    pub shortcuts: String,
 }
 
 impl Default for Keybinds {
@@ -581,6 +582,7 @@ impl Default for Keybinds {
             stats: "F2".into(),
             ownership: String::new(),
             screener: String::new(),
+            shortcuts: "?".into(),
         }
     }
 }
@@ -1188,6 +1190,7 @@ mod tests {
         assert_eq!(s.keybinds.indicators, "");
         assert_eq!((s.keybinds.extended_hours.as_str(), s.keybinds.stats.as_str()), ("F4", "F2"));
         assert!(s.keybinds.go_to_date.is_empty() && s.keybinds.screener.is_empty());
+        assert_eq!(s.keybinds.shortcuts, "?");
         assert!(!s.dots.news);
         assert!(s.dots.earnings && s.dots.analysts);
     }
