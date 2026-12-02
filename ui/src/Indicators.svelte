@@ -129,18 +129,18 @@
     <header>
       <h2>{focus ? `${current?.label ?? "Indicator"} settings` : "Indicators"}</h2>
       {#if focus}
-        <button type="button" onclick={() => (indicatorsPanel.focus = null)}>All indicators…</button>
+        <button type="button" class="btn" onclick={() => (indicatorsPanel.focus = null)}>All indicators…</button>
       {/if}
       <button class="close" aria-label="Close" onclick={onclose}>×</button>
     </header>
     {#if !focus}
       <div class="templates" role="group" aria-label="Templates">
         <label>Template <select bind:value={template} onchange={() => (templateName = template)}><option value="">Select template</option>{#each presets as p (p.name)}<option value={p.name}>{p.name}{p.extra ? "" : " (indicators only)"}</option>{/each}</select></label>
-        <button type="button" disabled={busy || !template} title="Turn on the template's indicators, studies and scripts with their settings" onclick={() => applyPreset(template)}>Apply</button>
-        <button type="button" disabled={busy || !template} onclick={() => run(async () => { await ondeletepreset(template); template = ""; })}>Delete</button>
+        <button type="button" class="btn" disabled={busy || !template} title="Turn on the template's indicators, studies and scripts with their settings" onclick={() => applyPreset(template)}>Apply</button>
+        <button type="button" class="btn" disabled={busy || !template} onclick={() => run(async () => { await ondeletepreset(template); template = ""; })}>Delete</button>
         <input aria-label="Template name" placeholder="Template name" maxlength="40" bind:value={templateName} />
-        <button type="button" disabled={busy || !templateName.trim()} title="Save the indicators, studies, their settings and which Pine scripts are on" onclick={() => run(async () => { await onsavepreset(templateName, captureTemplate($state.snapshot(studies), $state.snapshot(studySettings), pineScripts.list)); template = templateName.trim(); })}>Save</button>
-        <button type="button" disabled={busy || !template || !templateName.trim() || templateName.trim() === template} onclick={() => run(async () => { await onrenamepreset(template, templateName); template = templateName.trim(); })}>Rename</button>
+        <button type="button" class="btn" disabled={busy || !templateName.trim()} title="Save the indicators, studies, their settings and which Pine scripts are on" onclick={() => run(async () => { await onsavepreset(templateName, captureTemplate($state.snapshot(studies), $state.snapshot(studySettings), pineScripts.list)); template = templateName.trim(); })}>Save</button>
+        <button type="button" class="btn" disabled={busy || !template || !templateName.trim() || templateName.trim() === template} onclick={() => run(async () => { await onrenamepreset(template, templateName); template = templateName.trim(); })}>Rename</button>
       </div>
     {/if}
     {#if error}<p class="error" role="alert">{error}</p>{/if}
@@ -177,13 +177,13 @@
           {@const id = ref(current)}
           {#if !focus}<h3>{current.label} <small>{current.category}</small></h3>{/if}
           {#if indicatorPrefs.hidden.includes(hiddenKey(current))}
-            <p class="muted">Hidden on the chart. <button type="button" onclick={() => setHidden(hiddenKey(current), false)}>Show</button></p>
+            <p class="muted">Hidden on the chart. <button type="button" class="btn" onclick={() => setHidden(hiddenKey(current), false)}>Show</button></p>
           {/if}
           {#if current.kind === "pine"}
             {@const script = pineScripts.list.find((s) => String(s.id) === id)}
             {#if script}
               <label><input type="checkbox" role="switch" checked={script.on} onchange={(e) => turn(current, e.currentTarget.checked)} /> Draw on the chart</label>
-              <p><button type="button" onclick={() => editScript(script.id)}>Edit…</button></p>
+              <p><button type="button" class="btn" onclick={() => editScript(script.id)}>Edit…</button></p>
               <StudyIntervals key={current.id} />
             {/if}
           {:else if current.kind === "analysis"}
@@ -205,7 +205,7 @@
                 {/if}
                 {#if k === "bollinger" || k === "vwap" || k === "opening_range" || k === "levels" || k === "volume_ma"}
                   <label>Color <input type="color" value={config[k].color || "#808080"} onchange={(e) => change((c) => (c[k].color = e.currentTarget.value))} /></label>
-                  <button type="button" onclick={() => change((c) => (c[k].color = ""))}>Theme color</button>
+                  <button type="button" class="btn" onclick={() => change((c) => (c[k].color = ""))}>Theme color</button>
                 {/if}
                 {#if k === "chart_patterns"}<p class="muted">Choose which patterns to detect in Settings, Chart, Chart patterns.</p>{/if}
               </fieldset>
@@ -230,12 +230,12 @@
                 {/if}
                 <StudyIntervals key={inst.key} />
                 {#if inst.key !== group}
-                  <button type="button" aria-label={`Remove ${inst.label}`} onclick={() => { setHidden(inst.key, false); removeInstance(inst.key); }}>Remove</button>
+                  <button type="button" class="btn" aria-label={`Remove ${inst.label}`} onclick={() => { setHidden(inst.key, false); removeInstance(inst.key); }}>Remove</button>
                 {/if}
               </fieldset>
             {/each}
             {#if !focus}
-              <p><button type="button" disabled={studySettings.extras.length >= MAX_EXTRAS} title="Draw another copy with its own settings" onclick={() => addInstance(group)}>{studies[group] ? "Add a copy" : "Turn on"}</button></p>
+              <p><button type="button" class="btn" disabled={studySettings.extras.length >= MAX_EXTRAS} title="Draw another copy with its own settings" onclick={() => addInstance(group)}>{studies[group] ? "Add a copy" : "Turn on"}</button></p>
             {/if}
           {:else if id === "pivots"}
             <label>Type <select value={studySettings.pivotType} onchange={(e) => changeSettings((s) => (s.pivotType = e.currentTarget.value as PivotType))}>{#each PIVOT_TYPES as t (t)}<option value={t}>{t}</option>{/each}</select></label>

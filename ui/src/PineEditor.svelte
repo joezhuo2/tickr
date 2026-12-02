@@ -75,10 +75,10 @@
     <div class="body">
       <nav aria-label="Saved scripts">
         <div class="tools">
-          <button type="button" onclick={() => select(addPineScript())}>New</button>
-          <button type="button" disabled={!current} onclick={() => current && select(duplicatePineScript(current.id))}>Duplicate</button>
-          <button type="button" disabled={!current} onclick={() => (renaming = current?.id ?? null)}>Rename</button>
-          <button type="button" class:danger={deleting === current?.id} disabled={!current} onclick={() => current && remove(current.id)}>{deleting === current?.id ? "Delete?" : "Delete"}</button>
+          <button type="button" class="btn" onclick={() => select(addPineScript())}>New</button>
+          <button type="button" class="btn" disabled={!current} onclick={() => current && select(duplicatePineScript(current.id))}>Duplicate</button>
+          <button type="button" class="btn" disabled={!current} onclick={() => (renaming = current?.id ?? null)}>Rename</button>
+          <button type="button" class="btn" class:danger={deleting === current?.id} disabled={!current} onclick={() => current && remove(current.id)}>{deleting === current?.id ? "Delete?" : "Delete"}</button>
         </div>
         <ul>
           {#each pineScripts.list as s (s.id)}
@@ -100,7 +100,7 @@
         <section aria-label={current.name}>
           <div class="tools">
             <label><input type="checkbox" checked={current.on} onchange={(e) => updatePineScript(current.id, { on: e.currentTarget.checked })} /> Draw on the chart</label>
-            <button type="button" disabled={!!error} title="Inputs and style of this script, as toggles and fields" onclick={() => (settings = true)}>Settings…{changed ? ` (${changed} changed)` : ""}</button>
+            <button type="button" class="btn" disabled={!!error} title="Inputs and style of this script, as toggles and fields" onclick={() => (settings = true)}>Settings…{changed ? ` (${changed} changed)` : ""}</button>
           </div>
           <textarea aria-label="Pine Script" spellcheck="false" autocapitalize="off" autocomplete="off" aria-invalid={!!error} aria-describedby="pine-editor-error" value={current.source} oninput={(e) => updatePineScript(current.id, { source: e.currentTarget.value })}></textarea>
           <p id="pine-editor-error" class="error" role="status">{error ?? ""}</p>
@@ -246,7 +246,7 @@
     opacity: 0.5;
     cursor: default;
   }
-  .danger {
+  .btn.danger {
     color: var(--down);
     border-color: var(--down);
   }

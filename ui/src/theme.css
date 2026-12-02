@@ -495,6 +495,47 @@ select:disabled {
   cursor: default;
 }
 
+:root .btn {
+  padding: 2px 8px;
+  border: 1px solid var(--faint);
+  border-radius: 6px;
+  background: var(--surface);
+  color: var(--text);
+  cursor: pointer;
+  transition:
+    background-color var(--motion-fast) var(--ease-out),
+    border-color var(--motion-fast) var(--ease-out),
+    color var(--motion-fast) var(--ease-out),
+    transform var(--motion-fast) var(--ease-out);
+}
+:root .btn:hover:not(:disabled) {
+  border-color: var(--muted);
+  background: color-mix(in srgb, var(--surface), var(--text) 7%);
+}
+:root .btn:active:not(:disabled) {
+  transform: scale(0.97);
+}
+:root .btn:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 1px;
+}
+:root .btn:disabled {
+  opacity: 0.5;
+  cursor: default;
+}
+:root .btn[aria-pressed="true"] {
+  color: var(--accent);
+  border-color: var(--accent);
+}
+:root .btn.primary {
+  background: var(--accent);
+  border-color: var(--accent);
+  color: #fff;
+}
+:root .btn.primary:hover:not(:disabled) {
+  background: color-mix(in srgb, var(--accent), #000 12%);
+}
+
 @media (prefers-reduced-motion: reduce) {
   .mi-tip,
   .mi-menu,
