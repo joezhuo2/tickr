@@ -14,6 +14,7 @@
   import { CHART_GROUPS, matchSettings, type ChartGroup, type SettingEntry } from "./lib/settingsSearch";
   import { PREF_OPTIONS, STREAM_MS_OPTIONS } from "./lib/prefs";
   import { prefs, setPref, stream } from "./lib/prefsStore.svelte";
+  import { isZone } from "./lib/session";
   import { chartAlerts } from "./lib/chartAlertStore.svelte";
   import { toHhmm, toMinutes } from "./lib/quiet";
   import { rr, setReward } from "./lib/rrStore.svelte";
@@ -518,6 +519,22 @@
   const KEY_GROUPS = groupActions();
   let keyGroup = $state<Category>(KEY_GROUPS[0].id);
   let chartGroup = $state<ChartGroup>(CHART_GROUPS[0].id);
+  let zoneOther = $state(false);
+  let zoneError = $state(false);
+  const ZONE_NAMES = typeof Intl.supportedValuesOf === "function" ? Intl.supportedValuesOf("timeZone") : [];
+  function pickZone(value: string) {
+    zoneOther = value === "other";
+    zoneError = false;
+    if (value === "exchange" || value === "local") {
+      setPref("axis_zone", "");
+      ontimezone(value);
+    } else if (value === "UTC") setPref("axis_zone", "UTC");
+  }
+  function typeZone(value: string) {
+    const z = value.trim();
+    zoneError = !!z && !isZone(z);
+    if (z && !zoneError) setPref("axis_zone", z);
+  }
   let subOpen = $state(true);
   const SUBNAV = { hotkeys: KEY_GROUPS, chart: CHART_GROUPS } as const;
   const subOf = (id: keyof typeof SUBNAV) => (id === "hotkeys" ? keyGroup : chartGroup);
@@ -816,11 +833,23 @@
     </label>
     <label class="row">
       <span>Chart times</span>
-      <select class="field" value={timeZone} onchange={(e) => ontimezone(e.currentTarget.value as ChartTimeZone)}>
-        <option value="exchange">Exchange time</option><option value="local">Local time</option>
+      <select class="field" value={zoneOther || (prefs.axis_zone && prefs.axis_zone !== "UTC") ? "other" : prefs.axis_zone || timeZone} onchange={(e) => pickZone(e.currentTarget.value)}>
+        <option value="exchange">Exchange time</option><option value="local">Local time</option><option value="UTC">UTC</option><option value="other">Other time zone…</option>
       </select>
     </label>
-    <p class="hint">Extended-hours candles apply to the 1D chart. The tray quote has its own extended-hours setting. Local time applies to intraday candles; daily and longer candles keep exchange dates.</p>
+    {#if zoneOther || (prefs.axis_zone && prefs.axis_zone !== "UTC")}
+    <label class="row">
+      <span>Time zone name</span>
+      <input class="field" list="zone-names" placeholder="Europe/Berlin" aria-invalid={zoneError} value={prefs.axis_zone === "UTC" ? "" : prefs.axis_zone} onchange={(e) => typeZone(e.currentTarget.value)} />
+      <datalist id="zone-names">{#each ZONE_NAMES as z (z)}<option value={z}></option>{/each}</datalist>
+    </label>
+    {#if zoneError}<p class="hint">Not a known time zone. Use a name like America/Chicago or Asia/Tokyo.</p>{/if}
+    {/if}
+    <label class="row">
+      <span>Session break lines</span>
+      <input type="checkbox" checked={prefs.session_breaks} onchange={(e) => setPref("session_breaks", e.currentTarget.checked)} />
+    </label>
+    <p class="hint">Extended-hours candles apply to the 1D chart. The tray quote has its own extended-hours setting. Local, UTC and other zones apply to intraday candles; daily and longer candles keep exchange dates. Session break lines mark the first candle of each trading day on intraday charts.</p>
     <label class="row">
       <span>Remember interval and type per symbol</span>
       <input type="checkbox" checked={prefs.symbol_memory} onchange={(e) => setPref("symbol_memory", e.currentTarget.checked)} />
@@ -870,6 +899,17 @@
       </select>
     </label>
     <p class="hint">How many symbols Compare can overlay. Above four, line colors repeat. Lowering it keeps symbols already added.</p>
+    {:else if chartGroup === "scale"}
+    <h3>Price scale</h3>
+    <label class="row">
+      <span>Invert price scale</span>
+      <input type="checkbox" checked={prefs.invert_scale} onchange={(e) => setPref("invert_scale", e.currentTarget.checked)} />
+    </label>
+    <label class="row">
+      <span>High and low labels</span>
+      <input type="checkbox" checked={prefs.hilo_labels} onchange={(e) => setPref("hilo_labels", e.currentTarget.checked)} />
+    </label>
+    <p class="hint">Inverting puts higher prices at the bottom. High and low labels tag the highest and lowest visible price on the axis. Pick linear, log, percent or indexed to 100 from the scale menu in the chart toolbar.</p>
     {:else if chartGroup === "drawings"}
     <h3>Drawings</h3>
     <label class="row">

@@ -51,6 +51,9 @@ export const STUDIES = [
   { id: "alligator", label: "Alligator" },
   { id: "fractals", label: "Williams fractals" },
   { id: "correl", label: "Correlation" },
+  { id: "revenue", label: "Revenue (fundamentals)" },
+  { id: "eps", label: "EPS (fundamentals)" },
+  { id: "pe", label: "P/E ratio (fundamentals)" },
 ] as const;
 
 export type StudyId = (typeof STUDIES)[number]["id"];

@@ -24,6 +24,7 @@
     brokerAvailable = false,
     brokerOn = false,
     onbroker,
+    prefill = null,
   }: {
     account: Account;
     symbol: string;
@@ -43,6 +44,7 @@
     brokerAvailable?: boolean;
     brokerOn?: boolean;
     onbroker?: (on: boolean) => void;
+    prefill?: { side: Side; kind: OrderKind; price: number } | null;
   } = $props();
 
   let side = $state<Side>("buy");
@@ -69,6 +71,14 @@
   let sending = $state(false);
   let brokerView: Broker | undefined = $state();
   const viaAlpaca = $derived(brokerAvailable && brokerOn);
+
+  $effect(() => {
+    if (!prefill) return;
+    side = prefill.side;
+    kind = prefill.kind;
+    limit = prefill.price;
+    confirming = false;
+  });
 
   const marks = $derived<Record<string, number>>(mark != null ? { [symbol]: mark } : {});
   const sum = $derived(summary(account, marks));

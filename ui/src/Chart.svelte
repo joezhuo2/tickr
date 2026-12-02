@@ -4,10 +4,10 @@
 
 <script lang="ts">
   import { alignTimes, axisTime, candleAt, candlesCsv, fullTime, netSentiment, num, price, quarterLabel, volume } from "./lib/format";
-  import { candleCountdown, classifyBars, displayOffset, futureTimes, isExtendedSession, isIntraday, zoneLabel, type Clock, type Session } from "./lib/session";
+  import { candleCountdown, classifyBars, displayOffset, futureTimes, isExtendedSession, isIntraday, sessionBreaks, zoneLabel, type Clock, type Session } from "./lib/session";
   import { isDerivativeMarket, hasVolume, priceDigits } from "./lib/instrument";
   import type { Analysis, Article, Candle, Chart, ChartMode, ChartScale, ChartTimeZone, EarningsReport, Line, Overlays, Pattern, RatingChange } from "./lib/types";
-  import { fitScale, forward, inverse, scaleLabel, scaleTicks, shiftRange, stretchRange } from "./lib/scale";
+  import { fitScale, fromY, scaleLabel, scaleTicks, shiftRange, stretchRange, toY, visibleExtremes } from "./lib/scale";
   import type { Drawing, DrawingIcon, DrawingPoint } from "./lib/types";
   import { DRAWING_COLORS, POINT_COUNT, arrowHead, channelLines, measuredMoveEnd, fibExtLevels, pitchforkLines, snapPrice, anchoredVwap, fibLevels, hitBox, positionLevels, rayEnd, timeToIndex, indexToTime, hitTest, hitPolyline, pathBounds, segmentDistance, simplifyPath, undoReducer, rulerMeasurement, type History, type Pixel } from "./lib/drawing";
   import { MAX_TEMPLATES, SHAPE_LABELS, calloutGeometry, patternRatios, hitCallout, inBounds, markerPath, necklineEnds, pointLabel, saveTemplate, shapeSegments, type DrawingStyle } from "./lib/drawing";
@@ -48,6 +48,8 @@
   import { center, firstAtOrAfter, follow, full, isFull, MAX_FUTURE, pan, reveal, visible, zoom, type View } from "./lib/viewport";
   import { barAt, viewWindow, windowView, type TimeWindow } from "./lib/chartsync";
   import { saveBlob } from "./lib/download";
+  import { fundamentalSeries, type Fundamental } from "./lib/fundamentals";
+  import { priceActions, roundPrice, type PriceAction } from "./lib/priceMenu";
 
   let {
     chart,
@@ -75,6 +77,8 @@
     chartPatterns = [],
     orderLines = [],
     onmoveorder,
+    fundamentals = [],
+    onpriceaction,
     onolder,
     loadTo,
     loadingOlder = false,
@@ -111,6 +115,8 @@
     chartPatterns?: ChartPattern[];
     orderLines?: { id: string; price: number; side: "buy" | "sell"; label: string }[];
     onmoveorder?: (id: string, price: number) => void;
+    fundamentals?: Fundamental[];
+    onpriceaction?: (action: PriceAction, price: number) => void;
   } = $props();
 
   let orderDrag = $state<{ id: string; price: number } | null>(null);
@@ -142,6 +148,7 @@
   const isDay = $derived(chart?.range === "1d");
   const prevClose = $derived(isDay ? (chart?.meta.prev_close ?? null) : null);
   const clock = $derived<Clock>({ timezone: chart?.meta.timezone, gmtoffset: chart?.meta.gmtoffset ?? 0 });
+  const zone = $derived(prefs.axis_zone || timeZone);
   const sessions = $derived(chart ? isDerivativeMarket(chart.meta.symbol) ? candles.map((): Session => "regular") : classifyBars(candles.map((c) => c.t), clock, chart.meta.periods, chart.interval) : []);
   const hasExtended = $derived(sessions.some(isExtendedSession));
 
@@ -216,12 +223,14 @@
         .then((cs) => { if (seasonPending === sym) seasonData = { symbol: sym, candles: cs }; });
     });
   });
+  const fund = $derived(studies.revenue || studies.eps || studies.pe ? fundamentalSeries(candles, fundamentals) : null);
+  const fundIn = (id: PaneId) => (fund && (id === "revenue" || id === "eps" || id === "pe") && studies[id] && fund[id].some((x) => x != null) ? fund[id] : null);
   const seasonStats = $derived(studies.seasonality && seasonData && chart && seasonData.symbol === chart.meta.symbol ? seasonality(seasonData.candles, chart.meta.gmtoffset ?? 0) : null);
   let gotoOpen = $state(false);
 
   function dateOffset() {
     const last = candles[candles.length - 1]?.t ?? 0;
-    return chart ? displayOffset(last, timeZone, clock, chart.interval) : 0;
+    return chart ? displayOffset(last, zone, clock, chart.interval) : 0;
   }
 
   function dateValue(t: number | undefined) {
@@ -314,7 +323,7 @@
   }
   const rsiOn = $derived(!!show?.rsi);
   const macdOn = $derived(!!show?.macd);
-  const paneOn = (id: PaneId) => (/^pine(-\d+)?$/.test(id) ? !!pineIn(id) : id === "rsi" ? rsiOn : id === "macd" ? macdOn : id === "obv" ? !!onBalance : id === "seasonality" ? !!seasonStats : byKey.has(id));
+  const paneOn = (id: PaneId) => (/^pine(-\d+)?$/.test(id) ? !!pineIn(id) : id === "rsi" ? rsiOn : id === "macd" ? macdOn : id === "obv" ? !!onBalance : id === "seasonality" ? !!seasonStats : id === "revenue" || id === "eps" || id === "pe" ? !!fundIn(id) : byKey.has(id));
   const shownPanes = $derived(visibleGroups(layout.groups, paneOn));
   const leftAxis = $derived(panes.left !== "off" || shownPanes.some((g) => g.length > 1));
   let maxPane = $state<Slot | null>(null);
@@ -464,7 +473,7 @@
     }
     for (const l of orderLines) fitValues.push(l.price);
     const base = candles[i0]?.c ?? 0;
-    const cmp = scale === "percent" ? compareAligned.map((x) => ({ ...x, ...(x.aligned ? rebase(x.aligned, i0, i1, base) : { values: [], first: null }) })) : [];
+    const cmp = scale === "percent" || scale === "indexed" ? compareAligned.map((x) => ({ ...x, ...(x.aligned ? rebase(x.aligned, i0, i1, base) : { values: [], first: null }) })) : [];
     for (const x of cmp) for (let i = i0; i <= i1; i++) if (x.values[i] != null) fitValues.push(x.values[i]!);
     const fit = fitScale(prices, fitValues, scale, base);
     const activeScale = fit.scale;
@@ -483,7 +492,7 @@
       hi,
       vmax,
       scale: activeScale,
-      cmp: activeScale === "percent" ? cmp : [],
+      cmp: activeScale === "percent" || activeScale === "indexed" ? cmp : [],
       base,
       label: (v: number) => scaleLabel(v, activeScale, base, priceDigits(chart?.meta.symbol, v)),
       plotW,
@@ -494,7 +503,8 @@
       overlays: lay.overlays,
       slots: lay.slots.map((r) => ({ ...r, top: PAD.t + r.top })),
       x: (i: number) => PAD.l + step * (i - start + 0.5),
-      y: (v: number) => PAD.t + (1 - forward(v, lo, hi, activeScale)) * priceH,
+      y: (v: number) => PAD.t + toY(v, lo, hi, activeScale, prefs.invert_scale) * priceH,
+      price: (y: number) => fromY((y - PAD.t) / priceH, lo, hi, activeScale, prefs.invert_scale),
       vy: (v: number) => volTop + volH - (vmax > 0 ? (v / vmax) * volH : 0),
     };
   });
@@ -548,6 +558,24 @@
       ctx.restore();
     }
 
+    if (prefs.session_breaks && chart && isIntraday(chart.interval)) {
+      clipPlot(ctx);
+      ctx.strokeStyle = v("--muted");
+      ctx.globalAlpha = 0.45;
+      ctx.lineWidth = 1;
+      ctx.setLineDash([4, 4]);
+      ctx.beginPath();
+      for (const i of sessionBreaks(times, clock, g.from, g.to)) {
+        const x = Math.round(g.x(i) - g.step / 2) + 0.5;
+        ctx.moveTo(x, PAD.t);
+        ctx.lineTo(x, bottom);
+      }
+      ctx.stroke();
+      ctx.setLineDash([]);
+      ctx.globalAlpha = 1;
+      ctx.restore();
+    }
+
     // Grid and price axis.
     ctx.textBaseline = "middle";
     ctx.textAlign = "left";
@@ -580,7 +608,7 @@
       for (let i = off + Math.ceil((g.i0 - off) / every) * every; i <= g.j1; i += every) {
         const x = g.x(i);
         if (x < PAD.l || x > width - PAD.r || axisTimes[i] == null) continue;
-        ctx.fillText(axisTime(axisTimes[i], displayOffset(axisTimes[i], timeZone, clock, chart.interval), labels, chart.interval), x, height - 6);
+        ctx.fillText(axisTime(axisTimes[i], displayOffset(axisTimes[i], zone, clock, chart.interval), labels, chart.interval), x, height - 6);
       }
     }
 
@@ -618,7 +646,7 @@
       ctx.clip();
     }
 
-    if (g.scale === "percent") {
+    if (g.scale === "percent" || g.scale === "indexed") {
       const y = Math.round(g.y(g.base)) + 0.5;
       ctx.strokeStyle = v("--muted");
       ctx.setLineDash([3, 4]);
@@ -868,6 +896,11 @@
       axisTag(ctx, y, g.label(at), col, v("--bg"));
     }
 
+    if (prefs.hilo_labels && !g.hidePrice) {
+      const ext = visibleExtremes(candles, g.i0, g.i1, ohlc);
+      if (ext) for (const e of [ext.hi, ext.lo]) axisTag(ctx, Math.round(g.y(e.price)) + 0.5, g.label(e.price), v("--muted"), v("--bg"));
+    }
+
     drawPanes(ctx, g, v);
 
     // Crosshair.
@@ -919,7 +952,7 @@
       ctx.lineTo(x, bottom);
       ctx.stroke();
       ctx.setLineDash([]);
-      const label = fullTime(axisTimes[hover], displayOffset(axisTimes[hover], timeZone, clock, chart.interval), chart.interval);
+      const label = fullTime(axisTimes[hover], displayOffset(axisTimes[hover], zone, clock, chart.interval), chart.interval);
       const w = ctx.measureText(label).width + 10;
       const left = Math.max(PAD.l, Math.min(width - PAD.r - w, x - w / 2));
       ctx.fillStyle = v("--text");
@@ -1756,6 +1789,15 @@
       return { y: (val) => top + h * (0.92 - ((val - lo) / span) * 0.84), ticks: [[hi, volume(hi)], [lo, volume(lo)]] };
     }
     if (id === "seasonality") return { y: () => top + h / 2, ticks: [] };
+    const fv = fundIn(id);
+    if (fv) {
+      let lo = Infinity, hi = -Infinity;
+      for (let i = g.i0; i <= g.i1; i++) if (fv[i] != null) { lo = Math.min(lo, fv[i]!); hi = Math.max(hi, fv[i]!); }
+      if (!Number.isFinite(lo)) [lo, hi] = [0, 1];
+      else if (!(hi > lo)) [lo, hi] = [lo - (Math.abs(lo) * 0.1 || 1), hi + (Math.abs(hi) * 0.1 || 1)];
+      const label = (t: number): [number, string] => [t, id === "revenue" ? volume(t) : String(+t.toPrecision(4))];
+      return { y: (val) => top + h * (0.92 - ((val - lo) / (hi - lo)) * 0.84), ticks: [label(hi), label(lo)] };
+    }
     const pp = pineIn(id);
     if (pp) {
       const pineOut = pp.out;
@@ -1916,6 +1958,12 @@
       const p = pineIn(id)!;
       col = drawPine(ctx, g, v, p.out, y, top, h, p.styles);
       legend = legendText(p.name, pineValues(p.out, at, p.styles), 2);
+    } else if (fundIn(id)) {
+      const fv = fundIn(id)!;
+      col = v("--accent");
+      ctx.strokeStyle = col;
+      plot(ctx, g, fv, y, true);
+      legend = id === "revenue" ? `Revenue (quarterly)  ${fv[at] == null ? "—" : volume(fv[at]!)}` : legendText(id === "eps" ? "EPS (quarterly)" : "P/E (trailing 12-month EPS)", [fv[at]], 2);
     } else if (id === "obv" && onBalance) {
       col = v("--accent");
       ctx.strokeStyle = col;
@@ -1970,7 +2018,7 @@
 
   $effect(() => {
     // Redraw when any of these change.
-    void [rr.reward, computed, pineOuts, onBalance, pivotLevels, sessionKeys, redrawKey, list, preview, selected, tool, groupIds, marquee, groupMoved, erasing, hideDrawings, orderLines, orderDrag, candles, mode, width, height, hover, linkedIndex, geo, sessions, shadeSessions, timeZone, analysis, show && { ...show }, earningsAt, ratingsAt, newsAt, dividendsAt, splitsAt, fillMarks, highlight];
+    void [rr.reward, computed, pineOuts, onBalance, fund, pivotLevels, sessionKeys, redrawKey, list, preview, selected, tool, groupIds, marquee, groupMoved, erasing, hideDrawings, orderLines, orderDrag, candles, mode, width, height, hover, linkedIndex, geo, sessions, shadeSessions, zone, prefs.session_breaks, prefs.hilo_labels, analysis, show && { ...show }, earningsAt, ratingsAt, newsAt, dividendsAt, splitsAt, fillMarks, highlight];
     draw();
   });
 
@@ -2131,6 +2179,27 @@
   let editing = $state<{ point: DrawingPoint; x: number; y: number; points?: DrawingPoint[]; id?: number } | null>(null);
   let inputText = $state("");
   let treeOpen = $state(false);
+  let priceMenu = $state<{ x: number; y: number; t: number; price: number } | null>(null);
+  let plusY = $state<number | null>(null);
+  const priceText = (p: number) => num(p, priceDigits(chart?.meta.symbol, p));
+  const menuItems = $derived(priceMenu ? priceActions(priceMenu.price, candles.at(-1)?.c ?? null, priceText(priceMenu.price), !!onpriceaction) : []);
+
+  function openPriceMenu(p: Pixel) {
+    const at = anchor(p, false);
+    if (!Number.isFinite(at.price) || at.price <= 0) return;
+    priceMenu = { x: p.x, y: p.y, t: at.t, price: roundPrice(at.price, priceDigits(chart?.meta.symbol, at.price)) };
+    plusY = null;
+    hover = null;
+  }
+
+  function runPriceAction(a: PriceAction) {
+    const m = priceMenu;
+    priceMenu = null;
+    if (!m) return;
+    if (a.id === "level") { if (!drawingBusy) addDrawing({ id: 0, kind: "hline", points: [{ t: m.t, price: m.price }], text: "" }); }
+    else if (a.id === "copy") navigator.clipboard.writeText(String(m.price)).catch(console.warn);
+    else onpriceaction?.(a, m.price);
+  }
   let stylesOpen = $state(false);
   let visibleOpen = $state(false);
   let templateName = $state("");
@@ -2342,7 +2411,7 @@
 
   function anchor(p: Pixel, snap = magnet): DrawingPoint {
     const at = view.start + (p.x - PAD.l) / geo.step - 0.5;
-    const priceAt = (y: number) => inverse(1 - (y - PAD.t) / geo.priceH, geo.lo, geo.hi, geo.scale);
+    const priceAt = geo.price;
     const price = priceAt(p.y);
     return {
       t: Math.round(indexToTime(axisTimes, at)),
@@ -2435,6 +2504,7 @@
   }
 
   function onDown(e: PointerEvent) {
+    priceMenu = null;
     if (e.button !== 0 || geo.n === 0 || (e.target as Element).closest(".exports, .drawing-tools, .note-marker, .note-pop, .pane-tools, input")) return;
     wrap!.focus();
     const p = pixel(e);
@@ -2851,7 +2921,7 @@
         ctx.lineTo(c.x, c.y);
         ctx.stroke();
         ctx.restore();
-        ctx.fillText(num(inverse(1 - (e.y - PAD.t) / geo.priceH, geo.lo, geo.hi, geo.scale)), e.x + 4, e.y - 3);
+        ctx.fillText(num(geo.price(e.y)), e.x + 4, e.y - 3);
       } else if (d.kind === "fibext") {
         ctx.save();
         ctx.setLineDash([2, 3]);
@@ -2965,6 +3035,8 @@
   }
 
   function onMove(e: MouseEvent) {
+    const at = pixel(e);
+    plusY = tool === "cursor" && axisY == null && !priceMenu && onAxis(at) ? at.y : null;
     if (axisY != null) {
       manual = stretchRange(geo.lo, geo.hi, geo.scale, Math.exp((e.clientY - axisY) * 0.006));
       axisY = e.clientY;
@@ -2993,7 +3065,7 @@
     if (dragX != null) {
       if (view.start + (dragX - e.clientX) / geo.step < 0) onolder?.();
       view = pan(view, geo.n, (dragX - e.clientX) / geo.step);
-      if (manual) manual = shiftRange(geo.lo, geo.hi, geo.scale, (e.clientY - dragY) / geo.priceH);
+      if (manual) manual = shiftRange(geo.lo, geo.hi, geo.scale, (prefs.invert_scale ? dragY - e.clientY : e.clientY - dragY) / geo.priceH);
       dragX = e.clientX;
       dragY = e.clientY;
       hover = null;
@@ -3022,6 +3094,7 @@
     else if (mod && !e.shiftKey && key === "d" && selectedDrawing) pasteDrawing(selectedDrawing);
     else if ((e.key === "Delete" || e.key === "Backspace") && selected != null) removeDrawing();
     else if (e.key === "Enter" && tool === "polyline" && preview) finishPolyline();
+    else if (e.key === "Escape" && priceMenu) priceMenu = null;
     else if (e.key === "Escape" && (tool !== "cursor" || selected != null)) { cancelDrawing(); selected = null; hover = null; }
     else if (e.key === "Escape" && maxPane) maxPane = null;
     else handled = false;
@@ -3111,7 +3184,13 @@
   onpointermove={onMove}
   onpointerup={onUp}
   onpointercancel={cancelDrawing}
-  onpointerleave={() => (hover = null)}
+  onpointerleave={() => { hover = null; plusY = null; }}
+  oncontextmenu={(e) => {
+    if ((e.target as Element).closest("input, textarea, select, .price-menu")) return;
+    e.preventDefault();
+    const p = pixel(e);
+    if (geo.n > 0 && (inPlot(p) || onAxis(p))) openPriceMenu(p);
+  }}
   ondblclick={(e) => {
     if ((e.target as Element).closest(".exports, .drawing-tools, .pane-tools, input")) return;
     if (tool === "polyline" && preview) { finishPolyline(); return; }
@@ -3263,6 +3342,17 @@
       <ColorPicker label="Note color" value={noteEdit.color} presets={MAIN_PRESETS} onchange={(hex) => { if (noteEdit) noteEdit.color = hex; }} onreset={() => { if (noteEdit) noteEdit.color = ""; notePicking = false; }} onclose={() => (notePicking = false)} />
     {/if}
   {/if}
+  {#if plusY != null && geo.n > 0}
+    <span class="axis-price" style:left="{width - PAD.r + 2}px" style:top="{plusY - 9}px" style:width="{PAD.r - 4}px">{priceText(geo.price(plusY))}</span>
+    <button class="axis-plus" aria-label="Price actions" title="Alert, level, paper order or copy at this price" style:left="{width - PAD.r + 2}px" style:top="{plusY - 9}px" onpointerdown={(e) => e.stopPropagation()} onclick={() => openPriceMenu({ x: width - PAD.r, y: plusY! })}>+</button>
+  {/if}
+  {#if priceMenu}
+    <div class="price-menu" role="menu" tabindex="-1" aria-label="Price actions" style:left="{Math.max(4, Math.min(priceMenu.x, width - 212))}px" style:top="{Math.max(4, Math.min(priceMenu.y, height - 8 - menuItems.length * 24))}px" onpointerdown={(e) => e.stopPropagation()} onpointermove={(e) => e.stopPropagation()}>
+      {#each menuItems as item (item.label)}
+        <button role="menuitem" disabled={item.action.id === "level" && drawingBusy} onclick={() => runPriceAction(item.action)}>{item.label}</button>
+      {/each}
+    </div>
+  {/if}
   {#if editing}
     <input class="drawing-input" aria-label="Drawing text" maxlength="200" style:left={`${editing.x}px`} style:top={`${editing.y}px`} bind:value={inputText} onkeydown={textKey} use:focusInput />
   {/if}
@@ -3352,7 +3442,7 @@
       style:right={tip.left ? `${width - tip.x + 14}px` : "auto"}
     >
       <div class="when">
-        {fullTime(tip.c.t, displayOffset(tip.c.t, timeZone, clock, chart.interval), chart.interval)}{#if timeZone === "local" && isIntraday(chart.interval)} {zoneLabel(tip.c.t, timeZone, clock, chart.interval)}{/if}{#if tip.ext}<span class="ext">ext</span>{/if}
+        {fullTime(tip.c.t, displayOffset(tip.c.t, zone, clock, chart.interval), chart.interval)}{#if zone !== "exchange" && isIntraday(chart.interval)} {zoneLabel(tip.c.t, zone, clock, chart.interval)}{/if}{#if tip.ext}<span class="ext">ext</span>{/if}
       </div>
       <dl>
         {#if mode === "kagi" || mode === "linebreak"}
@@ -3509,6 +3599,23 @@
   .compare-box button { font-size: 11px; padding: 2px 6px; }
   .compare-box .muted { font-size: 11px; color: var(--muted); }
   .goto { position: absolute; top: 34px; right: 8px; z-index: 2; cursor: default; }
+  .price-menu {
+    position: absolute;
+    z-index: 3;
+    display: flex;
+    flex-direction: column;
+    width: 208px;
+    padding: 3px;
+    border: 1px solid var(--faint);
+    border-radius: 6px;
+    background: var(--bg);
+    box-shadow: var(--shadow);
+    cursor: default;
+  }
+  .price-menu button { height: 24px; padding: 0 8px; border: 0; border-radius: 4px; background: none; color: var(--text); font-size: 12px; text-align: left; cursor: pointer; }
+  .price-menu button:hover:not(:disabled), .price-menu button:focus-visible { background: var(--surface); }
+  .axis-price { position: absolute; z-index: 2; box-sizing: border-box; height: 18px; padding-left: 20px; border-radius: 3px; background: var(--text); color: var(--bg); font-size: 11px; line-height: 18px; white-space: nowrap; overflow: hidden; pointer-events: none; }
+  .axis-plus { position: absolute; z-index: 2; width: 18px; height: 18px; padding: 0; border: 0; border-radius: 3px; background: var(--accent); color: #fff; font-size: 13px; line-height: 18px; cursor: pointer; }
   .countdown {
     position: absolute;
     right: 4px;

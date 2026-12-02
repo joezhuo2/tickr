@@ -91,6 +91,8 @@
   import { storeView, storedView, type SymbolView } from "./lib/symbolMemory";
   import ReplayBar from "./ReplayBar.svelte";
   import * as Replay from "./lib/replay";
+  import { fundamentalPoints } from "./lib/fundamentals";
+  import type { PriceAction } from "./lib/priceMenu";
   import PracticeView from "./Practice.svelte";
   import * as Practice from "./lib/practice";
   import * as Quiz from "./lib/quiz";
@@ -275,6 +277,19 @@
   let paperWrite = Promise.resolve();
   let paperError = $state<string | null>(null);
   let paperNotice = $state<string | null>(null);
+  let paperPrefill = $state<{ side: Paper.Side; kind: Paper.OrderKind; price: number } | null>(null);
+  $effect(() => {
+    if (view !== "paper") paperPrefill = null;
+  });
+
+  function chartPriceAction(a: PriceAction, price: number) {
+    if (a.id === "alert") {
+      invoke<PriceAlert[]>("add_alert", { symbol, kind: "price", direction: a.direction, level: price, recurring: false, cooldownMins: 15, regularOnly: false }).then((next) => (alerts = next), console.warn);
+    } else if (a.id === "order") {
+      view = "paper";
+      paperPrefill = { side: a.side, kind: a.kind, price };
+    }
+  }
   let paperBook = $state.raw<Paper.Book | null>(null);
   let paperAlpaca = $state(false);
   let navigating = false;
@@ -1371,6 +1386,7 @@
       ? displayOffset(techAnalysis.as_of, chartTimeZone, { timezone: mainChart.meta.timezone, gmtoffset: mainChart.meta.gmtoffset }, techAnalysis.interval)
       : (mainChart?.meta.gmtoffset ?? 0),
   );
+  const chartFundamentals = $derived(practice ? [] : Replay.known(fundamentalPoints(earnings), (p) => p.t, replayCutoff));
   const chartEarnings = $derived(dots.earnings && !practice ? (replay ? Replay.known(earnings?.history ?? [], (e) => e.reported, replayCutoff) : earnings?.history) : []);
   const chartRatings = $derived(dots.analysts && !practice ? (replay ? Replay.known(ratingChanges, (r) => r.date, replayCutoff) : ratingChanges) : []);
   const chartNews = $derived(dots.news && !practice ? (replay ? Replay.known(news ?? [], (a) => a.published, replayCutoff) : news) : []);
@@ -2231,7 +2247,7 @@
         setMode(nextMode(mode));
         break;
       case "chart_scale":
-        setScale(scale === "linear" ? "log" : scale === "log" ? "percent" : "linear");
+        setScale(scale === "linear" ? "log" : scale === "log" ? "percent" : scale === "percent" ? "indexed" : "linear");
         break;
       case "chart_interval":
         changeInterval(nextInterval(range, interval, recentIntervals));
@@ -2539,6 +2555,7 @@
                 <option value="linear">Lin</option>
                 <option value="log">Log</option>
                 <option value="percent">%</option>
+                <option value="indexed" title="Indexed to 100 at the first visible candle">100</option>
               </select>
             </div>
           </div>
@@ -2772,6 +2789,8 @@
                     {chartPatterns}
                     orderLines={paperLines}
                     onmoveorder={paperMove}
+                    fundamentals={chartFundamentals}
+                    onpriceaction={replay ? undefined : chartPriceAction}
                     onolder={() => void loadOlder()}
                     loadTo={replay ? undefined : gotoOlder}
                     loadingOlder={olderBusy}
@@ -2879,6 +2898,7 @@
                   notice={paperNotice}
                   when={paperWhen}
                   onorder={paperOrder}
+                  prefill={paperPrefill}
                   oncancel={paperCancel}
                   oncosts={paperCosts}
                   onreset={paperReset}
