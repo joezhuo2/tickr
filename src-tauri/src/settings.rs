@@ -166,6 +166,8 @@ pub struct WatchlistColumns {
     pub rsi: bool,
     pub earnings: bool,
     pub iv_rank: bool,
+    pub range_52w: bool,
+    pub extended: bool,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
@@ -1200,11 +1202,11 @@ mod tests {
         assert_eq!(partial.watchlist_columns, WatchlistColumns { rsi: true, ..WatchlistColumns::default() });
         assert_eq!(
             serde_json::to_value(WatchlistColumns { score: true, iv_rank: true, ..WatchlistColumns::default() }).unwrap(),
-            serde_json::json!({"score": true, "rsi": false, "earnings": false, "iv_rank": true})
+            serde_json::json!({"score": true, "rsi": false, "earnings": false, "iv_rank": true, "range_52w": false, "extended": false})
         );
         let dir = tempfile::tempdir().unwrap();
         let p = dir.path().join("settings.json");
-        let s = Settings { watchlist_view: WatchlistView::Table, watchlist_columns: WatchlistColumns { score: true, rsi: true, earnings: true, iv_rank: true }, ..Settings::default() };
+        let s = Settings { watchlist_view: WatchlistView::Table, watchlist_columns: WatchlistColumns { score: true, rsi: true, earnings: true, iv_rank: true, range_52w: true, extended: true }, ..Settings::default() };
         s.save(&p).unwrap();
         assert_eq!(Settings::load(&p), s);
     }

@@ -27,6 +27,8 @@ export interface WatchlistColumns {
   rsi: boolean;
   earnings: boolean;
   iv_rank: boolean;
+  range_52w: boolean;
+  extended: boolean;
 }
 export interface WatchlistSort {
   key: WatchlistSortKey;
