@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
-import { toHhmm, toMinutes } from "./quiet";
+import { nextOffsetChange, toHhmm, toMinutes } from "./quiet";
+import { offsetAt } from "./session";
 
 describe("quiet hours times", () => {
   it("converts between HH:MM and minutes", () => {
@@ -15,5 +16,19 @@ describe("quiet hours times", () => {
     for (const bad of ["", "24:00", "12:60", "9", "ab:cd"]) expect(toMinutes(bad)).toBeNull();
     expect(toHhmm(5000)).toBe("23:59");
     expect(toHhmm(-5)).toBe("00:00");
+  });
+});
+
+describe("nextOffsetChange", () => {
+  const ny = (t: number) => offsetAt(t, "America/New_York", 0) / 60;
+  const utc = (iso: string) => Date.parse(iso) / 1000;
+
+  it("finds the next daylight saving change in both directions", () => {
+    expect(nextOffsetChange(utc("2026-01-10T00:00:00Z"), ny)).toEqual([utc("2026-03-08T07:00:00Z"), -240]);
+    expect(nextOffsetChange(utc("2026-03-08T07:00:00Z"), ny)).toEqual([utc("2026-11-01T06:00:00Z"), -300]);
+  });
+
+  it("returns null for a zone without changes", () => {
+    expect(nextOffsetChange(utc("2026-01-10T00:00:00Z"), () => 0)).toBeNull();
   });
 });

@@ -117,7 +117,7 @@ pub async fn poll(app: &AppHandle, shared: &Shared) {
         for a in s.alerts.iter().filter(|a| a.enabled && a.kind.is_event() && !alerts::dormant(a, now)) {
             wanted.entry(a.symbol.clone()).or_default().push(a.kind);
         }
-        (wanted, s.quiet.utc_offset_mins)
+        (wanted, s.quiet.offset_at(now))
     };
     let today = crate::notify::local_day(now, offset);
     let mut gathered = Vec::new();
