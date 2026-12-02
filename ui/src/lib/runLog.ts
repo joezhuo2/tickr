@@ -49,6 +49,7 @@ export function rulesParams(r: Rules): RunParams {
     commission: r.costs?.commission ?? 0,
     commission_bps: r.costs?.commission_bps ?? 0,
     slippage_bps: r.costs?.slippage_bps ?? 0,
+    ...(r.contract ? { stop_ticks: r.stop_ticks ?? "none", target_ticks: r.target_ticks ?? "none", tick_size: r.contract.tick, point_value: r.contract.point } : {}),
   };
 }
 
@@ -67,7 +68,7 @@ export function paramsRules(p: RunParams): Rules {
     stop_pct: pct("stop_pct"),
     target_pct: pct("target_pct"),
     capital: Number(p.capital) || 0,
-    sizing: { mode: mode === "cash" || mode === "qty" ? mode : "percent", value: Number(p.size) || 0 },
+    ...(mode === "contracts" || mode === "risk" ? {} : { sizing: { mode: mode === "cash" || mode === "qty" ? mode : "percent", value: Number(p.size) || 0 } }),
     costs: { commission: Number(p.commission) || 0, commission_bps: Number(p.commission_bps) || 0, slippage_bps: Number(p.slippage_bps) || 0 },
   };
 }

@@ -40,7 +40,10 @@ function cleanRules(v: unknown): Rules | null {
   const c = record(o.costs);
   if (o.costs) rules.costs = { commission: fin(c.commission) ?? 0, commission_bps: fin(c.commission_bps) ?? 0, slippage_bps: fin(c.slippage_bps) ?? 0 } satisfies Costs;
   const s = record(o.sizing);
-  if (["percent", "cash", "qty"].includes(s.mode as string) && fin(s.value) != null) rules.sizing = { mode: s.mode, value: s.value } as PositionSizing;
+  if (["percent", "cash", "qty", "contracts", "risk"].includes(s.mode as string) && fin(s.value) != null) rules.sizing = { mode: s.mode, value: s.value } as PositionSizing;
+  const k = record(o.contract);
+  const [tick, point] = [fin(k.tick), fin(k.point)];
+  if (tick != null && point != null && tick > 0 && point > 0) Object.assign(rules, { contract: { tick, point }, stop_ticks: fin(o.stop_ticks), target_ticks: fin(o.target_ticks) });
   return rules;
 }
 
