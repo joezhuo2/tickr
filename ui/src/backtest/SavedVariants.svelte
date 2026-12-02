@@ -1,0 +1,36 @@
+<script lang="ts">
+  import { deleteStrategy, strategies } from "../lib/strategyLib.svelte";
+  import type { SavedStrategy } from "../lib/strategyLib";
+
+  let { onload }: { onload: (s: SavedStrategy) => void } = $props();
+  let picked = $state("");
+  const chosen = $derived(strategies.list.find((s) => s.id === Number(picked)));
+</script>
+
+{#if strategies.list.length}
+  <span class="variants">
+    <select aria-label="Saved variants" bind:value={picked} onchange={() => chosen && onload(chosen)}>
+      <option value="">Saved variants…</option>
+      {#each strategies.list as s (s.id)}<option value={String(s.id)}>{s.name}{s.symbol ? ` · ${s.symbol}` : ""}{s.mode === "pine" ? " · Pine" : ""}</option>{/each}
+    </select>
+    {#if chosen}<button type="button" title="Delete this saved variant" onclick={() => { deleteStrategy(chosen.id); picked = ""; }}>Delete</button>{/if}
+  </span>
+{/if}
+
+<style>
+  .variants {
+    display: flex;
+    align-items: center;
+    gap: 4px;
+  }
+  select,
+  button {
+    font: inherit;
+    color: var(--text);
+    background: var(--surface);
+    border: 1px solid var(--faint);
+    border-radius: 6px;
+    padding: 3px 7px;
+    cursor: pointer;
+  }
+</style>

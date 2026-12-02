@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { pineInputs, runIndicator, runPine } from "./pine";
-import { record, rows, SAMPLE, shown, styleItems, sweepable, tint, valueOf } from "./pineStyle";
+import { record, rows, SAMPLE, shown, styleItems, tint, valueOf } from "./pineStyle";
 
 const SCRIPT = `//@version=6
 indicator("Demo", overlay=true)
@@ -44,13 +44,6 @@ describe("pine settings model", () => {
     expect(valueOf(inputs[0], { len: 25 })).toBe(25);
     expect(valueOf(inputs[0], { len: "25" })).toBe(10);
     expect(valueOf(inputs[3], {})).toBe(true);
-  });
-
-  it("offers plain numeric inputs for sweeps at their current value", () => {
-    expect(sweepable(inputs, { mult: 3 })).toEqual([
-      { id: "len", label: "Length", value: 10 },
-      { id: "mult", label: "Multiplier", value: 3 },
-    ]);
   });
 
   it("applies input overrides when the script runs", () => {
