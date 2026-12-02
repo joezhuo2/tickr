@@ -205,6 +205,11 @@ pub async fn get_older(shared: State<'_, Arc<Shared>>, symbol: String, interval:
 }
 
 #[tauri::command]
+pub async fn get_dividends(shared: State<'_, Arc<Shared>>, symbol: String) -> Result<Vec<quote::Dividend>, String> {
+    quote::fetch_chart(&shared.http, &symbol, "max", "1mo", false).await.map(|c| c.dividends)
+}
+
+#[tauri::command]
 pub async fn get_bars(shared: State<'_, Arc<Shared>>, symbol: String, interval: String, start: i64, end: i64, extended: bool) -> Result<Vec<Candle>, String> {
     let symbol = symbol.trim().to_uppercase();
     if end <= start { return Err("bad date range".into()); }

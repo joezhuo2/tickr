@@ -132,6 +132,7 @@ pub fn run() {
             commands::set_drawings,
             commands::send_notification,
             commands::get_older,
+            commands::get_dividends,
             commands::clear_bar_cache,
             commands::import_bars,
             commands::list_bar_imports,
