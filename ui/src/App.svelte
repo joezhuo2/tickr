@@ -116,6 +116,7 @@
   import * as Practice from "./lib/practice";
   import * as Quiz from "./lib/quiz";
   import PaperView from "./Paper.svelte";
+  import PortfolioView from "./Portfolio.svelte";
   import * as Paper from "./lib/paper";
   import { brokerAvailable } from "./lib/broker";
   import BacktestView from "./Backtest.svelte";
@@ -339,6 +340,7 @@
   let refreshStatus = $state<ReturnType<typeof refreshOutcome> | null>(null);
   let watchlistView: Watchlist | undefined = $state();
   let ownershipView: OwnershipView | undefined = $state();
+  let portfolioView: PortfolioView | undefined = $state();
   let eventsView: EventsView | undefined = $state();
   let chartView: ChartView | undefined = $state();
   let finishQuote: ((error?: string) => void) | undefined;
@@ -1913,6 +1915,7 @@
       case "options": panelDone = loadOptions(options?.expiry ?? undefined, true); break;
       case "ownership": panelDone = Promise.resolve(ownershipView?.refresh()); break;
       case "watchlist": panelDone = watchlistView?.refresh() ?? Promise.resolve(); break;
+      case "portfolio": panelDone = portfolioView?.refresh() ?? Promise.resolve(); break;
       default: panelDone = chartDone;
     }
     const panelError = (await Promise.all([panelDone, quoteDone, chartDone]))[0];
@@ -2012,7 +2015,7 @@
     else if (syncHover?.source === source) syncHover = null;
   }
 
-  const DOCKABLE = new Set(["technicals", "watchlist", "analysts", "earnings", "stats", "market", "events", "options", "ownership", "news"]);
+  const DOCKABLE = new Set(["technicals", "watchlist", "analysts", "earnings", "stats", "market", "events", "options", "ownership", "news", "portfolio"]);
   const DOCK_MIN = 280;
 
   function stored(key: string): string | null {
@@ -2062,6 +2065,7 @@
     events: toggleEvents,
     screener: () => (view === "watchlist" ? flip("watchlist") : void openPanel("screener")),
     watchlist: toggleWatchRail,
+    portfolio: () => flip("portfolio"),
     paper: () => flip("paper"),
     backtest: () => flip("backtest"),
     replay: toggleReplay,
@@ -2160,7 +2164,7 @@
   }
 
   const CHART_VIEWS: RefreshView[] = ["chart", "technicals", "paper", "backtest"];
-  const REPLAY_BLOCKED: Panel[] = ["news", "options", "ownership", "market", "events", "analysts", "earnings", "stats", "backtest"];
+  const REPLAY_BLOCKED: Panel[] = ["news", "options", "ownership", "market", "events", "analysts", "earnings", "stats", "backtest", "portfolio"];
 
   async function openPanel(panel: Panel): Promise<string | null> {
     if (practice) return "Exit practice first";
@@ -2639,6 +2643,7 @@
       case "stats":
       case "ownership":
       case "screener":
+      case "portfolio":
         if (e.repeat) break;
         if (view === action) view = "chart";
         else void openPanel(action);
@@ -2987,6 +2992,8 @@
               <OptionsView {symbol} {options} error={optionsError} onretry={() => loadOptions(options?.expiry ?? undefined)} onexpiry={loadOptions} bind:side={optionsSide} />
             {:else if view === "ownership"}
               <OwnershipView bind:this={ownershipView} {symbol} />
+            {:else if view === "portfolio"}
+              <PortfolioView bind:this={portfolioView} {refreshMode} onopen={openWatched} />
             {:else if view === "news"}
               <News {symbol} {groups} bind:scope={newsScope} articles={news} {feed}
                 emptyScope={feedSymbols.length === 0} error={newsScope === "symbol" ? newsError : feedError}

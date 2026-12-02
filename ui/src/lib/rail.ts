@@ -12,6 +12,7 @@ export type RailId =
   | "events"
   | "screener"
   | "watchlist"
+  | "portfolio"
   | "paper"
   | "backtest"
   | "replay"
@@ -40,6 +41,7 @@ export const RAIL_GROUPS: { label: string; items: RailItem[] }[] = [
       { id: "events", label: "Events", title: "Events", key: "events", icon: '<rect x="3" y="5" width="18" height="16" rx="2" /><path d="M3 10h18M8 3v4M16 3v4" />' },
       { id: "screener", label: "Screener", title: "Screener", key: "screener", icon: '<path d="M4 5h16l-6 7.5V19l-4 2v-8.5z" />' },
       { id: "watchlist", label: "Watchlist", title: "Watchlist", key: "toggle_watchlist", icon: '<path d="M12 3.5l2.6 5.3 5.9.9-4.3 4.1 1 5.8L12 16.9l-5.2 2.7 1-5.8-4.3-4.1 5.9-.9z" />' },
+      { id: "portfolio", label: "Portfolio", title: "Portfolio", key: "portfolio", icon: '<rect x="3" y="7" width="18" height="13" rx="2" /><path d="M9 7V5a1 1 0 0 1 1-1h4a1 1 0 0 1 1 1v2M3 13h18" />' },
     ],
   },
   {
