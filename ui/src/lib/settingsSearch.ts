@@ -38,6 +38,8 @@ export const SETTINGS: SettingEntry[] = [
   ...entry("display", "Display", ["Show tour", "Theme", "Main color", "Sub color", "Font", "Number font", "Text size", "Gain/loss colors", "Clock", "Date order", "Home currency", "Background refresh", "Reset all colors", ...TOKENS.map((t) => t.label)]),
   { label: "Show or hide tickr", section: "Hotkeys · General", tab: "hotkeys", group: "general" },
   { label: "Reset all keybinds", section: "Hotkeys · General", tab: "hotkeys", group: "general" },
+  { label: "Quick quote popup", section: "Hotkeys · General", tab: "hotkeys", group: "general" },
+  ...entry("display", "Display", ["Hover peek"]),
   ...groupActions().flatMap((g) => g.actions.map((a) => ({ label: a.label, section: `Hotkeys · ${g.label}`, tab: "hotkeys" as const, group: g.id }))),
   ...chart("sessions", ["Extended-hours candles", "Shade pre-market and after-hours", "Chart times", "Time zone name", "Session break lines", "Remember interval and type per symbol"]),
   ...chart("scale", ["Invert price scale", "High and low labels", "Adjusted prices", "Grid lines", "Watermark"]),

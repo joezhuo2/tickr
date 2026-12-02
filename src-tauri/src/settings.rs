@@ -762,6 +762,7 @@ pub struct Settings {
     pub chart_time_zone: ChartTimeZone,
     pub chart_layout: ChartLayout,
     pub hotkey: String,
+    pub quote_hotkey: String,
     pub geometry: Option<Geometry>,
     // Tray menu toggles.
     pub show_extended: bool,
@@ -848,6 +849,7 @@ impl Default for Settings {
             chart_time_zone: ChartTimeZone::Exchange,
             chart_layout: ChartLayout::default(),
             hotkey: DEFAULT_HOTKEY.into(),
+            quote_hotkey: String::new(),
             geometry: None,
             show_extended: true,
             show_percent: true,

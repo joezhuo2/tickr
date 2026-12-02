@@ -5,6 +5,7 @@
   import AnimatedNumber from "./AnimatedNumber.svelte";
   import PerfStrip from "./PerfStrip.svelte";
   import { homePrice } from "./lib/fxStore.svelte";
+  import ExternalLinks from "./ExternalLinks.svelte";
 
   // logo: undefined while loading, null when the symbol has none.
   // analyst: undefined while loading, null without coverage.
@@ -158,6 +159,7 @@
       <dt>52w range</dt><dd>{span(quote.low_52w, quote.high_52w, symbol)}</dd>
       {#if hasVolume(symbol)}<dt>Volume</dt><dd>{volume(quote.volume)}</dd>{/if}
     </dl>
+    <ExternalLinks {symbol} currency={quote.currency} />
   {:else}
     <div aria-busy="true" aria-label="Loading quote">
       <span class="sk" style="width: 120px; height: 28px"></span>

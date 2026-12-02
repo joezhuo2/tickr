@@ -10,6 +10,7 @@
   import AnimatedNumber from "./AnimatedNumber.svelte";
   import { keyTip } from "./lib/keybinds";
   import { homePrice } from "./lib/fxStore.svelte";
+  import { peek } from "./lib/peek.svelte";
 
   let {
     symbols,
@@ -321,7 +322,7 @@
             onclick={() => (editing ? toggle(symbol) : onopen(symbol))}
           >
             <span class="top">
-              <span class="sym">{symbol}</span>
+              <span class="sym" use:peek={symbol}>{symbol}</span>
               {#if q}<span class="dot {q.session}"></span>{/if}
               {#if q && sort.key === "volume"}<span class="vol">{volume(q.volume)}</span>{/if}
             </span>

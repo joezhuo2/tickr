@@ -572,7 +572,8 @@ pub fn set_chart_layout(shared: State<'_, Arc<Shared>>, layout: ChartLayout) -> 
 
 #[tauri::command]
 pub fn set_hotkey(app: AppHandle, shared: State<'_, Arc<Shared>>, hotkey: String) -> Result<String, String> {
-    let old = lock(&shared.settings).hotkey.clone();
+    let (old, quote) = { let s = lock(&shared.settings); (s.hotkey.clone(), s.quote_hotkey.clone()) };
+    crate::quickquote::check(&hotkey, &quote)?;
     crate::hotkey::swap(&app, &old, &hotkey)?;
     shared.update_settings(|s| s.hotkey = hotkey.clone());
     *lock(&shared.hotkey_error) = None;
@@ -600,8 +601,13 @@ pub fn import_settings(app: AppHandle, shared: State<'_, Arc<Shared>>, text: Str
     next.paper_alpaca = settings.paper_alpaca;
     let old_hotkey = settings.hotkey.clone();
     crate::hotkey::swap(&app, &old_hotkey, &next.hotkey)?;
+    let old_quote = settings.quote_hotkey.clone();
+    if crate::quickquote::swap(&app, &old_quote, &next.quote_hotkey).is_err() {
+        next.quote_hotkey = old_quote.clone();
+    }
     if let Err(e) = next.save(&shared.settings_path) {
         let _ = crate::hotkey::swap(&app, &next.hotkey, &old_hotkey);
+        let _ = crate::quickquote::swap(&app, &next.quote_hotkey, &old_quote);
         return Err(format!("Could not save imported settings: {e}"));
     }
     *settings = next;

@@ -28,6 +28,7 @@
     type SortDir,
   } from "./lib/screener";
   import type { SavedScreen, ScreenFundamentals, ScreenOp, ScreenRow, ScreenRule } from "./lib/types";
+  import { peek } from "./lib/peek.svelte";
 
   let {
     symbols,
@@ -446,7 +447,7 @@
           <tr>
             <th scope="row">
               <button class="star" class:on={starred.includes(r.symbol)} aria-pressed={starred.includes(r.symbol)} aria-label={`${starred.includes(r.symbol) ? "Unstar" : "Star"} ${r.symbol}`} title={starred.includes(r.symbol) ? "Remove from watchlist" : "Add to watchlist"} onclick={() => onstar(r.symbol)}>{starred.includes(r.symbol) ? "★" : "☆"}</button>
-              <button onclick={() => onopen(r.symbol)}>{r.symbol}</button>
+              <button onclick={() => onopen(r.symbol)} use:peek={r.symbol}>{r.symbol}</button>
             </th>
             {#each cols as c (c.key)}
               <td class:text={c.text} class={tone(c, r)}>{cell(c, r)}</td>

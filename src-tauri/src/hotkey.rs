@@ -6,8 +6,13 @@ use tauri_plugin_global_shortcut::{Builder, GlobalShortcutExt, Shortcut, Shortcu
 
 pub fn plugin() -> TauriPlugin<Wry> {
     Builder::new()
-        .with_handler(|app, _shortcut, event| {
-            if event.state() == ShortcutState::Pressed {
+        .with_handler(|app, shortcut, event| {
+            if event.state() != ShortcutState::Pressed {
+                return;
+            }
+            if crate::quickquote::matches(app, shortcut) {
+                crate::quickquote::toggle(app);
+            } else {
                 crate::window::toggle(app);
             }
         })

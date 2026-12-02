@@ -253,6 +253,10 @@ pub fn on_event(win: &Window, ev: &WindowEvent) {
         crate::ticker::on_event(win, ev);
         return;
     }
+    if win.label() == crate::quickquote::LABEL {
+        crate::quickquote::on_event(win, ev);
+        return;
+    }
     if win.label() != LABEL {
         crate::chartwin::on_event(win, ev);
         if matches!(ev, WindowEvent::Destroyed) {

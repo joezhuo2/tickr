@@ -218,6 +218,7 @@ fn validate(s: &mut Settings) -> Result<(), String> {
         return Err("The SEC contact email in the backup is not a valid address.".into());
     }
     crate::hotkey::parse(&s.hotkey)?;
+    crate::quickquote::check(&s.hotkey, &s.quote_hotkey)?;
     validate_indicators(&s.indicators, &s.indicator_presets)?;
     validate_drawings(&s.drawings)?;
     for preset in &s.indicator_presets {
