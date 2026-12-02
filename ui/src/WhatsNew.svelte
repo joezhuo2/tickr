@@ -1,9 +1,8 @@
 <script lang="ts">
   import { getVersion } from "@tauri-apps/api/app";
-  import { invoke } from "@tauri-apps/api/core";
   import { onMount } from "svelte";
-  import { RELEASES_URL, highlights, releaseSection, shouldShow, type Highlight } from "./lib/changelog";
-  import { whatsNew } from "./lib/whatsNew.svelte";
+  import { highlights, releaseSection, shouldShow, type Highlight } from "./lib/changelog";
+  import { changelog, whatsNew } from "./lib/whatsNew.svelte";
 
   const KEY = "tickr.seenVersion";
   let version = $state("");
@@ -66,8 +65,8 @@
         <p>No highlights for this version.</p>
       {/if}
       {#if version}
-        <button class="link" title="Open the release notes in your browser" aria-label="Open the full release notes" onclick={() => invoke("open_news", { url: `${RELEASES_URL}v${version}` }).catch(console.warn)}>
-          {notes.more ? `Full release notes (${notes.more} more)` : "Full release notes"}
+        <button class="link" title="Open the changelog at this version" aria-label="Open the full changelog" onclick={() => { changelog.version = version; changelog.open = true; whatsNew.open = false; }}>
+          {notes.more ? `Full changelog (${notes.more} more)` : "Full changelog"}
         </button>
       {/if}
     {:else}

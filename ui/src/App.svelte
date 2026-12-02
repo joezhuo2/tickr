@@ -30,7 +30,8 @@
   import CommandSearch from "./CommandSearch.svelte";
   import ShortcutSheet from "./ShortcutSheet.svelte";
   import WhatsNew from "./WhatsNew.svelte";
-  import { whatsNew } from "./lib/whatsNew.svelte";
+  import { changelog, whatsNew } from "./lib/whatsNew.svelte";
+  import Changelog from "./Changelog.svelte";
   import Tour from "./Tour.svelte";
   import UndoFuse, { type UndoEntry } from "./UndoFuse.svelte";
   import type { Command, Panel } from "./lib/command";
@@ -1454,7 +1455,14 @@
   const chartRatings = $derived(dots.analysts && !practice ? (replay ? Replay.known(ratingChanges, (r) => r.date, replayCutoff) : ratingChanges) : []);
   const chartNews = $derived(dots.news && !practice ? (replay ? Replay.known(news ?? [], (a) => a.published, replayCutoff) : news) : []);
   const backtestKey = $derived(backtestRun && (backtestRun.from || backtestRun.to) ? `${symbol}|${interval}|${chartExtended}|${backtestRun.from}|${backtestRun.to}` : null);
-  const backtestCandles = $derived(backtestKey ? (backtestBars?.key === backtestKey ? backtestBars.candles : []) : (mainChart?.candles ?? []));
+  let backtestHeld: { run: BacktestRun | null; sig: string; candles: readonly Candle[] } | null = null;
+  const backtestCandles = $derived.by((): readonly Candle[] => {
+    if (backtestKey) return backtestBars?.key === backtestKey ? backtestBars.candles : [];
+    const c = mainChart?.candles ?? [];
+    const sig = `${symbol}|${interval}|${c.length}|${c[0]?.t}|${c[0]?.c}|${c[c.length - 1]?.t}`;
+    if (backtestHeld?.run !== backtestRun || backtestHeld.sig !== sig) backtestHeld = { run: backtestRun, sig, candles: c };
+    return backtestHeld.candles;
+  });
   const pineContext = $derived(mainChart ? { symbol: mainChart.meta.symbol, interval: mainChart.interval, timezone: mainChart.meta.timezone } : undefined);
   const backtestOut = $derived.by((): { report: Backtest.Report | null; error: string | null } => {
     const run = backtestRun;
@@ -2285,6 +2293,7 @@
           return eventsView?.exportIcs() ?? "Open Events first";
         }
         else if (c.action === "whats_new") whatsNew.open = true;
+        else if (c.action === "changelog") openChangelog();
         else if (c.action === "save_image") {
           const shown = await showChart();
           if (!shown?.saveImage()) return "Load a chart first";
@@ -2440,8 +2449,13 @@
     if (persist) invoke("set_chart_mode", { mode: m }).catch(console.warn);
   }
 
+  function openChangelog(version = "") {
+    changelog.version = version;
+    changelog.open = true;
+  }
+
   async function onKey(e: KeyboardEvent) {
-    if (!ready || settingsOpen || tourOpen || shortcutsOpen || pineEditor.open || indicatorsPanel.open) return;
+    if (!ready || settingsOpen || tourOpen || shortcutsOpen || pineEditor.open || indicatorsPanel.open || changelog.open) return;
     const typing = e.target instanceof Element && !!e.target.closest("input, textarea, select, [contenteditable]");
     // The chart marks Esc handled when it only clears its crosshair, so zen checks before defaultPrevented.
     if (zen && e.key === "Escape" && !searchOpen && !alertsOpen && !backtestOpen && !typing && !e.ctrlKey && !e.altKey && !e.metaKey) {
@@ -3256,6 +3270,8 @@
       {delayText}
       settingsOn={settingsOpen}
       onsettings={() => (settingsOpen = !settingsOpen)}
+      changelogOn={changelog.open}
+      onchangelog={() => (changelog.open ? (changelog.open = false) : openChangelog())}
       alertsOn={alertsOpen}
       alertsTitle={keyTip("Alerts", keybinds.alerts)}
       onalerts={replay || practice ? undefined : () => (alertsOpen = !alertsOpen)}
@@ -3266,6 +3282,9 @@
     {#if shortcutsOpen}<ShortcutSheet {keybinds} onclose={() => (shortcutsOpen = false)} />{/if}
     {#if settingsOpen}
       <Settings bind:custom bind:theme bind:textSize bind:palette bind:refreshMode extended={chartExtended} shade={shadeSessions} timeZone={chartTimeZone} onextended={saveChartExtended} onshade={saveShadeSessions} ontimezone={saveChartTimeZone} bind:hotkey bind:error={hotkeyError} {defaultHotkey} bind:keybinds bind:dots jump={settingsJump} ontour={() => { settingsOpen = false; settingsJump = null; tourOpen = true; }} onclose={() => { settingsOpen = false; settingsJump = null; }} />
+    {/if}
+    {#if changelog.open}
+      <Changelog version={changelog.version} onclose={() => (changelog.open = false)} />
     {/if}
     {#if alertsOpen}
       <AlertsOverlay {symbol} {quote} {alerts} {groups} closeTitle={keyTip("Close alerts", keybinds.alerts)} onclose={() => (alertsOpen = false)} blocked={csv ? `Price alerts need live data; ${symbol} is an imported CSV.` : pair ? `Price alerts need one real symbol; ${symbol} is a spread or ratio.` : null} onchange={(next) => (alerts = next)} onopen={(s) => { alertsOpen = false; openWatched(s); }} interval={chart?.interval ?? ""} drawings={drawings[symbol.toUpperCase()] ?? []} onnote={(id) => { alertsOpen = false; view = "chart"; void tick().then(() => chartView?.showNote(id)); }} />

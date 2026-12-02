@@ -9,7 +9,7 @@ import { check } from "./strategy";
 import { RANGES, intervalLabel, parseInterval, type AlertKind, type ChartMode, type ChartScale, type Overlays } from "./types";
 
 export type Panel = "news" | "options" | "ownership" | "earnings" | "analysts" | "stats" | "market" | "events" | "watchlist" | "technicals" | "paper" | "backtest" | "dashboard" | "screener" | "alerts" | "portfolio";
-export type AppAction = "second_chart" | "layouts" | "new_window" | "refresh" | "toggle_overview" | "analyze" | "practice" | "tour" | "zen" | "save_image" | "indicators" | "export_ics" | "shortcuts" | "why_moving" | "whats_new";
+export type AppAction = "second_chart" | "layouts" | "new_window" | "refresh" | "toggle_overview" | "analyze" | "practice" | "tour" | "zen" | "save_image" | "indicators" | "export_ics" | "shortcuts" | "why_moving" | "whats_new" | "changelog";
 export type Toggle = { type: "overlay"; key: keyof Overlays } | { type: "study"; id: StudyId };
 
 export type Command =
@@ -110,7 +110,7 @@ const ACTIONS: Record<string, { action: AppAction; title: string; detail: string
   "why moving": { action: "why_moving", title: "Why is it moving?", detail: "AI summary of today's move from the latest headlines" },
   "what's new": { action: "whats_new", title: "What's new", detail: "Shows the highlights of this version" },
   "whats new": { action: "whats_new", title: "What's new", detail: "Shows the highlights of this version" },
-  changelog: { action: "whats_new", title: "What's new", detail: "Shows the highlights of this version" },
+  changelog: { action: "changelog", title: "Changelog", detail: "Opens the full changelog" },
 };
 
 const SITES: Record<string, { site: LinkSite; label: string }> = {

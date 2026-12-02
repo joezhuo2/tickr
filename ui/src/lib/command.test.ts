@@ -291,7 +291,7 @@ describe("links and what's new", () => {
     expect(first("sec btc-usd").command).toBeNull();
     expect(first("yahoo", { symbol: "", groups: [] }).command).toBeNull();
     expect(cmd("what's new")).toEqual({ kind: "action", action: "whats_new" });
-    expect(cmd("changelog")).toEqual({ kind: "action", action: "whats_new" });
+    expect(cmd("changelog")).toEqual({ kind: "action", action: "changelog" });
   });
 });
 

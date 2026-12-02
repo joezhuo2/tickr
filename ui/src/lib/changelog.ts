@@ -3,7 +3,60 @@ export interface Highlight {
   text: string;
 }
 
-export const RELEASES_URL = "https://github.com/joezhuo2/tickr/releases/tag/";
+export interface Release {
+  version: string;
+  date: string;
+  groups: { heading: string; items: string[] }[];
+}
+
+export interface Part {
+  kind: "text" | "bold" | "code";
+  text: string;
+}
+
+export function parseChangelog(text: string): Release[] {
+  const out: Release[] = [];
+  let groups: Release["groups"] | null = null;
+  let open = false;
+  for (const line of text.split(/\r?\n/)) {
+    const head = /^## \[(\d[^\]]*)\](?: - (\S+))?/.exec(line);
+    if (head) {
+      groups = [];
+      out.push({ version: head[1], date: head[2] ?? "", groups });
+    } else if (line.startsWith("## ")) groups = null;
+    else if (!groups || /^\[[^\]]+\]: /.test(line)) continue;
+    else if (line.startsWith("### ")) groups.push({ heading: line.slice(4).trim(), items: [] });
+    else if (line.trim()) {
+      const last = groups[groups.length - 1] ?? groups[groups.push({ heading: "", items: [] }) - 1];
+      if (open && !line.startsWith("- ") && last.items.length) last.items[last.items.length - 1] += ` ${line.trim()}`;
+      else last.items.push(line.replace(/^- /, "").trim());
+      open = true;
+      continue;
+    }
+    open = false;
+  }
+  return out;
+}
+
+export function inline(text: string): Part[] {
+  const flat = text.replace(/\[([^\]]+)\]\([^)]*\)/g, "$1");
+  return flat.split(/(\*\*.+?\*\*|`[^`]+`)/).flatMap((m): Part[] => {
+    if (!m) return [];
+    if (m.startsWith("**")) return [{ kind: "bold", text: m.slice(2, -2).replace(/`/g, "") }];
+    if (m.startsWith("`")) return [{ kind: "code", text: m.slice(1, -1) }];
+    return [{ kind: "text", text: m }];
+  });
+}
+
+export function searchReleases(releases: Release[], query: string): Release[] {
+  const q = query.trim().toLowerCase();
+  if (!q) return releases;
+  return releases.flatMap((r) => {
+    if (/^v?\d/.test(q) && r.version.startsWith(q.replace(/^v/, ""))) return [r];
+    const groups = r.groups.map((g) => ({ ...g, items: g.items.filter((i) => plain(i).toLowerCase().includes(q)) })).filter((g) => g.items.length);
+    return groups.length ? [{ ...r, groups }] : [];
+  });
+}
 
 export function releaseSection(changelog: string, version: string): string | null {
   const lines = changelog.split(/\r?\n/);
