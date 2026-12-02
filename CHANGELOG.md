@@ -6,6 +6,8 @@ All notable changes to tickr are listed here. The format follows
 
 ## [Unreleased]
 
+## [0.12.2] - 2026-12-01
+
 ### Added
 - **Indicators overlay:** search every study, Analyze layer and Pine script
   by name or category (Trend, Momentum, Volume, Volatility, Levels,
@@ -78,10 +80,10 @@ All notable changes to tickr are listed here. The format follows
   and every script that is on draws at the same time, with its own inputs,
   style, pane or overlay and legend entry. Your v0.12.1 script and its
   settings move into the list automatically.
-- **Pine editor overlay:** **Pine scripts…** opens a full editor with the
-  saved list on the left (new, rename, duplicate, delete, on/off) and the
-  code, errors and Settings on the right. The Strategy panel can load a
-  strategy from the list and save it back.
+- **Pine editor overlay:** the Scripts category of the Indicators overlay
+  opens a full Pine editor with the saved list on the left (new, rename,
+  duplicate, delete, on/off) and the code, errors and Settings on the right.
+  The Strategy panel can load a strategy from the list and save it back.
 - **Pine alerts:** arm any `alertcondition` (or the script's `alert()`
   calls) for the current chart. It fires like a chart alert when the
   condition turns true on the latest bar, while tickr is running.
