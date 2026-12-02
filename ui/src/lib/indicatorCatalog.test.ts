@@ -34,7 +34,7 @@ describe("indicator catalog", () => {
     expect(trend[0].id).toBe("study:kama");
     expect(trend.every((x) => x.category === "Trend")).toBe(true);
     expect(filterIndicators(items, "", "Favorites", ["study:kama", "pine:3"]).map((x) => x.id)).toEqual(["study:kama", "pine:3"]);
-    expect(filterIndicators(items, "momentum rsi", "All", []).map((x) => x.id)).toEqual(["study:stochrsi", "study:rsi_study"]);
+    expect(filterIndicators(items, "momentum rsi", "All", []).map((x) => x.id)).toEqual(["study:stochrsi", "study:rsi_study", "study:divergence"]);
   });
 
   it("flips ids and cleans saved lists", () => {

@@ -54,6 +54,12 @@ export const STUDIES = [
   { id: "revenue", label: "Revenue (fundamentals)", category: "Fundamentals" },
   { id: "eps", label: "EPS (fundamentals)", category: "Fundamentals" },
   { id: "pe", label: "P/E ratio (fundamentals)", category: "Fundamentals" },
+  { id: "auto_sr", label: "Auto support and resistance", category: "Levels" },
+  { id: "auto_trend", label: "Auto trendlines", category: "Trend" },
+  { id: "divergence", label: "RSI and MACD divergence", category: "Momentum" },
+  { id: "em_cone", label: "Expected move cone", category: "Volatility" },
+  { id: "insiders", label: "Insider trades", category: "Fundamentals" },
+  { id: "auto_avwap", label: "Auto anchored VWAP", category: "Volume" },
 ] as const;
 
 export type StudyId = (typeof STUDIES)[number]["id"];

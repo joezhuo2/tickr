@@ -51,6 +51,10 @@
   import { saveBlob } from "./lib/download";
   import { fundamentalSeries, type Fundamental } from "./lib/fundamentals";
   import { priceActions, roundPrice, type PriceAction } from "./lib/priceMenu";
+  import { autoTrendlines, divergences, swingLevels } from "./lib/autoLevels";
+  import { autoVwaps, expectedMove, insiderMarks, loadChains, loadInsiders, type InsiderMark } from "./lib/chartContext";
+  import { macd as macdSeries, rsiSeries, source as priceSource } from "./lib/studies";
+  import type { Insider, Options } from "./lib/types";
 
   let {
     chart,
@@ -79,6 +83,7 @@
     orderLines = [],
     onmoveorder,
     fundamentals = [],
+    earningsDates = [],
     onpriceaction,
     onolder,
     loadTo,
@@ -117,6 +122,7 @@
     orderLines?: { id: string; price: number; side: "buy" | "sell"; label: string }[];
     onmoveorder?: (id: string, price: number) => void;
     fundamentals?: Fundamental[];
+    earningsDates?: number[];
     onpriceaction?: (action: PriceAction, price: number) => void;
   } = $props();
 
@@ -244,6 +250,44 @@
   const fund = $derived(studies.revenue || studies.eps || studies.pe ? fundamentalSeries(candles, fundamentals) : null);
   const fundIn = (id: PaneId) => (fund && (id === "revenue" || id === "eps" || id === "pe") && studies[id] && fund[id].some((x) => x != null) ? fund[id] : null);
   const seasonStats = $derived(studies.seasonality && seasonData && chart && seasonData.symbol === chart.meta.symbol ? seasonality(seasonData.candles, chart.meta.gmtoffset ?? 0) : null);
+  let chainData = $state.raw<{ symbol: string; chains: Options[] } | null>(null);
+  let insiderData = $state.raw<{ symbol: string; list: Insider[] } | null>(null);
+  const autoPending = { chains: "", insiders: "" };
+  $effect(() => {
+    const sym = chart?.meta.symbol;
+    if (!sym || replay) return;
+    const want = { chains: studies.em_cone && chainData?.symbol !== sym, insiders: studies.insiders && insiderData?.symbol !== sym };
+    untrack(() => {
+      if (want.chains && autoPending.chains !== sym) {
+        autoPending.chains = sym;
+        loadChains(sym).catch((): Options[] => []).then((chains) => { if (autoPending.chains === sym) chainData = { symbol: sym, chains }; });
+      }
+      if (want.insiders && autoPending.insiders !== sym) {
+        autoPending.insiders = sym;
+        loadInsiders(sym).catch((): Insider[] => []).then((list) => { if (autoPending.insiders === sym) insiderData = { symbol: sym, list }; });
+      }
+    });
+  });
+  const auto = $derived.by(() => {
+    const sym = chart?.meta.symbol;
+    const last = candles[candles.length - 1];
+    const rsiStudy = byKey.get("rsi_study" as PaneId);
+    const macdStudy = byKey.get("macd_study" as PaneId);
+    const rsiValues = rsiStudy?.r.value ?? (studies.divergence ? rsiSeries(candles, ss.rsi_study.length, priceSource(candles, ss.rsi_study.source)) : []);
+    const macdValues = macdStudy?.r.line ?? (studies.divergence ? macdSeries(candles, ss.macd_study.fast, ss.macd_study.slow, ss.macd_study.signal, priceSource(candles, ss.macd_study.source)).line : []);
+    const insiders = studies.insiders && !replay && insiderData?.symbol === sym ? insiderMarks(insiderData!.list, candles.map((c) => c.t)) : [];
+    const insidersAt = new Map<number, InsiderMark[]>();
+    for (const m of insiders) insidersAt.set(m.i, [...(insidersAt.get(m.i) ?? []), m]);
+    return {
+      levels: studies.auto_sr && candles.length ? swingLevels(candles) : [],
+      trends: studies.auto_trend ? autoTrendlines(candles) : [],
+      divs: studies.divergence ? [...divergences(candles, rsiValues).map((d) => ({ ...d, rsi: true })), ...divergences(candles, macdValues).map((d) => ({ ...d, rsi: false }))] : [],
+      cone: studies.em_cone && !replay && last && chainData?.symbol === sym ? expectedMove(chainData!.chains, last.t, last.c) : [],
+      insiders,
+      insidersAt,
+      vwaps: studies.auto_avwap ? autoVwaps(candles, earningsDates) : [],
+    };
+  });
   let gotoOpen = $state(false);
 
   function dateOffset() {
@@ -830,6 +874,7 @@
     legendHits = [];
     if (show && analysis) drawOverlays(ctx, g, v);
     drawStudies(ctx, g, v);
+    drawAuto(ctx, g, v);
     drawCompare(ctx, g, v);
 
     clipPlot(ctx);
@@ -1533,6 +1578,139 @@
     ctx.font = `11px ${v("--font")}`;
   }
 
+  function drawAuto(ctx: CanvasRenderingContext2D, g: Geo, v: (name: string) => string) {
+    const on = (["auto_sr", "auto_trend", "divergence", "em_cone", "insiders", "auto_avwap"] as const).filter((id) => studies[id]);
+    if (g.n === 0 || !on.length) return;
+    const at = hover != null && candles[hover] ? hover : g.i1;
+    const right = width - PAD.r;
+    const lastI = candles.length - 1;
+    ctx.save();
+    ctx.beginPath();
+    ctx.rect(PAD.l, PAD.t, g.plotW, g.priceH);
+    ctx.clip();
+    ctx.font = `10px ${v("--font")}`;
+    let lx = PAD.l + 4;
+    const legend = (text: string, col: string, key: string) => {
+      ctx.textAlign = "left";
+      ctx.textBaseline = "top";
+      const w = ctx.measureText(text).width;
+      if (lx + w > right && lx > PAD.l + 4) { lx = PAD.l + 4; legendY += 12; }
+      ctx.fillStyle = col;
+      ctx.fillText(text, lx, legendY);
+      legendHits.push({ key, x: lx, y: legendY, w });
+      lx += w + 10;
+    };
+    const label = (text: string, x: number, y: number, col: string, align: CanvasTextAlign = "right") => {
+      ctx.fillStyle = col;
+      ctx.textAlign = align;
+      ctx.textBaseline = "bottom";
+      ctx.fillText(text, x, y);
+    };
+    const names = { auto_sr: "Auto S/R", auto_trend: "Auto trendlines", divergence: "Divergence", em_cone: "Expected move", insiders: "Insiders", auto_avwap: "Auto AVWAP" };
+    for (const id of on) {
+      if (isHidden(id)) { legend(names[id], v("--muted"), id); continue; }
+      ctx.lineWidth = 1;
+      ctx.setLineDash([]);
+      if (id === "auto_sr") {
+        ctx.setLineDash([6, 4]);
+        for (const l of auto.levels) {
+          const col = v(l.resistance ? "--down" : "--up");
+          const y = Math.round(g.y(l.price)) + 0.5;
+          ctx.strokeStyle = col;
+          ctx.beginPath();
+          ctx.moveTo(PAD.l, y);
+          ctx.lineTo(right, y);
+          ctx.stroke();
+          label(`${l.resistance ? "R" : "S"} ${num(l.price)} ×${l.touches}`, right - 4, y - 2, col);
+        }
+        legend(names[id], v("--muted"), id);
+      } else if (id === "auto_trend") {
+        ctx.lineWidth = 1.3;
+        for (const t of auto.trends) {
+          const slope = (t.b.price - t.a.price) / (t.b.i - t.a.i);
+          ctx.strokeStyle = v(t.high ? "--down" : "--up");
+          ctx.beginPath();
+          ctx.moveTo(g.x(t.a.i), g.y(t.a.price));
+          ctx.lineTo(g.x(lastI), g.y(t.a.price + slope * (lastI - t.a.i)));
+          ctx.stroke();
+        }
+        legend(names[id], v("--muted"), id);
+      } else if (id === "divergence") {
+        ctx.lineWidth = 1.3;
+        for (const d of auto.divs) {
+          if (d.b < g.from || d.a > g.to) continue;
+          const col = v(d.bullish ? "--up" : "--down");
+          const py = (i: number) => g.y(d.bullish ? candles[i].l : candles[i].h) + (d.bullish ? 4 : -4);
+          ctx.strokeStyle = col;
+          ctx.beginPath();
+          ctx.moveTo(g.x(d.a), py(d.a));
+          ctx.lineTo(g.x(d.b), py(d.b));
+          ctx.stroke();
+          label(d.rsi ? "RSI" : "MACD", g.x(d.b), py(d.b) + (d.bullish ? 12 : -2), col, "center");
+        }
+        legend(names[id], v("--muted"), id);
+      } else if (id === "em_cone") {
+        const last = candles[lastI];
+        const x0 = g.x(lastI);
+        for (const sigma of ["two", "one"] as const) {
+          const steps = auto.cone.filter((s) => s[sigma] != null);
+          if (!steps.length) continue;
+          const pts = steps.map((s) => ({ x: g.x(timeToIndex(times, s.t)), d: s[sigma]! }));
+          ctx.fillStyle = v("--accent");
+          ctx.globalAlpha = sigma === "one" ? 0.14 : 0.07;
+          ctx.beginPath();
+          ctx.moveTo(x0, g.y(last.c));
+          for (const p of pts) ctx.lineTo(p.x, g.y(last.c + p.d));
+          for (const p of [...pts].reverse()) ctx.lineTo(p.x, g.y(last.c - p.d));
+          ctx.closePath();
+          ctx.fill();
+          ctx.globalAlpha = 1;
+          for (const p of pts) label(`±${num(p.d)}${sigma === "two" ? " 2σ" : ""}`, p.x, g.y(last.c + p.d) - 2, v("--accent"), "center");
+        }
+        const iv = auto.cone.some((s) => s.two != null);
+        legend(auto.cone.length ? `${names[id]}  ${iv ? "1σ / 2σ from IV" : "straddle"}` : names[id], v(auto.cone.length ? "--accent" : "--muted"), id);
+      } else if (id === "insiders") {
+        for (const m of auto.insiders) {
+          if (m.i < g.from || m.i > g.to) continue;
+          const c = candles[m.i];
+          ctx.fillStyle = v(m.buy ? "--up" : "--down");
+          ctx.globalAlpha = 0.75;
+          ctx.beginPath();
+          ctx.arc(g.x(m.i), m.buy ? g.y(c.l) + 6 + m.r : g.y(c.h) - 6 - m.r, m.r, 0, Math.PI * 2);
+          ctx.fill();
+          ctx.globalAlpha = 1;
+        }
+        legend(names[id], v("--muted"), id);
+      } else {
+        ctx.lineWidth = 1.2;
+        const parts: (number | null)[] = [];
+        auto.vwaps.forEach((a, k) => {
+          ctx.strokeStyle = v(k ? "--ma-2" : "--ma-1");
+          plot(ctx, g, a.values, g.y);
+          parts.push(a.values[at]);
+        });
+        legend(legendText(auto.vwaps.length ? `AVWAP ${auto.vwaps.map((a) => a.label).join(" / ")}` : names[id], parts), v(auto.vwaps.length ? "--ma-1" : "--muted"), id);
+      }
+    }
+    ctx.restore();
+    if (lx > PAD.l + 4) legendY += 12;
+    ctx.font = `11px ${v("--font")}`;
+  }
+
+  function paneDivergence(ctx: CanvasRenderingContext2D, g: Geo, v: (name: string) => string, key: string, values: Series, y: (val: number) => number) {
+    if (!studies.divergence || isHidden("divergence") || (key !== "rsi_study" && key !== "macd_study")) return;
+    ctx.lineWidth = 1.3;
+    for (const d of auto.divs) {
+      const [a, b] = [values[d.a], values[d.b]];
+      if (d.rsi !== (key === "rsi_study") || a == null || b == null || d.b < g.from || d.a > g.to) continue;
+      ctx.strokeStyle = v(d.bullish ? "--up" : "--down");
+      ctx.beginPath();
+      ctx.moveTo(g.x(d.a), y(a));
+      ctx.lineTo(g.x(d.b), y(b));
+      ctx.stroke();
+    }
+  }
+
   function pineValues(out: PineIndicator, at: number, st: PineStyles): (number | null)[] {
     return out.plots.filter((p, k) => p.linewidth > 0 && shown(st, `plot:${k}`)).map((p) => p.values[at]);
   }
@@ -1944,6 +2122,7 @@
         line(r.value, col);
         legend = inst.study === "ad" ? `${name}  ${volume(r.value[at] ?? 0)}` : legendText(name, [r.value[at]], inst.study === "cmf" || inst.study === "bbpct" || inst.study === "trix" || inst.study === "correl" ? 3 : inst.study === "roc" || inst.study === "atr" || inst.study === "bbw" || inst.study === "hv" ? 2 : 1);
       }
+      paneDivergence(ctx, g, v, inst.key, inst.study === "macd_study" ? r.line : r.value, y);
       for (const c of computed) {
         if (c.parent?.key !== inst.key) continue;
         line(c.r.value, v(tint(c.inst, 1)));
@@ -2014,7 +2193,7 @@
 
   $effect(() => {
     // Redraw when any of these change.
-    void [rr.reward, computed, pineOuts, onBalance, fund, pivotLevels, sessionKeys, redrawKey, list, preview, selected, tool, groupIds, marquee, groupMoved, erasing, hideDrawings, orderLines, orderDrag, candles, mode, width, height, hover, linkedIndex, geo, sessions, shadeSessions, zone, prefs.session_breaks, prefs.hilo_labels, analysis, show && { ...show }, earningsAt, ratingsAt, newsAt, dividendsAt, splitsAt, fillMarks, highlight];
+    void [rr.reward, computed, pineOuts, onBalance, fund, pivotLevels, sessionKeys, redrawKey, list, preview, selected, tool, groupIds, marquee, groupMoved, erasing, hideDrawings, orderLines, orderDrag, candles, mode, width, height, hover, linkedIndex, geo, sessions, shadeSessions, zone, prefs.session_breaks, prefs.hilo_labels, analysis, show && { ...show }, earningsAt, ratingsAt, newsAt, dividendsAt, splitsAt, fillMarks, highlight, auto];
     draw();
   });
 
@@ -3164,7 +3343,7 @@
     const left = x > width / 2;
     const pats = show?.patterns ? (patternsAt.get(hover) ?? []) : [];
     const chartPats = show?.chart_patterns ? chartPatterns.filter((p) => p.points[0].t <= c.t && c.t <= p.points[p.points.length - 1].t) : [];
-    return { c, x, left, ext: isExtendedSession(sessions[hover]), pats, chartPats, or: orMarks.filter((m) => m.i === hover), earn: earningsAt.get(hover), grades: ratingsAt.get(hover) ?? [], heads: newsAt.get(hover) ?? [], div: dividendsAt.get(hover), split: splitsAt.get(hover) };
+    return { c, x, left, ext: isExtendedSession(sessions[hover]), pats, chartPats, or: orMarks.filter((m) => m.i === hover), earn: earningsAt.get(hover), grades: ratingsAt.get(hover) ?? [], heads: newsAt.get(hover) ?? [], div: dividendsAt.get(hover), split: splitsAt.get(hover), ins: isHidden("insiders") ? [] : (auto.insidersAt.get(hover) ?? []) };
   });
 </script>
 
@@ -3488,6 +3667,9 @@
       {/each}
       {#if tip.div != null}<div class="div">● Dividend {price(tip.div, chart.meta.currency)}</div>{/if}
       {#if tip.split}<div class="split">● Split {tip.split}</div>{/if}
+      {#each tip.ins as m, k (k)}
+        <div class="pat {m.buy ? 'up' : 'down'}">● {m.name} {m.buy ? "bought" : "sold"}{#if m.shares != null} {num(m.shares, 0)} shares{/if}{#if m.value != null} · ${volume(m.value)}{/if}</div>
+      {/each}
       {#each tip.or as m (m.side)}
         <div class="pat {(m.kind === 'retest') === (m.side === 'up') ? 'up' : 'down'}">{m.kind === "failed" ? "✕ Failed breakout of" : "✓ Retest held at"} OR {m.side === "up" ? "high" : "low"}</div>
       {/each}

@@ -2940,6 +2940,7 @@
                     orderLines={paperLines}
                     onmoveorder={paperMove}
                     fundamentals={chartFundamentals}
+                    earningsDates={practice ? [] : Replay.known(earnings?.history ?? [], (e) => e.reported, replayCutoff).map((e) => e.reported)}
                     onpriceaction={replay ? undefined : chartPriceAction}
                     onolder={() => void loadOlder()}
                     loadTo={replay ? undefined : gotoOlder}
