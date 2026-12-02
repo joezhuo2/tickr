@@ -97,7 +97,7 @@
   import BacktestView from "./Backtest.svelte";
   import { clockFor } from "./lib/strategy";
   import * as Backtest from "./lib/backtest";
-  import { runPine } from "./lib/pine";
+  import { runPine, type PineInputs } from "./lib/pine";
   import { fullTime } from "./lib/format";
   import { chartPatternKinds, overlayVisibility, shouldAnalyze, toggleOverlay } from "./lib/indicators";
   import { detectChartPatterns } from "./lib/chartPatterns";
@@ -257,7 +257,12 @@
   let recentIntervals = $state<string[]>([]);
   let history = $state<History>(emptyHistory());
   let paper = $state.raw<Paper.Account>(Paper.newAccount());
-  let backtestRules = $state.raw<Backtest.Rules | string | null>(null);
+  type BacktestRun = { rules: Backtest.Rules | string; inputs: PineInputs; from: string; to: string };
+  let backtestRun = $state.raw<BacktestRun | null>(null);
+  let backtestBars = $state.raw<{ key: string; candles: Candle[] } | null>(null);
+  let backtestBusy = $state(false);
+  let backtestNote = $state<string | null>(null);
+  let backtestSeq = 0;
   let paperLoaded = $state(false);
   let paperWrite = Promise.resolve();
   let paperError = $state<string | null>(null);
@@ -1357,13 +1362,46 @@
   const chartEarnings = $derived(dots.earnings && !practice ? (replay ? Replay.known(earnings?.history ?? [], (e) => e.reported, replayCutoff) : earnings?.history) : []);
   const chartRatings = $derived(dots.analysts && !practice ? (replay ? Replay.known(ratingChanges, (r) => r.date, replayCutoff) : ratingChanges) : []);
   const chartNews = $derived(dots.news && !practice ? (replay ? Replay.known(news ?? [], (a) => a.published, replayCutoff) : news) : []);
-  const backtestReport = $derived.by(() => {
-    if (!backtestRules || !mainChart?.candles.length) return null;
+  const backtestKey = $derived(backtestRun && (backtestRun.from || backtestRun.to) ? `${symbol}|${interval}|${chartExtended}|${backtestRun.from}|${backtestRun.to}` : null);
+  const backtestCandles = $derived(backtestKey ? (backtestBars?.key === backtestKey ? backtestBars.candles : []) : (mainChart?.candles ?? []));
+  const pineContext = $derived(mainChart ? { symbol: mainChart.meta.symbol, interval: mainChart.interval, timezone: mainChart.meta.timezone } : undefined);
+  const backtestOut = $derived.by((): { report: Backtest.Report | null; error: string | null } => {
+    const run = backtestRun;
+    if (!run || !mainChart || !backtestCandles.length) return { report: null, error: null };
     try {
-      return typeof backtestRules === "string" ? runPine(mainChart.candles, backtestRules) : Backtest.backtest(mainChart.candles, backtestRules, clockFor(mainChart.meta));
-    } catch {
-      return null;
+      return { report: typeof run.rules === "string" ? runPine(backtestCandles, run.rules, run.inputs, pineContext) : Backtest.backtest(backtestCandles, run.rules, clockFor(mainChart.meta)), error: null };
+    } catch (e) {
+      return { report: null, error: e instanceof Error ? e.message : String(e) };
     }
+  });
+  const backtestReport = $derived(backtestOut.report);
+
+  async function loadBacktestBars(key: string, run: BacktestRun) {
+    const base = cache.get(cacheKey())?.chart;
+    if (!base) return;
+    const mine = ++backtestSeq;
+    backtestBusy = true;
+    backtestNote = null;
+    const span = Backtest.dateWindow(run.from, run.to, base.meta.gmtoffset);
+    const w = { start: span.start, end: Math.min(span.end, Math.floor(Date.now() / 1000) + 86_400) };
+    let bars: Candle[] = [];
+    try {
+      bars = await invoke<Candle[]>("get_bars", { symbol: base.meta.symbol, interval: base.interval, start: w.start, end: w.end, extended: base.extended ?? false });
+    } catch (e) {
+      backtestNote = String(e);
+    }
+    if (mine !== backtestSeq) return;
+    const candles = Backtest.mergeBars(bars ?? [], base.candles, w.start, w.end);
+    if (candles.length) backtestNote = null;
+    backtestBars = { key, candles: aggregateChart({ ...base, candles }, interval).candles };
+    backtestBusy = false;
+  }
+
+  $effect(() => {
+    const key = backtestKey;
+    if (!key || view !== "backtest" || replay || !chart || loading) return;
+    if (untrack(() => backtestBars?.key) === key) return;
+    untrack(() => void loadBacktestBars(key, backtestRun!));
   });
   const chartFills = $derived(practice ? Practice.markers(practiceResult, replayBars) : view === "backtest" ? Backtest.markers(backtestReport) : paperFills);
 
@@ -2364,9 +2402,13 @@
             <div class="seg">
               <button class:on={view === "news"} aria-pressed={view === "news"} disabled={!!replay} onclick={toggleNews}>News</button>
             </div>
-            <div class="seg">
-              <button class:on={dockOn} aria-pressed={dockOn} title="Keep the chart beside the watchlist and panels" onclick={toggleDock}>Dock</button>
-            </div>
+            {#if !docked && DOCKABLE.has(view)}
+              <div class="seg">
+                <button class="icon" aria-pressed={false} aria-label="Dock" title="Keep the chart beside the watchlist and panels" onclick={toggleDock}>
+                  <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="5" width="18" height="14" rx="2" /><path d="M14 5v14M6 15l2.5-3 2 2 1.5-2" /></svg>
+                </button>
+              </div>
+            {/if}
             <div class="seg" role="group" aria-label="Chart type">
               <select aria-label="Chart type" value={mode} onchange={(event) => setMode(event.currentTarget.value as ChartMode)}>
                 {#each CHART_MODES as m}<option value={m.id}>{m.label}</option>{/each}
@@ -2387,48 +2429,22 @@
               {/if}
             </div>
             <div class="seg" role="group" aria-label="Price scale">
-              {#each ["linear", "log", "percent"] as s}
-                <button class:on={scale === s} aria-pressed={scale === s} aria-label={`${s} price scale`} onclick={() => setScale(s as ChartScale)}>{s === "linear" ? "Lin" : s === "log" ? "Log" : "%"}</button>
-              {/each}
+              <select aria-label="Price scale" value={scale} onchange={(e) => setScale(e.currentTarget.value as ChartScale)}>
+                <option value="linear">Lin</option>
+                <option value="log">Log</option>
+                <option value="percent">%</option>
+              </select>
             </div>
           </div>
         </div>
         <div class="range-controls">
-          <div class="ranges jelly" role="tablist">
+          <div class="seg ranges" role="tablist" aria-label="Date range">
             {#each RANGES as r (r.id)}
               {@const on = !practice && (view === "chart" || view === "technicals" || view === "paper" || view === "backtest") && range === r.id}
               <button role="tab" aria-selected={on} class:on disabled={!!practice} onclick={() => setRange(r.id)}>
                 {r.label}
               </button>
             {/each}
-            <span class="sep"></span>
-            <button
-              role="tab"
-              aria-selected={view === "technicals"}
-              class:on={view === "technicals"}
-              onclick={() => (view = view === "technicals" ? "chart" : "technicals")}
-            >
-              Technicals
-            </button>
-            <button role="tab" aria-selected={view === "analysts"} class:on={view === "analysts"} disabled={!!replay} onclick={() => (view = view === "analysts" ? "chart" : "analysts")}>
-              Analysts
-            </button>
-            <button role="tab" aria-selected={view === "earnings"} class:on={view === "earnings"} disabled={!!replay} onclick={() => (view = view === "earnings" ? "chart" : "earnings")}>
-              Earnings
-            </button>
-            <button role="tab" aria-selected={view === "stats"} class:on={view === "stats"} disabled={!!replay} onclick={toggleStats}>
-              Stats
-            </button>
-            <button role="tab" aria-selected={view === "paper"} class:on={view === "paper"} title={`Simulated paper trading (${keyLabel(keybinds.paper)})`} disabled={!!practice} onclick={() => (view = view === "paper" ? "chart" : "paper")}>
-              Paper
-            </button>
-            <button role="tab" aria-selected={view === "backtest"} class:on={view === "backtest"} title={`Backtest a rule-based strategy (${keyLabel(keybinds.backtest)})`} disabled={!!replay} onclick={() => (view = view === "backtest" ? "chart" : "backtest")}>
-              Strategy
-            </button>
-            {#if view === "news" ? (newsScope === "symbol" ? newsLoading : feedLoading) : view === "market" ? marketLoading : view === "events" ? (eventsTab === "watchlist" ? watchCalLoading : eventsTab === "calendar" ? eventsLoading || watchCalLoading : eventsLoading) : view === "options" ? optionsLoading : loading || (view === "technicals" && analyzing)}<span
-                class="spin"
-                aria-label="Loading"
-              ></span>{/if}
           </div>
           <IntervalPicker label="Candle interval" value={interval} recent={recentIntervals} disabled={!!practice} onchange={changeInterval} />
           {#if range === "1d"}
@@ -2436,6 +2452,53 @@
               <button class:on={chartExtended} aria-pressed={chartExtended} title="Show pre-market and after-hours candles" disabled={!!practice} onclick={() => saveChartExtended(!chartExtended)}>Ext</button>
             </div>
           {/if}
+          <div class="seg" role="tablist" aria-label="Panels">
+            <button class="icon" role="tab" aria-label="Technicals" aria-selected={view === "technicals"} class:on={view === "technicals"} title={`Technicals (${keyLabel(keybinds.technicals)})`} onclick={() => (view = view === "technicals" ? "chart" : "technicals")}>
+              <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 20h18M4 16l4-6 4 3 4-7 4 4" /></svg>
+            </button>
+            <button class="icon" role="tab" aria-label="Analysts" aria-selected={view === "analysts"} class:on={view === "analysts"} title={`Analysts (${keyLabel(keybinds.analysts)})`} disabled={!!replay} onclick={() => (view = view === "analysts" ? "chart" : "analysts")}>
+              <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="8" /><circle cx="12" cy="12" r="3.5" /><path d="M12 12l8-8" /></svg>
+            </button>
+            <button class="icon" role="tab" aria-label="Earnings" aria-selected={view === "earnings"} class:on={view === "earnings"} title={`Earnings (${keyLabel(keybinds.earnings)})`} disabled={!!replay} onclick={() => (view = view === "earnings" ? "chart" : "earnings")}>
+              <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9" /><path d="M15 9.5c0-1.4-1.3-2.5-3-2.5s-3 1-3 2.3c0 3 6 1.7 6 4.7 0 1.4-1.3 2.5-3 2.5s-3-1.1-3-2.5M12 5.5v13" /></svg>
+            </button>
+            <button class="icon" role="tab" aria-label="Stats" aria-selected={view === "stats"} class:on={view === "stats"} title="Stats and financials" disabled={!!replay} onclick={toggleStats}>
+              <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 20h16M7 16v-5M12 16V5M17 16V9" /></svg>
+            </button>
+            <button class="icon" role="tab" aria-label="Paper" aria-selected={view === "paper"} class:on={view === "paper"} title={`Simulated paper trading (${keyLabel(keybinds.paper)})`} disabled={!!practice} onclick={() => (view = view === "paper" ? "chart" : "paper")}>
+              <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 3h12v18l-3-2-3 2-3-2-3 2z" /><path d="M9 8h6M9 12h6M9 16h3" /></svg>
+            </button>
+            <button class="icon" role="tab" aria-label="Strategy" aria-selected={view === "backtest"} class:on={view === "backtest"} title={`Backtest a rule-based strategy (${keyLabel(keybinds.backtest)})`} disabled={!!replay} onclick={() => (view = view === "backtest" ? "chart" : "backtest")}>
+              <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 7l-5 5 5 5M16 7l5 5-5 5M14 4l-4 16" /></svg>
+            </button>
+          </div>
+          <div class="seg" role="group" aria-label="Bar replay">
+            <button
+              class="icon"
+              class:on={!!replay && !practice}
+              aria-pressed={!!replay && !practice}
+              aria-label="Replay"
+              title={practice ? "Exit practice first" : replay ? `Exit bar replay (${keyLabel(keybinds.chart_replay)} or Esc)` : canStartReplay ? `Bar replay (${keyLabel(keybinds.chart_replay)})` : "Bar replay needs more candles"}
+              disabled={!!practice || (!replay && !canStartReplay)}
+              onclick={toggleReplay}>
+              <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 12a8 8 0 1 0 2.3-5.6M4 4v4h4" /><path d="M10 9l5 3-5 3z" /></svg>
+            </button>
+          </div>
+          <div class="seg" role="group" aria-label="Practice">
+            <button
+              class="icon"
+              class:on={!!practice || practiceOpen}
+              aria-pressed={!!practice || practiceOpen}
+              aria-label="Practice"
+              title={practice ? `Exit practice (${keyLabel(keybinds.practice)} or Esc)` : `Practice on a random historical setup (${keyLabel(keybinds.practice)})`}
+              onclick={togglePractice}>
+              <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M2 9l10-5 10 5-10 5z" /><path d="M6 11v5c3 2 9 2 12 0v-5M22 9v6" /></svg>
+            </button>
+          </div>
+          {#if view === "news" ? (newsScope === "symbol" ? newsLoading : feedLoading) : view === "market" ? marketLoading : view === "events" ? (eventsTab === "watchlist" ? watchCalLoading : eventsTab === "calendar" ? eventsLoading || watchCalLoading : eventsLoading) : view === "options" ? optionsLoading : loading || (view === "technicals" && analyzing)}<span
+              class="spin"
+              aria-label="Loading"
+            ></span>{/if}
           <div class="seg" role="group" aria-label="Chart layout">
             {#each [{ id: "single", label: "1", title: "One chart" }, { id: "side", label: "Side", title: "Two charts side by side" }, { id: "stacked", label: "Stack", title: "Two charts stacked" }] as l (l.id)}
               {@const on = view === "chart" && (l.id === "single" ? !layout.split : layout.split && layout.orientation === l.id)}
@@ -2450,21 +2513,6 @@
               <button class:on={layout.sync_range} aria-pressed={layout.sync_range} title="Pan and zoom both charts together" disabled={!!practice} onclick={() => saveLayout({ sync_range: !layout.sync_range })}>Sync</button>
             </div>
           {/if}
-          <div class="seg" role="group" aria-label="Bar replay">
-            <button
-              class:on={!!replay && !practice}
-              aria-pressed={!!replay && !practice}
-              title={practice ? "Exit practice first" : replay ? `Exit bar replay (${keyLabel(keybinds.chart_replay)} or Esc)` : canStartReplay ? `Bar replay (${keyLabel(keybinds.chart_replay)})` : "Bar replay needs more candles"}
-              disabled={!!practice || (!replay && !canStartReplay)}
-              onclick={toggleReplay}>Replay</button>
-          </div>
-          <div class="seg" role="group" aria-label="Practice">
-            <button
-              class:on={!!practice || practiceOpen}
-              aria-pressed={!!practice || practiceOpen}
-              title={practice ? `Exit practice (${keyLabel(keybinds.practice)} or Esc)` : `Practice on a random historical setup (${keyLabel(keybinds.practice)})`}
-              onclick={togglePractice}>Practice</button>
-          </div>
         </div>
         {#if replay && replayBars.length}
           <ReplayBar
@@ -2621,6 +2669,8 @@
                     onolder={() => void loadOlder()}
                     loadTo={replay ? undefined : gotoOlder}
                     loadingOlder={olderBusy}
+                    {dockOn}
+                    ondock={toggleDock}
                   />
                 {:else if chartError}
                   <div class="msg">
@@ -2733,7 +2783,7 @@
               </div>
             {:else if view === "backtest"}
               <div class="below">
-              <BacktestView report={backtestReport} bars={mainChart?.candles.length ?? 0} candles={mainChart?.candles ?? []} clock={mainChart ? clockFor(mainChart.meta) : undefined} currency={mainChart?.meta.currency ?? "USD"} when={chartWhen} onrun={(rules) => (backtestRules = rules)} />
+              <BacktestView report={backtestReport} candles={backtestCandles} busy={backtestBusy} error={backtestOut.error ?? backtestNote} ctx={pineContext} clock={mainChart ? clockFor(mainChart.meta) : undefined} currency={mainChart?.meta.currency ?? "USD"} when={chartWhen} onrun={(run) => { backtestBars = null; backtestRun = run; }} />
               </div>
             {/if}
           </div>
@@ -2932,12 +2982,14 @@
   }
   .toolbar {
     display: flex;
+    flex-wrap: wrap;
     align-items: center;
     justify-content: space-between;
-    gap: 12px;
+    gap: 6px 12px;
   }
   .views {
     display: flex;
+    flex-wrap: wrap;
     gap: 6px;
   }
   .nav {
@@ -3050,8 +3102,7 @@
     color: var(--text);
     box-shadow: 0 1px 2px rgba(0, 0, 0, 0.15);
   }
-  .seg button:disabled,
-  .ranges button:disabled {
+  .seg button:disabled {
     opacity: 0.4;
     cursor: default;
   }
@@ -3060,38 +3111,12 @@
     align-items: center;
     gap: 6px;
     flex-wrap: wrap;
-  }
-  .ranges {
-    display: flex;
-    align-items: center;
-    gap: 2px;
     margin: 10px 0 4px;
   }
   .ranges button {
-    border: 0;
-    background: none;
-    padding: 3px 9px;
-    border-radius: 6px;
-    cursor: pointer;
-    color: var(--muted);
+    padding: 3px 8px;
     font-weight: 600;
     font-size: 12px;
-    transition:
-      background-color var(--motion-fast) var(--ease-out),
-      color var(--motion-fast) var(--ease-out);
-  }
-  .ranges button:hover {
-    color: var(--text);
-  }
-  .ranges button.on {
-    background: var(--surface);
-    color: var(--text);
-  }
-  .sep {
-    width: 1px;
-    height: 14px;
-    margin: 0 6px;
-    background: var(--faint);
   }
   .spin {
     width: 12px;
