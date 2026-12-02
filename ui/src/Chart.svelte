@@ -48,6 +48,7 @@
   import { center, firstAtOrAfter, follow, full, isFull, MAX_FUTURE, pan, reveal, visible, zoom, type View } from "./lib/viewport";
   import { barAt, viewWindow, windowView, type TimeWindow } from "./lib/chartsync";
   import { saveBlob } from "./lib/download";
+  import { fundamentalSeries, type Fundamental } from "./lib/fundamentals";
 
   let {
     chart,
@@ -75,6 +76,7 @@
     chartPatterns = [],
     orderLines = [],
     onmoveorder,
+    fundamentals = [],
     onolder,
     loadTo,
     loadingOlder = false,
@@ -111,6 +113,7 @@
     chartPatterns?: ChartPattern[];
     orderLines?: { id: string; price: number; side: "buy" | "sell"; label: string }[];
     onmoveorder?: (id: string, price: number) => void;
+    fundamentals?: Fundamental[];
   } = $props();
 
   let orderDrag = $state<{ id: string; price: number } | null>(null);
@@ -217,6 +220,8 @@
         .then((cs) => { if (seasonPending === sym) seasonData = { symbol: sym, candles: cs }; });
     });
   });
+  const fund = $derived(studies.revenue || studies.eps || studies.pe ? fundamentalSeries(candles, fundamentals) : null);
+  const fundIn = (id: PaneId) => (fund && (id === "revenue" || id === "eps" || id === "pe") && studies[id] && fund[id].some((x) => x != null) ? fund[id] : null);
   const seasonStats = $derived(studies.seasonality && seasonData && chart && seasonData.symbol === chart.meta.symbol ? seasonality(seasonData.candles, chart.meta.gmtoffset ?? 0) : null);
   let gotoOpen = $state(false);
 
@@ -315,7 +320,7 @@
   }
   const rsiOn = $derived(!!show?.rsi);
   const macdOn = $derived(!!show?.macd);
-  const paneOn = (id: PaneId) => (/^pine(-\d+)?$/.test(id) ? !!pineIn(id) : id === "rsi" ? rsiOn : id === "macd" ? macdOn : id === "obv" ? !!onBalance : id === "seasonality" ? !!seasonStats : byKey.has(id));
+  const paneOn = (id: PaneId) => (/^pine(-\d+)?$/.test(id) ? !!pineIn(id) : id === "rsi" ? rsiOn : id === "macd" ? macdOn : id === "obv" ? !!onBalance : id === "seasonality" ? !!seasonStats : id === "revenue" || id === "eps" || id === "pe" ? !!fundIn(id) : byKey.has(id));
   const shownPanes = $derived(visibleGroups(layout.groups, paneOn));
   const leftAxis = $derived(panes.left !== "off" || shownPanes.some((g) => g.length > 1));
   let maxPane = $state<Slot | null>(null);
@@ -1781,6 +1786,15 @@
       return { y: (val) => top + h * (0.92 - ((val - lo) / span) * 0.84), ticks: [[hi, volume(hi)], [lo, volume(lo)]] };
     }
     if (id === "seasonality") return { y: () => top + h / 2, ticks: [] };
+    const fv = fundIn(id);
+    if (fv) {
+      let lo = Infinity, hi = -Infinity;
+      for (let i = g.i0; i <= g.i1; i++) if (fv[i] != null) { lo = Math.min(lo, fv[i]!); hi = Math.max(hi, fv[i]!); }
+      if (!Number.isFinite(lo)) [lo, hi] = [0, 1];
+      else if (!(hi > lo)) [lo, hi] = [lo - (Math.abs(lo) * 0.1 || 1), hi + (Math.abs(hi) * 0.1 || 1)];
+      const label = (t: number): [number, string] => [t, id === "revenue" ? volume(t) : String(+t.toPrecision(4))];
+      return { y: (val) => top + h * (0.92 - ((val - lo) / (hi - lo)) * 0.84), ticks: [label(hi), label(lo)] };
+    }
     const pp = pineIn(id);
     if (pp) {
       const pineOut = pp.out;
@@ -1941,6 +1955,12 @@
       const p = pineIn(id)!;
       col = drawPine(ctx, g, v, p.out, y, top, h, p.styles);
       legend = legendText(p.name, pineValues(p.out, at, p.styles), 2);
+    } else if (fundIn(id)) {
+      const fv = fundIn(id)!;
+      col = v("--accent");
+      ctx.strokeStyle = col;
+      plot(ctx, g, fv, y, true);
+      legend = id === "revenue" ? `Revenue (quarterly)  ${fv[at] == null ? "—" : volume(fv[at]!)}` : legendText(id === "eps" ? "EPS (quarterly)" : "P/E (trailing 12-month EPS)", [fv[at]], 2);
     } else if (id === "obv" && onBalance) {
       col = v("--accent");
       ctx.strokeStyle = col;
@@ -1995,7 +2015,7 @@
 
   $effect(() => {
     // Redraw when any of these change.
-    void [rr.reward, computed, pineOuts, onBalance, pivotLevels, sessionKeys, redrawKey, list, preview, selected, tool, groupIds, marquee, groupMoved, erasing, hideDrawings, orderLines, orderDrag, candles, mode, width, height, hover, linkedIndex, geo, sessions, shadeSessions, zone, prefs.session_breaks, prefs.hilo_labels, analysis, show && { ...show }, earningsAt, ratingsAt, newsAt, dividendsAt, splitsAt, fillMarks, highlight];
+    void [rr.reward, computed, pineOuts, onBalance, fund, pivotLevels, sessionKeys, redrawKey, list, preview, selected, tool, groupIds, marquee, groupMoved, erasing, hideDrawings, orderLines, orderDrag, candles, mode, width, height, hover, linkedIndex, geo, sessions, shadeSessions, zone, prefs.session_breaks, prefs.hilo_labels, analysis, show && { ...show }, earningsAt, ratingsAt, newsAt, dividendsAt, splitsAt, fillMarks, highlight];
     draw();
   });
 

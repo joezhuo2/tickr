@@ -91,6 +91,7 @@
   import { storeView, storedView, type SymbolView } from "./lib/symbolMemory";
   import ReplayBar from "./ReplayBar.svelte";
   import * as Replay from "./lib/replay";
+  import { fundamentalPoints } from "./lib/fundamentals";
   import PracticeView from "./Practice.svelte";
   import * as Practice from "./lib/practice";
   import * as Quiz from "./lib/quiz";
@@ -1367,6 +1368,7 @@
       ? displayOffset(techAnalysis.as_of, chartTimeZone, { timezone: mainChart.meta.timezone, gmtoffset: mainChart.meta.gmtoffset }, techAnalysis.interval)
       : (mainChart?.meta.gmtoffset ?? 0),
   );
+  const chartFundamentals = $derived(practice ? [] : Replay.known(fundamentalPoints(earnings), (p) => p.t, replayCutoff));
   const chartEarnings = $derived(dots.earnings && !practice ? (replay ? Replay.known(earnings?.history ?? [], (e) => e.reported, replayCutoff) : earnings?.history) : []);
   const chartRatings = $derived(dots.analysts && !practice ? (replay ? Replay.known(ratingChanges, (r) => r.date, replayCutoff) : ratingChanges) : []);
   const chartNews = $derived(dots.news && !practice ? (replay ? Replay.known(news ?? [], (a) => a.published, replayCutoff) : news) : []);
@@ -2769,6 +2771,7 @@
                     {chartPatterns}
                     orderLines={paperLines}
                     onmoveorder={paperMove}
+                    fundamentals={chartFundamentals}
                     onolder={() => void loadOlder()}
                     loadTo={replay ? undefined : gotoOlder}
                     loadingOlder={olderBusy}

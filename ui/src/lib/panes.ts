@@ -1,13 +1,13 @@
 import { paneLayout } from "./indicators";
 
-export const PANES = ["rsi", "macd", "stoch", "obv", "cci", "willr", "mfi", "stochrsi", "aroon", "cmf", "roc", "rsi_study", "macd_study", "atr", "adx", "dmi", "bbpct", "bbw", "ao", "trix", "tsi", "vortex", "chop", "hv", "ad", "correl", "seasonality", "pine"] as const;
+export const PANES = ["rsi", "macd", "stoch", "obv", "cci", "willr", "mfi", "stochrsi", "aroon", "cmf", "roc", "rsi_study", "macd_study", "atr", "adx", "dmi", "bbpct", "bbw", "ao", "trix", "tsi", "vortex", "chop", "hv", "ad", "correl", "seasonality", "pine", "revenue", "eps", "pe"] as const;
 export type PaneId = (typeof PANES)[number] | `${string}-${number}`;
 export type Slot = PaneId | "price";
 export const LEFT_SCALES = ["off", "same", "percent"] as const;
 export type LeftScale = (typeof LEFT_SCALES)[number];
 export interface PaneState { groups: Slot[][]; left: LeftScale }
 
-export const PANE_NAMES: Record<(typeof PANES)[number] | "price", string> = { price: "Price", rsi: "RSI", macd: "MACD", stoch: "Stochastic", obv: "OBV", cci: "CCI", willr: "Williams %R", mfi: "MFI", stochrsi: "Stoch RSI", aroon: "Aroon", cmf: "CMF", roc: "ROC", rsi_study: "RSI study", macd_study: "MACD study", atr: "ATR", adx: "ADX", dmi: "DMI", bbpct: "Bollinger %B", bbw: "Bollinger width", ao: "Awesome Oscillator", trix: "TRIX", tsi: "TSI", vortex: "Vortex", chop: "Choppiness", hv: "Historical volatility", ad: "Accumulation/Distribution", correl: "Correlation", seasonality: "Seasonality", pine: "Pine script" };
+export const PANE_NAMES: Record<(typeof PANES)[number] | "price", string> = { price: "Price", rsi: "RSI", macd: "MACD", stoch: "Stochastic", obv: "OBV", cci: "CCI", willr: "Williams %R", mfi: "MFI", stochrsi: "Stoch RSI", aroon: "Aroon", cmf: "CMF", roc: "ROC", rsi_study: "RSI study", macd_study: "MACD study", atr: "ATR", adx: "ADX", dmi: "DMI", bbpct: "Bollinger %B", bbw: "Bollinger width", ao: "Awesome Oscillator", trix: "TRIX", tsi: "TSI", vortex: "Vortex", chop: "Choppiness", hv: "Historical volatility", ad: "Accumulation/Distribution", correl: "Correlation", seasonality: "Seasonality", pine: "Pine script", revenue: "Revenue", eps: "EPS", pe: "P/E" };
 
 const extraPane = (id: string) => /^([a-z_]+)-(\d+)$/.exec(id);
 
