@@ -2779,9 +2779,6 @@
         onstar={() => {
           if (!practice) toggleStar();
         }}
-        alertsOn={alertsOpen}
-        alertCount={alerts.filter((a) => a.symbol === (practice?.symbol ?? symbol)).length}
-        onalerts={replay || practice ? undefined : () => (alertsOpen = !alertsOpen)}
         replay={replayHeader}
       />
       <!-- svelte-ignore a11y_no_noninteractive_tabindex, a11y_no_noninteractive_element_interactions -->
