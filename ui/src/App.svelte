@@ -29,7 +29,10 @@
   import type { Command, Panel } from "./lib/command";
   import type { SettingEntry } from "./lib/settingsSearch";
   import { addedAlert } from "./lib/alerts";
-  import { studies, toggleStudy } from "./lib/studyStore.svelte";
+  import { setStudies, studies, studySettings, toggleStudy } from "./lib/studyStore.svelte";
+  import { hasAnalyzeLines, mergeAnalyze } from "./lib/analyzeMerge";
+  import Indicators from "./Indicators.svelte";
+  import { indicatorsPanel, openIndicators } from "./lib/indicatorStore.svelte";
   import { addCompare, compare, removeCompare } from "./lib/compareStore.svelte";
   import SecondChart from "./SecondChart.svelte";
   import IntervalPicker from "./IntervalPicker.svelte";
@@ -1483,13 +1486,29 @@
     if (chart && !loading && shouldAnalyze(!!analysis, indicators.keep_analysis)) void runAnalysis(true);
   }
 
-  async function savePreset(name: string) {
-    indicatorPresets = await invoke<IndicatorPreset[]>("save_indicator_preset", { name });
+  async function savePreset(name: string, extra: IndicatorPreset["extra"]) {
+    indicatorPresets = await invoke<IndicatorPreset[]>("save_indicator_preset", { name, extra });
   }
 
   async function deletePreset(name: string) {
     indicatorPresets = await invoke<IndicatorPreset[]>("delete_indicator_preset", { name });
   }
+
+  async function renamePreset(from: string, to: string) {
+    indicatorPresets = await invoke<IndicatorPreset[]>("rename_indicator_preset", { from, to });
+  }
+
+  let mergingAnalyze = false;
+  $effect(() => {
+    const c = indicators;
+    if (!c || !hasAnalyzeLines(c) || mergingAnalyze) return;
+    untrack(() => {
+      mergingAnalyze = true;
+      const m = mergeAnalyze(c, $state.snapshot(studies), $state.snapshot(studySettings));
+      setStudies(m.on, m.settings);
+      saveIndicators(m.config).catch(console.warn).finally(() => (mergingAnalyze = false));
+    });
+  });
 
   async function pickSymbol(next: string): Promise<string | null> {
     if (navigating) return "Still switching symbol";
@@ -1850,7 +1869,7 @@
     else if (syncHover?.source === source) syncHover = null;
   }
 
-  const DOCKABLE = new Set(["watchlist", "analysts", "earnings", "stats", "market", "events", "options", "ownership", "news"]);
+  const DOCKABLE = new Set(["technicals", "watchlist", "analysts", "earnings", "stats", "market", "events", "options", "ownership", "news"]);
   const DOCK_MIN = 280;
 
   function stored(key: string): string | null {
@@ -1992,6 +2011,7 @@
           await showChart();
           if (!analyzing) void runAnalysis();
         } else if (c.action === "zen") setZen(!zen);
+        else if (c.action === "indicators") openIndicators();
         else if (c.action === "save_image") {
           const shown = await showChart();
           if (!shown?.saveImage()) return "Load a chart first";
@@ -2139,7 +2159,7 @@
   }
 
   async function onKey(e: KeyboardEvent) {
-    if (!ready || settingsOpen || tourOpen || pineEditor.open) return;
+    if (!ready || settingsOpen || tourOpen || pineEditor.open || indicatorsPanel.open) return;
     const typing = e.target instanceof Element && !!e.target.closest("input, textarea, select, [contenteditable]");
     // The chart marks Esc handled when it only clears its crosshair, so zen checks before defaultPrevented.
     if (zen && e.key === "Escape" && !searchOpen && !alertsOpen && !typing && !e.ctrlKey && !e.altKey && !e.metaKey) {
@@ -2323,6 +2343,9 @@
         break;
       case "zen_mode":
         if (!e.repeat) setZen(!zen);
+        break;
+      case "indicators":
+        if (!e.repeat) openIndicators();
         break;
       case "previous_symbol":
         if (!e.repeat) navigate(previous);
@@ -2554,6 +2577,11 @@
               <button class:on={chartExtended} aria-pressed={chartExtended} title="Show pre-market and after-hours candles" disabled={!!practice} onclick={() => saveChartExtended(!chartExtended)}>Ext</button>
             </div>
           {/if}
+          <div class="seg" role="group" aria-label="Indicators">
+            <button class="icon" aria-label="Indicators" aria-pressed={indicatorsPanel.open} title={keybinds.indicators ? `Indicators, studies, Pine scripts and templates (${keyLabel(keybinds.indicators)})` : "Indicators, studies, Pine scripts and templates"} disabled={!!practice} onclick={() => openIndicators()}>
+              <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 20c2 0 2.5-1.5 3-4l1.6-8.5C12 5 13 4 15 4M7 11h7M14 13l6 6M20 13l-6 6" /></svg>
+            </button>
+          </div>
           <div class="seg" role="tablist" aria-label="Panels">
             <button class="icon" role="tab" aria-label="Technicals" aria-selected={view === "technicals"} class:on={view === "technicals"} title={`Technicals (${keyLabel(keybinds.technicals)})`} onclick={() => (view = view === "technicals" ? "chart" : "technicals")}>
               <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 20h18M4 16l4-6 4 3 4-7 4 4" /></svg>
@@ -2676,7 +2704,24 @@
           />
         {/if}
             {#snippet panel()}
-            {#if view === "watchlist"}
+            {#if view === "technicals"}
+              <Technicals
+                analysis={techAnalysis}
+                loading={replay ? replayAnalyzing || (replayAnalyzeOn && !shownReplayAnalysis && !replayAnalysisError) : analyzing}
+                error={replay ? replayAnalysisError : analysisError}
+                bars={mainChart?.candles.length ?? 0}
+                gmtoffset={analysisOffset}
+                config={indicators ?? null}
+                onsave={saveIndicators}
+                onanalyze={() => runAnalysis()}
+                symbol={replay || practice ? "" : symbol}
+                {chartPatterns}
+                onpattern={(p) => (patternFocus = { from: p.points[0].t, to: p.lines[0][1].t })}
+                onalert={replay ? undefined : async (l) => {
+                  alerts = await invoke<PriceAlert[]>("add_alert", { symbol, kind: "price", direction: l.direction, level: l.level, recurring: false, cooldownMins: 15, regularOnly: true });
+                }}
+              />
+            {:else if view === "watchlist"}
               <Watchlist bind:this={watchlistView} {refreshMode} symbols={watchlist} {groups} current={symbol} sort={watchlistSort} view={watchlistLayout} columns={watchlistColumns} {screens} {screenColumns} bind:tab={groupTab} onopen={openWatched} onstar={toggleWatched} ongroups={saveGroups} onsort={saveSort} onview={saveWatchlistLayout} oncolumns={saveWatchlistColumns} onsavescreen={saveScreen} ondeletescreen={deleteScreen} onscreencolumns={saveScreenColumns} />
             {:else if view === "analysts" && isDerivativeMarket(symbol)}
               <NotAvailable {symbol} what="Analyst ratings" />
@@ -2838,29 +2883,7 @@
                 </div>
               {/if}
             </div>
-            {#if view === "technicals"}
-              <div class="below">
-              <Technicals
-                analysis={techAnalysis}
-                loading={replay ? replayAnalyzing || (replayAnalyzeOn && !shownReplayAnalysis && !replayAnalysisError) : analyzing}
-                error={replay ? replayAnalysisError : analysisError}
-                bars={mainChart?.candles.length ?? 0}
-                gmtoffset={analysisOffset}
-                {overlays}
-                config={indicators!}
-                presets={indicatorPresets}
-                onsave={saveIndicators}
-                onsavepreset={savePreset}
-                ondeletepreset={deletePreset}
-                onanalyze={() => runAnalysis()}
-                {chartPatterns}
-                onpattern={(p) => (patternFocus = { from: p.points[0].t, to: p.lines[0][1].t })}
-                onalert={replay ? undefined : async (l) => {
-                  alerts = await invoke<PriceAlert[]>("add_alert", { symbol, kind: "price", direction: l.direction, level: l.level, recurring: false, cooldownMins: 15, regularOnly: true });
-                }}
-              />
-              </div>
-            {:else if view === "paper"}
+            {#if view === "paper"}
               <div class="below">
               {#if paperAccount}
                 <PaperView
@@ -2925,6 +2948,9 @@
     {/if}
     {#if settingsOpen}
       <Settings bind:custom bind:theme bind:textSize bind:palette bind:refreshMode extended={chartExtended} shade={shadeSessions} timeZone={chartTimeZone} onextended={saveChartExtended} onshade={saveShadeSessions} ontimezone={saveChartTimeZone} bind:hotkey bind:error={hotkeyError} {defaultHotkey} bind:keybinds bind:dots {indicators} onindicators={saveIndicators} jump={settingsJump} ontour={() => { settingsOpen = false; settingsJump = null; tourOpen = true; }} onclose={() => { settingsOpen = false; settingsJump = null; }} />
+    {/if}
+    {#if indicatorsPanel.open}
+      <Indicators config={indicators ?? null} presets={indicatorPresets} onsave={saveIndicators} onsavepreset={savePreset} ondeletepreset={deletePreset} onrenamepreset={renamePreset} onclose={() => (indicatorsPanel.open = false)} />
     {/if}
     {#if pineEditor.open}
       <PineEditor {symbol} interval={chart?.interval ?? ""} onclose={() => (pineEditor.open = false)} />

@@ -120,6 +120,7 @@ describe("navigation", () => {
     expect(cmd("toggle overview")).toEqual({ kind: "action", action: "toggle_overview" });
     expect(cmd("analyze")).toEqual({ kind: "action", action: "analyze" });
     expect(cmd("practice")).toEqual({ kind: "action", action: "practice" });
+    expect(cmd("indicators")).toEqual({ kind: "action", action: "indicators" });
   });
 });
 
