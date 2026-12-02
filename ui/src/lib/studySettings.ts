@@ -146,7 +146,7 @@ export function cleanSettings(v: unknown): StudySettings {
   const seen = new Set<string>();
   out.extras = (Array.isArray(o.extras) ? o.extras : []).flatMap((x): StudyInstance[] => {
     if (!x || typeof x !== "object" || !isGroup(x.study) || typeof x.key !== "string") return [];
-    if (!new RegExp(`^${x.study}-([2-9]|[1-9]\d+)$`).test(x.key) || seen.has(x.key)) return [];
+    if (!new RegExp(`^${x.study}-([2-9]|[1-9]\\d+)$`).test(x.key) || seen.has(x.key)) return [];
     seen.add(x.key);
     return [{ key: x.key, study: x.study, params: cleanGroup(x.study, x.params), tf: cleanTimeframe(x.study, x.tf), ...withInput(cleanInput(x.study, x.input, x.key)) }];
   }).slice(0, MAX_EXTRAS);
