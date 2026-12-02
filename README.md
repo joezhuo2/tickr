@@ -291,7 +291,8 @@ taskbar to keep it visible.
   favorites row, which is kept in Backup.
   Keys 1 to 5 pick the level, trendline, text, ruler and pen tools; `[` `]` `;` `'` `/` pick
   box, ray, Fibonacci, position (R:R) and anchored VWAP. A position is drawn from the entry to
-  the stop and shows the stop distance and the 2R target; an anchored VWAP starts at the candle
+  the stop and shows the stop distance and the 2R target, and its stop and target drag
+  separately with their distance in R; an anchored VWAP starts at the candle
   you click.
   Drag to move them or adjust trend endpoints, and Delete removes the selection.
   Drawings, notes, targets and Fibonacci extensions can be placed in the empty
@@ -462,7 +463,7 @@ taskbar to keep it visible.
   turned off in Settings.
 - **Exports:** hover the chart for the export buttons at its top left. One
   copies the chart as a PNG image, another its candles as CSV (time in UTC, open,
-  high, low, close, volume). A button turns green once the copy lands. The
+  high, low, close, volume). A button's icon pops to a check mark once the copy lands. The
   download button (or the `save image` command) saves the chart as a PNG file
   named after the symbol and date.
 - **Zen mode** (F11 by default, or `zen` / `fullscreen` in search) hides the
@@ -688,14 +689,14 @@ Each kind of panel opens in one place. Research panels (Technicals results,
 Analysts, Earnings, Stats, Ownership, Options, News, Market, Events, the Screener and Portfolio) open in a dock to the right of the chart, so the chart stays on
 screen. Drag the border between them (or focus it and press ← or →) to resize
 the dock; the width is remembered. When the window is narrower than 860
-pixels the dock takes the full width. Paper, Backtest, Replay and Practice open in a drawer under the chart.
-Alerts, Indicators, Settings and the Pine editor stay overlays. Alerts also
+pixels the dock takes the full width. Paper, Replay and Practice open in a drawer under the chart.
+Alerts, Backtest, Indicators, Settings and the Pine editor stay overlays. Alerts also
 opens with its hotkey or the `alerts` command, and has Alerts, History and
 Delivery tabs. Click a rail button again, or a range, to close its panel. Zoom on
 the chart resets when a panel opens or closes. The extended-hours toggle
 stays in the chart bar.
 Views fade in, Settings scales open and switching
-line / candles fades the chart. Paper, Backtest, Replay and Practice slide
+line / candles fades the chart. Paper, Replay and Practice slide
 open and closed like the side panels. Text boxes across the app share one look, and dropdowns share the look of the calendar's country menu. Buttons in the Indicators overlay, the Pine editor and script settings, and the color boxes that open the color picker follow the theme, with hover, press and focus states. With the OS reduced-motion setting on, all of
 it is instant.
 
