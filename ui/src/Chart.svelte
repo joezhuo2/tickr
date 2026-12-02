@@ -10,10 +10,12 @@
   import { fitScale, forward, inverse, scaleLabel, scaleTicks, shiftRange, stretchRange } from "./lib/scale";
   import type { Drawing, DrawingIcon, DrawingPoint } from "./lib/types";
   import { DRAWING_COLORS, POINT_COUNT, arrowHead, channelLines, measuredMoveEnd, fibExtLevels, pitchforkLines, snapPrice, anchoredVwap, fibLevels, hitBox, positionLevels, rayEnd, timeToIndex, indexToTime, hitTest, hitPolyline, pathBounds, segmentDistance, simplifyPath, undoReducer, rulerMeasurement, type History, type Pixel } from "./lib/drawing";
-  import { MAX_TEMPLATES, SHAPE_LABELS, calloutGeometry, harmonicRatios, hitCallout, inBounds, markerPath, necklineEnds, pointLabel, saveTemplate, shapeSegments, type DrawingStyle } from "./lib/drawing";
+  import { MAX_TEMPLATES, SHAPE_LABELS, calloutGeometry, patternRatios, hitCallout, inBounds, markerPath, necklineEnds, pointLabel, saveTemplate, shapeSegments, type DrawingStyle } from "./lib/drawing";
   import { INTERVAL_CLASSES, WIDTHS, clampWidth, copyDrawing, intervalClass, nextDrawingId, toggleVisible, visibleOn } from "./lib/drawing";
   import { ICONS, PEN_MAX_POINTS, brushWidth, dropRepeats, fibFanRays, fibTimeZones, gannFanRays, hitBrush, hitEllipse, iconBounds, iconShape } from "./lib/drawing";
   import { drawingStyles, setDrawingStyles } from "./lib/drawingStyleStore.svelte";
+  import { SHAPE_KINDS, barsPatternPoints, drawingShape, hitShape, type ShapeView } from "./lib/drawShapes";
+  import { marqueeIds, moveGroup, rectBetween, removeIds, replaceDrawings, toggleId } from "./lib/drawSelect";
   import DrawingTree from "./DrawingTree.svelte";
   import { rr } from "./lib/rrStore.svelte";
   import { legendText, orSignals, valueArea, volumeProfile } from "./lib/indicators";
@@ -1852,7 +1854,7 @@
 
   $effect(() => {
     // Redraw when any of these change.
-    void [rr.reward, computed, pineOut, pine.styles, onBalance, pivotLevels, sessionKeys, redrawKey, list, preview, selected, tool, hideDrawings, orderLines, orderDrag, candles, mode, width, height, hover, linkedIndex, geo, sessions, shadeSessions, timeZone, analysis, show && { ...show }, earningsAt, ratingsAt, newsAt, dividendsAt, splitsAt, fillMarks, highlight];
+    void [rr.reward, computed, pineOut, pine.styles, onBalance, pivotLevels, sessionKeys, redrawKey, list, preview, selected, tool, groupIds, marquee, groupMoved, erasing, hideDrawings, orderLines, orderDrag, candles, mode, width, height, hover, linkedIndex, geo, sessions, shadeSessions, timeZone, analysis, show && { ...show }, earningsAt, ratingsAt, newsAt, dividendsAt, splitsAt, fillMarks, highlight];
     draw();
   });
 
@@ -1971,13 +1973,18 @@
   }
 
   const multi = (kind: string) => (POINT_COUNT[kind as Drawing["kind"]] ?? 0) >= 2;
-  const handles = (kind: string) => multi(kind) || kind === "polyline";
+  const handles = (kind: string) => (multi(kind) && kind !== "barspattern") || kind === "polyline";
   const stroked = (kind: string) => kind === "pen" || kind === "brush";
   let iconGlyph = $state<DrawingIcon>("check");
   let placed = 0;
   let tool = $state<Tool>("cursor");
   let selected = $state<number | null>(null);
   let hideDrawings = $state(readFlag("tickr.hideDrawings"));
+  let stayInTool = $state(readFlag("tickr.stayInTool"));
+  let group = $state<number[]>([]);
+  let marquee = $state<{ start: Pixel; end: Pixel } | null>(null);
+  let groupMoved = $state<Drawing[] | null>(null);
+  let erasing = $state<number[] | null>(null);
   let magnet = $state(readMagnet());
 
   function readFlag(key: string) {
@@ -1992,6 +1999,11 @@
     hideDrawings = !hideDrawings;
     selected = null;
     try { localStorage.setItem("tickr.hideDrawings", hideDrawings ? "1" : "0"); } catch { /* storage unavailable */ }
+  }
+
+  function toggleStayInTool() {
+    stayInTool = !stayInTool;
+    try { localStorage.setItem("tickr.stayInTool", stayInTool ? "1" : "0"); } catch { /* storage unavailable */ }
   }
 
   function toggleMagnet() {
@@ -2043,6 +2055,8 @@
   const drawingSymbol = $derived(chart?.meta.symbol.toUpperCase() ?? "");
   const list = $derived(drawings[drawingSymbol] ?? []);
   const selectedDrawing = $derived(selected == null ? null : (list.find((d) => d.id === selected) ?? null));
+  const groupIds = $derived(selected != null && group.includes(selected) ? group.filter((id) => list.some((d) => d.id === id)) : []);
+  const isSelected = (id: number) => id === selected || groupIds.includes(id);
   const intervalCls = $derived(intervalClass(chart?.interval ?? ""));
   const times = $derived(candles.map((c) => c.t));
   const axisTimes = $derived([...times, ...futureTimes(times, chart?.interval ?? "", clock, MAX_FUTURE)]);
@@ -2086,6 +2100,9 @@
     dragX = null;
     axisY = null;
     orderDrag = null;
+    marquee = null;
+    groupMoved = null;
+    erasing = null;
   }
 
   export function drawTool(next: Tool) {
@@ -2123,12 +2140,12 @@
 
   function restyle(patch: Partial<Drawing>) {
     if (selected == null) return;
-    void changeDrawings(list.map((d) => (d.id === selected ? { ...d, ...patch } : d)));
+    void changeDrawings(list.map((d) => (isSelected(d.id) ? { ...d, ...patch } : d)));
   }
 
   function removeDrawing() {
-    if (selected == null || drawingBusy || selectedDrawing?.locked) return;
-    void changeDrawings(list.filter((d) => d.id !== selected));
+    if (selected == null || drawingBusy || (selectedDrawing?.locked && !groupIds.length)) return;
+    void changeDrawings(removeIds(list, groupIds.length ? groupIds : [selected]));
     selected = null;
   }
 
@@ -2137,7 +2154,9 @@
     const id = nextDrawingId(list);
     const s = drawingStyles.defaults[d.kind];
     void changeDrawings([...list, { ...d, ...(s && { color: d.color || s.color, width: s.width, dashed: s.dashed }), id }]);
+    const keep = stayInTool ? tool : "cursor";
     cancelDrawing();
+    tool = keep;
   }
 
   function pasteDrawing(d: Drawing) {
@@ -2150,6 +2169,11 @@
   }
 
   function finishShape(d: Drawing) {
+    if (d.kind === "barspattern") {
+      const points = barsPatternPoints(candles, axisTimes, d.points[0].t, d.points[1].t);
+      if (points.length >= 4) addDrawing({ ...d, points }); else cancelDrawing();
+      return;
+    }
     if (d.kind !== "callout") { addDrawing(d); return; }
     const at = screen(d.points[1]);
     preview = null;
@@ -2234,12 +2258,20 @@
     return !geo.hidePrice && p.x >= PAD.l && p.x <= width - PAD.r && p.y >= PAD.t && p.y <= PAD.t + geo.priceH;
   }
 
-  function hitDrawing(p: Pixel) {
+  function shapeView(ctx: CanvasRenderingContext2D | null | undefined): ShapeView {
+    return { left: PAD.l, right: width - PAD.r, times: axisTimes, measure: (text) => ctx?.measureText(text).width ?? 0 };
+  }
+
+  function hitDrawing(p: Pixel, skip: readonly number[] = []) {
     if (hideDrawings) return null;
     const ctx = canvas?.getContext("2d");
     if (ctx) ctx.font = `11px ${getComputedStyle(canvas!).getPropertyValue("--font")}`;
     for (const d of [...list].reverse()) {
-      if (d.hidden || d.locked || !visibleOn(d, intervalCls)) continue;
+      if (d.hidden || d.locked || !visibleOn(d, intervalCls) || skip.includes(d.id)) continue;
+      if (!handles(d.kind) && SHAPE_KINDS.has(d.kind)) {
+        if (hitShape(p, drawingShape(d, d.points.map(screen), shapeView(ctx)))) return { drawing: d, endpoint: -1 };
+        continue;
+      }
       if (stroked(d.kind)) {
         if (d.kind === "brush" ? hitBrush(p, d.points.map(screen), d.width) : hitPolyline(p, d.points.map(screen))) return { drawing: d, endpoint: -1 };
         continue;
@@ -2277,6 +2309,7 @@
           : d.kind === "fibtime" ? fibTimeZones(timeToIndex(axisTimes, d.points[0].t), timeToIndex(axisTimes, d.points[1].t)).some((z) => Math.abs(p.x - geo.x(z.index)) <= 6)
           : d.kind === "ellipse" ? hitEllipse(p, a, b)
           : d.kind === "polyline" ? hitPolyline(p, pts)
+          : SHAPE_KINDS.has(d.kind) ? hitShape(p, drawingShape(d, pts, shapeView(ctx)))
           : d.kind === "fib" ? p.x >= left - 6 && fibLevels(d.points[0].price, d.points[1].price).some((l) => Math.abs(p.y - geo.y(l.price)) <= 6)
           : p.x >= left - 6 && p.x <= positionRight(a, b) + 6 && p.y >= Math.min(b.y, positionTargetY(d)) - 6 && p.y <= Math.max(b.y, positionTargetY(d)) + 6;
         if (hit) return { drawing: d, endpoint: -1 };
@@ -2303,9 +2336,24 @@
       const line = onmoveorder ? orderLines.find((l) => Math.abs(geo.y(l.price) - p.y) <= 5) : undefined;
       if (line) { orderDrag = { id: line.id, price: line.price }; selected = null; return; }
       const hit = hitDrawing(p);
+      if (e.shiftKey) {
+        if (hit) {
+          group = toggleId(groupIds.length ? groupIds : selected != null ? [selected] : [], hit.drawing.id);
+          selected = group.includes(hit.drawing.id) ? hit.drawing.id : (group.at(-1) ?? null);
+        } else marquee = { start: p, end: p };
+        return;
+      }
+      if (!hit || !groupIds.includes(hit.drawing.id)) group = [];
       selected = hit?.drawing.id ?? null;
       if (hit && !hit.drawing.locked) gesture = { start: p, original: hit.drawing, endpoint: hit.endpoint, moved: false, second: false };
       else if (!hit) { dragX = e.clientX; dragY = e.clientY; }
+      return;
+    }
+    if (tool === "eraser") {
+      wrap!.setPointerCapture(e.pointerId);
+      hover = null;
+      const hit = hitDrawing(p);
+      erasing = hit ? [hit.drawing.id] : [];
       return;
     }
     const point = anchor(p);
@@ -2317,7 +2365,7 @@
       gesture = { start: p, original: null, endpoint: -1, moved: false, second: false };
       return;
     }
-    if (tool === "hline" || tool === "avwap" || tool === "vline" || tool === "hray" || tool === "arrowup" || tool === "arrowdown") { addDrawing({ id: 0, kind: tool, points: [point], text: "" }); return; }
+    if (tool === "hline" || tool === "avwap" || tool === "vline" || tool === "hray" || tool === "arrowup" || tool === "arrowdown" || tool === "pricelabel") { addDrawing({ id: 0, kind: tool, points: [point], text: "" }); return; }
     if (tool === "icon") { addDrawing({ id: 0, kind: "icon", points: [point], text: "", icon: iconGlyph }); return; }
     if (tool === "polyline") {
       preview = preview ? { ...preview, points: [...preview.points.slice(0, -1), point, point] } : { id: 0, kind: "polyline", points: [point, point], text: "" };
@@ -2394,6 +2442,12 @@
     if (gesture?.original) {
       if (!gesture.moved) return true;
       const { original, endpoint, start } = gesture;
+      if (endpoint < 0 && groupIds.length > 1 && groupIds.includes(original.id)) {
+        const shift = (a: DrawingPoint) => { const old = screen(a); return anchor({ x: old.x + p.x - start.x, y: old.y + p.y - start.y }, false); };
+        groupMoved = moveGroup(list, groupIds, shift) ?? groupMoved;
+        hover = null;
+        return true;
+      }
       const points = original.points.map((a, i) => {
         if (endpoint >= 0) return i === endpoint ? point : a;
         const old = screen(a);
@@ -2411,9 +2465,22 @@
       if (line && Math.abs(geo.y(line.price) - geo.y(orderDrag.price)) > 1) onmoveorder?.(orderDrag.id, orderDrag.price);
       orderDrag = null;
     }
+    if (erasing) {
+      if (erasing.length) void changeDrawings(removeIds(list, erasing));
+      erasing = null;
+    }
+    if (marquee) {
+      const items = hideDrawings ? [] : list.filter((d) => d.kind !== "note" && !d.hidden && visibleOn(d, intervalCls)).map((d) => ({ id: d.id, box: pathBounds(d.points.map(screen)) }));
+      group = marqueeIds(items, rectBetween(marquee.start, marquee.end));
+      selected = group.at(-1) ?? null;
+      marquee = null;
+    }
     if (gesture) {
       moveDrawing(e);
-      if (gesture.original) {
+      if (groupMoved) {
+        if (gesture.moved) void changeDrawings(replaceDrawings(list, groupMoved));
+        groupMoved = null;
+      } else if (gesture.original) {
         if (gesture.moved && preview) void changeDrawings(list.map((d) => d.id === preview!.id ? preview! : d));
         preview = null;
       } else if (stroked(tool)) finishStroke();
@@ -2440,7 +2507,8 @@
 
   function drawDrawings(ctx: CanvasRenderingContext2D, v: (name: string) => string) {
     ctx.font = `11px ${v("--font")}`;
-    const items = [...(hideDrawings ? [] : list.filter((d) => d.kind !== "note" && !d.hidden && visibleOn(d, intervalCls) && (!preview || !gesture?.original || d.id !== preview.id))), ...(preview ? [preview] : [])];
+    const shown = groupMoved ? replaceDrawings(list, groupMoved) : list;
+    const items = [...(hideDrawings ? [] : shown.filter((d) => d.kind !== "note" && !d.hidden && visibleOn(d, intervalCls) && !erasing?.includes(d.id) && (!preview || !gesture?.original || d.id !== preview.id))), ...(preview ? [preview] : [])];
     for (const d of items) {
       const a = screen(d.points[0]);
       const two = handles(d.kind);
@@ -2457,15 +2525,16 @@
       ctx.beginPath();
       ctx.rect(PAD.l, PAD.t, geo.plotW, geo.priceH);
       ctx.clip();
-      ctx.strokeStyle = d.color || v(d.id === selected ? "--text" : "--muted");
+      const sel = isSelected(d.id);
+      ctx.strokeStyle = d.color || v(sel ? "--text" : "--muted");
       ctx.fillStyle = d.color || v("--text");
-      ctx.lineWidth = (d.width || 1) + (d.id === selected ? 1 : 0);
+      ctx.lineWidth = (d.width || 1) + (sel ? 1 : 0);
       if (d.dashed) ctx.setLineDash([6, 4]);
       ctx.textAlign = "left";
       ctx.textBaseline = "bottom";
       if (d.kind === "text") {
         ctx.fillText(d.text, a.x, a.y);
-        if (d.id === selected) ctx.strokeRect(a.x - 2, a.y - 13, ctx.measureText(d.text).width + 4, 16);
+        if (sel) ctx.strokeRect(a.x - 2, a.y - 13, ctx.measureText(d.text).width + 4, 16);
       } else if (path && d.kind === "polyline") {
         ctx.lineJoin = "round";
         ctx.beginPath();
@@ -2473,7 +2542,7 @@
         ctx.stroke();
       } else if (path) {
         if (d.kind === "brush") {
-          ctx.globalAlpha = d.id === selected ? 0.5 : 0.35;
+          ctx.globalAlpha = sel ? 0.5 : 0.35;
           ctx.strokeStyle = d.color || v("--accent");
           ctx.lineWidth = brushWidth(d.width);
         }
@@ -2491,6 +2560,24 @@
         line.forEach((p, k) => (k ? ctx.lineTo(p.x, p.y) : ctx.moveTo(p.x, p.y)));
         ctx.stroke();
         if (line.length) ctx.fillText("AVWAP", line[0].x + 3, line[0].y - 3);
+      } else if (SHAPE_KINDS.has(d.kind)) {
+        const shape = drawingShape(d, pts, shapeView(ctx));
+        const trace = (line: Pixel[]) => line.forEach((p, k) => (k ? ctx.lineTo(p.x, p.y) : ctx.moveTo(p.x, p.y)));
+        ctx.globalAlpha = 0.08;
+        for (const f of shape.fills) { ctx.beginPath(); trace(f); ctx.fill(); }
+        ctx.globalAlpha = 1;
+        ctx.lineJoin = "round";
+        ctx.beginPath();
+        for (const line of shape.lines) trace(line);
+        ctx.stroke();
+        const fill = ctx.fillStyle;
+        for (const b of shape.boxes) {
+          ctx.fillStyle = v("--bg");
+          ctx.fillRect(b.minX, b.minY, b.maxX - b.minX, b.maxY - b.minY);
+          ctx.strokeRect(b.minX, b.minY, b.maxX - b.minX, b.maxY - b.minY);
+        }
+        ctx.fillStyle = fill;
+        for (const l of shape.labels) ctx.fillText(l.text, l.x, l.y);
       } else if (d.kind === "rect") {
         ctx.globalAlpha = 0.08;
         ctx.fillRect(box.minX, box.minY, box.maxX - box.minX, box.maxY - box.minY);
@@ -2546,7 +2633,7 @@
           ctx.textBaseline = "middle";
           ctx.fillText(shape.text, a.x, a.y + 1);
         }
-        if (d.id === selected) {
+        if (sel) {
           const box = iconBounds(a);
           ctx.lineWidth = 1;
           ctx.strokeRect(box.minX - 2, box.minY - 2, box.maxX - box.minX + 4, box.maxY - box.minY + 4);
@@ -2685,7 +2772,7 @@
         }
         ctx.stroke();
         ctx.textAlign = "center";
-        const ratios = d.kind === "xabcd" ? harmonicRatios(d.points.map((q) => q.price)) : [];
+        const ratios = patternRatios(d.kind, d.points.map((q) => q.price));
         if (ratios.length) {
           ctx.save();
           ctx.setLineDash([4, 3]);
@@ -2722,7 +2809,7 @@
         markerPath(a, d.kind === "arrowup").forEach((p, k) => (k ? ctx.lineTo(p.x, p.y) : ctx.moveTo(p.x, p.y)));
         ctx.closePath();
         ctx.fill();
-        if (d.id === selected) ctx.stroke();
+        if (sel) ctx.stroke();
       } else {
         if (d.kind === "arrow") {
           const [l, r] = arrowHead(a, b);
@@ -2738,7 +2825,7 @@
         ctx.lineTo(d.kind === "hline" ? right : end.x, end.y);
         ctx.stroke();
       }
-      if (two && d.id === selected) for (const p of pts) { ctx.beginPath(); ctx.arc(p.x, p.y, 3, 0, Math.PI * 2); ctx.fill(); }
+      if (two && sel) for (const p of pts) { ctx.beginPath(); ctx.arc(p.x, p.y, 3, 0, Math.PI * 2); ctx.fill(); }
       if (tool === "ruler" && d === preview) {
         const label = rulerMeasurement(d.points[0], d.points[1], axisTimes).label;
         const x = Math.max(PAD.l + 3, Math.min(b.x, right - ctx.measureText(label).width - 3));
@@ -2750,6 +2837,14 @@
       }
       ctx.restore();
       if (d.kind === "hline") axisTag(ctx, a.y, geo.label(d.points[0].price), d.color || v("--muted"), v("--bg"));
+    }
+    if (marquee) {
+      const r = rectBetween(marquee.start, marquee.end);
+      ctx.save();
+      ctx.strokeStyle = v("--accent");
+      ctx.setLineDash([4, 3]);
+      ctx.strokeRect(r.minX, r.minY, r.maxX - r.minX, r.maxY - r.minY);
+      ctx.restore();
     }
   }
 
@@ -2763,6 +2858,17 @@
     if (orderDrag) {
       const to = anchor(pixel(e), false).price;
       if (Number.isFinite(to) && to > 0) orderDrag = { ...orderDrag, price: to };
+      hover = null;
+      return;
+    }
+    if (erasing) {
+      const hit = hitDrawing(pixel(e), erasing);
+      if (hit) erasing = [...erasing, hit.drawing.id];
+      hover = null;
+      return;
+    }
+    if (marquee) {
+      marquee = { ...marquee, end: pixel(e) };
       hover = null;
       return;
     }
@@ -2914,6 +3020,7 @@
       </select>
       <button aria-label="Undo" aria-pressed={false} title="Undo (Ctrl+Z); redo (Ctrl+Shift+Z)" disabled={!history.past.length || drawingBusy} onclick={() => { cancelDrawing(); void changeDrawings("undo"); }}><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 14L4 9l5-5M4 9h10a6 6 0 0 1 0 12h-3" /></svg></button>
       <button aria-label="Delete" aria-pressed={false} title="Delete (Delete / Backspace)" disabled={selected == null || drawingBusy || !!selectedDrawing?.locked} onclick={removeDrawing}><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h16M10 11v6M14 11v6M6 7l1 13h10l1-13M9 7V4h6v3" /></svg></button>
+      <button aria-label="Stay in tool" aria-pressed={stayInTool} title="Stay in tool: keep the drawing tool armed after each drawing" onclick={toggleStayInTool}><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 11V7a5 5 0 0 1 10 0v4M5 11h14v10H5zM12 15v2" /></svg></button>
       <button aria-label="Magnet" aria-pressed={magnet} title="Magnet: snap new points and dragged endpoints to the open, high, low or close" onclick={toggleMagnet}><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 4v8a6 6 0 0 0 12 0V4h-4v8a2 2 0 0 1-4 0V4zM6 8h4M14 8h4" /></svg></button>
       <button aria-label="Hide drawings" aria-pressed={hideDrawings} title="Hide all drawings" onclick={toggleHideDrawings}><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M2 12s3.6-6 10-6 10 6 10 6-3.6 6-10 6S2 12 2 12zM12 9a3 3 0 1 0 0 6 3 3 0 0 0 0-6zM4 4l16 16" /></svg></button>
       <button aria-label="Object tree" aria-pressed={treeOpen} title="List, select, show, hide, lock and delete this chart's drawings" onclick={() => (treeOpen = !treeOpen)}><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 6h11M9 12h11M9 18h11M4 6h.01M4 12h.01M4 18h.01" /></svg></button>

@@ -1,5 +1,6 @@
 // In-window shortcuts: single keys, matched without Ctrl, Alt or Cmd.
 
+import { MORE_TOOLS, type MoreTool, type Tool } from "./drawTools";
 import type { Keybinds, Overlays } from "./types";
 
 export type Action = keyof Keybinds;
@@ -31,6 +32,8 @@ export const ACTIONS: { id: Action; label: string; category: Category }[] = [
   { id: "draw_position", label: "Draw long / short position", category: "draw" },
   { id: "draw_avwap", label: "Anchored VWAP", category: "draw" },
   { id: "draw_note", label: "Pin a note", category: "draw" },
+  { id: "draw_eraser", label: "Eraser", category: "draw" },
+  ...MORE_TOOLS.map((m) => ({ id: `draw_${m.tool}` as const, label: `Draw ${m.label}`, category: "draw" as const })),
   { id: "chart_split", label: "Toggle second chart", category: "chart" },
   { id: "new_window", label: "Open in new window", category: "chart" },
   { id: "chart_replay", label: "Toggle bar replay", category: "chart" },
@@ -80,6 +83,8 @@ export const DEFAULT_KEYBINDS: Keybinds = {
   draw_position: "'",
   draw_avwap: "/",
   draw_note: "`",
+  draw_eraser: "",
+  ...(Object.fromEntries(MORE_TOOLS.map((m) => [`draw_${m.tool}`, ""])) as Record<`draw_${MoreTool}`, string>),
   chart_split: "j",
   new_window: "=",
   chart_replay: "y",
@@ -113,6 +118,11 @@ export const DEFAULT_KEYBINDS: Keybinds = {
   toggle_volume_profile: "9",
   zen_mode: "F11",
 };
+
+export function moreToolFor(action: Action): Tool | null {
+  if (action === "draw_eraser") return "eraser";
+  return MORE_TOOLS.find((m) => `draw_${m.tool}` === action)?.tool ?? null;
+}
 
 export function keybindsCustomized(binds: Keybinds): boolean {
   return ACTIONS.some((a) => binds[a.id] !== DEFAULT_KEYBINDS[a.id]);

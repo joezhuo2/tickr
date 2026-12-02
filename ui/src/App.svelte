@@ -86,7 +86,7 @@
     type WatchDates,
     type WatchQuote,
   } from "./lib/types";
-  import { actionFor, bindKey, keyLabel, nextGroupTab, overlayFor, practiceAllows, replayAllows, typesToSearch } from "./lib/keybinds";
+  import { actionFor, bindKey, keyLabel, moreToolFor, nextGroupTab, overlayFor, practiceAllows, replayAllows, typesToSearch } from "./lib/keybinds";
   import { storeView, storedView, type SymbolView } from "./lib/symbolMemory";
   import ReplayBar from "./ReplayBar.svelte";
   import * as Replay from "./lib/replay";
@@ -2218,6 +2218,8 @@
       case "new_window":
         if (!e.repeat) openWindow();
         break;
+      default:
+        if (!moreToolFor(action)) break;
       case "draw_level":
       case "draw_trend":
       case "draw_text":
@@ -2233,7 +2235,7 @@
         if (view !== "chart" && view !== "technicals" && view !== "paper" && view !== "backtest") view = "chart";
         await tick();
         const tools = { draw_level: "hline", draw_trend: "trend", draw_text: "text", draw_ruler: "ruler", draw_pen: "pen", draw_rect: "rect", draw_ray: "ray", draw_fib: "fib", draw_position: "position", draw_avwap: "avwap", draw_note: "note" } as const;
-        chartView?.drawTool(tools[action]);
+        chartView?.drawTool(action in tools ? tools[action as keyof typeof tools] : moreToolFor(action)!);
         break;
       }
       case "refresh":

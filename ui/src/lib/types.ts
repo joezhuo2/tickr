@@ -1,5 +1,7 @@
 // Mirrors the Rust types in src-tauri/src/quote.rs, analyst.rs, news.rs and state.rs.
 
+import type { MoreTool } from "./drawTools";
+
 export type Session = "pre" | "regular" | "post" | "closed";
 export type RefreshMode = "balanced" | "low_power";
 export type Theme = "system" | "light" | "dark";
@@ -198,7 +200,7 @@ export interface Consensus {
 export interface DrawingPoint { t: number; price: number }
 export type IntervalClass = "minutes" | "hours" | "days" | "weeks";
 export type DrawingIcon = "check" | "cross" | "star" | "flag" | "question" | "exclamation" | "up" | "down";
-export interface Drawing { id: number; kind: "hline" | "trend" | "text" | "pen" | "rect" | "ray" | "fib" | "position" | "avwap" | "vline" | "hray" | "arrow" | "prange" | "drange" | "channel" | "fibext" | "pitchfork" | "measuredmove" | "vprofile" | "note" | "arrowup" | "arrowdown" | "callout" | "impulse" | "corrective" | "xabcd" | "headshoulders" | "gannfan" | "fibfan" | "fibtime" | "ellipse" | "polyline" | "brush" | "icon"; points: DrawingPoint[]; text: string; icon?: DrawingIcon; visible?: IntervalClass[]; color?: string; width?: number; dashed?: boolean; locked?: boolean; hidden?: boolean; created?: number; edited?: number }
+export interface Drawing { id: number; kind: "hline" | "trend" | "text" | "pen" | "rect" | "ray" | "fib" | "position" | "avwap" | "vline" | "hray" | "arrow" | "prange" | "drange" | "channel" | "fibext" | "pitchfork" | "measuredmove" | "vprofile" | "note" | "arrowup" | "arrowdown" | "callout" | "impulse" | "corrective" | "xabcd" | "headshoulders" | "gannfan" | "fibfan" | "fibtime" | "ellipse" | "polyline" | "brush" | "icon" | "fibcircle" | "fibarc" | "fibchannel" | "gannbox" | "schiff" | "modschiff" | "trendangle" | "infoline" | "triangle" | "arc" | "curve" | "abcd" | "threedrives" | "barspattern" | "pricelabel"; points: DrawingPoint[]; text: string; icon?: DrawingIcon; visible?: IntervalClass[]; color?: string; width?: number; dashed?: boolean; locked?: boolean; hidden?: boolean; created?: number; edited?: number }
 
 export interface Init {
   theme: Theme;
@@ -286,7 +288,9 @@ export interface Group {
 }
 
 /** In-window shortcuts from settings.rs: one key each, "" when unbound. */
-export interface Keybinds {
+export type MoreToolAction = `draw_${MoreTool}` | "draw_eraser";
+
+export interface Keybinds extends Record<MoreToolAction, string> {
   chart_mode: string;
   chart_scale: string;
   chart_interval: string;
