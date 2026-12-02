@@ -624,8 +624,8 @@ taskbar to keep it visible.
   rate) and a buy-and-hold comparison, draws an equity curve with a drawdown
   strip and a hover readout, and marks trades on the chart. The **Parameter
   sweep** runs the rules across a from/to/step grid of one or two numbers in
-  the rules (indicator periods, thresholds, stop-loss, take-profit), up to 400
-  runs, into a table you can sort by return, profit factor, Sharpe, drawdown,
+  the rules (indicator periods, thresholds, stop-loss, take-profit) or any
+  Pine input, up to 1,024 runs by default (a 32 × 32 grid), into a table you can sort by return, profit factor, Sharpe, drawdown,
   win rate or trades, plus a heatmap for two parameters; click a row or cell to
   apply those values.
   Set a starting capital, a position size (percent of equity, cash per trade
@@ -637,6 +637,35 @@ taskbar to keep it visible.
   dates; the table shows each symbol and a total that averages their returns. While a
   long backtest runs or its candles load, placeholder stats, equity curve and
   trade rows show; quick runs do not flash them.
+- **Strategy research tools:** the backtest results are split into **Report**,
+  **Optimize** and **Robustness** tabs, with a research workflow on top.
+  - **AI Strategist:** describe a strategy in plain English and refine it in a
+    chat. Each proposal is a card with instrument, entry, exit, parameters,
+    stop, target, risk:reward and size, with **Run backtest**, **Edit params**
+    and **Save** on the card.
+  - **Filters:** stack entry filters on a rules strategy (RSI gate, trend
+    filter, volume, volatility, session window), each switchable and set to
+    long, short or both.
+  - **Futures:** `ES=F`-style symbols and imported CSVs named after a contract
+    are tested as contracts, with stops and targets in ticks and size in
+    contracts or risk percent. The market data import also takes tick files
+    and builds 1-minute candles from them.
+  - **More metrics:** Sortino, expectancy, average win and loss, payoff ratio,
+    streaks, exposure, CAGR, Calmar and recovery factor.
+  - **Optimize:** the sweep heatmap has its own metric picker (Sharpe first), a
+    **Best configuration** card applies the winner or saves it as a named
+    variant, and the **AI optimizer** changes parameters, reruns the backtest
+    and logs its reason at each step.
+  - **Robustness:** **Monte Carlo** (95th-percentile profit, worst-case
+    drawdown, chance of a loss), an **Out-of-sample** split, **Walk-forward**
+    folds, and an **Audit** that grades the strategy Fail, Bronze, Silver, Gold
+    or Platinum and warns on too few trades or overfitting.
+  - **Runs:** every backtest is kept in a table that shows what changed against
+    a pinned baseline; tick runs to overlay their equity and drawdown curves.
+  - **Workflow:** a saved strategy moves through build → backtest → optimize →
+    audit → ready. The **Strategy dashboard** (Tools rail) re-runs every active
+    strategy on its own symbol and shows per-strategy P&L and the combined
+    portfolio equity. tickr does not place live orders for strategies.
 
 ### Views
 
@@ -976,8 +1005,8 @@ Each row shows the last month's daily closes as a sparkline, in the list and in 
 
 ### Price alerts
 
-Click the bell next to the star in the stock overview (or press `P`) to open
-**Alerts** as an overlay over the app. The bell at the bottom left, next to Settings, opens the same overlay, which has three tabs: **Alerts** (the list and the form), **History** and **Delivery**. Use it to add an alert for the selected
+Click the bell at the bottom left, next to Settings (or press `P`), to open
+**Alerts** as an overlay over the app, which has three tabs: **Alerts** (the list and the form), **History** and **Delivery**. Use it to add an alert for the selected
 symbol. Pick a kind: **Price** (at or above or below a level, in the trading
 currency), **Day move %** (up or down X% from yesterday's close), **Move since
 armed %** (up or down X% from the price when armed), **Trailing %** or
