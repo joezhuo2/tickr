@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { backtest, dateWindow, grid, markers, mergeBars, parameters, profitFactor, sharpe, steps, sweepRow, thin, withParam, type Rules } from "./backtest";
+import { backtest, dateWindow, grid, markers, mergeBars, monthlyReturns, parameters, parseSymbols, profitFactor, sharpe, sizingError, steps, sweepRow, symbolRows, thin, tradesCsv, withParam, type Rules } from "./backtest";
 import type { Candle } from "./types";
 
 const bar = (t: number, o: number, h: number, l: number, c: number): Candle => ({ t, o, h, l, c, v: 1 });
@@ -10,13 +10,13 @@ describe("fills", () => {
   it("enters and exits at the next bar's open after a signal", () => {
     const candles = [flat(0, 10), bar(1, 11, 12, 10, 12), bar(2, 13, 14, 12, 14), bar(3, 15, 15, 9, 9), bar(4, 8, 9, 7, 8)];
     const r = backtest(candles, rules({ entry: "close >= 12", exit: "close < 10" }));
-    expect(r.trades).toEqual([{ entry_time: 2, entry_price: 13, exit_time: 4, exit_price: 8, return_pct: (8 / 13 - 1) * 100, reason: "signal" }]);
+    expect(r.trades).toMatchObject([{ entry_time: 2, entry_price: 13, exit_time: 4, exit_price: 8, return_pct: (8 / 13 - 1) * 100, reason: "signal" }]);
   });
 
   it("ignores an entry signal on the last bar and closes open positions at the last close", () => {
     expect(backtest([flat(0, 10), flat(1, 20)], rules({ entry: "close > 15" })).count).toBe(0);
     const r = backtest([flat(0, 10), flat(1, 11), flat(2, 12)], rules({ entry: "close > 5" }));
-    expect(r.trades).toEqual([{ entry_time: 1, entry_price: 11, exit_time: 2, exit_price: 12, return_pct: (12 / 11 - 1) * 100, reason: "end" }]);
+    expect(r.trades).toMatchObject([{ entry_time: 1, entry_price: 11, exit_time: 2, exit_price: 12, return_pct: (12 / 11 - 1) * 100, reason: "end" }]);
   });
 
   it("stops or takes profit intrabar, stop first when both are hit", () => {
@@ -242,5 +242,142 @@ describe("date range", () => {
     expect([t.points[0], t.points[100]]).toEqual([0, 1000]);
     expect(thin([1, 2, 3], 10)).toEqual({ points: [1, 2, 3], stride: 1 });
     expect(thin(Array.from({ length: 12 }, (_, i) => i), 5).points).toEqual([0, 3, 6, 9, 11]);
+  });
+});
+
+describe("costs and sizing", () => {
+  const up = [flat(0, 10), flat(1, 100), flat(2, 110)];
+  const go = (r: Partial<Rules>) => backtest(up, rules({ entry: "close == 10", ...r }));
+
+  it("defaults to the full equity of a 100,000 account with no costs", () => {
+    const r = go({});
+    expect(r.trades[0]).toMatchObject({ entry_price: 100, exit_price: 110, qty: 1000, reason: "end" });
+    expect(r.trades[0].pnl).toBeCloseTo(10_000);
+    expect(r.total_return).toBeCloseTo(10);
+  });
+
+  it("charges commission on both sides and slips fills against the trade", () => {
+    const r = go({ costs: { commission: 5, commission_bps: 10, slippage_bps: 100 } });
+    const t = r.trades[0];
+    expect(t.entry_price).toBeCloseTo(101);
+    expect(t.exit_price).toBeCloseTo(108.9);
+    const qty = 100_000 / 101;
+    const fees = 5 + qty * 101 * 0.001 + 5 + qty * 108.9 * 0.001;
+    expect(t.pnl).toBeCloseTo(qty * (108.9 - 101) - fees);
+    expect(r.total_return).toBeCloseTo(t.pnl! / 1000);
+    expect(t.return_pct).toBeCloseTo((t.pnl! / (qty * 101)) * 100);
+  });
+
+  it("does not slip take-profit fills", () => {
+    const r = backtest([flat(0, 10), flat(1, 100), bar(2, 100, 120, 99, 100)], rules({ entry: "close == 10", target_pct: 10, costs: { commission: 0, commission_bps: 0, slippage_bps: 50 } }));
+    expect(r.trades[0].exit_price).toBeCloseTo(110.55);
+  });
+
+  it("sizes by quantity, cash and percent of equity", () => {
+    expect(go({ sizing: { mode: "qty", value: 10 } }).trades[0].qty).toBe(10);
+    expect(go({ sizing: { mode: "qty", value: 10 } }).total_return).toBeCloseTo(0.1);
+    expect(go({ sizing: { mode: "cash", value: 5000 } }).trades[0].qty).toBe(50);
+    const half = go({ sizing: { mode: "percent", value: 50 }, capital: 10_000 });
+    expect(half.trades[0].qty).toBe(50);
+    expect(half.total_return).toBeCloseTo(5);
+    expect(half.curve.map((p) => p.equity)).toEqual([1, 1, expect.closeTo(1.05)]);
+  });
+
+  it("validates sizing", () => {
+    expect(sizingError({ mode: "percent", value: 101 })).toMatch(/at most 100/);
+    expect(sizingError({ mode: "cash", value: 0 })).toMatch(/positive/);
+    expect(sizingError({ mode: "qty", value: 3 })).toBeNull();
+  });
+});
+
+describe("long and short together", () => {
+  const candles = [flat(0, 10), flat(1, 10), flat(2, 20), flat(3, 30), flat(4, 15), flat(5, 12), flat(6, 18)];
+
+  it("reverses on the opposite entry and tags each trade with its side", () => {
+    const r = backtest(candles, rules({ side: "both", entry: "close == 10", short_entry: "close == 30" }));
+    expect(r.trades.map((t) => [t.side, t.entry_time, t.exit_time, t.reason])).toEqual([
+      ["long", 1, 4, "signal"],
+      ["short", 4, 6, "end"],
+    ]);
+    expect(r.trades[0].entry_price).toBe(10);
+    expect(r.trades[1].return_pct).toBeCloseTo((1 - 18 / 15) * 100);
+    expect(markers(r).map((m) => m.side)).toEqual(["buy", "sell", "sell", "buy"]);
+  });
+
+  it("uses each side's exit and can open the other side later", () => {
+    const r = backtest(candles, rules({ side: "both", entry: "close == 10", exit: "close == 20", short_entry: "close == 15", short_exit: "close == 12" }));
+    expect(r.trades.map((t) => [t.side, t.entry_price, t.exit_price])).toEqual([
+      ["long", 10, 30],
+      ["short", 12, 18],
+    ]);
+  });
+
+  it("ignores short fields unless both sides are on", () => {
+    const r = backtest(candles, rules({ entry: "close == 10", short_entry: "close == 30" }));
+    expect(r.trades.map((t) => t.side)).toEqual([undefined]);
+  });
+});
+
+describe("monthly returns", () => {
+  const at = (iso: string) => Date.parse(iso) / 1000;
+
+  it("chains month-end equity and compounds the year", () => {
+    const curve = [
+      ["2025-11-03T15:00:00Z", 1.0],
+      ["2025-11-28T15:00:00Z", 1.1],
+      ["2025-12-15T15:00:00Z", 0.99],
+      ["2026-01-05T15:00:00Z", 1.089],
+    ].map(([t, equity]) => ({ t: at(t as string), equity: equity as number, drawdown: 0 }));
+    const rows = monthlyReturns(curve);
+    expect(rows.map((r) => r.year)).toEqual([2025, 2026]);
+    expect(rows[0].months[10]).toBeCloseTo(10);
+    expect(rows[0].months[11]).toBeCloseTo(-10);
+    expect(rows[0].months[0]).toBeNull();
+    expect(rows[0].total).toBeCloseTo(-1);
+    expect(rows[1].months[0]).toBeCloseTo(10);
+    expect(rows[1].total).toBeCloseTo(10);
+  });
+
+  it("buckets by exchange time", () => {
+    const curve = [{ t: at("2026-02-01T02:00:00Z"), equity: 1.2, drawdown: 0 }];
+    expect(monthlyReturns(curve, -5 * 3600)[0].months[0]).toBeCloseTo(20);
+    expect(monthlyReturns(curve)[0].months[1]).toBeCloseTo(20);
+    expect(monthlyReturns([])).toEqual([]);
+  });
+});
+
+describe("trade export and multi-symbol runs", () => {
+  const r = backtest([flat(0, 10), flat(86_400, 100), flat(172_800, 110)], rules({ entry: "close == 10", sizing: { mode: "qty", value: 2 } }));
+
+  it("writes the trade list as CSV", () => {
+    expect(tradesCsv([{ symbol: "AAPL", report: r }]).split("\n")).toEqual([
+      "symbol,side,entry_time,entry_price,exit_time,exit_price,qty,pnl,return_pct,reason",
+      `AAPL,long,1970-01-02T00:00:00.000Z,100,1970-01-03T00:00:00.000Z,110,2,${r.trades[0].pnl},${r.trades[0].return_pct},end`,
+    ]);
+    expect(tradesCsv([])).toBe("symbol,side,entry_time,entry_price,exit_time,exit_price,qty,pnl,return_pct,reason");
+  });
+
+  it("parses typed symbol lists", () => {
+    expect(parseSymbols("aapl, msft;BRK-B  aapl  bad/one\n^GSPC")).toEqual(["AAPL", "MSFT", "BRK-B", "^GSPC"]);
+    expect(parseSymbols(Array.from({ length: 80 }, (_, i) => `S${i}`).join(" "))).toHaveLength(50);
+  });
+
+  it("totals symbols as equal-capital slices", () => {
+    const loss = backtest([flat(0, 10), flat(1, 100), flat(2, 80)], rules({ entry: "close == 10" }));
+    const { rows, total } = symbolRows([
+      { symbol: "A", report: r },
+      { symbol: "B", report: loss },
+      { symbol: "C", report: null, error: "No bars" },
+    ]);
+    expect(rows.map((x) => [x.symbol, x.count, x.error])).toEqual([
+      ["A", 1, null],
+      ["B", 1, null],
+      ["C", 0, "No bars"],
+    ]);
+    expect(total.total_return).toBeCloseTo((r.total_return + loss.total_return) / 2);
+    expect(total.count).toBe(2);
+    expect(total.win_rate).toBe(50);
+    expect(total.profit_factor).toBeCloseTo(10 / 20);
+    expect(total.max_drawdown).toBeCloseTo(20);
   });
 });

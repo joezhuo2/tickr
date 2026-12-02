@@ -429,7 +429,7 @@ strategy.exit("stop", "L", stop=strategy.position_avg_price * (1 - stopPct / 100
 
   it("runs an SMA crossover and matches the rule-based backtest", () => {
     const r = runPine(BARS, cross);
-    expect(r).toEqual(backtest(BARS, { entry: "crosses_above(sma(5), sma(15))", exit: "crosses_below(sma(5), sma(15))", stop_pct: null, target_pct: null }));
+    expect(backtest(BARS, { entry: "crosses_above(sma(5), sma(15))", exit: "crosses_below(sma(5), sma(15))", stop_pct: null, target_pct: null })).toMatchObject(r);
     expect(r.trades.map((t) => [t.entry_time / 86_400, t.entry_price, t.exit_time / 86_400, t.exit_price, t.reason])).toEqual([
       [45, 111.43, 63, 124.43, "signal"],
       [83, 106.59, 101, 118.98, "signal"],
@@ -452,7 +452,7 @@ strategy.exit("stop", "L", stop=strategy.position_avg_price * (1 - stopPct / 100
     const r = runPine(BARS, dip);
     expect(r.trades.some((t) => t.reason === "stop")).toBe(true);
     expect(r.trades.every((t) => t.entry_time !== t.exit_time)).toBe(true);
-    expect(r).toEqual(backtest(BARS, { entry: "rsi(5) < 30", exit: "rsi(5) > 60", stop_pct: 5, target_pct: null }));
+    expect(backtest(BARS, { entry: "rsi(5) < 30", exit: "rsi(5) > 60", stop_pct: 5, target_pct: null })).toMatchObject(r);
     expect(r.trades.slice(0, 4).map((t) => [t.entry_time / 86_400, t.entry_price, t.exit_time / 86_400, +t.exit_price.toFixed(4), t.reason])).toEqual([
       [25, 125.15, 27, 118.8925, "stop"],
       [28, 119.03, 29, 113.0785, "stop"],

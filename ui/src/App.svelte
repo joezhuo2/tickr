@@ -1187,7 +1187,7 @@
       }
       r = Paper.marketOrder(account, req.symbol, req.side, req.qty, quote.price, quoteTime(quote) ?? quote.market_time, req.bracket ?? null);
     } else {
-      r = Paper.placeOrder(account, req, quote ? (quoteTime(quote) ?? quote.market_time) : 0);
+      r = Paper.placeOrder(account, req, quote ? (quoteTime(quote) ?? quote.market_time) : 0, quote?.price ?? null);
     }
     if (!r.ok) {
       paperError = r.error;
@@ -1195,7 +1195,7 @@
     }
     setPaperAccount(r.account);
     if (r.fill) paperNotice = `Simulated ${r.fill.side} ${r.fill.qty} ${r.fill.symbol} filled at ${r.fill.price.toFixed(2)}`;
-    else if (r.order) paperNotice = r.order.kind === "market" ? "Simulated market order queued for the next bar's open" : `Simulated ${r.order.kind} order placed`;
+    else if (r.order) paperNotice = r.order.kind === "market" ? "Simulated market order queued for the next bar's open" : `Simulated ${Paper.KIND_LABEL[r.order.kind].toLowerCase()} order placed`;
     return true;
   }
 
@@ -1263,9 +1263,9 @@
       const t = quoteTime(q);
       if (t == null) return;
       const r = Paper.processPrice(paper, q.symbol, q.price, t);
-      if (!r.events.length) return;
+      if (r.account === paper) return;
       savePaper(r.account);
-      if (!replay) paperNotice = paperEventText(r.events);
+      if (!replay && r.events.length) paperNotice = paperEventText(r.events);
     });
   });
 
@@ -1401,6 +1401,22 @@
     if (candles.length) backtestNote = null;
     backtestBars = { key, candles: aggregateChart({ ...base, candles }, interval).candles };
     backtestBusy = false;
+  }
+
+  async function backtestBarsFor(sym: string, from: string, to: string): Promise<Candle[]> {
+    const base = cache.get(cacheKey())?.chart;
+    if (!base) throw new Error("No chart loaded");
+    const own = sym === base.meta.symbol ? base.candles : [];
+    const span = from || to ? Backtest.dateWindow(from, to, base.meta.gmtoffset) : { start: base.candles[0]?.t ?? 0, end: (base.candles[base.candles.length - 1]?.t ?? 0) + 1 };
+    const w = { start: span.start, end: Math.min(span.end, Math.floor(Date.now() / 1000) + 86_400) };
+    let bars: Candle[] = [];
+    try {
+      bars = await invoke<Candle[]>("get_bars", { symbol: sym, interval: base.interval, start: w.start, end: w.end, extended: base.extended ?? false });
+    } catch (e) {
+      if (!own.length) throw e;
+    }
+    const candles = Backtest.mergeBars(bars ?? [], own, w.start, w.end);
+    return aggregateChart({ ...base, meta: { ...base.meta, symbol: sym }, candles }, interval).candles;
   }
 
   $effect(() => {
@@ -2849,7 +2865,7 @@
               </div>
             {:else if view === "backtest"}
               <div class="below">
-              <BacktestView report={backtestReport} candles={backtestCandles} busy={backtestBusy} error={backtestOut.error ?? backtestNote} ctx={pineContext} clock={mainChart ? clockFor(mainChart.meta) : undefined} currency={mainChart?.meta.currency ?? "USD"} when={chartWhen} onrun={(run) => { backtestBars = null; backtestRun = run; }} />
+              <BacktestView report={backtestReport} candles={backtestCandles} busy={backtestBusy} error={backtestOut.error ?? backtestNote} ctx={pineContext} clock={mainChart ? clockFor(mainChart.meta) : undefined} currency={mainChart?.meta.currency ?? "USD"} when={chartWhen} symbol={mainChart?.meta.symbol ?? symbol} {watchlist} loadBars={backtestBarsFor} onrun={(run) => { backtestBars = null; backtestRun = run; }} />
               </div>
             {/if}
           </div>
