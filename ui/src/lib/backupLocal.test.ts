@@ -33,13 +33,13 @@ describe("backup local state", () => {
     expect(dst.getItem("tickr.rr")).toBe("3.5");
     expect(JSON.parse(dst.getItem("tickr.drawingStyles")!)).toEqual({ defaults: { trend: { color: "#ff0000", width: 2, dashed: true } }, templates: [{ name: "Red", color: "#ff0000", width: 3, dashed: false }] });
     expect(dst.getItem("tickr.technicalsSettingsOpen")).toBe("1");
-    expect(JSON.parse(dst.getItem("tickr.panes")!)).toEqual({ groups: [["price"], ["macd", "rsi"], ["stoch"], ["obv"], ["cci"], ["willr"], ["mfi"], ["stochrsi"], ["aroon"], ["cmf"], ["roc"], ["rsi_study"], ["macd_study"], ["seasonality"], ["pine"]], left: "percent" });
+    expect(JSON.parse(dst.getItem("tickr.panes")!)).toEqual({ groups: [["price"], ["macd", "rsi"], ["stoch"], ["obv"], ["cci"], ["willr"], ["mfi"], ["stochrsi"], ["aroon"], ["cmf"], ["roc"], ["rsi_study"], ["macd_study"], ["atr"], ["adx"], ["dmi"], ["bbpct"], ["bbw"], ["ao"], ["trix"], ["tsi"], ["vortex"], ["chop"], ["hv"], ["ad"], ["correl"], ["seasonality"], ["pine"]], left: "percent" });
     expect(JSON.parse(dst.getItem("tickr.studySettings")!).ichimoku.displacement).toBe(30);
     expect(JSON.parse(dst.getItem("tickr.studySettings")!).stoch.k).toBe(14);
   });
 
   it("round-trips extra study instances and still imports old study settings", () => {
-    const extras = [{ key: "rsi_study-2", study: "rsi_study", params: { length: 7 }, tf: "1d" }];
+    const extras = [{ key: "rsi_study-2", study: "rsi_study", params: { length: 7, source: 0 }, tf: "1d" }];
     const src = fake({ "tickr.studySettings": JSON.stringify({ timeframes: { cci: "60m" }, extras }) });
     const dst = fake();
     applyLocal(dst, parseLocal(withLocal("{}", src)));

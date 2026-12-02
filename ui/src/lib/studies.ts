@@ -33,9 +33,33 @@ export const STUDIES = [
   { id: "rsi_study", label: "RSI study" },
   { id: "macd_study", label: "MACD study" },
   { id: "seasonality", label: "Seasonality" },
+  { id: "atr", label: "ATR" },
+  { id: "adx", label: "ADX" },
+  { id: "dmi", label: "DMI (+DI/-DI)" },
+  { id: "bbpct", label: "Bollinger %B" },
+  { id: "bbw", label: "Bollinger width" },
+  { id: "ao", label: "Awesome Oscillator" },
+  { id: "trix", label: "TRIX" },
+  { id: "tsi", label: "TSI" },
+  { id: "vortex", label: "Vortex" },
+  { id: "chop", label: "Choppiness index" },
+  { id: "hv", label: "Historical volatility" },
+  { id: "ad", label: "Accumulation/Distribution" },
+  { id: "dema", label: "DEMA" },
+  { id: "tema", label: "TEMA" },
+  { id: "kama", label: "KAMA" },
+  { id: "alligator", label: "Alligator" },
+  { id: "fractals", label: "Williams fractals" },
+  { id: "correl", label: "Correlation" },
 ] as const;
 
 export type StudyId = (typeof STUDIES)[number]["id"];
+
+const PRICES: ((c: Candle) => number)[] = [(c) => c.c, (c) => c.o, (c) => c.h, (c) => c.l, (c) => (c.h + c.l) / 2, (c) => (c.h + c.l + c.c) / 3, (c) => (c.o + c.h + c.l + c.c) / 4];
+
+export function source(candles: readonly Candle[], index = 0): number[] {
+  return candles.map(PRICES[index] ?? PRICES[0]);
+}
 
 function average(values: Series, n: number): Series {
   return values.map((_, i) => {
@@ -121,7 +145,7 @@ export function obv(candles: readonly Candle[]): number[] {
   });
 }
 
-function ema(values: Series, n: number): Series {
+export function ema(values: Series, n: number): Series {
   const k = 2 / (n + 1);
   let prev: number | null = null;
   return values.map((x, i) => {
@@ -135,7 +159,7 @@ function trueRange(candles: readonly Candle[]): number[] {
   return candles.map((c, i) => (i ? Math.max(c.h - c.l, Math.abs(c.h - candles[i - 1].c), Math.abs(c.l - candles[i - 1].c)) : c.h - c.l));
 }
 
-function atr(candles: readonly Candle[], n: number): Series {
+export function atr(candles: readonly Candle[], n = 14): Series {
   const tr = trueRange(candles);
   let prev = 0;
   return tr.map((x, i) => {
@@ -145,8 +169,8 @@ function atr(candles: readonly Candle[], n: number): Series {
   });
 }
 
-export function keltner(candles: readonly Candle[], emaLength = 20, atrLength = 10, multiplier = 2): { upper: Series; mid: Series; lower: Series } {
-  const mid = ema(candles.map((c) => c.c), emaLength);
+export function keltner(candles: readonly Candle[], emaLength = 20, atrLength = 10, multiplier = 2, values: Series = source(candles)): { upper: Series; mid: Series; lower: Series } {
+  const mid = ema(values, emaLength);
   const range = atr(candles, atrLength);
   const band = (sign: number): Series => mid.map((m, i) => (m == null || range[i] == null ? null : m + sign * multiplier * range[i]!));
   return { upper: band(1), mid, lower: band(-1) };
@@ -243,18 +267,21 @@ export function wma(candles: readonly Candle[], length = 20): Series {
 }
 
 export function hma(candles: readonly Candle[], length = 20): Series {
-  const closes = candles.map((c) => c.c);
+  return hull(source(candles), length);
+}
+
+function hull(closes: Series, length: number): Series {
   const half = weighted(closes, Math.max(1, Math.floor(length / 2)));
   const full = weighted(closes, length);
   return weighted(half.map((h, i) => (h == null || full[i] == null ? null : 2 * h - full[i]!)), Math.max(1, Math.floor(Math.sqrt(length))));
 }
 
-export function vwma(candles: readonly Candle[], length = 20): Series {
+export function vwma(candles: readonly Candle[], length = 20, values: readonly number[] = source(candles)): Series {
   return candles.map((_, i) => {
     if (i < length - 1) return null;
     let pv = 0;
     let vol = 0;
-    for (let k = i - length + 1; k <= i; k++) { pv += candles[k].c * candles[k].v; vol += candles[k].v; }
+    for (let k = i - length + 1; k <= i; k++) { pv += values[k] * candles[k].v; vol += candles[k].v; }
     return vol ? pv / vol : null;
   });
 }
@@ -285,13 +312,13 @@ export function zigzag(candles: readonly Candle[], percent = 5): Series {
   return out;
 }
 
-export function linearRegression(candles: readonly Candle[], length = 100, deviations = 2): { upper: Series; mid: Series; lower: Series } {
+export function linearRegression(candles: readonly Candle[], length = 100, deviations = 2, values: readonly number[] = source(candles)): { upper: Series; mid: Series; lower: Series } {
   const n = candles.length;
   const mid: Series = candles.map(() => null);
   const upper: Series = candles.map(() => null);
   const lower: Series = candles.map(() => null);
   if (length < 2 || n < length) return { upper, mid, lower };
-  const ys = candles.slice(n - length).map((c) => c.c);
+  const ys = values.slice(n - length);
   const sx = ((length - 1) * length) / 2;
   const sxx = ((length - 1) * length * (2 * length - 1)) / 6;
   const sy = ys.reduce((a, b) => a + b, 0);
@@ -309,7 +336,13 @@ export function linearRegression(candles: readonly Candle[], length = 100, devia
 }
 
 export function adx(candles: readonly Candle[], length = 14): Series {
+  return dmi(candles, length).adx;
+}
+
+export function dmi(candles: readonly Candle[], length = 14): { plus: Series; minus: Series; adx: Series } {
   const out: Series = candles.map(() => null);
+  const plusDi: Series = candles.map(() => null);
+  const minusDi: Series = candles.map(() => null);
   let tr = 0;
   let plus = 0;
   let minus = 0;
@@ -325,21 +358,22 @@ export function adx(candles: readonly Candle[], length = 14): Series {
     const mdm = down > up && down > 0 ? down : 0;
     if (i <= length) { tr += t; plus += pdm; minus += mdm; } else { tr += t - tr / length; plus += pdm - plus / length; minus += mdm - minus / length; }
     if (i < length) continue;
+    plusDi[i] = tr ? (100 * plus) / tr : 0;
+    minusDi[i] = tr ? (100 * minus) / tr : 0;
     const sum = plus + minus;
     const dx = tr && sum ? (100 * Math.abs(plus - minus)) / sum : 0;
     if (i < 2 * length - 1) { dxSum += dx; continue; }
     avg = avg == null ? (dxSum + dx) / length : (avg * (length - 1) + dx) / length;
     out[i] = avg;
   }
-  return out;
+  return { plus: plusDi, minus: minusDi, adx: out };
 }
 
-export function rsiSeries(candles: readonly Candle[], length = 14): Series {
-  return rsi(candles.map((c) => c.c), length).map((x) => (Number.isNaN(x) ? null : x));
+export function rsiSeries(candles: readonly Candle[], length = 14, values: number[] = source(candles)): Series {
+  return rsi(values, length).map((x) => (Number.isNaN(x) ? null : x));
 }
 
-export function macd(candles: readonly Candle[], fast = 12, slow = 26, signal = 9): { line: Series; signal: Series; hist: Series } {
-  const closes = candles.map((c) => c.c);
+export function macd(candles: readonly Candle[], fast = 12, slow = 26, signal = 9, closes: Series = source(candles)): { line: Series; signal: Series; hist: Series } {
   const f = ema(closes, fast);
   const s = ema(closes, slow);
   const line = f.map((x, i) => (x == null || s[i] == null ? null : x - s[i]!));
@@ -347,8 +381,8 @@ export function macd(candles: readonly Candle[], fast = 12, slow = 26, signal = 
   return { line, signal: sig, hist: line.map((x, i) => (x == null || sig[i] == null ? null : x - sig[i]!)) };
 }
 
-export function stochRsi(candles: readonly Candle[], rsiLength = 14, stochLength = 14, smoothK = 3, smoothD = 3): { k: Series; d: Series } {
-  const strength = rsiSeries(candles, rsiLength);
+export function stochRsi(candles: readonly Candle[], rsiLength = 14, stochLength = 14, smoothK = 3, smoothD = 3, values: number[] = source(candles)): { k: Series; d: Series } {
+  const strength = rsiSeries(candles, rsiLength, values);
   const raw: Series = strength.map((x, i) => {
     if (x == null || i < stochLength - 1) return null;
     const win = strength.slice(i - stochLength + 1, i + 1);
@@ -389,10 +423,158 @@ export function cmf(candles: readonly Candle[], length = 20): Series {
   });
 }
 
-export function roc(candles: readonly Candle[], length = 9): Series {
-  return candles.map((c, i) => {
-    const prev = i >= length ? candles[i - length].c : 0;
-    return prev ? ((c.c - prev) / prev) * 100 : null;
+export function roc(candles: readonly Candle[], length = 9, values: readonly number[] = source(candles)): Series {
+  return values.map((x, i) => {
+    const prev = i >= length ? values[i - length] : 0;
+    return prev ? ((x - prev) / prev) * 100 : null;
+  });
+}
+
+type Band = { upper: number; lower: number; mid: number } | null;
+
+function bands(values: Series, length: number, multiplier: number): Band[] {
+  return average(values, length).map((m, i) => {
+    if (m == null) return null;
+    let sq = 0;
+    for (let k = i - length + 1; k <= i; k++) sq += (values[k]! - m) ** 2;
+    const dev = multiplier * Math.sqrt(sq / length);
+    return { upper: m + dev, lower: m - dev, mid: m };
+  });
+}
+
+export function bollingerPercent(values: Series, length = 20, multiplier = 2): Series {
+  return bands(values, length, multiplier).map((b, i) => (b && b.upper > b.lower ? (values[i]! - b.lower) / (b.upper - b.lower) : null));
+}
+
+export function bollingerWidth(values: Series, length = 20, multiplier = 2): Series {
+  return bands(values, length, multiplier).map((b) => (b && b.mid ? ((b.upper - b.lower) / b.mid) * 100 : null));
+}
+
+const minus = (a: Series, b: Series, scale = 1): Series => a.map((x, i) => (x == null || b[i] == null ? null : x - scale * b[i]!));
+
+export function awesome(candles: readonly Candle[], fast = 5, slow = 34): Series {
+  const mid = source(candles, 4);
+  return minus(average(mid, fast), average(mid, slow));
+}
+
+export function trix(values: Series, length = 18): Series {
+  const e3 = ema(ema(ema(values, length), length), length);
+  return e3.map((x, i) => (x == null || !e3[i - 1] ? null : ((x - e3[i - 1]!) / e3[i - 1]!) * 100));
+}
+
+export function tsi(values: Series, long = 25, short = 13, signal = 13): { value: Series; signal: Series } {
+  const m = values.map((x, i) => (x == null || i === 0 || values[i - 1] == null ? null : x - values[i - 1]!));
+  const num = ema(ema(m, long), short);
+  const den = ema(ema(m.map((x) => (x == null ? null : Math.abs(x))), long), short);
+  const value = num.map((x, i) => (x == null || !den[i] ? null : (100 * x) / den[i]!));
+  return { value, signal: ema(value, signal) };
+}
+
+export function vortex(candles: readonly Candle[], length = 14): { plus: Series; minus: Series } {
+  const tr = trueRange(candles);
+  const plus: Series = [];
+  const neg: Series = [];
+  candles.forEach((_, i) => {
+    if (i < length) { plus.push(null); neg.push(null); return; }
+    let up = 0, down = 0, range = 0;
+    for (let k = i - length + 1; k <= i; k++) {
+      up += Math.abs(candles[k].h - candles[k - 1].l);
+      down += Math.abs(candles[k].l - candles[k - 1].h);
+      range += tr[k];
+    }
+    plus.push(range ? up / range : null);
+    neg.push(range ? down / range : null);
+  });
+  return { plus, minus: neg };
+}
+
+export function choppiness(candles: readonly Candle[], length = 14): Series {
+  const tr = trueRange(candles);
+  return candles.map((_, i) => {
+    const x = extremes(candles, i, length);
+    if (!x || x[0] === x[1] || length < 2) return null;
+    let sum = 0;
+    for (let k = i - length + 1; k <= i; k++) sum += tr[k];
+    return (100 * Math.log10(sum / (x[0] - x[1]))) / Math.log10(length);
+  });
+}
+
+export function historicalVolatility(values: Series, length = 10, periods = 252): Series {
+  const r = values.map((x, i) => (x && i && values[i - 1] ? Math.log(x / values[i - 1]!) : null));
+  const mean = average(r, length);
+  return mean.map((m, i) => {
+    if (m == null) return null;
+    let sq = 0;
+    for (let k = i - length + 1; k <= i; k++) sq += (r[k]! - m) ** 2;
+    return 100 * Math.sqrt(sq / length) * Math.sqrt(periods);
+  });
+}
+
+export function accumulationDistribution(candles: readonly Candle[]): number[] {
+  let total = 0;
+  return candles.map((c) => (total += c.h === c.l ? 0 : ((c.c - c.l - (c.h - c.c)) / (c.h - c.l)) * c.v));
+}
+
+export function dema(values: Series, length = 20): Series {
+  const e1 = ema(values, length);
+  return minus(e1.map((x) => (x == null ? null : 2 * x)), ema(e1, length));
+}
+
+export function tema(values: Series, length = 20): Series {
+  const e1 = ema(values, length);
+  const e2 = ema(e1, length);
+  const e3 = ema(e2, length);
+  return e1.map((x, i) => (x == null || e2[i] == null || e3[i] == null ? null : 3 * x - 3 * e2[i]! + e3[i]!));
+}
+
+export function kama(values: Series, length = 10, fast = 2, slow = 30): Series {
+  const f = 2 / (fast + 1);
+  const sl = 2 / (slow + 1);
+  let prev: number | null = null;
+  return values.map((x, i) => {
+    if (x == null || i < length) return (prev = null);
+    let noise = 0;
+    for (let k = i - length + 1; k <= i; k++) {
+      if (values[k] == null || values[k - 1] == null) return (prev = null);
+      noise += Math.abs(values[k]! - values[k - 1]!);
+    }
+    if (prev == null) return (prev = x);
+    const er = noise ? Math.abs(x - values[i - length]!) / noise : 0;
+    return (prev += (er * (f - sl) + sl) ** 2 * (x - prev));
+  });
+}
+
+function smma(values: Series, n: number): Series {
+  let prev: number | null = null;
+  return average(values, n).map((seed, i) => (prev = prev == null ? seed : (prev * (n - 1) + values[i]!) / n));
+}
+
+export function alligator(candles: readonly Candle[], jaw = 13, teeth = 8, lips = 5, jawShift = 8, teethShift = 5, lipsShift = 3): { jaw: Series; teeth: Series; lips: Series } {
+  const mid = source(candles, 4);
+  const ahead = (s: Series, shift: number): Series => [...Array.from({ length: shift }, () => null), ...s];
+  return { jaw: ahead(smma(mid, jaw), jawShift), teeth: ahead(smma(mid, teeth), teethShift), lips: ahead(smma(mid, lips), lipsShift) };
+}
+
+export function fractals(candles: readonly Candle[], periods = 2): { up: Series; down: Series } {
+  const peak = (i: number, f: (c: Candle) => number, sign: number) => {
+    if (i < periods || i + periods >= candles.length) return null;
+    for (let k = i - periods; k <= i + periods; k++) if (k !== i && sign * (f(candles[k]) - f(candles[i])) >= 0) return null;
+    return f(candles[i]);
+  };
+  return { up: candles.map((_, i) => peak(i, (c) => c.h, 1)), down: candles.map((_, i) => peak(i, (c) => c.l, -1)) };
+}
+
+export function correlation(a: Series, b: Series, length = 20): Series {
+  return a.map((_, i) => {
+    if (i < length - 1) return null;
+    let sa = 0, sb = 0, saa = 0, sbb = 0, sab = 0;
+    for (let k = i - length + 1; k <= i; k++) {
+      const x = a[k], y = b[k];
+      if (x == null || y == null) return null;
+      sa += x; sb += y; saa += x * x; sbb += y * y; sab += x * y;
+    }
+    const den = Math.sqrt((length * saa - sa * sa) * (length * sbb - sb * sb));
+    return den ? (length * sab - sa * sb) / den : null;
   });
 }
 
@@ -443,34 +625,56 @@ export function pivotPeriod(interval: string, gmtoffset: number): (t: number) =>
   return (t) => date(t).getUTCFullYear();
 }
 
-export const PANE_STUDIES: readonly SettingGroup[] = ["stoch", "cci", "willr", "mfi", "stochrsi", "aroon", "cmf", "roc", "rsi_study", "macd_study"];
+export const PANE_STUDIES: readonly SettingGroup[] = ["stoch", "cci", "willr", "mfi", "stochrsi", "aroon", "cmf", "roc", "rsi_study", "macd_study", "atr", "adx", "dmi", "bbpct", "bbw", "ao", "trix", "tsi", "vortex", "chop", "hv", "ad", "correl"];
+export const CENTERED_STUDIES: readonly SettingGroup[] = ["roc", "cmf", "macd_study", "ao", "trix", "tsi"];
+export const AUTOSCALE_STUDIES: readonly SettingGroup[] = ["atr", "bbpct", "bbw", "vortex", "hv", "ad"];
 
 const sides = (r: { value: Series; up: boolean[] }) => ({ value: r.value, up: r.value.map((x, i) => (r.up[i] ? x : null)), down: r.value.map((x, i) => (r.up[i] ? null : x)) });
 
-export function computeStudy(study: SettingGroup, candles: readonly Candle[], p: Record<string, number>): Record<string, Series> {
+export function computeStudy(study: SettingGroup, candles: readonly Candle[], p: Record<string, number>, input?: Series, other?: Series | null): Record<string, Series> {
+  const price = source(candles, p.source);
+  const series = input ?? price;
   switch (study) {
     case "stoch": return stochastic(candles, p.k, p.smooth, p.d);
     case "ichimoku": return ichimoku(candles, p.conversion, p.base, p.spanB, p.displacement);
     case "supertrend": return sides(supertrend(candles, p.length, p.multiplier));
-    case "keltner": return keltner(candles, p.ema, p.atr, p.multiplier);
+    case "keltner": return keltner(candles, p.ema, p.atr, p.multiplier, price);
     case "donchian": return donchian(candles, p.length);
     case "psar": return sides(parabolicSar(candles, p.step, p.max));
-    case "linreg": return linearRegression(candles, p.length, p.deviations);
-    case "stochrsi": return stochRsi(candles, p.rsi, p.stoch, p.k, p.d);
+    case "linreg": return linearRegression(candles, p.length, p.deviations, price);
+    case "stochrsi": return stochRsi(candles, p.rsi, p.stoch, p.k, p.d, price);
     case "aroon": return aroon(candles, p.length);
-    case "macd_study": return macd(candles, p.fast, p.slow, p.signal);
+    case "macd_study": return macd(candles, p.fast, p.slow, p.signal, price);
     case "cci": return { value: cci(candles, p.length) };
     case "willr": return { value: williamsR(candles, p.length) };
     case "mfi": return { value: mfi(candles, p.length) };
-    case "sma": return { value: average(candles.map((c) => c.c), p.length) };
-    case "ema": return { value: ema(candles.map((c) => c.c), p.length) };
-    case "wma": return { value: wma(candles, p.length) };
-    case "hma": return { value: hma(candles, p.length) };
-    case "vwma": return { value: vwma(candles, p.length) };
+    case "sma": return { value: average(series, p.length) };
+    case "ema": return { value: ema(series, p.length) };
+    case "wma": return { value: weighted(series, p.length) };
+    case "hma": return { value: hull(series, p.length) };
+    case "vwma": return { value: vwma(candles, p.length, price) };
     case "zigzag": return { value: zigzag(candles, p.percent) };
     case "cmf": return { value: cmf(candles, p.length) };
-    case "roc": return { value: roc(candles, p.length) };
-    case "rsi_study": return { value: rsiSeries(candles, p.length) };
+    case "roc": return { value: roc(candles, p.length, price) };
+    case "rsi_study": return { value: rsiSeries(candles, p.length, price) };
+    case "atr": return { value: atr(candles, p.length) };
+    case "adx": return { value: adx(candles, p.length) };
+    case "dmi": { const d = dmi(candles, p.length); return { plus: d.plus, minus: d.minus }; }
+    case "bbpct": return { value: bollingerPercent(price, p.length, p.multiplier) };
+    case "bbw": return { value: bollingerWidth(price, p.length, p.multiplier) };
+    case "ao": return { value: awesome(candles, p.fast, p.slow) };
+    case "trix": return { value: trix(price, p.length) };
+    case "tsi": return tsi(price, p.long, p.short, p.signal);
+    case "vortex": return vortex(candles, p.length);
+    case "chop": return { value: choppiness(candles, p.length) };
+    case "hv": return { value: historicalVolatility(price, p.length, p.periods) };
+    case "ad": return { value: accumulationDistribution(candles) };
+    case "dema": return { value: dema(series, p.length) };
+    case "tema": return { value: tema(series, p.length) };
+    case "kama": return { value: kama(series, p.length, p.fast, p.slow) };
+    case "alligator": return alligator(candles, p.jaw, p.teeth, p.lips, p.jawShift, p.teethShift, p.lipsShift);
+    case "fractals": return fractals(candles, p.periods);
+    case "correl": return { value: correlation(price, other ?? [], p.length) };
   }
 }
 
@@ -493,8 +697,25 @@ export function studyTimeframe(tf: string, chartInterval: string | undefined): s
   return a && b && a.seconds > b.seconds ? tf : null;
 }
 
-export function instanceOutput(inst: StudyInstance, candles: readonly Candle[], interval?: string, frame?: Frame): Record<string, Series> {
+export function instanceOutput(inst: StudyInstance, candles: readonly Candle[], interval?: string, frame?: Frame, other?: Series | null): Record<string, Series> {
   const tf = frame ? studyTimeframe(inst.tf, interval) : null;
-  const run = (c: readonly Candle[]) => computeStudy(inst.study, c, inst.params);
+  const run = (c: readonly Candle[]) => computeStudy(inst.study, c, inst.params, undefined, other);
   return tf && frame ? onHigherTimeframe(candles, bucketIndex(candles, tf, frame), run) : run(candles);
+}
+
+const mainSeries = (r: Record<string, Series>): Series => r.value ?? r.mid ?? r.line ?? r.k ?? Object.values(r)[0] ?? [];
+
+export function instanceOutputs(insts: readonly StudyInstance[], candles: readonly Candle[], interval?: string, frame?: Frame, others: readonly (Series | null)[] = []) {
+  const base = new Map<string, { inst: StudyInstance; r: Record<string, Series> }>();
+  for (const inst of insts) if (!inst.input) base.set(inst.key, { inst, r: instanceOutput(inst, candles, interval, frame, inst.study === "correl" ? others[inst.params.symbol - 1] : null) });
+  return insts.map((inst): { inst: StudyInstance; r: Record<string, Series>; parent?: StudyInstance } => {
+    const done = base.get(inst.key);
+    if (done) return done;
+    const parent = base.get(inst.input!);
+    if (!parent) {
+      const { input: _, ...plain } = inst;
+      return { inst: plain, r: instanceOutput(plain, candles, interval, frame) };
+    }
+    return { inst, r: computeStudy(inst.study, candles, inst.params, mainSeries(parent.r)), parent: parent.inst };
+  });
 }
