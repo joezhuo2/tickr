@@ -24,11 +24,12 @@ pub struct Quiet {
     pub digest_time: u16,
     pub digest_last: i64,
     pub utc_offset_mins: i32,
+    pub utc_offset_next: Option<(i64, i32)>,
 }
 
 impl Default for Quiet {
     fn default() -> Self {
-        Self { dnd: false, dnd_start: 22 * 60, dnd_end: 7 * 60, digest: false, digest_time: 8 * 60, digest_last: 0, utc_offset_mins: 0 }
+        Self { dnd: false, dnd_start: 22 * 60, dnd_end: 7 * 60, digest: false, digest_time: 8 * 60, digest_last: 0, utc_offset_mins: 0, utc_offset_next: None }
     }
 }
 
@@ -37,10 +38,17 @@ impl Quiet {
         if self.dnd_start >= DAY_MINUTES || self.dnd_end >= DAY_MINUTES || self.digest_time >= DAY_MINUTES {
             return Err("Times must be within one day.".into());
         }
-        if !(-1440..=1440).contains(&self.utc_offset_mins) {
+        if !(-1440..=1440).contains(&self.utc_offset_mins) || self.utc_offset_next.is_some_and(|(_, m)| !(-1440..=1440).contains(&m)) {
             return Err("Invalid time zone offset.".into());
         }
         Ok(())
+    }
+
+    pub fn offset_at(&self, now: i64) -> i32 {
+        match self.utc_offset_next {
+            Some((at, mins)) if now >= at => mins,
+            _ => self.utc_offset_mins,
+        }
     }
 }
 
@@ -63,11 +71,11 @@ fn in_window(start: u16, end: u16, minute: u16) -> bool {
 }
 
 pub fn suppressed(q: &Quiet, now: i64) -> bool {
-    q.dnd && in_window(q.dnd_start, q.dnd_end, local_minute(now, q.utc_offset_mins))
+    q.dnd && in_window(q.dnd_start, q.dnd_end, local_minute(now, q.offset_at(now)))
 }
 
 fn digest_due(q: &Quiet, now: i64) -> bool {
-    let since = (local_minute(now, q.utc_offset_mins) + DAY_MINUTES - q.digest_time) % DAY_MINUTES;
+    let since = (local_minute(now, q.offset_at(now)) + DAY_MINUTES - q.digest_time) % DAY_MINUTES;
     q.digest && since < DIGEST_WINDOW && now - q.digest_last >= DIGEST_GAP
 }
 
@@ -129,7 +137,7 @@ async fn digest(app: &AppHandle, shared: &Shared, now: i64) {
     };
     let mut quotes = Vec::new();
     let mut earnings = Vec::new();
-    let today = local_day(now, quiet.utc_offset_mins);
+    let today = local_day(now, quiet.offset_at(now));
     for batch in watchlist.chunks(4) {
         let tasks: Vec<_> = batch
             .iter()
@@ -204,6 +212,20 @@ mod tests {
     }
 
     #[test]
+    fn dnd_and_digest_follow_a_daylight_saving_change_in_both_directions() {
+        let spring = 1_772_953_200;
+        let q = Quiet { digest: true, digest_time: 480, utc_offset_mins: -300, utc_offset_next: Some((spring, -240)), ..quiet(1320, 420) };
+        assert!(suppressed(&q, spring - 3600));
+        assert!(!suppressed(&q, spring + 4 * 3600));
+        assert!(digest_due(&q, spring + 5 * 3600));
+        let fall = 1_793_512_800;
+        let q = Quiet { utc_offset_mins: -240, utc_offset_next: Some((fall, -300)), ..q };
+        assert!(suppressed(&q, fall + 5 * 3600 + 1800));
+        assert!(!digest_due(&q, fall + 6 * 3600 + 1800));
+        assert!(digest_due(&q, fall + 7 * 3600));
+    }
+
+    #[test]
     fn local_day_follows_the_offset() {
         assert_eq!(local_day(86_400 * 10 + 60, -120), 9);
         assert_eq!(local_day(86_400 * 10 - 60, 120), 10);
@@ -234,6 +256,7 @@ mod tests {
         assert!(Quiet::default().check().is_ok());
         assert!(Quiet { dnd_end: 1440, ..Quiet::default() }.check().is_err());
         assert!(Quiet { utc_offset_mins: 5000, ..Quiet::default() }.check().is_err());
+        assert!(Quiet { utc_offset_next: Some((1, 5000)), ..Quiet::default() }.check().is_err());
     }
 
     #[test]

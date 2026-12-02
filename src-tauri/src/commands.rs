@@ -741,14 +741,19 @@ pub fn set_quiet(app: AppHandle, shared: State<'_, Arc<Shared>>, quiet: crate::n
     if quiet.digest {
         let _ = app.notification().request_permission();
     }
-    shared.update_settings(|s| s.quiet = crate::notify::Quiet { digest_last: s.quiet.digest_last, utc_offset_mins: s.quiet.utc_offset_mins, ..quiet });
+    shared.update_settings(|s| s.quiet = crate::notify::Quiet { digest_last: s.quiet.digest_last, utc_offset_mins: s.quiet.utc_offset_mins, utc_offset_next: s.quiet.utc_offset_next, ..quiet });
     Ok(())
 }
 
 #[tauri::command]
-pub fn set_utc_offset(shared: State<'_, Arc<Shared>>, mins: i32) {
-    if (-1440..=1440).contains(&mins) && lock(&shared.settings).quiet.utc_offset_mins != mins {
-        shared.update_settings(|s| s.quiet.utc_offset_mins = mins);
+pub fn set_utc_offset(shared: State<'_, Arc<Shared>>, mins: i32, next: Option<(i64, i32)>) {
+    let q = crate::notify::Quiet { utc_offset_mins: mins, utc_offset_next: next, ..Default::default() };
+    let current = lock(&shared.settings).quiet.clone();
+    if q.check().is_ok() && (current.utc_offset_mins, current.utc_offset_next) != (mins, next) {
+        shared.update_settings(|s| {
+            s.quiet.utc_offset_mins = mins;
+            s.quiet.utc_offset_next = next;
+        });
     }
 }
 

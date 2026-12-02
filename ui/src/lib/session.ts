@@ -1,4 +1,5 @@
 import { localOffset } from "./freshness";
+import { isEarlyClose, isMarketHoliday } from "./holidays";
 import { intervalSpec, type ChartTimeZone, type Period } from "./types";
 
 export type Session = "pre" | "regular" | "post" | "closed";
@@ -173,11 +174,13 @@ export function futureTimes(times: readonly number[], interval: string, clock: C
     close = Math.max(close, tod);
     weekdays.add(mod(Math.floor(w / DAY) + 4, 7));
   }
-  // shortcut: only weekends with no recent bars are skipped, not holidays or early closes; upgrade with an exchange holiday calendar
+  // shortcut: only the NYSE calendar is known; other exchanges skip weekends only
+  const nyse = clock.timezone === "America/New_York" && !weekdays.has(0) && !weekdays.has(6);
   const skip = (day: number) => {
     const dow = mod(day + 4, 7);
-    return (dow === 0 || dow === 6) && !weekdays.has(dow);
+    return ((dow === 0 || dow === 6) && !weekdays.has(dow)) || (nyse && isMarketHoliday(day));
   };
+  const closeOn = (day: number) => (nyse && isEarlyClose(day) ? close - 3 * 3600 : close);
   const lastOffset = off(last);
   let w = last + lastOffset;
   const out: number[] = [];
@@ -186,7 +189,7 @@ export function futureTimes(times: readonly number[], interval: string, clock: C
       w += spec.seconds;
       let day = Math.floor(w / DAY);
       let tod = w - day * DAY;
-      if (tod > close) { day++; tod = open; }
+      if (tod > closeOn(day)) { day++; tod = open; }
       else if (tod < open) tod = open;
       while (skip(day)) { day++; tod = open; }
       w = day * DAY + tod;

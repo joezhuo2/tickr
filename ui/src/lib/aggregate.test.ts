@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { aggregate, aggregateChart, withTick, type Frame } from "./aggregate";
 import { indexToTime, timeToIndex } from "./drawing";
+import { isTradingDay } from "./holidays";
 import { futureTimes, type Clock, type TradingPeriods } from "./session";
 import type { Candle, Chart } from "./types";
 
@@ -220,7 +221,7 @@ describe("aggregate", () => {
   function calendar(dates: string[]): Candle[] {
     return dates.map((d) => bar(utc(`${d}T00:00:00Z`)));
   }
-  const dailyNoNewYear = weekdays("2025-11-03", "2026-02-27").filter((c) => !iso(c.t).startsWith("2026-01-01"));
+  const tradingDays = weekdays("2025-11-03", "2026-02-27").filter((c) => isTradingDay(Math.floor(c.t / 86_400)));
   const mondays = Array.from({ length: 12 }, (_, i) => new Date(Date.UTC(2026, 0, 5 + i * 7)).toISOString().slice(0, 10));
   const firsts = Array.from({ length: 30 }, (_, i) => new Date(Date.UTC(2024, i, 1)).toISOString().slice(0, 10));
 
@@ -229,8 +230,8 @@ describe("aggregate", () => {
     ["45m across the March DST change", "45m", session("2026-03-02", 10, "09:30", 26, 15), REGULAR, 4 * 26 + 20, 20],
     ["4h regular hours with the short 13:30 bucket", "4h", session("2026-01-05", 10, "09:30", 13, 30), REGULAR, 6 * 13 + 3, 7],
     ["4h with extended hours from 04:00", "4h", session("2026-01-05", 10, "04:00", 32, 30), EXTENDED, 6 * 32 + 9, 14],
-    ["2D across the new year, restarting the count on 2 January", "2d", dailyNoNewYear, REGULAR, dailyNoNewYear.findIndex((c) => iso(c.t).startsWith("2025-12-19")), 20],
-    ["3D mid-year", "3d", dailyNoNewYear, REGULAR, dailyNoNewYear.findIndex((c) => iso(c.t).startsWith("2026-01-20")), 8],
+    ["2D across the new year, restarting the count on 2 January", "2d", tradingDays, REGULAR, tradingDays.findIndex((c) => iso(c.t).startsWith("2025-12-19")), 20],
+    ["3D mid-year", "3d", tradingDays, REGULAR, tradingDays.findIndex((c) => iso(c.t).startsWith("2026-01-20")), 8],
     ["2W anchored on the epoch week", "2wk", calendar(mondays), { clock: UTC }, 3, 4],
     ["5M restarting in January", "5mo", calendar(firsts), { clock: UTC }, 4, 5],
   ])("future slots for %s land where the aggregated bars later start", (_, interval, base, frame, cut, ahead) => {

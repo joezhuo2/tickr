@@ -104,6 +104,7 @@
   import { applyDisplay } from "./lib/display";
   import type { Theme, TextSize, Palette } from "./lib/types";
   import { refreshOutcome, type RefreshView } from "./lib/refresh";
+  import { nextOffsetChange } from "./lib/quiet";
   import { chartNote, chartSegment, chartTime, classifyChart, classifyQuote, delayLabel, localOffset, quoteNote, quoteSegment, quoteStatus, quoteTime, sourceName } from "./lib/freshness";
   import { backdrop, dialog, paneIn, sideIn } from "./lib/motion";
   import { displayOffset, isIntraday } from "./lib/session";
@@ -2273,7 +2274,15 @@
       if (refreshMode === "low_power" && !document.hidden) refreshChart();
     };
     document.addEventListener("visibilitychange", onVisible);
-    invoke("set_utc_offset", { mins: -new Date().getTimezoneOffset() }).catch(console.warn);
+    let sentOffset: number | null = null;
+    const syncOffset = () => {
+      const t = Date.now() / 1000;
+      const mins = localOffset(t) / 60;
+      if (mins === sentOffset) return;
+      sentOffset = mins;
+      invoke("set_utc_offset", { mins, next: nextOffsetChange(t, (x) => localOffset(x) / 60) }).catch(console.warn);
+    };
+    syncOffset();
     if (!boot) invoke<Init>("get_init").then(apply);
     const un = listen<QuoteState>("quote", (e) => {
       if (!persist && e.payload.quote?.symbol !== symbol) return;
@@ -2283,7 +2292,10 @@
       // Keep intraday-candle charts (1D, 5D, 1M) current; daily ones barely move.
       refreshChart();
     });
-    const tick = setInterval(() => (now = Date.now() / 1000), 15_000);
+    const tick = setInterval(() => {
+      now = Date.now() / 1000;
+      syncOffset();
+    }, 15_000);
     const unProvider = listen<DataProvider>("data-provider", (e) => {
       dataProvider = e.payload;
       exitReplay();
