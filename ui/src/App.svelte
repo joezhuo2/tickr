@@ -260,6 +260,7 @@
   let newsError = $state<string | null>(null);
   let newsLoading = $state(false);
   let newsScope = $state("symbol");
+  let whyAsk = $state(0);
   let feed = $state<FeedArticle[] | undefined>(undefined);
   let feedError = $state<string | null>(null);
   let feedLoading = $state(false);
@@ -2110,6 +2111,12 @@
         return null;
       case "action":
         if (c.action === "tour") tourOpen = true;
+        else if (c.action === "why_moving") {
+          const blocked = await openPanel("news");
+          if (blocked) return blocked;
+          newsScope = "symbol";
+          whyAsk++;
+        }
         else if (c.action === "toggle_overview") toggleLeft();
         else if (c.action === "refresh") void refresh();
         else if (practice) return "Exit practice first";
@@ -2900,7 +2907,7 @@
             {:else if view === "news"}
               <News {symbol} {groups} bind:scope={newsScope} articles={news} {feed}
                 emptyScope={feedSymbols.length === 0} error={newsScope === "symbol" ? newsError : feedError}
-                {now} onretry={() => newsScope === "symbol" ? loadNews() : loadFeed()} />
+                {now} onretry={() => newsScope === "symbol" ? loadNews() : loadFeed()} changePct={quote?.change_pct ?? null} why={whyAsk} />
             {/if}
             {/snippet}
         {#if !docked && DOCKABLE.has(view)}

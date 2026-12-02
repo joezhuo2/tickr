@@ -8,7 +8,7 @@ import { check } from "./strategy";
 import { RANGES, intervalLabel, parseInterval, type AlertKind, type ChartMode, type ChartScale, type Overlays } from "./types";
 
 export type Panel = "news" | "options" | "ownership" | "earnings" | "analysts" | "stats" | "market" | "events" | "watchlist" | "technicals" | "paper" | "backtest" | "screener" | "alerts";
-export type AppAction = "second_chart" | "layouts" | "new_window" | "refresh" | "toggle_overview" | "analyze" | "practice" | "tour" | "zen" | "save_image" | "indicators";
+export type AppAction = "second_chart" | "layouts" | "new_window" | "refresh" | "toggle_overview" | "analyze" | "practice" | "tour" | "zen" | "save_image" | "indicators" | "why_moving";
 export type Toggle = { type: "overlay"; key: keyof Overlays } | { type: "study"; id: StudyId };
 
 export type Command =
@@ -90,6 +90,9 @@ const ACTIONS: Record<string, { action: AppAction; title: string; detail: string
   "save chart image": { action: "save_image", title: "Save image…", detail: "Saves the chart as a PNG file" },
   indicators: { action: "indicators", title: "Indicators…", detail: "Searches, turns on and sets up indicators, studies, Pine scripts and templates" },
   templates: { action: "indicators", title: "Indicators…", detail: "Saves and applies indicator templates" },
+  "why is it moving": { action: "why_moving", title: "Why is it moving?", detail: "AI summary of today's move from the latest headlines" },
+  "why is it moving?": { action: "why_moving", title: "Why is it moving?", detail: "AI summary of today's move from the latest headlines" },
+  "why moving": { action: "why_moving", title: "Why is it moving?", detail: "AI summary of today's move from the latest headlines" },
 };
 
 const SCALES: Record<string, ChartScale> = { log: "log", linear: "linear", lin: "linear", percent: "percent", "%": "percent", indexed: "indexed", index: "indexed", "100": "indexed" };
