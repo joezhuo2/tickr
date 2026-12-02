@@ -106,6 +106,18 @@ update themselves: install v0.5.1 once from Releases.
   Change it in [Settings](#settings-and-keybinds). If another app owns the
   hotkey at startup, the window footer shows the error until you pick one
   that works.
+- **Quick quote:** set a second global hotkey in Settings > Hotkeys to open a
+  small quote box from anywhere, even with the window closed. Type a ticker
+  and press Enter; press Enter again to open its chart.
+- **Tray alert state:** the tray icon shows an orange dot after an alert
+  triggers until you open the window or the Alerts panel. **Pause all alerts**
+  and **Do not disturb** (1 hour, 4 hours, until turned off) are in the tray
+  menu and the Alerts panel; Do not disturb still records triggers. Clicking
+  an alert notification opens tickr on that alert's symbol (on Windows, while
+  the toast is on screen), and a tray click does the same while the dot shows.
+- **What's new:** after an update a small card lists the version's highlights
+  with a link to the full release notes. Reopen it with `what's new` in the
+  command search.
 - **Launch at login** is off until you turn it on. Once on, it survives
   upgrades: tickr re-registers itself if an installer removed the entry,
   unless you turned it off in Task Manager.
@@ -153,7 +165,11 @@ taskbar to keep it visible.
     `market`, `events`, `watchlist`, `technicals`, `paper`, `strategy`,
     `screener`, `alerts`, `settings` or `settings theme` (jumps to and flashes
     that setting), `second chart`, `new window`, `refresh`, `toggle overview`,
-    `indicators`, `templates`.
+    `indicators`, `templates`, `keyboard shortcuts` (the shortcut sheet),
+    `what's new`, `why is it moving` and `export ics` (Events calendar file).
+  - Links and data: `yahoo`, `tv` and `sec` open the current symbol on Yahoo
+    Finance, TradingView or SEC EDGAR; `csv` lists imported CSV datasets,
+    which open as `CSV:<name>`.
   - Chart: `type candles` (any chart type, such as `type heikin ashi`),
     `scale log|linear|percent`, `goto 2024-03-15`, `extended on|off`,
     `compare spy` (overlay another symbol on the percent scale),
@@ -171,6 +187,10 @@ taskbar to keep it visible.
     `sell 5 stop 150`, `short 10`, `cover 10` on the current symbol (open
     another symbol first to trade it), `replay`, `replay 2024-03-15`,
     `practice`, `backtest`.
+
+  Press Up in an empty command search to recall earlier commands, and chain
+  several with `;` (for example `nvda; 1y; rsi`). A chain stops at the first
+  command that fails and says which one.
 
   After a command that changes something (an alert, the watchlist, a paper
   order, drawings, a study, the chart type, scale, range, candle length or
@@ -207,7 +227,10 @@ taskbar to keep it visible.
   as you like. Closing one just closes it; the main window keeps its saved
   size, position, symbol and layout. With Alpaca keys, chart windows also
   update from the live stream; without keys, or if the stream drops, they
-  refresh every 15 seconds.
+  refresh every 15 seconds. Chart windows open when you quit reopen on the
+  next launch with their symbol, interval, size and position. The crosshair
+  follows across chart windows, and a link button beside Open in new window
+  keeps the symbol in sync between linked windows.
 - **Recent symbols and history:** open search with nothing typed to see the
   last 10 symbols you viewed and a few example commands. The Back and Forward
   buttons (or Alt+Left and Alt+Right) step through this session's symbols, and
@@ -238,8 +261,10 @@ taskbar to keep it visible.
   the same labels as the right, or percent change from the first visible bar.
   **Indexed to 100** (100 in the scale menu) shows each price relative to the
   first visible candle, set to 100. Settings > Chart > Price scale can invert
-  the scale (higher prices at the bottom) and tag the visible high and low on
-  the axis. The **Compare** button next to it (or `compare spy`) overlays up to 4 other
+  the scale (higher prices at the bottom), tag the visible high and low on
+  the axis and show dividend-adjusted candles on Yahoo charts. Alpaca,
+  imported, spread and ratio charts stay raw, and backtests, alerts and
+  Analyze keep using raw prices. The **Compare** button next to it (or `compare spy`) overlays up to 4 other
   symbols on the percent scale, each a coloured line rebased to the first
   visible bar where it has data, with its change at the crosshair in the
   legend. Type a symbol and press Enter to add it; click a symbol's chip to
@@ -255,9 +280,16 @@ taskbar to keep it visible.
   double-click on a lower pane's header restores it. Order, merges and the left
   scale are saved and shared by every chart. Hover an indicator's name in the
   legend for Hide/Show, Settings and Remove; hidden indicators keep their
-  place.
-- **Drawings:** the toolbar places levels, trendlines, text, freehand pen strokes, boxes, rays,
-  Fibonacci retracements, long / short positions and anchored VWAPs, saved per symbol.
+  place. Drag the border between the price chart and RSI, MACD or any other
+  pane, or focus it and use the arrow keys, to resize them; double-click
+  resets. Heights are kept in layouts and Backup.
+- **Drawings:** the vertical strip on the chart's left edge places levels,
+  trendlines, text, freehand pen strokes, boxes, rays, Fibonacci
+  retracements, long / short positions and anchored VWAPs, saved per symbol.
+  Tools are grouped into Lines, Fibonacci and Gann, Patterns, Measure, Shapes
+  and Text. Each group shows its last-used tool; hold the button, click its
+  corner or press Right arrow for the rest. Star a tool to pin it to a
+  favorites row, which is kept in Backup.
   Keys 1 to 5 pick the level, trendline, text, ruler and pen tools; `[` `]` `;` `'` `/` pick
   box, ray, Fibonacci, position (R:R) and anchored VWAP. A position is drawn from the entry to
   the stop and shows the stop distance and the 2R target; an anchored VWAP starts at the candle
@@ -272,7 +304,7 @@ taskbar to keep it visible.
   in the style row copies it in place the same way. A pasted copy is
   unlocked, selected and can be undone. The ruler
   measures price, percent, bars and elapsed time without saving.
-  The **More** menu adds a parallel channel, vertical line, horizontal ray,
+  The other groups add a parallel channel, vertical line, horizontal ray,
   arrow, price range, date range, trend-based Fibonacci extension and
   pitchfork. Channel, Fibonacci extension and pitchfork take three clicks: the
   first two set the base move and the third sets the channel width, the
@@ -301,7 +333,7 @@ taskbar to keep it visible.
   pitchforks, trend angle (shows its angle), info line (shows the price
   change, percent, bars and time), triangle, arc, curve, ABCD and three drives
   patterns, bars pattern (pick a range of bars, then drag the copy where you
-  want it) and price label. The eraser and every tool in the More list can be
+  want it) and price label. The eraser and every tool in the strip's flyouts can be
   given a hotkey in Settings > Hotkeys > Draw. They are unbound by default.
   Shift-click drawings or Shift-drag a box to select several; drag one to move
   them all, or press Delete to remove them. The eraser deletes drawings you
@@ -335,6 +367,17 @@ taskbar to keep it visible.
   pixels, and **Hide** hides every drawing until you click it again. Drawings,
   Magnet, Hide, the study toggles, indicator favorites and hidden legends are
   all restored when you relaunch tickr.
+- **Chart bar:** the bar above the chart holds only chart controls (interval,
+  type, scale, Indicators, Compare, extended hours, layout) and collapses into
+  a **More** menu instead of wrapping. Date ranges and Go to date sit under
+  the chart.
+- **Grid lines and watermark:** turn the chart grid off, or show a faint
+  symbol and interval behind the candles, included in saved images.
+- **CSV as a symbol:** every imported CSV dataset opens as `CSV:<name>` from
+  symbol or command search (type `csv` to list them), with studies, drawings,
+  replay, backtest and a 1D view. These symbols make no quote, news or
+  fundamentals requests and cannot be added to the watchlist, alerts or live
+  paper trading.
 - **Candle interval:** choose Auto to keep the default resolution for each
   range, or pick any interval from 1m to 1M at any time. Besides Yahoo's
   intervals the list has 2m, 3m, 10m, 45m, 2h, 3h, 4h, 2D and 3D, and
@@ -382,7 +425,10 @@ taskbar to keep it visible.
   axis and crosshair continue there with future bar times, skipping weekends
   and closed hours like the real bars, and US market holidays, with half-days
   ending early.
-- **Go to date:** the calendar button at the top right of the chart opens a
+- **Jump to latest:** a button appears at the chart's bottom-right once you
+  scroll back; it, or End, returns to the newest bar and follows new candles
+  again.
+- **Go to date:** the calendar button under the chart opens a
   date box (date and time on intraday charts). Picking a date centers the
   first candle at or after it and puts the crosshair there. On the main chart
   a date before the first loaded candle loads older candles at the same
@@ -481,6 +527,11 @@ taskbar to keep it visible.
   order lines, replay and practice stay with the local simulation. Orders are
   only sent when you press the ticket's button. Symbols are limited to plain
   1-5 letter tickers.
+- **Paper journal:** add tags, notes and chart snapshots to open and closed
+  paper trades. A snapshot is taken at entry while the Paper panel is open;
+  filter by tag and see trades, win rate and P&L per tag. The journal is
+  saved to `paper-journal.json`, with snapshots in `paper-journal/` (see
+  [Files](#files)).
 - **Random historical practice** (`Q`) draws a symbol and starting point from
   your watchlist or a group, using the candle interval and date range you pick.
   1-, 5- and 15-minute candles use saved bars plus what the provider still
@@ -590,26 +641,36 @@ taskbar to keep it visible.
 
 The stock overview on the left can be resized: drag its right edge (or focus
 it and press ← or →); the width is remembered. Hide or show it with the
-button left of the back arrow, or `\`.
+button left of the back arrow, or `\`. Under the price it shows 1W, 1M, YTD
+and 1Y returns. With **Home currency** set in Settings > Display, foreign
+prices also show converted beside the native price in the overview and
+watchlist cards, including pence-quoted stocks; charts, paper trading and
+backtests stay in native currency.
 
-Technicals, Analysts, Earnings, Stats, Options, Ownership, Market, Events,
-News, Paper and Strategy are icon buttons in one toolbar group, along with
-extended hours (shown on the 1D range), Replay, Practice and Indicators. Each
-shows a tooltip with its hotkey, for example "Options (O)".
+Every panel sits in one rail on the right edge, grouped as Symbol
+(Technicals, Analysts, Earnings, Stats, Ownership, Options, News), Market
+(Market, Events, Screener, Watchlist) and Tools (Paper, Backtest, Replay,
+Practice, Alerts). Each button shows its hotkey in its tooltip, for example
+"Options (O)", and Up, Down, Home and End move along the rail.
 
-The Watchlist, Technicals results, Analysts, Earnings, Stats, Market, Events,
-Options, Ownership and News open in a column to the right of the chart, so the chart
-stays on screen. Drag the border between them (or focus it and press ← or →)
-to resize the column; the width is remembered. Turn **Dock** off in the
-toolbar to give those views the full width instead, which is also what
-happens when the window is narrower than 860 pixels. Click a tab again, or a
-range, to close its panel. Zoom on the chart resets when a panel opens or
-closes. Paper trading and Strategy keep their own layout with the chart on
-top.
-Views fade in, the watchlist slides up, Settings scales open and switching
+Each kind of panel opens in one place. Research panels (Technicals results,
+Analysts, Earnings, Stats, Ownership, Options, News, Market, Events and the
+Screener) open in a dock to the right of the chart, so the chart stays on
+screen. Drag the border between them (or focus it and press ← or →) to resize
+the dock; the width is remembered. When the window is narrower than 860
+pixels the dock takes the full width. Paper, Backtest, Replay, Practice and
+Alerts open in a drawer under the chart, with Alerts shown alone rather than
+stacked on Paper or Backtest. Indicators, Settings and the Pine editor stay
+overlays. Click a rail button again, or a range, to close its panel. Zoom on
+the chart resets when a panel opens or closes. The extended-hours toggle
+stays in the chart bar.
+Views fade in, Settings scales open and switching
 line / candles fades the chart. Text boxes across the app share one look, and dropdowns share the look of the calendar's country menu. With the OS reduced-motion setting on, all of
 it is instant.
 
+- **Signals:** the Signals list in Technicals collapses and expands with an
+  animation, shows its count while collapsed, starts collapsed and remembers
+  your choice.
 - **Technicals:** click **Analyze** to run RSI, moving averages, candlestick
   and chart patterns and volatility/Fibonacci targets on the candles of the
   selected range, on your machine (same candles, same result). You get a score from
@@ -636,19 +697,22 @@ it is instant.
   **Indicators** (toolbar button, command `indicators`, or a hotkey you
   assign) lists every study, Analyze layer and Pine script by category
   (Trend, Momentum, Volume, Volatility, Levels, Patterns, Fundamentals,
-  Scripts), with search, favorites and each indicator's settings. Templates
+  Scripts), with search, favorites and each indicator's settings. Besides All,
+  **Active** and **Inactive** tabs list what is and is not on the chart and
+  update as you toggle; switching tabs slides the list in the direction you
+  moved. A study, copy or Pine script can be shown only on minute, hour, day
+  or week/month candles from its settings, and templates keep the choice. Templates
   save the Analyze layers, studies, their settings and which Pine scripts are
   on; templates saved by older versions still apply. RSI, MACD and the moving
   averages are studies; Analyze keeps its own fixed lengths for the score.
   Analysis refreshes when new candles arrive. Enable **Auto analyze** (in
-  Technicals, the Indicators overlay or Settings > Chart > Technical analysis)
+  the Indicators overlay only; Settings and Technicals link there)
   to also run it at startup and after symbol, range or interval changes,
   without pressing Analyze; otherwise those changes clear the results until you click Analyze
   again. Auto analyze only runs the local analysis, never the AI, and in
-  replay and practice it sees only the revealed candles. The same Settings
-  section picks what the chart shows afterwards (the overlay checkboxes) and
-  which chart patterns to detect. Overlay
-  visibility is preserved. VWAP resets each day on intraday charts and is
+  replay and practice it sees only the revealed candles. The Analyze overlays
+  and which chart patterns to detect are also set only in the Indicators
+  overlay. Overlay visibility is preserved. VWAP resets each day on intraday charts and is
   anchored to the first candle on daily and longer intervals. Short histories
   show warm-up estimates and reduced confidence. Computed locally; not
   investment advice.
@@ -748,6 +812,14 @@ it is instant.
   Which studies are on and their settings are remembered on this computer and
   are in Backup and indicator templates.
 
+  Six more indicators are off by default. **Auto support and resistance**
+  comes from swing clusters with touch counts, and **auto trendlines** are
+  ones price still respects. **Divergence** marks RSI and MACD divergences on
+  the chart and on their panes. The **expected move cone** from options draws
+  1σ and 2σ from at-the-money IV, or the straddle price. **Insider trades**
+  show buys and sells as dots sized by value. **Anchored VWAPs** start at the
+  last earnings report and the 52-week high.
+
 - **Analysts:** the rating (Strong buy to Sell), average 12-month target and
   its upside also sit under the price on the left. The tab adds the target
   range against the current price and the count of each rating. Cached for 12
@@ -764,6 +836,12 @@ it is instant.
 - **Stats:** key statistics in Valuation, Trading, Dividends & splits, Shares
   & short interest, Profitability and Financials. ETFs get a Fund section and
   crypto a Crypto section. Changes, growth and returns are green or red.
+- **Peers and price statistics:** Stats lists same-sector S&P 500 peers with
+  price, change, market cap and performance against the sector ETF, plus the
+  symbol's relative strength against its SPDR sector ETF over 1M, 3M, 6M and
+  1Y. It also adds day-of-week and hour-of-day seasonality, gap statistics for
+  gaps of 1% or more (same-day fill rate, share filled and time to fill) and a
+  dividend history chart with trailing 12-month yield.
 - **Financials** (below the statistics in Stats): revenue, net income, free cash flow and gross, operating and
   net margins over the reported periods, with an Annual / Quarterly toggle, two
   small trend charts and a table. Switch from Overview to the full Income,
@@ -776,11 +854,21 @@ it is instant.
 - **News:** the 20 latest headlines, newest first, with publisher, time and a
   Positive / Negative / Neutral pill. The sentiment is guessed on your machine
   from the headline's words, so take it as a hint. Click one to open it in
-  your browser.
+  your browser. **Why is it moving?** (also the `why is it moving` command)
+  gives a short AI summary of today's move from the headlines on screen, with
+  the headlines it used, cached for 5 minutes; it uses the AI endpoint you
+  already configured.
+- **Hover peek:** hover or tab to a ticker in News, the screener or the
+  watchlist to see its price, day change and a one-month sparkline. Turn it
+  off in Settings > Display.
 - **Market:** the S&P 500, Nasdaq, Dow, Russell 2000 and VIX; the 10-year
   yield, crude oil, gold, the dollar index and Bitcoin; the 11 S&P sector ETFs
   by day change; and hotlists of up to 25 names (gainers, losers, most active, gap up, gap down, 52-week highs and lows; the gap and 52-week lists rank within Yahoo's top gainers, losers and most-active names); a Heatmap switch shows S&P 500 stocks as tiles grouped by sector, sized by market cap and colored by day change. Click a row or tile to chart
-  it.
+  it. The overview also shows S&P 500 advancers, decliners and the share of
+  members above their 50-day and 200-day SMA, from the rows the screener
+  loads (run the screener on the S&P 500 to fill it), and a Correlation tab
+  shows the correlation of daily returns across up to 20 watchlist symbols
+  over 60, 120 or 250 days.
 - **Options:** the option chain for the current symbol, for any expiry (type a
   YYYY-MM-DD date or pick from the list). Switch between Calls, Puts and Both;
   Both shows calls on the left and puts on the right (stacked when the panel
@@ -803,7 +891,7 @@ it is instant.
   insiders), Holders (institutional and fund holders with shares, % held and
   change, plus the institutional share of the stock) and Filings (recent SEC
   EDGAR filings; click a form to open it on sec.gov). Open it from the
-  Ownership icon button in the toolbar or by typing `ownership`, `insiders`,
+  Ownership button in the rail or by typing `ownership`, `insiders`,
   `holders` or `filings` in search; it has no keybind by default. Filings need
   a contact email: the SEC requires one in the User-Agent, so the tab stays
   off until you fill in **SEC contact email** under Settings, Market data
@@ -814,13 +902,17 @@ it is instant.
 
 ### Watchlist
 
-Click the star next to the ticker to add or remove it. The star in the bottom
-bar shows starred stocks as cards with price and percent move for the current
-session, including pre-market or after-hours when available. Sort by change,
-price or volume, or switch to a heatmap whose tiles are colored by day change
-and sized by the magnitude of the move.
+Click the star next to the ticker to add or remove it. The watchlist is a
+collapsible list on the right that stays open beside the chart (the star in
+the rail hides or shows it). It shows starred stocks as cards with price and
+percent move for the current session, including pre-market or after-hours when
+available. Sort by change, price or volume, or switch to a heatmap whose tiles
+are colored by day change and sized by the magnitude of the move.
 
-**Screen** filters the watchlist into a table. Add any number of conditions
+**Screen** filters the watchlist into a table. A **Describe it in plain
+English** box turns text such as "large caps down 3% on high volume" into
+filter rules; each reply is strictly checked and only fills the form for you to
+review. Add any number of conditions
 with **Add filter…**; a stock must match all of them. Each picks a field, a
 condition (above, below or between a range) and a value; **Sector** uses
 **is** or **is any of**. Fields are price, volume, relative volume, gap and daily
@@ -855,8 +947,9 @@ from every group. Press `G` to cycle through All and each group (opening the
 Watchlist if it is closed).
 
 **Table** shows the watchlist as rows with price and change, plus optional
-columns you switch on: analysis **Score**, **RSI** (14), **days to earnings**
-and **IV rank**. IV rank is an estimate: the at-the-money implied volatility
+columns you switch on: analysis **Score**, **RSI** (14), **days to earnings**,
+**IV rank**, **52-week range** and **extended-hours change**. The Earnings
+column shows a badge when earnings are within 14 days. IV rank is an estimate: the at-the-money implied volatility
 placed within the past year's range of 30-day realized volatility, since Yahoo
 has no implied-volatility history. Column data is only fetched while the column
 is on.
@@ -864,8 +957,9 @@ is on.
 ### Price alerts
 
 Click the bell next to the star in the stock overview (or press `P`) to open
-**Alerts** over the window, like Settings; Escape or a click outside closes
-it. Use it to add an alert for the selected symbol. Pick a kind: **Price** (at or above or below a level, in the trading
+**Alerts** in the drawer under the chart, where it is shown alone rather than
+stacked on Paper or Backtest. Use it to add an alert for the selected
+symbol. Pick a kind: **Price** (at or above or below a level, in the trading
 currency), **Day move %** (up or down X% from yesterday's close), **Move since
 armed %** (up or down X% from the price when armed), **Trailing %** or
 **Trailing amount** (falls by that much from the high since arming, or rises
@@ -882,8 +976,9 @@ prices and checks nothing outside the regular session.
 **Indicator and drawing alerts** sit under the price alerts. Pick a preset or
 type a condition in the Strategy syntax, such as
 `crosses_above(rsi(14), 70)` or `crosses_below(sma(20), sma(50))`, or choose a
-trendline or ray drawn on the symbol and whether the close should cross above
-or below it. Each alert belongs to the symbol and candle interval on screen
+trendline, ray or horizontal level drawn on the symbol and whether the close
+should cross above or below it. A **Describe it in plain English** box turns
+text into an alert for you to review; nothing is saved for you. Each alert belongs to the symbol and candle interval on screen
 when it was added. These alerts are checked each time the chart refreshes
 while that symbol and interval are on the main chart. Turn on **Check
 indicator and drawing alerts in the background** (Settings, Chart, off by
@@ -897,8 +992,8 @@ unloading it, and the window loads hidden at startup when tickr starts in
 the tray, so expect the memory of an open window. Each alert in the list
 says whether it is checked in the background or only on screen. They fire
 once with a desktop notification, then show **Triggered** until you **Rearm**
-them. A line alert keeps the line as it was when the alert was added, so
-moving the drawing later does not move the alert. They are saved on this
+them. A line alert follows its drawing: moving a trendline, ray or level
+updates the alert, and deleting the drawing pauses it. They are saved on this
 computer and are included in Backup.
 
 With an Alpaca stream connected, alerts on the symbol on screen are also
@@ -914,6 +1009,9 @@ Alerts and their triggered state are saved across restarts. Allow tickr
 notifications in your OS settings; on Windows, use an
 installed build for notifications. Quotes can be delayed and crossings between
 polls can be missed.
+
+**Economic release alerts** notify you a chosen number of minutes before
+CPI, PPI, payrolls, FOMC, GDP, PCE, retail sales or jobless claims.
 
 **Event alerts** use the same list and the same desktop notification. Pick
 **Earnings in N days** or **Ex-dividend in N days** (fires once the date is
@@ -942,7 +1040,8 @@ holidays.
 ### Settings and keybinds
 
 The gear at the bottom left opens Settings. A menu on the left switches between
-Display, Hotkeys, Chart, Market data, AI, Backup and Connections. The window
+Display, Hotkeys, Chart, Notifications, Market data, AI, Backup and
+Connections. The window
 keeps one size: a section longer than it scrolls inside, sections slide in as
 you switch, and the Hotkeys categories fold open and shut (click Hotkeys again
 to fold them). The search box beside the Settings title suggests settings as
@@ -950,15 +1049,21 @@ you type (or the first few when empty); pick one with the mouse or ↑ ↓ and
 Enter to open its section, scroll to it and flash it. Hotkeys holds
 the global hotkey (click the field and press a new combination; **Reset**
 restores the default) and the in-window keybinds; Chart holds the session
-shading and chart dot toggles, the R:R reward multiple and **Technical
-analysis** (Auto analyze, the chart overlays and which chart patterns to
-detect) and **Notifications**. Esc or a click outside closes it.
+shading and chart dot toggles, the R:R reward multiple and the price scale
+options. Notifications has its own section. Auto analyze and the Analyze
+overlays are set only in the Indicators overlay; Settings links there, and
+settings search opens the right item. Esc or a click outside closes it.
+
+Display also has **Home currency** (see the stock overview), and a **Clock and
+date order** choice of 12 or 24-hour time and month-day-year, day-month-year
+or year-month-day dates for chart axes and tooltips, news, alerts, events and
+trade tables. System keeps the current look.
 
 Chart > Sessions > **Remember interval and type per symbol** (off by
 default) opens each symbol with its last candle interval and chart type, for
 up to 200 symbols.
 
-**Notifications** (Chart) holds two options, both off by default.
+**Notifications** holds two options, both off by default.
 **Do not disturb** takes a start and end time, overnight ranges included
 (22:00 to 07:00): desktop notifications, including chart alerts, are
 suppressed in that window, while alerts still check and record Triggered.
@@ -968,6 +1073,15 @@ alerts triggered in the last 24 hours; it follows Do not disturb, is skipped
 if tickr was not running within three hours of that time, and clicking it
 does not open the window. Times use your computer's time zone, including
 daylight saving changes as they happen.
+
+Press **?** for the keyboard shortcut sheet: every hotkey grouped by area, with
+a filter box (also `keyboard shortcuts` in the command search). It can be
+rebound. Settings > Hotkeys and button tooltips list every action. Besides the
+keys below, these actions are rebindable and unset until you assign a key:
+Open Ownership, Open Screener, chart layouts, chart sync, go to date, compare,
+reset zoom, auto scale, left scale, save image, copy image, copy CSV, magnet,
+stay in tool, hide drawings and the object tree. Settings > Hotkeys also holds
+the quick quote hotkey.
 
 Keybinds are grouped by category. Click a keybind and press a new key to rebind it (an action already on that
 key takes the old one), or Backspace to unbind it. Keybinds are ignored while
@@ -996,6 +1110,7 @@ typing in a text field.
 | | `Q` | Start random practice |
 | | `V` | Cycle date range |
 | | `R` | Refresh |
+| | `F4` | Toggle extended hours |
 | Indicators | `6` | Toggle opening range |
 | | `7` | Toggle key levels |
 | | `8` | Toggle volume average |
@@ -1011,6 +1126,7 @@ typing in a text field.
 | | `N` | Open News |
 | | `O` | Open Options |
 | | `.` | Open Strategy backtest |
+| | `F2` | Open Stats and financials |
 | Options | `U` | Cycle calls / puts / both |
 | | `D` | Next expiry date (wraps around) |
 | Watchlist | `W` | Toggle Watchlist |
@@ -1021,16 +1137,19 @@ typing in a text field.
 | | `B` | Previous symbol (toggles between two) |
 | | `,` | Toggle Settings |
 | | `\` | Toggle stock overview |
+| | `?` | Keyboard shortcut sheet |
 | | `F11` | Toggle zen mode (fullscreen chart) |
 | Fixed | `Ctrl+K` (`Cmd+K` on macOS) | Open search |
 | | `Alt+←` | Back to the previous symbol in history |
 | | `Alt+→` | Forward in history |
+| | `End` | Jump to the latest bar |
+| | `Up`, `Down`, `Home`, `End` | Move along the panel rail when it has focus |
 
 **Backup** exports your settings, watchlists, groups, drawings, alerts, saved
 screens, keybinds, indicator templates, indicator alerts, study toggles,
 indicator favorites, hidden legends, chart layouts, theme colors and fonts,
-drawing default styles and templates, and the magnet and hide-drawings
-toggles to a JSON file, and **Import** restores one after checking it (older
+drawing default styles and templates, favorite drawing tools, pane heights,
+and the magnet and hide-drawings toggles to a JSON file, and **Import** restores one after checking it (older
 backups without those parts leave them as they are). Saved Pine scripts,
 their inputs and styles, and the strategy script are included. API keys stay
 in `.env` and are never exported; the data provider, window position and
@@ -1081,7 +1200,10 @@ Show tour or with the `tour` command in search.
 
 ### Market events
 
-The Events panel (toolbar button or `K`) has three tabs.
+The Events panel (rail button or `K`) has four tabs: Economic, Earnings &
+dividends, Calendar and IPOs. **Export** saves the listed earnings and economic
+events as an .ics file (also `export ics` in the command search); importing it
+again updates events instead of duplicating them.
 
 **Economic** lists seven days of releases from Yahoo's economic calendar,
 grouped by day, each with its local release time and, where Yahoo has them, the
@@ -1095,11 +1217,14 @@ rough guide. Both choices are saved in
 settings. The list needs no AI and is refreshed every 15 minutes or with the
 Refresh button.
 
-**Watchlist** merges the upcoming earnings dates and ex-dividend dates of your
-starred symbols into one list by day, with an All / Earnings / Ex-dividend
-toggle. Click a row to open that symbol. Estimated earnings dates are marked and
-the EPS estimate is shown when Yahoo has one. Dates are cached for 6 hours and
+**Earnings & dividends** merges the upcoming earnings dates and ex-dividend
+dates into one list by day, with an All / Earnings / Ex-dividend toggle and a
+Watchlist or Market switch. Watchlist covers your starred symbols; Market
+lists market-wide earnings and ex-dividend dates by week, from Nasdaq. Click a row to open that symbol. Estimated earnings dates are marked and
+the EPS estimate is shown when Yahoo has one. Watchlist dates are cached for 6 hours and
 fetched three symbols at a time; ETFs, indices and crypto have none.
+
+**IPOs** lists upcoming, priced and filed IPOs by month, from Nasdaq.
 
 **Calendar** combines both: your watchlist's earnings and ex-dividend dates
 next to the macro releases, grouped by day, with the same week arrows and the
@@ -1140,7 +1265,8 @@ or rate-limit without notice, and quotes may be delayed. Logos come from
 [Elbstream](https://elbstream.com/logos)'s logo API (formerly Parqet); the
 **Logos by Elbstream** link in the footer is the attribution its free tier
 requires. Filings come from SEC EDGAR's public submissions API and are only
-requested after you enter a contact email. Analysis and sentiment run on your machine. Not investment advice.
+requested after you enter a contact email. Market-wide earnings, dividend and
+IPO calendars come from Nasdaq's public calendar endpoints. Analysis and sentiment run on your machine. Not investment advice.
 
 ## Files
 
@@ -1148,6 +1274,7 @@ requested after you enter a contact email. Analysis and sentiment run on your ma
 | --- | --- | --- |
 | Settings | `%APPDATA%\tickr\settings.json` | `~/Library/Application Support/tickr/` |
 | AI credentials | `%APPDATA%\tickr\.env.local` | `~/Library/Application Support/tickr/` |
+| Paper journal and snapshots | `%APPDATA%\tickr\paper-journal.json`, `paper-journal\` | `~/Library/Application Support/tickr/` |
 | Intraday candle history | `%APPDATA%\tickr\bars\` | `~/Library/Application Support/tickr/bars/` |
 | Logo, AI tone and event analysis cache | `%LOCALAPPDATA%\tickr\` | `~/Library/Caches/tickr/` |
 | Logs | `%LOCALAPPDATA%\dev.tickr.desktop\logs\tickr.log` | `~/Library/Logs/dev.tickr.desktop/` |
