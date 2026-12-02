@@ -10,7 +10,7 @@ export const TOUR_STEPS: TourStep[] = [
   { id: "search", selector: ".search-open", title: "Search and commands", body: "Press Ctrl/Cmd+K or S to find a symbol or run a command such as \"nvda 1y\", \"alert nvda >= 170\" or \"tour\"." },
   { id: "chart", selector: "select[aria-label=\"Chart type\"]", title: "Chart types and drawings", body: "Switch between line, candles and other chart types here. The toolbar on the chart holds the drawing tools." },
   { id: "panels", selector: "nav.rail", title: "Panels and tools", body: "The rail on the right groups Symbol research, Market and Tools. Research opens in the right dock, tools such as Paper and Backtest open in a drawer under the chart, and Alerts opens from the bell next to Settings at the bottom left. Date ranges sit under the chart." },
-  { id: "star", selector: ".title .star:not(.bell)", title: "Watchlist and alerts", body: "The star adds this symbol to the watchlist on the right; hide or show it with the star in the rail. The bell beside it opens price alerts." },
+  { id: "star", selector: ".title .star", title: "Watchlist", body: "The star adds this symbol to the watchlist on the right; hide or show it with the star in the rail." },
   { id: "settings", selector: "button.gear", title: "Settings", body: "Themes, keybinds, data sources, backup and the Show tour action live in Settings." },
 ];
 
