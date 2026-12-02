@@ -1,3 +1,4 @@
+use std::collections::HashMap;
 use std::sync::Arc;
 use std::time::Duration;
 use futures_util::{SinkExt, StreamExt};
@@ -7,7 +8,8 @@ use tauri::{AppHandle, Emitter};
 use tokio_tungstenite::tungstenite::Message;
 use crate::alpaca::{self, AlpacaCreds};
 use crate::provider::{eligible, Feed, Provider};
-use crate::state::{lock, now_secs, Shared};
+use crate::quote::Quote;
+use crate::state::{lock, now_secs, QuoteState, Shared};
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize)]
 #[serde(tag = "kind", content = "message", rename_all = "lowercase")]
@@ -54,13 +56,59 @@ pub fn set_status(app: &AppHandle, shared: &Shared, status: Status) {
     }
 }
 
-struct Config<'a> { keys: &'a AlpacaCreds, feed: Feed, symbol: &'a str, revision: u64 }
+/// The selected symbol first, then chart window symbols, each once; only symbols Alpaca streams.
+pub fn stream_symbols<'a>(selected: &str, charts: impl IntoIterator<Item = &'a String>) -> Vec<String> {
+    let mut out: Vec<String> = Vec::new();
+    for s in std::iter::once(selected).chain(charts.into_iter().map(String::as_str)) {
+        if eligible(s) && !out.iter().any(|o| o == s) {
+            out.push(s.to_string());
+        }
+    }
+    out
+}
+
+/// Applies a streamed trade to a chart window's quote, the way the selected quote takes one.
+pub fn chart_trade(quotes: &mut HashMap<String, Quote>, symbol: &str, price: f64, t: i64, feed: Feed, now: i64) -> Option<QuoteState> {
+    let q = quotes.get_mut(symbol)?;
+    q.session = crate::quote::session_at(q.periods.as_ref(), now);
+    alpaca::trade(q, price, t, feed);
+    Some(QuoteState { quote: Some(q.clone()), error: None, updated_at: now })
+}
+
+pub fn unwatch_chart(shared: &Shared, label: &str) {
+    let mut watch = lock(&shared.chart_watch);
+    if watch.remove(label).is_some() {
+        lock(&shared.chart_quotes).retain(|s, _| watch.values().any(|w| w == s));
+        shared.stream_wake.notify_one();
+    }
+}
+
+/// A chart window's quote; registering its symbol lets the stream feed that window.
+#[tauri::command]
+pub async fn chart_quote(window: tauri::WebviewWindow, shared: tauri::State<'_, Arc<Shared>>, symbol: String) -> Result<QuoteState, String> {
+    let symbol = symbol.trim().to_uppercase();
+    if symbol.is_empty() {
+        return Err("empty symbol".into());
+    }
+    let q = Provider::current(&shared).fetch_quote(&shared.http, &symbol, now_secs()).await?;
+    let mut watch = lock(&shared.chart_watch);
+    let changed = watch.insert(window.label().to_string(), symbol.clone()).as_ref() != Some(&symbol);
+    let mut quotes = lock(&shared.chart_quotes);
+    quotes.insert(symbol, q.clone());
+    if changed {
+        quotes.retain(|s, _| watch.values().any(|w| w == s));
+        shared.stream_wake.notify_one();
+    }
+    Ok(QuoteState { quote: Some(q), error: None, updated_at: now_secs() })
+}
+
+struct Config<'a> { keys: &'a AlpacaCreds, feed: Feed, symbol: &'a str, symbols: &'a [String], revision: u64 }
 
 async fn connection(app: &AppHandle, shared: &Shared, config: &Config<'_>, live_since: &mut Option<tokio::time::Instant>) -> Result<(), Option<u64>> {
-    let Config { keys, feed, symbol, revision } = *config;
+    let Config { keys, feed, symbol, symbols, revision } = *config;
     let (mut socket, _) = tokio::time::timeout(Duration::from_secs(15), tokio_tungstenite::connect_async(feed.stream_url())).await.map_err(|_| None)?.map_err(|_| None)?;
     let mut stage = 0;
-    let mut pending = None;
+    let mut pending: HashMap<String, (f64, i64)> = HashMap::new();
     let every = lock(&shared.settings).stream_ms.clamp(100, 2000);
     let mut tick = tokio::time::interval(Duration::from_millis(every));
     tick.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Skip);
@@ -69,7 +117,13 @@ async fn connection(app: &AppHandle, shared: &Shared, config: &Config<'_>, live_
         tokio::select! {
             _ = tokio::time::sleep_until(deadline), if stage < 2 => return Err(None),
             _ = tick.tick(), if stage == 2 => {
-                if let Some((price, t)) = pending.take() {
+                if lock(&shared.settings).symbol != symbol || shared.revision() != revision { return Ok(()); }
+                for (s, (price, t)) in pending.drain() {
+                    if s != symbol {
+                        let update = chart_trade(&mut lock(&shared.chart_quotes), &s, price, t, feed, now_secs());
+                        if let Some(update) = update { let _ = app.emit("chart-quote", update); }
+                        continue;
+                    }
                     let settings = lock(&shared.settings);
                     if settings.symbol != symbol || shared.revision() != revision { return Ok(()); }
                     let mut state = lock(&shared.quote);
@@ -97,13 +151,13 @@ async fn connection(app: &AppHandle, shared: &Shared, config: &Config<'_>, live_
                                     stage = 1;
                                 }
                                 Event::Authenticated if stage == 1 => {
-                                    socket.send(Message::Text(json!({"action":"subscribe", "trades":[symbol]}).to_string().into())).await.map_err(|_| None)?;
+                                    socket.send(Message::Text(json!({"action":"subscribe", "trades":symbols}).to_string().into())).await.map_err(|_| None)?;
                                     stage = 2;
                                     *live_since = Some(tokio::time::Instant::now());
                                     set_status(app, shared, Status::Live);
                                 }
-                                Event::Trade { symbol: s, price, t } if stage == 2 && s == symbol => {
-                                    if pending.is_none_or(|(_, last)| t >= last) { pending = Some((price, t)); }
+                                Event::Trade { symbol: s, price, t } if stage == 2 && symbols.contains(&s) => {
+                                    if pending.get(&s).is_none_or(|(_, last)| t >= *last) { pending.insert(s, (price, t)); }
                                 }
                                 Event::Error(code) => return Err(Some(code)),
                                 _ => {},
@@ -131,7 +185,8 @@ pub fn spawn(app: AppHandle, shared: Arc<Shared>) {
                 notified.await;
                 continue;
             };
-            if !eligible(&symbol) {
+            let symbols = stream_symbols(&symbol, lock(&shared.chart_watch).values());
+            if symbols.is_empty() {
                 set_status(&app, &shared, Status::Off);
                 notified.await;
                 continue;
@@ -141,7 +196,7 @@ pub fn spawn(app: AppHandle, shared: Arc<Shared>) {
                 loop {
                     set_status(&app, &shared, Status::Connecting);
                     let mut live_since = None;
-                    let config = Config { keys: &keys, feed, symbol: &symbol, revision };
+                    let config = Config { keys: &keys, feed, symbol: &symbol, symbols: &symbols, revision };
                     let result = connection(&app, &shared, &config, &mut live_since).await;
                     if result.is_ok() { return; }
                     log::warn!("Alpaca stream disconnected");
@@ -184,6 +239,36 @@ mod tests {
             let reply = socket.next().await.unwrap().unwrap().into_text().unwrap();
             assert!(matches!(parse(&reply).unwrap()[0], Event::Error(code) if terminal(code)), "{reply}");
         });
+    }
+
+    #[test]
+    fn subscribes_selected_then_chart_symbols() {
+        let charts = ["MSFT".to_string(), "AAPL".to_string(), "BTC-USD".to_string(), "MSFT".to_string()];
+        assert_eq!(stream_symbols("AAPL", &charts), ["AAPL", "MSFT"]);
+        assert_eq!(stream_symbols("^GSPC", &charts), ["MSFT", "AAPL"]);
+        assert!(stream_symbols("^GSPC", &Vec::<String>::new()).is_empty());
+    }
+
+    #[test]
+    fn chart_trades_merge_into_window_quotes() {
+        let c = crate::quote::parse_chart(include_bytes!("../../fixtures/chart-1d-post.json"), "1d", "5m").unwrap();
+        let periods = c.meta.periods.unwrap();
+        let now = periods.regular.start + 600;
+        let base = Quote { symbol: "MSFT".into(), ..crate::quote::quote_from(&c, now) };
+        let prev = base.prev_close.unwrap();
+        let mut quotes = HashMap::from([("MSFT".to_string(), base)]);
+        let update = chart_trade(&mut quotes, "MSFT", prev * 1.1, now, Feed::Iex, now).unwrap();
+        let q = update.quote.unwrap();
+        assert_eq!(q.price, prev * 1.1);
+        assert!((q.change_pct.unwrap() - 10.0).abs() < 1e-9);
+        assert_eq!(q.source, "alpaca-iex");
+        assert_eq!(q.delay_secs, Some(0));
+        assert_eq!(quotes["MSFT"].price, prev * 1.1);
+        assert!(chart_trade(&mut quotes, "NVDA", 1.0, now, Feed::Iex, now).is_none());
+        let after = periods.post.start + 60;
+        let ext = chart_trade(&mut quotes, "MSFT", prev, after, Feed::Iex, after).unwrap().quote.unwrap();
+        assert_eq!(ext.price, prev * 1.1, "after-hours trades go to the extended quote");
+        assert_eq!(ext.extended.unwrap().price, prev);
     }
 
     #[test]

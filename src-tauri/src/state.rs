@@ -76,6 +76,11 @@ pub struct Shared {
     pub update_status: Mutex<crate::updater::Status>,
     /// The update found by the last check, installed from the tray menu.
     pub pending_update: Mutex<Option<tauri_plugin_updater::Update>>,
+    pub watch_quotes: Mutex<Vec<Quote>>,
+    pub watch_wake: Notify,
+    /// Chart window label to the symbol it shows.
+    pub chart_watch: Mutex<HashMap<String, String>>,
+    pub chart_quotes: Mutex<HashMap<String, Quote>>,
 }
 
 impl Shared {
@@ -116,6 +121,10 @@ impl Shared {
             autostart_error: Mutex::new(None),
             update_status: Mutex::new(Default::default()),
             pending_update: Mutex::new(None),
+            watch_quotes: Mutex::new(Vec::new()),
+            watch_wake: Notify::new(),
+            chart_watch: Mutex::new(HashMap::new()),
+            chart_quotes: Mutex::new(HashMap::new()),
         }
     }
 

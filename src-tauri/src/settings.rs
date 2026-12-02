@@ -670,6 +670,11 @@ pub struct Settings {
     pub save_crash_reports: bool,
     #[serde(default = "seen_by_default")]
     pub tour_seen: bool,
+    pub tray_mode: crate::tray::TrayMode,
+    pub tray_rotate_secs: u64,
+    pub mini_ticker: bool,
+    pub mini_ticker_geometry: Option<Geometry>,
+    pub backup_schedule: crate::backup::Schedule,
 }
 
 fn seen_by_default() -> bool { true }
@@ -739,6 +744,11 @@ impl Default for Settings {
             recent_intervals: Vec::new(),
             save_crash_reports: false,
             tour_seen: false,
+            tray_mode: crate::tray::TrayMode::default(),
+            tray_rotate_secs: 10,
+            mini_ticker: false,
+            mini_ticker_geometry: None,
+            backup_schedule: crate::backup::Schedule::default(),
         }
     }
 }

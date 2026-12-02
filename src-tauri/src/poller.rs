@@ -68,6 +68,7 @@ async fn wait(shared: &Shared, delay: Duration, failures: u32) {
 pub fn emit(app: &AppHandle, shared: &Shared) {
     let q: QuoteState = lock(&shared.quote).clone();
     let _ = app.emit("quote", q);
+    crate::ticker::emit(app, shared);
 }
 
 async fn refresh_logo(shared: &Shared, symbol: &str) {
