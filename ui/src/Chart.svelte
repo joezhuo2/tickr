@@ -49,6 +49,7 @@
   import { barAt, viewWindow, windowView, type TimeWindow } from "./lib/chartsync";
   import { saveBlob } from "./lib/download";
   import { fundamentalSeries, type Fundamental } from "./lib/fundamentals";
+  import { priceActions, roundPrice, type PriceAction } from "./lib/priceMenu";
 
   let {
     chart,
@@ -77,6 +78,7 @@
     orderLines = [],
     onmoveorder,
     fundamentals = [],
+    onpriceaction,
     onolder,
     loadTo,
     loadingOlder = false,
@@ -114,6 +116,7 @@
     orderLines?: { id: string; price: number; side: "buy" | "sell"; label: string }[];
     onmoveorder?: (id: string, price: number) => void;
     fundamentals?: Fundamental[];
+    onpriceaction?: (action: PriceAction, price: number) => void;
   } = $props();
 
   let orderDrag = $state<{ id: string; price: number } | null>(null);
@@ -2176,6 +2179,27 @@
   let editing = $state<{ point: DrawingPoint; x: number; y: number; points?: DrawingPoint[]; id?: number } | null>(null);
   let inputText = $state("");
   let treeOpen = $state(false);
+  let priceMenu = $state<{ x: number; y: number; t: number; price: number } | null>(null);
+  let plusY = $state<number | null>(null);
+  const priceText = (p: number) => num(p, priceDigits(chart?.meta.symbol, p));
+  const menuItems = $derived(priceMenu ? priceActions(priceMenu.price, candles.at(-1)?.c ?? null, priceText(priceMenu.price), !!onpriceaction) : []);
+
+  function openPriceMenu(p: Pixel) {
+    const at = anchor(p, false);
+    if (!Number.isFinite(at.price) || at.price <= 0) return;
+    priceMenu = { x: p.x, y: p.y, t: at.t, price: roundPrice(at.price, priceDigits(chart?.meta.symbol, at.price)) };
+    plusY = null;
+    hover = null;
+  }
+
+  function runPriceAction(a: PriceAction) {
+    const m = priceMenu;
+    priceMenu = null;
+    if (!m) return;
+    if (a.id === "level") { if (!drawingBusy) addDrawing({ id: 0, kind: "hline", points: [{ t: m.t, price: m.price }], text: "" }); }
+    else if (a.id === "copy") navigator.clipboard.writeText(String(m.price)).catch(console.warn);
+    else onpriceaction?.(a, m.price);
+  }
   let stylesOpen = $state(false);
   let visibleOpen = $state(false);
   let templateName = $state("");
@@ -2480,6 +2504,7 @@
   }
 
   function onDown(e: PointerEvent) {
+    priceMenu = null;
     if (e.button !== 0 || geo.n === 0 || (e.target as Element).closest(".exports, .drawing-tools, .note-marker, .note-pop, .pane-tools, input")) return;
     wrap!.focus();
     const p = pixel(e);
@@ -3010,6 +3035,8 @@
   }
 
   function onMove(e: MouseEvent) {
+    const at = pixel(e);
+    plusY = tool === "cursor" && axisY == null && !priceMenu && onAxis(at) ? at.y : null;
     if (axisY != null) {
       manual = stretchRange(geo.lo, geo.hi, geo.scale, Math.exp((e.clientY - axisY) * 0.006));
       axisY = e.clientY;
@@ -3067,6 +3094,7 @@
     else if (mod && !e.shiftKey && key === "d" && selectedDrawing) pasteDrawing(selectedDrawing);
     else if ((e.key === "Delete" || e.key === "Backspace") && selected != null) removeDrawing();
     else if (e.key === "Enter" && tool === "polyline" && preview) finishPolyline();
+    else if (e.key === "Escape" && priceMenu) priceMenu = null;
     else if (e.key === "Escape" && (tool !== "cursor" || selected != null)) { cancelDrawing(); selected = null; hover = null; }
     else if (e.key === "Escape" && maxPane) maxPane = null;
     else handled = false;
@@ -3156,7 +3184,13 @@
   onpointermove={onMove}
   onpointerup={onUp}
   onpointercancel={cancelDrawing}
-  onpointerleave={() => (hover = null)}
+  onpointerleave={() => { hover = null; plusY = null; }}
+  oncontextmenu={(e) => {
+    if ((e.target as Element).closest("input, textarea, select, .price-menu")) return;
+    e.preventDefault();
+    const p = pixel(e);
+    if (geo.n > 0 && (inPlot(p) || onAxis(p))) openPriceMenu(p);
+  }}
   ondblclick={(e) => {
     if ((e.target as Element).closest(".exports, .drawing-tools, .pane-tools, input")) return;
     if (tool === "polyline" && preview) { finishPolyline(); return; }
@@ -3307,6 +3341,17 @@
     {#if notePicking}
       <ColorPicker label="Note color" value={noteEdit.color} presets={MAIN_PRESETS} onchange={(hex) => { if (noteEdit) noteEdit.color = hex; }} onreset={() => { if (noteEdit) noteEdit.color = ""; notePicking = false; }} onclose={() => (notePicking = false)} />
     {/if}
+  {/if}
+  {#if plusY != null && geo.n > 0}
+    <span class="axis-price" style:left="{width - PAD.r + 2}px" style:top="{plusY - 9}px" style:width="{PAD.r - 4}px">{priceText(geo.price(plusY))}</span>
+    <button class="axis-plus" aria-label="Price actions" title="Alert, level, paper order or copy at this price" style:left="{width - PAD.r + 2}px" style:top="{plusY - 9}px" onpointerdown={(e) => e.stopPropagation()} onclick={() => openPriceMenu({ x: width - PAD.r, y: plusY! })}>+</button>
+  {/if}
+  {#if priceMenu}
+    <div class="price-menu" role="menu" tabindex="-1" aria-label="Price actions" style:left="{Math.max(4, Math.min(priceMenu.x, width - 212))}px" style:top="{Math.max(4, Math.min(priceMenu.y, height - 8 - menuItems.length * 24))}px" onpointerdown={(e) => e.stopPropagation()} onpointermove={(e) => e.stopPropagation()}>
+      {#each menuItems as item (item.label)}
+        <button role="menuitem" disabled={item.action.id === "level" && drawingBusy} onclick={() => runPriceAction(item.action)}>{item.label}</button>
+      {/each}
+    </div>
   {/if}
   {#if editing}
     <input class="drawing-input" aria-label="Drawing text" maxlength="200" style:left={`${editing.x}px`} style:top={`${editing.y}px`} bind:value={inputText} onkeydown={textKey} use:focusInput />
@@ -3554,6 +3599,23 @@
   .compare-box button { font-size: 11px; padding: 2px 6px; }
   .compare-box .muted { font-size: 11px; color: var(--muted); }
   .goto { position: absolute; top: 34px; right: 8px; z-index: 2; cursor: default; }
+  .price-menu {
+    position: absolute;
+    z-index: 3;
+    display: flex;
+    flex-direction: column;
+    width: 208px;
+    padding: 3px;
+    border: 1px solid var(--faint);
+    border-radius: 6px;
+    background: var(--bg);
+    box-shadow: var(--shadow);
+    cursor: default;
+  }
+  .price-menu button { height: 24px; padding: 0 8px; border: 0; border-radius: 4px; background: none; color: var(--text); font-size: 12px; text-align: left; cursor: pointer; }
+  .price-menu button:hover:not(:disabled), .price-menu button:focus-visible { background: var(--surface); }
+  .axis-price { position: absolute; z-index: 2; box-sizing: border-box; height: 18px; padding-left: 20px; border-radius: 3px; background: var(--text); color: var(--bg); font-size: 11px; line-height: 18px; white-space: nowrap; overflow: hidden; pointer-events: none; }
+  .axis-plus { position: absolute; z-index: 2; width: 18px; height: 18px; padding: 0; border: 0; border-radius: 3px; background: var(--accent); color: #fff; font-size: 13px; line-height: 18px; cursor: pointer; }
   .countdown {
     position: absolute;
     right: 4px;

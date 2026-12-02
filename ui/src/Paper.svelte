@@ -19,6 +19,7 @@
     oncancel,
     oncosts,
     onreset,
+    prefill = null,
   }: {
     account: Account;
     symbol: string;
@@ -35,6 +36,7 @@
     oncancel: (id: number) => void;
     oncosts: (costs: Costs) => void;
     onreset: (startingCash: number) => void;
+    prefill?: { side: Side; kind: OrderKind; price: number } | null;
   } = $props();
 
   let side = $state<Side>("buy");
@@ -57,6 +59,14 @@
   let riskPct = $state<number | undefined>(1);
   let sizeEntry = $state<number | undefined>(undefined);
   let sizeStop = $state<number | undefined>(undefined);
+
+  $effect(() => {
+    if (!prefill) return;
+    side = prefill.side;
+    kind = prefill.kind;
+    limit = prefill.price;
+    confirming = false;
+  });
 
   const marks = $derived<Record<string, number>>(mark != null ? { [symbol]: mark } : {});
   const sum = $derived(summary(account, marks));

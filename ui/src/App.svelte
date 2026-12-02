@@ -92,6 +92,7 @@
   import ReplayBar from "./ReplayBar.svelte";
   import * as Replay from "./lib/replay";
   import { fundamentalPoints } from "./lib/fundamentals";
+  import type { PriceAction } from "./lib/priceMenu";
   import PracticeView from "./Practice.svelte";
   import * as Practice from "./lib/practice";
   import * as Quiz from "./lib/quiz";
@@ -275,6 +276,19 @@
   let paperWrite = Promise.resolve();
   let paperError = $state<string | null>(null);
   let paperNotice = $state<string | null>(null);
+  let paperPrefill = $state<{ side: Paper.Side; kind: Paper.OrderKind; price: number } | null>(null);
+  $effect(() => {
+    if (view !== "paper") paperPrefill = null;
+  });
+
+  function chartPriceAction(a: PriceAction, price: number) {
+    if (a.id === "alert") {
+      invoke<PriceAlert[]>("add_alert", { symbol, kind: "price", direction: a.direction, level: price, recurring: false, cooldownMins: 15, regularOnly: false }).then((next) => (alerts = next), console.warn);
+    } else if (a.id === "order") {
+      view = "paper";
+      paperPrefill = { side: a.side, kind: a.kind, price };
+    }
+  }
   let paperBook = $state.raw<Paper.Book | null>(null);
   let navigating = false;
   let picking = 0;
@@ -2772,6 +2786,7 @@
                     orderLines={paperLines}
                     onmoveorder={paperMove}
                     fundamentals={chartFundamentals}
+                    onpriceaction={replay ? undefined : chartPriceAction}
                     onolder={() => void loadOlder()}
                     loadTo={replay ? undefined : gotoOlder}
                     loadingOlder={olderBusy}
@@ -2879,6 +2894,7 @@
                   notice={paperNotice}
                   when={paperWhen}
                   onorder={paperOrder}
+                  prefill={paperPrefill}
                   oncancel={paperCancel}
                   oncosts={paperCosts}
                   onreset={paperReset}
