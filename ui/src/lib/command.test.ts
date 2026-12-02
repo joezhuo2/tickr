@@ -103,6 +103,8 @@ describe("alerts", () => {
 
   it("opens the Alerts overlay", () => {
     expect(cmd("alerts")).toEqual({ kind: "panel", panel: "alerts" });
+    expect(cmd("dnd")).toEqual({ kind: "panel", panel: "alerts" });
+    expect(cmd("econ")).toEqual({ kind: "panel", panel: "alerts" });
   });
 });
 

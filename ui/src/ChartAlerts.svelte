@@ -6,7 +6,7 @@
   import { addChartAlert, chartAlerts, setChartAlerts } from "./lib/chartAlertStore.svelte";
   import { inBackground } from "./lib/chartAlertSchedule";
   import { fireTime } from "./lib/alerts";
-  import { num } from "./lib/format";
+  import { lineLabel, lineName, lineOf } from "./lib/lineAlertLink";
   import type { Drawing } from "./lib/types";
 
   let { symbol, interval, drawings }: { symbol: string; interval: string; drawings: Drawing[] } = $props();
@@ -19,12 +19,13 @@
   let join = $state<"and" | "or">("and");
   let expires = $state("");
 
-  const lines = $derived(drawings.filter((d) => d.kind === "trend" || d.kind === "ray"));
+  const lines = $derived(drawings.flatMap((d) => { const line = lineOf(d); return line ? [{ d, line }] : []; }));
+  const KIND_NAMES: Partial<Record<Drawing["kind"], string>> = { trend: "Trend", ray: "Ray", hline: "Level", hray: "Horizontal ray" };
 
-  function add(label: string, condition: string | null, line: LineSpec | null) {
+  function add(label: string, condition: string | null, line: LineSpec | null, drawing: number | null = null) {
     const expiresAt = expires ? localInputToEpoch(expires) : null;
     if (expires && (expiresAt == null || expiresAt <= Date.now() / 1000)) { error = "Pick an expiry in the future"; return; }
-    const r = addChartAlert(symbol, interval, label, condition, line, expiresAt);
+    const r = addChartAlert(symbol, interval, label, condition, line, expiresAt, null, drawing);
     error = "error" in r ? r.error : null;
     if (!("error" in r)) { parts = []; expires = ""; }
   }
@@ -41,9 +42,9 @@
   }
 
   function addLine() {
-    const d = lines.find((x) => String(x.id) === lineId);
-    if (!d) { error = "Pick a trendline or ray drawn on this symbol"; return; }
-    add(`Close crosses ${direction} line ${num(d.points[0].price)} → ${num(d.points[1].price)}`, null, { a: d.points[0], b: d.points[1], direction });
+    const l = lines.find((x) => String(x.d.id) === lineId);
+    if (!l) { error = "Pick a trendline, ray or level drawn on this symbol"; return; }
+    add(lineLabel(direction, l.line), null, { ...l.line, direction }, l.d.id);
   }
 
   function patch(id: number, change: Partial<ChartAlert>) {
@@ -77,8 +78,8 @@
   {/if}
   <form onsubmit={(e) => { e.preventDefault(); addLine(); }}>
     <select aria-label="Trendline" bind:value={lineId} disabled={!lines.length}>
-      <option value="">{lines.length ? "Trendline or ray" : "No trendlines on this symbol"}</option>
-      {#each lines as d (d.id)}<option value={String(d.id)}>{d.kind === "ray" ? "Ray" : "Trend"} {num(d.points[0].price)} → {num(d.points[1].price)}</option>{/each}
+      <option value="">{lines.length ? "Trendline, ray or level" : "No trendlines or levels on this symbol"}</option>
+      {#each lines as l (l.d.id)}<option value={String(l.d.id)}>{KIND_NAMES[l.d.kind]} {lineName(l.line)}</option>{/each}
     </select>
     <select aria-label="Break direction" bind:value={direction}>
       <option value="above">Close crosses above</option>
@@ -87,7 +88,7 @@
     <button type="submit" disabled={!lines.length}>Add line alert</button>
   </form>
   {#if error}<p class="error" role="alert">{error}</p>{/if}
-  <p class="hint">Conditions use the Strategy syntax (sma, ema, rsi, atr, vwap, crosses_above, crosses_below, and comparisons such as close > 200). Use Add another condition to join several with AND or OR. They are checked each time the chart refreshes while this symbol and candle interval are on the main chart, and fire once. Turn on Settings, Chart, "Check indicator and drawing alerts in the background" to check every symbol and interval while tickr runs, even with the window hidden. A line alert keeps the line as it was when added.</p>
+  <p class="hint">Conditions use the Strategy syntax (sma, ema, rsi, atr, vwap, crosses_above, crosses_below, and comparisons such as close > 200). Use Add another condition to join several with AND or OR. They are checked each time the chart refreshes while this symbol and candle interval are on the main chart, and fire once. Turn on Settings, Chart, "Check indicator and drawing alerts in the background" to check every symbol and interval while tickr runs, even with the window hidden. A line alert follows its drawing: moving or editing the line updates the alert, and deleting the drawing pauses the alert at its last line and marks it "drawing deleted". Line alerts saved before this version keep their fixed line.</p>
   {#if chartAlerts.list.length}
     <ul aria-label="Saved chart alerts">
       {#each chartAlerts.list as a (a.id)}

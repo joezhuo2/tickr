@@ -280,7 +280,7 @@ export interface Quiet {
   utc_offset_next: [number, number] | null;
 }
 
-export type AlertKind = "price" | "day_percent" | "armed_percent" | "trail_percent" | "trail_amount" | "earnings_days" | "dividend_days" | "market_open" | "market_close" | "rel_volume" | "news";
+export type AlertKind = "price" | "day_percent" | "armed_percent" | "trail_percent" | "trail_amount" | "earnings_days" | "dividend_days" | "market_open" | "market_close" | "rel_volume" | "news" | "econ_release";
 
 /** A named subset of the watchlist, shown as a tab. */
 export interface Group {

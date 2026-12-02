@@ -70,6 +70,8 @@ const PANELS: Record<string, { panel: Panel; label: string }> = {
   backtest: { panel: "backtest", label: "Strategy backtest" },
   screener: { panel: "screener", label: "Screener" },
   alerts: { panel: "alerts", label: "Alerts" },
+  dnd: { panel: "alerts", label: "Alerts: pause all or do not disturb" },
+  econ: { panel: "alerts", label: "Alerts: economic release" },
 };
 
 const ACTIONS: Record<string, { action: AppAction; title: string; detail: string }> = {

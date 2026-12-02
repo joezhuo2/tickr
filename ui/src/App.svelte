@@ -3,6 +3,8 @@
   import * as Scrollback from "./lib/scrollback";
   import * as ChartAlertRules from "./lib/chartAlerts";
   import { addChartAlert, chartAlerts, fireChartAlerts, setChartAlerts, startBackgroundChartAlerts } from "./lib/chartAlertStore.svelte";
+  import { syncLinked } from "./lib/lineAlertLink";
+  import { startAlertMode } from "./lib/alertMode.svelte";
   import { CHART_MODES, nextMode } from "./lib/charttypes";
   import { changeTypeSettings, typeSettings } from "./lib/typeStore.svelte";
   import { invoke } from "@tauri-apps/api/core";
@@ -158,6 +160,11 @@
       return false;
     } finally { drawingBusy = false; }
   }
+  $effect(() => {
+    if (!ready) return;
+    const next = syncLinked(chartAlerts.list, drawings);
+    if (next) setChartAlerts(next);
+  });
   let tempDrawings = $state<Record<string, import("./lib/types").Drawing[]>>({});
   async function saveTempDrawings(symbol: string, next: import("./lib/types").Drawing[]) {
     tempDrawings[symbol] = next;
@@ -2530,6 +2537,7 @@
     invoke<DataProvider>("get_data_provider").then((c) => (dataProvider = c)).catch(console.warn);
     const unAlerts = listen<PriceAlert[]>("alerts", (e) => (alerts = e.payload));
     const stopChartAlerts = startBackgroundChartAlerts();
+    const stopAlertMode = startAlertMode();
     const onFocus = () => invoke<Init>("get_init").then(syncShared).catch(console.warn);
     window.addEventListener("focus", onFocus);
     const poll = persist ? undefined : setInterval(() => {
@@ -2554,6 +2562,7 @@
       document.removeEventListener("visibilitychange", onHidden);
       window.removeEventListener("blur", saveLocal);
       stopChartAlerts();
+      stopAlertMode();
       window.removeEventListener("focus", onFocus);
       clearInterval(poll);
       un.then((f) => f());

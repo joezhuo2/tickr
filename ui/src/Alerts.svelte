@@ -1,9 +1,13 @@
 <script lang="ts">
+  import { onMount } from "svelte";
+  import AlertModeControls from "./AlertModeControls.svelte";
   import ChartAlerts from "./ChartAlerts.svelte";
   import SnoozeMenu from "./SnoozeMenu.svelte";
   import { invoke } from "@tauri-apps/api/core";
   import { ALERT_FILTERS, addedAlert, alertCounts, alertStatus, dormancy, emptyMessage, fireTime, isEventKind, kindLevelError, levelNoun, levelUnit, toggleLabel, triggerInfo, usesLevel, visibleAlerts, type AlertFilter } from "./lib/alerts";
   import { localInputToEpoch } from "./lib/snooze";
+  import { ackAlerts } from "./lib/alertMode.svelte";
+  import { RELEASES } from "./lib/econRelease";
   import { alertSummary } from "./lib/format";
   import { noteTitle, notesOf } from "./lib/notes";
   import type { AlertKind, PriceAlert, Quote } from "./lib/types";
@@ -29,6 +33,9 @@
   let expires = $state("");
   let busy = $state(false);
   let error = $state<string | null>(null);
+  let release = $state(RELEASES[0].key);
+
+  onMount(ackAlerts);
 
   const labels: Record<AlertKind, [string, string]> = {
     price: ["At or above", "At or below"],
@@ -42,6 +49,7 @@
     market_close: ["", ""],
     rel_volume: ["", ""],
     news: ["", ""],
+    econ_release: ["", ""],
   };
   const noun = $derived(levelNoun(kind));
 
@@ -119,7 +127,7 @@
       error = "Enter a whole number of cooldown minutes.";
       return;
     }
-    save("add_alert", { symbol, kind, direction: isEventKind(kind) ? "above" : direction, level: usesLevel(kind) ? level : 0, recurring, cooldownMins: cooldown, regularOnly: regularOnly && !isEventKind(kind), expiresAt }).then((next) => {
+    save("add_alert", { symbol: kind === "econ_release" ? release : symbol, kind, direction: isEventKind(kind) ? "above" : direction, level: usesLevel(kind) ? level : 0, recurring, cooldownMins: cooldown, regularOnly: regularOnly && !isEventKind(kind), expiresAt }).then((next) => {
       if (next) expires = "";
     });
   }
@@ -129,12 +137,13 @@
   <header>
     <h2>Alerts</h2>
     <p>Set an alert for {symbol}. One-shot alerts fire once when crossed; rearm to use one again. Recurring alerts stay armed and fire again after a fresh crossing and the cooldown.</p>
+    <AlertModeControls />
   </header>
   {#if blocked}
     <p class="hint">{blocked}</p>
   {:else}
   <form onsubmit={add}>
-    <span class="symbol">{symbol}</span>
+    {#if kind !== "econ_release"}<span class="symbol">{symbol}</span>{/if}
     <label>
       <span class="sr-only">Alert kind</span>
       <select bind:value={kind} disabled={busy}>
@@ -149,8 +158,17 @@
         <option value="market_close">Market close</option>
         <option value="rel_volume">Relative volume</option>
         <option value="news">News headline</option>
+        <option value="econ_release">Economic release</option>
       </select>
     </label>
+    {#if kind === "econ_release"}
+      <label>
+        <span class="sr-only">Economic release</span>
+        <select bind:value={release} disabled={busy}>
+          {#each RELEASES as r (r.key)}<option value={r.key}>{r.name}</option>{/each}
+        </select>
+      </label>
+    {/if}
     {#if !isEventKind(kind)}
       <label>
         <span class="sr-only">Alert direction</span>
@@ -163,7 +181,7 @@
     {#if usesLevel(kind)}
       <label class="level">
         <span class="sr-only">Alert {noun.toLowerCase()}</span>
-        <input type="number" min="0" step={kind === "earnings_days" || kind === "dividend_days" ? "1" : "any"} placeholder={noun} required bind:value={level} disabled={busy} />
+        <input type="number" min="0" step={kind === "earnings_days" || kind === "dividend_days" || kind === "econ_release" ? "1" : "any"} placeholder={noun} required bind:value={level} disabled={busy} />
       </label>
       {#if levelUnit(kind)}
         <span class="currency">{levelUnit(kind)}</span>
@@ -187,7 +205,7 @@
   </form>
   {/if}
   {#if error}<p class="error" role="alert">{error}</p>{/if}
-  <p class="hint">Armed symbols are checked about every 15 seconds while tickr is running, even with the window closed. The first price after arming or restarting establishes a baseline; trailing alerts check a stop reached while tickr was closed. Allow tickr notifications in your system settings.</p>
+  <p class="hint">Armed symbols are checked about every 15 seconds while tickr is running, even with the window closed. The first price after arming or restarting establishes a baseline; trailing alerts check a stop reached while tickr was closed. Allow tickr notifications in your system settings. Economic release alerts fire once per release, the chosen minutes before it, using US release times from Yahoo's economic calendar; a release listed without a time alerts as if it came out at the 9:30 ET market open. Click an alert notification while it is on screen, or the tray icon while it shows the orange dot, to open that alert's chart.</p>
   {#if alerts.length}
     <div class="filters jelly" role="group" aria-label="Filter alerts">
       {#each ALERT_FILTERS as f (f.key)}
@@ -208,7 +226,11 @@
         {@const label = `${alert.symbol} ${alertSummary(alert)} alert`}
         <li>
           <div class="details">
-            <button class="ticker" type="button" title={`Open ${alert.symbol} chart`} aria-label={`Open ${alert.symbol} chart`} onclick={() => onopen(alert.symbol)}>{alert.symbol}</button>
+            {#if alert.kind === "econ_release"}
+              <span class="symbol">{alert.symbol}</span>
+            {:else}
+              <button class="ticker" type="button" title={`Open ${alert.symbol} chart`} aria-label={`Open ${alert.symbol} chart`} onclick={() => onopen(alert.symbol)}>{alert.symbol}</button>
+            {/if}
             {#if editingId === alert.id}
               <form class="edit" onsubmit={(e) => saveEdit(e, alert)}>
                 {#if !isEventKind(alert.kind)}

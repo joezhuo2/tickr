@@ -2,6 +2,7 @@ import { invoke } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
 import { getCurrentWindow } from "@tauri-apps/api/window";
 import { aggregateChart } from "./aggregate";
+import { alertMode } from "./alertMode.svelte";
 import { addError, claim, type ChartAlert, type LineSpec, type PineCondition } from "./chartAlerts";
 import { CONCURRENCY, dueGroups, groups, triggered, type Group } from "./chartAlertSchedule";
 import { clockFor } from "./strategy";
@@ -29,11 +30,11 @@ export function setChartAlerts(next: ChartAlert[]) {
   try { localStorage.setItem(KEY, JSON.stringify(next)); } catch { /* storage unavailable */ }
 }
 
-export function addChartAlert(symbol: string, interval: string, label: string, expr: string | null, line: LineSpec | null, expiresAt: number | null = null, pine: PineCondition | null = null): { id: number } | { error: string } {
+export function addChartAlert(symbol: string, interval: string, label: string, expr: string | null, line: LineSpec | null, expiresAt: number | null = null, pine: PineCondition | null = null, drawing: number | null = null): { id: number } | { error: string } {
   const error = !interval ? "Load a chart first" : addError(chartAlerts.list, expr);
   if (error) return { error };
   const id = chartAlerts.list.reduce((m, a) => Math.max(m, a.id), 0) + 1;
-  setChartAlerts([...chartAlerts.list, { id, symbol: symbol.toUpperCase(), interval, label, expr, line, enabled: true, fired_at: null, snooze_until: null, expires_at: expiresAt, ...(pine ? { pine } : {}) }]);
+  setChartAlerts([...chartAlerts.list, { id, symbol: symbol.toUpperCase(), interval, label, expr, line, enabled: true, fired_at: null, snooze_until: null, expires_at: expiresAt, ...(pine ? { pine } : {}), ...(drawing != null ? { drawing } : {}) }]);
   return { id };
 }
 
@@ -45,10 +46,11 @@ function claimChartAlerts(ids: ReadonlySet<number>, now: number): ChartAlert[] {
 }
 
 export function fireChartAlerts(pick: (list: ChartAlert[]) => ChartAlert[]) {
+  if (alertMode.paused) return;
   const fired = pick(chartAlerts.list);
   if (!fired.length) return;
   const claimed = claimChartAlerts(new Set(fired.map((a) => a.id)), Math.floor(Date.now() / 1000));
-  for (const a of claimed) invoke("send_notification", { title: `tickr · ${a.symbol} chart alert`, body: `${a.label} (${a.interval})` }).catch(console.warn);
+  for (const a of claimed) invoke("send_notification", { title: `tickr · ${a.symbol} chart alert`, body: `${a.label} (${a.interval})`, symbol: a.symbol }).catch(console.warn);
 }
 
 const checked = new Map<string, number>();
