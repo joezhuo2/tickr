@@ -24,6 +24,7 @@ export function styleItems(out: PineIndicator): StyleItem[] {
     ...out.fills.map((f, k) => ({ key: `fill:${k}`, label: `Fill ${k + 1}`, color: f.color, tint: true })),
     ...(out.bg ? [{ key: "bg", label: "Background", color: null, tint: false }] : []),
     ...(out.barcolors ? [{ key: "barcolor", label: "Bar colors", color: null, tint: false }] : []),
+    ...(["label", "line", "box"] as const).filter((k) => out.drawings.some((d) => d.kind === k)).map((k) => ({ key: `draw:${k}`, label: k === "label" ? "Labels" : k === "line" ? "Lines" : "Boxes", color: null, tint: false })),
   ];
 }
 
