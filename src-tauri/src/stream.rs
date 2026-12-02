@@ -57,7 +57,7 @@ pub fn set_status(app: &AppHandle, shared: &Shared, status: Status) {
 }
 
 /// The selected symbol first, then chart window symbols, each once; only symbols Alpaca streams.
-pub fn stream_symbols<'a>(selected: &str, charts: impl IntoIterator<Item = &'a String>) -> Vec<String> {
+pub fn stream_symbols<'a>(selected: &'a str, charts: impl IntoIterator<Item = &'a String>) -> Vec<String> {
     let mut out: Vec<String> = Vec::new();
     for s in std::iter::once(selected).chain(charts.into_iter().map(String::as_str)) {
         if eligible(s) && !out.iter().any(|o| o == s) {
