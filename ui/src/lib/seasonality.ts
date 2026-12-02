@@ -1,4 +1,34 @@
+import { exchangeOffset, type Clock } from "./session";
 import type { Candle } from "./types";
+
+export interface BucketStat { key: number; avg: number; positive: number; count: number }
+
+export const WEEKDAY_NAMES = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
+
+function bucketStats(size: number, samples: [number, number][]): BucketStat[] | null {
+  const groups: number[][] = Array.from({ length: size }, () => []);
+  for (const [k, r] of samples) if (Number.isFinite(r)) groups[k].push(r);
+  const stats = groups
+    .map((r, key) => ({ key, avg: r.reduce((s, x) => s + x, 0) / (r.length || 1), positive: (r.filter((x) => x > 0).length / (r.length || 1)) * 100, count: r.length }))
+    .filter((s) => s.count);
+  return stats.length ? stats : null;
+}
+
+const localDate = (t: number, clock: Clock) => new Date((t + exchangeOffset(t, clock)) * 1000);
+
+export function weekdaySeasonality(daily: readonly Candle[], clock: Clock): BucketStat[] | null {
+  const samples: [number, number][] = [];
+  for (let i = 1; i < daily.length; i++) {
+    const from = daily[i - 1].c;
+    if (from > 0) samples.push([localDate(daily[i].t, clock).getUTCDay(), (daily[i].c / from - 1) * 100]);
+  }
+  return bucketStats(7, samples);
+}
+
+export function hourSeasonality(intraday: readonly Candle[], clock: Clock): BucketStat[] | null {
+  const samples: [number, number][] = intraday.filter((c) => c.o > 0).map((c) => [localDate(c.t, clock).getUTCHours(), (c.c / c.o - 1) * 100]);
+  return bucketStats(24, samples);
+}
 
 export interface MonthStat { month: number; avg: number; positive: number; years: number }
 

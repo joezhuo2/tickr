@@ -4,6 +4,7 @@
   import AnimatedNumber from "./AnimatedNumber.svelte";
   import { biasLabel, biasTone, direction, num, price, signed } from "./lib/format";
   import { daysUntil, localDay } from "./lib/calendar";
+  import { earningsSoon, rangePosition } from "./lib/watchColumns";
   import type { IvRank, ScreenRow, WatchDates, WatchQuote, WatchlistColumns } from "./lib/types";
 
   let {
@@ -32,6 +33,8 @@
     { key: "rsi", label: "RSI", title: "RSI 14 on daily closes" },
     { key: "earnings", label: "Earnings", title: "Days until the next earnings date" },
     { key: "iv_rank", label: "IV rank", title: IV_TIP },
+    { key: "range_52w", label: "52W range", title: "Where the price sits between the 52-week low and high" },
+    { key: "extended", label: "Ext. hours", title: "Pre-market or after-hours change, when the quote has one" },
   ];
 
   let screen = $state<Record<string, ScreenRow>>({});
@@ -106,10 +109,21 @@
             <td title={s?.error ?? ""}>{s?.rsi == null ? "" : num(s.rsi, 1)}</td>
           {/if}
           {#if columns.earnings}
-            <td title={due ?? ""}>{due ? (daysUntil(due, today) ?? "") : ""}</td>
+            {@const days = due ? daysUntil(due, today) : null}
+            <td title={due ? `Earnings ${due}` : ""}>{#if earningsSoon(days)}<span class="badge">{days === 0 ? "Today" : `${days}d`}</span>{:else}{days ?? ""}{/if}</td>
           {/if}
           {#if columns.iv_rank}
             <td title={iv?.error ?? (iv?.iv == null ? "" : `ATM IV ${(iv.iv * 100).toFixed(1)}% (estimate)`)}>{iv?.rank == null ? "" : Math.round(iv.rank)}</td>
+          {/if}
+          {#if columns.range_52w}
+            {@const pos = q && m ? rangePosition(m.price, q.low_52w, q.high_52w) : null}
+            <td title={q && pos != null ? `52W ${price(q.low_52w!, q.currency, symbol)} – ${price(q.high_52w!, q.currency, symbol)}` : ""}>
+              {#if pos != null}<span class="range" role="img" aria-label={`${Math.round(pos * 100)}% of 52-week range`}><span class="mark" style="left: {pos * 100}%"></span></span>{/if}
+            </td>
+          {/if}
+          {#if columns.extended}
+            {@const x = q?.extended}
+            <td class={direction(x?.change_pct)} title={x?.label ?? ""}>{x ? `${signed(x.change_pct)}%` : ""}</td>
           {/if}
         </tr>
       {/each}
@@ -191,6 +205,32 @@
   }
   tr.current th button {
     color: var(--accent);
+  }
+  .badge {
+    padding: 0 6px;
+    border-radius: 6px;
+    background: var(--surface);
+    border: 1px solid var(--accent);
+    color: var(--accent);
+    font-weight: 600;
+  }
+  .range {
+    position: relative;
+    display: inline-block;
+    width: 56px;
+    height: 4px;
+    border-radius: 2px;
+    background: var(--faint);
+    vertical-align: middle;
+  }
+  .mark {
+    position: absolute;
+    top: -3px;
+    width: 2px;
+    height: 10px;
+    margin-left: -1px;
+    border-radius: 1px;
+    background: var(--text);
   }
   .up {
     color: var(--up);

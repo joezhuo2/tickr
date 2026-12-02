@@ -3,6 +3,7 @@
   import { change, direction, num, price, ratingLabel, ratingTone, signed, span, upside, volume } from "./lib/format";
   import type { Candle, Consensus, Quote } from "./lib/types";
   import AnimatedNumber from "./AnimatedNumber.svelte";
+  import PerfStrip from "./PerfStrip.svelte";
 
   // logo: undefined while loading, null when the symbol has none.
   // analyst: undefined while loading, null without coverage.
@@ -126,6 +127,7 @@
         {/key}
       </div>
     {/if}
+    <PerfStrip {symbol} price={quote.price} />
 
     {#if analyst === undefined}
       <span class="sk" style="width: 150px; height: 30px; margin-top: 10px"></span>

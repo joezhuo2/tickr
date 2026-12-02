@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { seasonality } from "./seasonality";
+import { hourSeasonality, seasonality, weekdaySeasonality } from "./seasonality";
 import type { Candle } from "./types";
 
 const bar = (y: number, m: number, o: number, c: number): Candle => ({ t: Date.UTC(y, m, 1) / 1000, o, h: c, l: c, c, v: 0 });
@@ -30,4 +30,33 @@ describe("seasonality", () => {
   it("returns null with no usable history", () => {
     expect(seasonality([], 0, NOW)).toBeNull();
   });
+});
+
+describe("weekdaySeasonality", () => {
+  const day = (d: number, c: number): Candle => ({ t: Date.UTC(2024, 0, d, 14, 30) / 1000, o: c, h: c, l: c, c, v: 0 });
+  it("averages close-to-close returns by weekday with win rate", () => {
+    const s = weekdaySeasonality([day(5, 100), day(8, 110), day(9, 99), day(15, 99), day(16, 108.9)], { gmtoffset: 0 })!;
+    expect(s.map((b) => b.key)).toEqual([1, 2]);
+    expect(s[0]).toMatchObject({ key: 1, count: 2, positive: 50 });
+    expect(s[0].avg).toBeCloseTo(5);
+    expect(s[1].avg).toBeCloseTo(0);
+  });
+  it("uses the exchange time zone for the day", () => {
+    const late = (t: number, c: number): Candle => ({ t, o: c, h: c, l: c, c, v: 0 });
+    const s = weekdaySeasonality([late(Date.UTC(2024, 0, 7, 20) / 1000, 1), late(Date.UTC(2024, 0, 8, 20) / 1000, 2)], { gmtoffset: 36000 })!;
+    expect(s[0].key).toBe(2);
+  });
+  it("returns null without two bars", () => expect(weekdaySeasonality([day(5, 1)], { gmtoffset: 0 })).toBeNull());
+});
+
+describe("hourSeasonality", () => {
+  const bar = (h: number, o: number, c: number): Candle => ({ t: Date.UTC(2024, 0, 8, h, 30) / 1000, o, h: c, l: o, c, v: 0 });
+  it("groups open-to-close bar returns by exchange hour", () => {
+    const s = hourSeasonality([bar(14, 100, 101), bar(15, 101, 100), bar(14, 100, 103)], { gmtoffset: -18000 })!;
+    expect(s.map((b) => b.key)).toEqual([9, 10]);
+    expect(s[0].avg).toBeCloseTo(2);
+    expect(s[0].positive).toBe(100);
+    expect(s[1].positive).toBe(0);
+  });
+  it("returns null without bars", () => expect(hourSeasonality([], { gmtoffset: 0 })).toBeNull());
 });
