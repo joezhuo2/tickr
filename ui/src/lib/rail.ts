@@ -1,0 +1,68 @@
+import type { Action } from "./keybinds";
+
+export type RailId =
+  | "technicals"
+  | "analysts"
+  | "earnings"
+  | "stats"
+  | "ownership"
+  | "options"
+  | "news"
+  | "market"
+  | "events"
+  | "screener"
+  | "watchlist"
+  | "paper"
+  | "backtest"
+  | "replay"
+  | "practice"
+  | "alerts";
+
+export type RailItem = { id: RailId; label: string; title: string; key: Action | null; icon: string };
+
+export const RAIL_GROUPS: { label: string; items: RailItem[] }[] = [
+  {
+    label: "Symbol",
+    items: [
+      { id: "technicals", label: "Technicals", title: "Technicals", key: "technicals", icon: '<path d="M3 20h18M4 16l4-6 4 3 4-7 4 4" />' },
+      { id: "analysts", label: "Analysts", title: "Analysts", key: "analysts", icon: '<circle cx="12" cy="12" r="8" /><circle cx="12" cy="12" r="3.5" /><path d="M12 12l8-8" />' },
+      { id: "earnings", label: "Earnings", title: "Earnings", key: "earnings", icon: '<circle cx="12" cy="12" r="9" /><path d="M15 9.5c0-1.4-1.3-2.5-3-2.5s-3 1-3 2.3c0 3 6 1.7 6 4.7 0 1.4-1.3 2.5-3 2.5s-3-1.1-3-2.5M12 5.5v13" />' },
+      { id: "stats", label: "Stats", title: "Stats and financials", key: null, icon: '<path d="M4 20h16M7 16v-5M12 16V5M17 16V9" />' },
+      { id: "ownership", label: "Ownership", title: "Ownership", key: null, icon: '<circle cx="9" cy="8" r="3" /><path d="M3 20c0-3.3 2.7-6 6-6s6 2.7 6 6" /><circle cx="17" cy="9" r="2.5" /><path d="M16.5 14.2c2.6.5 4.5 2.9 4.5 5.8" />' },
+      { id: "options", label: "Options", title: "Options", key: "options", icon: '<rect x="3" y="5" width="18" height="14" rx="2" /><path d="M3 10h18M3 14.5h18M12 5v14" />' },
+      { id: "news", label: "News", title: "News", key: "news", icon: '<path d="M4 5h13v14H6a2 2 0 0 1-2-2z" /><path d="M17 9h3v8a2 2 0 0 1-2 2M8 9h5M8 13h5M8 17h3" />' },
+    ],
+  },
+  {
+    label: "Market",
+    items: [
+      { id: "market", label: "Market", title: "Market", key: "market", icon: '<circle cx="12" cy="12" r="9" /><path d="M3 12h18M12 3c3 3.2 3 14.8 0 18M12 3c-3 3.2-3 14.8 0 18" />' },
+      { id: "events", label: "Events", title: "Events", key: "events", icon: '<rect x="3" y="5" width="18" height="16" rx="2" /><path d="M3 10h18M8 3v4M16 3v4" />' },
+      { id: "screener", label: "Screener", title: "Screener", key: null, icon: '<path d="M4 5h16l-6 7.5V19l-4 2v-8.5z" />' },
+      { id: "watchlist", label: "Watchlist", title: "Watchlist", key: "toggle_watchlist", icon: '<path d="M12 3.5l2.6 5.3 5.9.9-4.3 4.1 1 5.8L12 16.9l-5.2 2.7 1-5.8-4.3-4.1 5.9-.9z" />' },
+    ],
+  },
+  {
+    label: "Tools",
+    items: [
+      { id: "paper", label: "Paper", title: "Simulated paper trading", key: "paper", icon: '<path d="M6 3h12v18l-3-2-3 2-3-2-3 2z" /><path d="M9 8h6M9 12h6M9 16h3" />' },
+      { id: "backtest", label: "Backtest", title: "Backtest a rule-based strategy", key: "backtest", icon: '<path d="M8 7l-5 5 5 5M16 7l5 5-5 5M14 4l-4 16" />' },
+      { id: "replay", label: "Replay", title: "Bar replay", key: "chart_replay", icon: '<path d="M4 12a8 8 0 1 0 2.3-5.6M4 4v4h4" /><path d="M10 9l5 3-5 3z" />' },
+      { id: "practice", label: "Practice", title: "Practice on a random historical setup", key: "practice", icon: '<path d="M2 9l10-5 10 5-10 5z" /><path d="M6 11v5c3 2 9 2 12 0v-5M22 9v6" />' },
+      { id: "alerts", label: "Alerts", title: "Alerts", key: "alerts", icon: '<path d="M6 16V11a6 6 0 0 1 12 0v5l1.5 2h-15zM10 20.5a2 2 0 0 0 4 0" />' },
+    ],
+  },
+];
+
+export function railMove(enabled: boolean[], from: number, key: string): number | null {
+  const n = enabled.length;
+  const step = key === "ArrowDown" ? 1 : key === "ArrowUp" ? -1 : 0;
+  const scan = (start: number, dir: number) => {
+    for (let k = 0, i = start; k < n; k++, i = (i + dir + n) % n) if (enabled[i]) return i;
+    return null;
+  };
+  if (key === "Home") return scan(0, 1);
+  if (key === "End") return scan(n - 1, -1);
+  if (!step || !n) return null;
+  return scan((from + step + n) % n, step);
+}
