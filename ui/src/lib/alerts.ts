@@ -1,4 +1,4 @@
-import { num } from "./format";
+import { num, stamp } from "./format";
 import type { AlertKind, PriceAlert } from "./types";
 
 export type AlertStatus = "armed" | "triggered" | "paused";
@@ -42,8 +42,7 @@ export function emptyMessage(filter: AlertFilter): string {
 }
 
 export function fireTime(t: number, locale?: string, timeZone?: string): string {
-  return new Date(t * 1000)
-    .toLocaleString(locale, { dateStyle: "medium", timeStyle: "short", timeZone })
+  return stamp(t * 1000, { dateStyle: "medium", timeStyle: "short", timeZone }, locale)
     .replace(/\u202f/g, " ");
 }
 

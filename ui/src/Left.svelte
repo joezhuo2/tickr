@@ -4,6 +4,7 @@
   import type { Candle, Consensus, Quote } from "./lib/types";
   import AnimatedNumber from "./AnimatedNumber.svelte";
   import PerfStrip from "./PerfStrip.svelte";
+  import { homePrice } from "./lib/fxStore.svelte";
 
   // logo: undefined while loading, null when the symbol has none.
   // analyst: undefined while loading, null without coverage.
@@ -36,6 +37,8 @@
     onstar: () => void;
     replay?: { bar: Candle; change: number | null; change_pct: number | null; currency: string; when: string; label?: string; name?: string; exchange?: string } | null;
   } = $props();
+
+  const home = $derived(quote ? homePrice(quote.price, quote.currency, symbol) : null);
   const up = $derived(upside(analyst?.target_mean, quote?.price));
   // Whole numbers once prices reach 100, so the range fits the panel.
   const compact = (v: number) => num(v, Math.abs(v) >= 100 ? 0 : 2);
@@ -116,6 +119,7 @@
         {#if quote.change == null || quote.change_pct == null}—{:else}<AnimatedNumber value={quote.change} format={(v) => signed(v, priceDigits(symbol, quote.price))} /> (<AnimatedNumber value={quote.change_pct} format={(v) => `${signed(v)}%`} />){/if}
       </div>
     {/key}
+    {#if home}<div class="home" title="Converted at the latest Yahoo exchange rate; the native price is above">{home}</div>{/if}
     {#if staleNote}<div class="stale" role="status">{staleNote}</div>{/if}
     <div class="session"><i class={quote.session}></i>{SESSION[quote.session]}</div>
     {#if quote.extended}
@@ -379,6 +383,11 @@
     gap: 2px 8px;
     font-size: 12px;
     margin-top: 4px;
+    font-variant-numeric: tabular-nums;
+  }
+  .home {
+    color: var(--muted);
+    font-size: 12px;
     font-variant-numeric: tabular-nums;
   }
   .ext .label {

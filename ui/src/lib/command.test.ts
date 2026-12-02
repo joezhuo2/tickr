@@ -128,6 +128,7 @@ describe("navigation", () => {
     expect(cmd("analyze")).toEqual({ kind: "action", action: "analyze" });
     expect(cmd("practice")).toEqual({ kind: "action", action: "practice" });
     expect(cmd("indicators")).toEqual({ kind: "action", action: "indicators" });
+    expect(cmd("export ics")).toEqual({ kind: "action", action: "export_ics" });
   });
 
   it("opens, loads and saves chart layouts", () => {

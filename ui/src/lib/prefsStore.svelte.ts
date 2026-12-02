@@ -1,3 +1,4 @@
+import { useTimeFormat } from "./format";
 import { cleanPrefs, type Prefs } from "./prefs";
 
 const KEY = "tickr.prefs";
@@ -7,6 +8,7 @@ function load(): Prefs {
 }
 
 export const prefs = $state(load());
+useTimeFormat(prefs);
 export const stream = $state({ ms: 250 });
 
 export function setPref<K extends keyof Prefs>(key: K, value: Prefs[K]) {

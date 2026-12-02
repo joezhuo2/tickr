@@ -4,7 +4,7 @@
   import { invoke } from "@tauri-apps/api/core";
   import { ALERT_FILTERS, addedAlert, alertCounts, alertStatus, dormancy, emptyMessage, fireTime, isEventKind, kindLevelError, levelNoun, levelUnit, toggleLabel, triggerInfo, usesLevel, visibleAlerts, type AlertFilter } from "./lib/alerts";
   import { localInputToEpoch } from "./lib/snooze";
-  import { alertSummary } from "./lib/format";
+  import { alertSummary, stamp } from "./lib/format";
   import { noteTitle, notesOf } from "./lib/notes";
   import type { AlertKind, PriceAlert, Quote } from "./lib/types";
 
@@ -267,7 +267,7 @@
       <h3>Notes on {symbol}</h3>
       <ul class="notes">
         {#each notesOf(drawings) as n (n.id)}
-          <li><button type="button" title="Show on the chart" onclick={() => onnote?.(n.id)}><span class="dot" style:background={n.color || "var(--accent)"}></span>{noteTitle(n.text)}<span class="when">{n.edited ? new Date(n.edited).toLocaleDateString() : ""}</span></button></li>
+          <li><button type="button" title="Show on the chart" onclick={() => onnote?.(n.id)}><span class="dot" style:background={n.color || "var(--accent)"}></span>{noteTitle(n.text)}<span class="when">{n.edited ? stamp(n.edited, { year: "numeric", month: "numeric", day: "numeric" }) : ""}</span></button></li>
         {/each}
       </ul>
     </section>

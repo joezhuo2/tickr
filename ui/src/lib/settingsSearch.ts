@@ -32,7 +32,7 @@ const chart = (part: ChartGroup, labels: string[]): SettingEntry[] =>
   labels.map((label) => ({ label, section: `Chart · ${CHART_GROUPS.find((g) => g.id === part)?.label}`, tab: "chart", part }));
 
 export const SETTINGS: SettingEntry[] = [
-  ...entry("display", "Display", ["Show tour", "Theme", "Main color", "Sub color", "Font", "Number font", "Text size", "Gain/loss colors", "Background refresh", "Reset all colors", ...TOKENS.map((t) => t.label)]),
+  ...entry("display", "Display", ["Show tour", "Theme", "Main color", "Sub color", "Font", "Number font", "Text size", "Gain/loss colors", "Clock", "Date order", "Home currency", "Background refresh", "Reset all colors", ...TOKENS.map((t) => t.label)]),
   { label: "Show or hide tickr", section: "Hotkeys · General", tab: "hotkeys", group: "general" },
   { label: "Reset all keybinds", section: "Hotkeys · General", tab: "hotkeys", group: "general" },
   ...groupActions().flatMap((g) => g.actions.map((a) => ({ label: a.label, section: `Hotkeys · ${g.label}`, tab: "hotkeys" as const, group: g.id }))),

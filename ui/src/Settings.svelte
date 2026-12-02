@@ -6,13 +6,13 @@
   import type { BackupSchedule, BackupScheduleStatus, TrayMode, TrayOptions } from "./lib/types";
   import { invoke } from "@tauri-apps/api/core";
   import { saveBlob } from "./lib/download";
-  import { ago } from "./lib/format";
+  import { ago, isoDay } from "./lib/format";
   import { accelerator, display } from "./lib/hotkey";
   import { DEFAULT_KEYBINDS, actionFor, bindKey, groupActions, keybindsCustomized, keyLabel, rebind, type Action, type Category } from "./lib/keybinds";
   import { backdrop, dialog, expand, paneIn } from "./lib/motion";
   import { onMount, tick } from "svelte";
   import { CHART_GROUPS, matchSettings, type ChartGroup, type SettingEntry } from "./lib/settingsSearch";
-  import { PREF_OPTIONS, STREAM_MS_OPTIONS } from "./lib/prefs";
+  import { HOME_CURRENCIES, PREF_OPTIONS, STREAM_MS_OPTIONS } from "./lib/prefs";
   import { prefs, setPref, stream } from "./lib/prefsStore.svelte";
   import { isZone } from "./lib/session";
   import { chartAlerts } from "./lib/chartAlertStore.svelte";
@@ -228,7 +228,7 @@
   let importError = $state(false);
   let importBusy = $state(false);
   let csvInput = $state<HTMLInputElement>();
-  const day = (t: number) => new Date(t * 1000).toISOString().slice(0, 10);
+  const day = (t: number) => isoDay(t);
 
   async function loadBarImports() {
     try {
@@ -743,6 +743,27 @@
       </select>
     </label>
     {#if displayError}<p class="error">{displayError}</p>{/if}
+    <label class="row">
+      <span>Clock</span>
+      <select class="field" value={prefs.clock} onchange={(e) => setPref("clock", e.currentTarget.value as typeof prefs.clock)}>
+        <option value="system">System</option><option value="12">12-hour</option><option value="24">24-hour</option>
+      </select>
+    </label>
+    <label class="row">
+      <span>Date order</span>
+      <select class="field" value={prefs.date_order} onchange={(e) => setPref("date_order", e.currentTarget.value as typeof prefs.date_order)}>
+        <option value="system">System</option><option value="mdy">Month day year</option><option value="dmy">Day month year</option><option value="ymd">Year month day</option>
+      </select>
+    </label>
+    <p class="hint">Applies to chart axes, tooltips, news, alerts, events and trade tables. CSV and calendar exports keep standard formats.</p>
+    <label class="row">
+      <span>Home currency</span>
+      <select class="field" value={prefs.home_currency} onchange={(e) => setPref("home_currency", e.currentTarget.value)}>
+        <option value="">Off</option>
+        {#each HOME_CURRENCIES as c (c)}<option value={c}>{c}</option>{/each}
+      </select>
+    </label>
+    <p class="hint">Shows foreign prices converted beside the native price in the overview and watchlist, at Yahoo exchange rates. Charts, paper trading and backtests stay in the symbol's own currency.</p>
 
     <div class="row">
       <label for="refresh-mode">Background refresh</label>

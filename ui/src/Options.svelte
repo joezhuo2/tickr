@@ -1,6 +1,6 @@
 <script lang="ts">
   import { tick } from "svelte";
-  import { change, direction, num, volume } from "./lib/format";
+  import { change, direction, num, stamp, volume } from "./lib/format";
   import { greeks, yearsTo } from "./lib/greeks";
   import { addLeg, entryPrice, makeLeg, type Leg, type LegSide, type PriceMode, type SavedStrategy } from "./lib/payoff";
   import OptionsAnalytics from "./OptionsAnalytics.svelte";
@@ -144,7 +144,7 @@
   function traded(t: number | null) {
     return t == null
       ? "—"
-      : new Date(t * 1000).toLocaleString([], { month: "short", day: "numeric", hour: "numeric", minute: "2-digit" });
+      : stamp(t * 1000, { month: "short", day: "numeric", hour: "numeric", minute: "2-digit" }, []);
   }
 </script>
 
