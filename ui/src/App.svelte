@@ -87,6 +87,7 @@
     type WatchQuote,
   } from "./lib/types";
   import { actionFor, bindKey, keyLabel, nextGroupTab, overlayFor, practiceAllows, replayAllows, typesToSearch } from "./lib/keybinds";
+  import { storeView, storedView, type SymbolView } from "./lib/symbolMemory";
   import ReplayBar from "./ReplayBar.svelte";
   import * as Replay from "./lib/replay";
   import PracticeView from "./Practice.svelte";
@@ -1500,6 +1501,8 @@
       exitReplay();
       symbol = qs.quote?.symbol ?? next.toUpperCase();
       recent = pushRecent(recent, symbol);
+      const remembered = prefs.symbol_memory ? storedView(localStorage, symbol) : null;
+      if (remembered) restoreView(remembered);
       clearAnalysis();
       logo = undefined;
       loadChart();
@@ -1599,19 +1602,35 @@
   function changeInterval(next: string) {
     if (next === interval) return;
     if (practice) exitReplay();
+    applyInterval(next);
+    clearAnalysis();
+    loadChart(true, false, !!replay);
+  }
+
+  function restoreView(v: SymbolView) {
+    if (v.mode !== mode) {
+      mode = v.mode;
+      if (persist) invoke("set_chart_mode", { mode: v.mode }).catch(console.warn);
+    }
+    if (v.interval !== interval) applyInterval(v.interval);
+  }
+
+  $effect(() => {
+    if (prefs.symbol_memory && symbol && !practice && !replay) storeView(localStorage, symbol, { interval, mode });
+  });
+
+  function applyInterval(next: string) {
     const r = Scrollback.rangeFor(range, next);
     const moved = r !== range;
     range = r;
     interval = validInterval(range, next);
     const saved = interval;
     if (isCustom(saved)) recentIntervals = pushRecent(recentIntervals, saved);
-    clearAnalysis();
     if (persist)
       chartSettingsWrite = chartSettingsWrite
         .then(() => (moved ? invoke<void>("set_range", { range: r }) : undefined))
         .then(() => invoke<void>("set_interval", { interval: saved }))
         .catch(console.warn);
-    loadChart(true, false, !!replay);
   }
 
   async function loadMarket(manual = false) {

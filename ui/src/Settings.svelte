@@ -764,6 +764,11 @@
       </select>
     </label>
     <p class="hint">Extended-hours candles apply to the 1D chart. The tray quote has its own extended-hours setting. Local time applies to intraday candles; daily and longer candles keep exchange dates.</p>
+    <label class="row">
+      <span>Remember interval and type per symbol</span>
+      <input type="checkbox" checked={prefs.symbol_memory} onchange={(e) => setPref("symbol_memory", e.currentTarget.checked)} />
+    </label>
+    <p class="hint">Opens each symbol with the candle interval and chart type it last had. Remembers the last 200 symbols.</p>
     {:else if chartGroup === "live"}
     <h3>Live updates</h3>
     <label class="row">

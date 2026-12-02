@@ -35,7 +35,7 @@ export const SETTINGS: SettingEntry[] = [
   { label: "Show or hide tickr", section: "Hotkeys · General", tab: "hotkeys", group: "general" },
   { label: "Reset all keybinds", section: "Hotkeys · General", tab: "hotkeys", group: "general" },
   ...groupActions().flatMap((g) => g.actions.map((a) => ({ label: a.label, section: `Hotkeys · ${g.label}`, tab: "hotkeys" as const, group: g.id }))),
-  ...chart("sessions", ["Extended-hours candles", "Shade pre-market and after-hours", "Chart times"]),
+  ...chart("sessions", ["Extended-hours candles", "Shade pre-market and after-hours", "Chart times", "Remember interval and type per symbol"]),
   ...chart("live", ["Live candles", "Chart refresh", "Live update rate"]),
   ...chart("limits", ["Maximum candles to load", "Backtest sweep limit", "Compare overlay limit"]),
   ...chart("drawings", ["R:R reward multiple"]),
