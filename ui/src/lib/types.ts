@@ -331,6 +331,7 @@ export interface Keybinds {
   events: string;
   next_group: string;
   previous_symbol: string;
+  zen_mode: string;
 }
 
 export interface Impact {

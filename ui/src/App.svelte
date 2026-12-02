@@ -183,6 +183,7 @@
   let alertsOpen = $state(false);
   let searchOpen = $state(false);
   let searchText = $state("");
+  let zen = $state(false);
   let settingsJump = $state<SettingEntry | null>(null);
   let undoEntry = $state<UndoEntry | null>(null);
   let undoSeq = 0;
@@ -1969,7 +1970,7 @@
         } else if (c.action === "analyze") {
           await showChart();
           if (!analyzing) void runAnalysis();
-        }
+        } else if (c.action === "zen") setZen(!zen);
         return null;
       case "replay":
         if (practice) return "Exit practice first";
@@ -2100,6 +2101,12 @@
     return null;
   }
 
+  function setZen(on: boolean) {
+    zen = on;
+    if (on) view = "chart";
+    getCurrentWindow().setFullscreen(on).catch(console.warn);
+  }
+
   function setMode(m: ChartMode) {
     if (view !== "technicals" && view !== "paper" && view !== "backtest") view = "chart";
     mode = m;
@@ -2107,7 +2114,15 @@
   }
 
   async function onKey(e: KeyboardEvent) {
-    if (!ready || settingsOpen || tourOpen || e.defaultPrevented) return;
+    if (!ready || settingsOpen || tourOpen) return;
+    const typing = e.target instanceof Element && !!e.target.closest("input, textarea, select, [contenteditable]");
+    // The chart marks Esc handled when it only clears its crosshair, so zen checks before defaultPrevented.
+    if (zen && e.key === "Escape" && !searchOpen && !alertsOpen && !typing && !e.ctrlKey && !e.altKey && !e.metaKey) {
+      e.preventDefault();
+      setZen(false);
+      return;
+    }
+    if (e.defaultPrevented) return;
     if ((e.ctrlKey || e.metaKey) && !e.altKey && !e.shiftKey && e.key.toLowerCase() === "k") {
       e.preventDefault();
       if (!e.repeat && !practice) searchOpen = !searchOpen;
@@ -2119,7 +2134,7 @@
       alertsOpen = false;
       return;
     }
-    if (e.target instanceof Element && e.target.closest("input, textarea, select, [contenteditable]")) return;
+    if (typing) return;
     if (e.altKey && !e.ctrlKey && !e.metaKey && !e.shiftKey && (e.key === "ArrowLeft" || e.key === "ArrowRight")) {
       e.preventDefault();
       if (!e.repeat) navigate(e.key === "ArrowLeft" ? goBack : goForward);
@@ -2279,6 +2294,9 @@
       case "search":
         if (!e.repeat) searchOpen = true;
         break;
+      case "zen_mode":
+        if (!e.repeat) setZen(!zen);
+        break;
       case "previous_symbol":
         if (!e.repeat) navigate(previous);
         break;
@@ -2352,7 +2370,7 @@
 <svelte:window onkeydown={onKey} />
 
 {#if ready}
-  <div class="app">
+  <div class="app" class:zen>
     <main>
       {#if leftOn}
       <div class="left-wrap" transition:sideIn>
@@ -2863,6 +2881,12 @@
 {/if}
 
 <style>
+  .app.zen .left-wrap,
+  .app.zen .toolbar,
+  .app.zen .range-controls,
+  .app.zen > :global(footer) {
+    display: none;
+  }
   .app {
     height: 100%;
     display: flex;

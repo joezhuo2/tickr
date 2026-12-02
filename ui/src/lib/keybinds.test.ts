@@ -48,6 +48,7 @@ const DEFAULTS: Keybinds = {
   toggle_levels: "7",
   toggle_volume_ma: "8",
   toggle_volume_profile: "9",
+  zen_mode: "F11",
 };
 
 describe("keybindsCustomized", () => {

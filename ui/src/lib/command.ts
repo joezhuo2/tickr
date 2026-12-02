@@ -7,7 +7,7 @@ import { check } from "./strategy";
 import { RANGES, intervalLabel, parseInterval, type AlertKind, type ChartMode, type ChartScale, type Overlays } from "./types";
 
 export type Panel = "news" | "options" | "ownership" | "earnings" | "analysts" | "stats" | "market" | "events" | "watchlist" | "technicals" | "paper" | "backtest" | "screener" | "alerts";
-export type AppAction = "second_chart" | "new_window" | "refresh" | "toggle_overview" | "analyze" | "practice" | "tour";
+export type AppAction = "second_chart" | "new_window" | "refresh" | "toggle_overview" | "analyze" | "practice" | "tour" | "zen";
 export type Toggle = { type: "overlay"; key: keyof Overlays } | { type: "study"; id: StudyId };
 
 export type Command =
@@ -78,6 +78,9 @@ const ACTIONS: Record<string, { action: AppAction; title: string; detail: string
   analyze: { action: "analyze", title: "Analyze", detail: "Runs technical analysis on the current chart" },
   tour: { action: "tour", title: "Tour", detail: "Shows the quick tour of tickr" },
   practice: { action: "practice", title: "Practice", detail: "Opens practice on a random historical setup" },
+  zen: { action: "zen", title: "Zen mode", detail: "Shows only the chart, fullscreen (Esc leaves)" },
+  "zen mode": { action: "zen", title: "Zen mode", detail: "Shows only the chart, fullscreen (Esc leaves)" },
+  fullscreen: { action: "zen", title: "Zen mode", detail: "Shows only the chart, fullscreen (Esc leaves)" },
 };
 
 const SCALES: Record<string, ChartScale> = { log: "log", linear: "linear", lin: "linear", percent: "percent", "%": "percent" };
