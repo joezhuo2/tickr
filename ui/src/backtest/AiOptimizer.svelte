@@ -36,7 +36,7 @@
   let runGoal = $state<Goal>("sharpe");
 
   $effect(() => {
-    invoke<AiConfigLike>("get_ai_config").then((c) => (ready = aiReady(c)), () => (ready = false));
+    invoke<AiConfigLike>("get_ai_config").then((c) => (ready = aiReady(c, "optimizer")), () => (ready = false));
   });
 
   const best = $derived(bestStep(log, runGoal));
@@ -76,7 +76,7 @@
       for (let i = 1; i <= limit && !stopping; i++) {
         status = `Asking the AI for step ${i} of ${limit}…`;
         const { system, user } = optimizePrompt(axes, log, g, feedback);
-        const reply = await invoke<{ content: string; model: string }>("ai_ask", { system, user });
+        const reply = await invoke<{ content: string; model: string }>("ai_ask", { feature: "optimizer", system, user });
         if (stopping) break;
         const p = parseStep(reply.content, axes);
         let bad = typeof p === "string" ? `Your last reply was rejected: ${p}. Reply with only the JSON object.` : "";

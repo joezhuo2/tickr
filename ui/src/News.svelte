@@ -77,7 +77,7 @@
   const whyBlock = $derived(aiOn === false ? AI_OFF_HINT : !articles?.length ? "No headlines to summarize" : null);
 
   $effect(() => {
-    invoke<AiConfigLike>("get_ai_config").then((c) => (aiOn = aiReady(c)), () => (aiOn = false));
+    invoke<AiConfigLike>("get_ai_config").then((c) => (aiOn = aiReady(c, "why")), () => (aiOn = false));
   });
 
   $effect(() => {
@@ -105,7 +105,7 @@
     const mine = ++whySeq;
     whyBusy = true;
     try {
-      const r = await invoke<{ content: string; model: string }>("ai_ask", { system: WHY_SYSTEM, user: whyUser(sym, changePct, heads) });
+      const r = await invoke<{ content: string; model: string }>("ai_ask", { feature: "why", system: WHY_SYSTEM, user: whyUser(sym, changePct, heads) });
       const p = parseWhy(r.content, heads);
       if (p.ok) storeWhy(sym, { ...p.value, model: r.model, at: Math.floor(Date.now() / 1000) });
       if (mine !== whySeq) return;

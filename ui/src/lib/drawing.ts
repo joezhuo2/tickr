@@ -153,6 +153,15 @@ export function hitBox(p: Pixel, a: Pixel, b: Pixel): boolean {
   return hitPolyline(p, corners);
 }
 
+export function pressAction(hit: { id: number; endpoint: number } | null, selected: number | null, group: readonly number[]): "pan" | "move" | "handle" {
+  if (!hit || (hit.id !== selected && !group.includes(hit.id))) return "pan";
+  return hit.endpoint >= 0 ? "handle" : "move";
+}
+
+export function clickSelects(pressed: { id: number; start: Pixel } | null, end: Pixel): number | null {
+  return pressed && Math.hypot(end.x - pressed.start.x, end.y - pressed.start.y) <= 3 ? pressed.id : null;
+}
+
 export const DRAWING_COLORS = ["", "#ef4444", "#22c55e", "#3b82f6", "#f59e0b", "#a855f7"];
 
 export function snapPrice(price: number, candle: Pick<Candle, "o" | "h" | "l" | "c"> | undefined, tolerance: number): number {

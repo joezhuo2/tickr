@@ -12,12 +12,14 @@ const err = <T>(p: Parsed<T>): string => {
 };
 
 describe("aiReady", () => {
-  it("needs a base URL and a news or master model", () => {
-    expect(aiReady(null)).toBe(false);
-    expect(aiReady({ base_url: " ", model: "m" })).toBe(false);
-    expect(aiReady({ base_url: "http://h/v1", model: " " })).toBe(false);
-    expect(aiReady({ base_url: "http://h/v1", model: "", news_model: "n" })).toBe(true);
-    expect(aiReady({ base_url: "http://h/v1", model: "m" })).toBe(true);
+  it("needs a base URL and the feature's own or the master model", () => {
+    expect(aiReady(null, "ask")).toBe(false);
+    expect(aiReady({ base_url: " ", model: "m" }, "ask")).toBe(false);
+    expect(aiReady({ base_url: "http://h/v1", model: " " }, "ask")).toBe(false);
+    expect(aiReady({ base_url: "http://h/v1", model: "", why_model: "w" }, "why")).toBe(true);
+    expect(aiReady({ base_url: "http://h/v1", model: "", why_model: "w" }, "strategist")).toBe(false);
+    expect(aiReady({ base_url: "http://h/v1", model: "", news_model: "n" }, "ask")).toBe(false);
+    expect(aiReady({ base_url: "http://h/v1", model: "m", optimizer_model: " " }, "optimizer")).toBe(true);
   });
 });
 

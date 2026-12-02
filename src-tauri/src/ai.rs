@@ -13,8 +13,6 @@ use crate::state::{lock, now_secs, Shared};
 
 const KEY_BASE_URL: &str = "TICKR_AI_BASE_URL";
 const KEY_MODEL: &str = "TICKR_AI_MODEL";
-const KEY_NEWS_MODEL: &str = "TICKR_AI_NEWS_MODEL";
-const KEY_EVENTS_MODEL: &str = "TICKR_AI_EVENTS_MODEL";
 const KEY_API_KEY: &str = "TICKR_AI_API_KEY";
 
 /// The features that call the AI endpoint, each with its own optional model.
@@ -22,6 +20,33 @@ const KEY_API_KEY: &str = "TICKR_AI_API_KEY";
 pub enum Feature {
     News,
     Events,
+    Ask,
+    Why,
+    Strategist,
+    Optimizer,
+}
+
+impl Feature {
+    pub const ALL: [Feature; 6] = [Feature::News, Feature::Events, Feature::Ask, Feature::Why, Feature::Strategist, Feature::Optimizer];
+
+    pub fn id(self) -> &'static str {
+        match self {
+            Feature::News => "news",
+            Feature::Events => "events",
+            Feature::Ask => "ask",
+            Feature::Why => "why",
+            Feature::Strategist => "strategist",
+            Feature::Optimizer => "optimizer",
+        }
+    }
+
+    pub fn from_id(id: &str) -> Option<Feature> {
+        Feature::ALL.into_iter().find(|f| f.id() == id)
+    }
+
+    fn env_key(self) -> String {
+        format!("TICKR_AI_{}_MODEL", self.id().to_uppercase())
+    }
 }
 
 #[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
@@ -33,17 +58,43 @@ pub struct AiConfig {
     pub news_model: String,
     #[serde(default)]
     pub events_model: String,
+    #[serde(default)]
+    pub ask_model: String,
+    #[serde(default)]
+    pub why_model: String,
+    #[serde(default)]
+    pub strategist_model: String,
+    #[serde(default)]
+    pub optimizer_model: String,
     pub api_key: String,
 }
 
 impl AiConfig {
-    /// The feature's own model, or the master model when that is blank.
-    pub fn model_for(&self, feature: Feature) -> &str {
-        let own = match feature {
+    fn own_model_mut(&mut self, feature: Feature) -> &mut String {
+        match feature {
+            Feature::News => &mut self.news_model,
+            Feature::Events => &mut self.events_model,
+            Feature::Ask => &mut self.ask_model,
+            Feature::Why => &mut self.why_model,
+            Feature::Strategist => &mut self.strategist_model,
+            Feature::Optimizer => &mut self.optimizer_model,
+        }
+    }
+
+    fn own_model(&self, feature: Feature) -> &str {
+        match feature {
             Feature::News => &self.news_model,
             Feature::Events => &self.events_model,
-        };
-        match own.trim() {
+            Feature::Ask => &self.ask_model,
+            Feature::Why => &self.why_model,
+            Feature::Strategist => &self.strategist_model,
+            Feature::Optimizer => &self.optimizer_model,
+        }
+    }
+
+    /// The feature's own model, or the master model when that is blank.
+    pub fn model_for(&self, feature: Feature) -> &str {
+        match self.own_model(feature).trim() {
             "" => self.model.trim(),
             m => m,
         }
@@ -52,6 +103,10 @@ impl AiConfig {
     /// The API key may stay empty for local endpoints.
     pub fn configured(&self, feature: Feature) -> bool {
         !self.base_url.trim().is_empty() && !self.model_for(feature).is_empty()
+    }
+
+    pub fn any_configured(&self) -> bool {
+        Feature::ALL.into_iter().any(|f| self.configured(f))
     }
 }
 
@@ -137,22 +192,20 @@ pub fn env_set(text: &str, key: &str, value: &str) -> String {
 
 pub fn load_config(path: &Path) -> AiConfig {
     let text = std::fs::read_to_string(path).unwrap_or_default();
-    let get = |k| env_get(&text, k).unwrap_or_default();
-    AiConfig {
-        base_url: get(KEY_BASE_URL),
-        model: get(KEY_MODEL),
-        news_model: get(KEY_NEWS_MODEL),
-        events_model: get(KEY_EVENTS_MODEL),
-        api_key: get(KEY_API_KEY),
+    let get = |k: &str| env_get(&text, k).unwrap_or_default();
+    let mut cfg = AiConfig { base_url: get(KEY_BASE_URL), model: get(KEY_MODEL), api_key: get(KEY_API_KEY), ..Default::default() };
+    for f in Feature::ALL {
+        *cfg.own_model_mut(f) = get(&f.env_key());
     }
+    cfg
 }
 
 pub fn save_config(path: &Path, cfg: &AiConfig) -> std::io::Result<()> {
-    save_env(path, &[
-        (KEY_BASE_URL, cfg.base_url.trim()), (KEY_MODEL, cfg.model.trim()),
-        (KEY_NEWS_MODEL, cfg.news_model.trim()), (KEY_EVENTS_MODEL, cfg.events_model.trim()),
-        (KEY_API_KEY, cfg.api_key.trim()),
-    ])
+    let keys: Vec<(String, &str)> = Feature::ALL.into_iter().map(|f| (f.env_key(), cfg.own_model(f).trim())).collect();
+    let mut values = vec![(KEY_BASE_URL, cfg.base_url.trim()), (KEY_MODEL, cfg.model.trim())];
+    values.extend(keys.iter().map(|(k, v)| (k.as_str(), *v)));
+    values.push((KEY_API_KEY, cfg.api_key.trim()));
+    save_env(path, &values)
 }
 
 static ENV_WRITE: std::sync::Mutex<()> = std::sync::Mutex::new(());
@@ -190,7 +243,7 @@ Headlines:
 
 pub fn test_models(cfg: &AiConfig) -> Vec<String> {
     let mut models = Vec::new();
-    for model in [cfg.model_for(Feature::News), cfg.model_for(Feature::Events), cfg.model.trim()] {
+    for model in Feature::ALL.into_iter().map(|f| cfg.model_for(f)).chain([cfg.model.trim()]) {
         if !model.is_empty() && !models.iter().any(|m| m == model) {
             models.push(model.to_string());
         }
@@ -418,10 +471,17 @@ mod tests {
     fn config_roundtrip_preserves_foreign_lines() {
         let dir = tempfile::tempdir().unwrap();
         let p = dir.path().join("sub/.env.local");
-        let cfg = AiConfig { base_url: "http://localhost:11434/v1".into(), model: "llama3".into(), events_model: "qwen3".into(), ..Default::default() };
+        let cfg = AiConfig {
+            base_url: "http://localhost:11434/v1".into(), model: "llama3".into(), events_model: "qwen3".into(),
+            ask_model: "a".into(), why_model: "w".into(), strategist_model: "s".into(), optimizer_model: "o".into(), ..Default::default()
+        };
         assert!(!load_config(&p).configured(Feature::News));
         save_config(&p, &cfg).unwrap();
         assert_eq!(load_config(&p), cfg);
+        let text = std::fs::read_to_string(&p).unwrap();
+        for key in ["TICKR_AI_ASK_MODEL=a", "TICKR_AI_WHY_MODEL=w", "TICKR_AI_STRATEGIST_MODEL=s", "TICKR_AI_OPTIMIZER_MODEL=o", "TICKR_AI_EVENTS_MODEL=qwen3"] {
+            assert!(text.contains(key), "{key}");
+        }
         std::fs::write(&p, format!("# mine\nOTHER=1\n{}", std::fs::read_to_string(&p).unwrap())).unwrap();
         let next = AiConfig { model: "gpt".into(), api_key: "sk-1".into(), ..cfg };
         save_config(&p, &next).unwrap();
@@ -441,8 +501,26 @@ mod tests {
         cfg.model.clear();
         assert!(!cfg.configured(Feature::News));
         assert!(cfg.configured(Feature::Events));
+        assert!(!cfg.configured(Feature::Strategist));
+        assert!(cfg.any_configured());
+        cfg.strategist_model = "s".into();
+        assert_eq!(cfg.model_for(Feature::Strategist), "s");
+        assert!(cfg.configured(Feature::Strategist));
+        assert!(!cfg.configured(Feature::Ask));
         cfg.base_url.clear();
         assert!(!cfg.configured(Feature::Events));
+        assert!(!cfg.any_configured());
+    }
+
+    #[test]
+    fn feature_ids_roundtrip_and_old_json_loads() {
+        for f in Feature::ALL {
+            assert_eq!(Feature::from_id(f.id()), Some(f));
+        }
+        assert_eq!(Feature::from_id("bogus"), None);
+        let old: AiConfig = serde_json::from_str(r#"{"base_url":"u","model":"m","news_model":"n","api_key":""}"#).unwrap();
+        assert_eq!(old.model_for(Feature::Optimizer), "m");
+        assert_eq!(old.model_for(Feature::News), "n");
     }
 
     fn reply(content: &str) -> Vec<u8> {
@@ -492,6 +570,9 @@ mod tests {
         assert!(test_models(&cfg).is_empty());
         cfg.events_model = "events".into();
         assert_eq!(test_models(&cfg), ["events"]);
+        cfg.why_model = "why".into();
+        cfg.optimizer_model = "events".into();
+        assert_eq!(test_models(&cfg), ["events", "why"]);
     }
 
     #[test]

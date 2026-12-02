@@ -38,14 +38,22 @@ pub fn request_body(model: &str, system: &str, user: &str) -> Value {
     })
 }
 
+pub fn ask_feature(id: &str) -> Result<Feature, String> {
+    match Feature::from_id(id) {
+        Some(f @ (Feature::Ask | Feature::Why | Feature::Strategist | Feature::Optimizer)) => Ok(f),
+        _ => Err(format!("Unknown AI feature {id:?}")),
+    }
+}
+
 #[tauri::command]
-pub async fn ai_ask(shared: State<'_, Arc<Shared>>, system: String, user: String) -> Result<AiReply, String> {
+pub async fn ai_ask(shared: State<'_, Arc<Shared>>, feature: String, system: String, user: String) -> Result<AiReply, String> {
+    let feature = ask_feature(&feature)?;
     check_lengths(&system, &user)?;
     let cfg = ai::load_config(&ai::env_path());
-    if !cfg.configured(Feature::News) {
+    if !cfg.configured(feature) {
         return Err("AI not configured — set it in Settings".into());
     }
-    let model = cfg.model_for(Feature::News).to_string();
+    let model = cfg.model_for(feature).to_string();
     let result = ai::chat(&shared.http, &cfg, request_body(&model, &system, &user), Duration::from_secs(45))
         .await
         .and_then(|body| ai::reply_content(&body));
@@ -74,5 +82,13 @@ mod tests {
         assert!(check_lengths("s", "").is_err());
         assert!(check_lengths(&"x".repeat(MAX_SYSTEM + 1), "u").is_err());
         assert!(check_lengths("s", &"x".repeat(MAX_USER + 1)).is_err());
+    }
+
+    #[test]
+    fn accepts_only_ask_features() {
+        assert_eq!(ask_feature("why"), Ok(Feature::Why));
+        assert_eq!(ask_feature("optimizer"), Ok(Feature::Optimizer));
+        assert!(ask_feature("news").is_err());
+        assert!(ask_feature("").is_err());
     }
 }

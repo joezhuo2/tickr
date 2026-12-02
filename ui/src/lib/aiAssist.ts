@@ -1,20 +1,16 @@
 import { kindLevelError, usesLevel } from "./alerts";
 import { FIELDS, MAX_RULES, PATTERN_CHOICES, SECTORS, fieldOf, opsFor, ruleLabel, ruleValid } from "./screener";
 import { DERIVED, FIELDS as PRICE_FIELDS, FUNCTIONS, INDICATORS, MAX_PERIOD, check } from "./strategy";
-import type { AlertKind, ScreenOp, ScreenRule } from "./types";
+import type { AiFeature, AlertKind, ScreenOp, ScreenRule } from "./types";
 
 export const AI_OFF_HINT = "AI not configured — set it in Settings";
 export const MAX_ASK = 300;
 const MAX_REPLY = 20_000;
 
-export interface AiConfigLike {
-  base_url: string;
-  model: string;
-  news_model?: string;
-}
+export type AiConfigLike = { base_url: string; model: string } & Partial<Record<`${AiFeature}_model`, string>>;
 
-export function aiReady(c: AiConfigLike | null | undefined): boolean {
-  return !!c && c.base_url.trim() !== "" && ((c.news_model ?? "").trim() !== "" || c.model.trim() !== "");
+export function aiReady(c: AiConfigLike | null | undefined, feature: AiFeature): boolean {
+  return !!c && c.base_url.trim() !== "" && ((c[`${feature}_model`] ?? "").trim() !== "" || c.model.trim() !== "");
 }
 
 export type Parsed<T> = { ok: true; value: T } | { ok: false; error: string };

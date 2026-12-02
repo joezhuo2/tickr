@@ -21,7 +21,7 @@
   let thread = $state<HTMLElement | undefined>();
 
   $effect(() => {
-    invoke<AiConfigLike>("get_ai_config").then((c) => (ready = aiReady(c)), () => (ready = false));
+    invoke<AiConfigLike>("get_ai_config").then((c) => (ready = aiReady(c, "strategist")), () => (ready = false));
   });
 
   $effect(() => {
@@ -40,7 +40,7 @@
     editing = null;
     notes = {};
     try {
-      const r = await invoke<{ content: string; model: string }>("ai_ask", { system: strategistPrompt(), user: strategistUser(history, q, { symbol, interval }) });
+      const r = await invoke<{ content: string; model: string }>("ai_ask", { feature: "strategist", system: strategistPrompt(), user: strategistUser(history, q, { symbol, interval }) });
       const p = parseStrategist(r.content, symbol);
       const reply: ChatMsg = p.ok ? { role: "assistant", text: p.value.text, card: p.value.card } : { role: "assistant", text: "", card: null, error: p.error };
       msgs = capMessages([...msgs, reply]);

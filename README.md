@@ -336,7 +336,9 @@ taskbar to keep it visible.
   want it) and price label. The eraser and every tool in the strip's flyouts can be
   given a hotkey in Settings > Hotkeys > Draw. They are unbound by default.
   Shift-click drawings or Shift-drag a box to select several; drag one to move
-  them all, or press Delete to remove them. The eraser deletes drawings you
+  them all, or press Delete to remove them. Dragging across a drawing that is
+  not selected pans the chart; click it to select it, then drag to move it.
+  The eraser deletes drawings you
   click or drag over (Ctrl+Z undoes it). The lock-shaped **Stay in tool**
   button keeps the current tool armed after each drawing.
   **Objects** opens the object tree: every drawing on the chart, newest first,
@@ -429,7 +431,8 @@ taskbar to keep it visible.
   scroll back; it, or End, returns to the newest bar and follows new candles
   again.
 - **Go to date:** the calendar button under the chart opens a
-  date box (date and time on intraday charts). Picking a date centers the
+  date box with a themed calendar (on intraday charts type the time too, as
+  `YYYY-MM-DD HH:MM`; a date alone means 09:30). Picking a date centers the
   first candle at or after it and puts the crosshair there. On the main chart
   a date before the first loaded candle loads older candles at the same
   interval until the date is covered, showing "Loading history..." beside the
@@ -573,7 +576,9 @@ taskbar to keep it visible.
   loops, `switch`, your own functions, tuples, arrays, strings, every
   `input.*` type, `request.security` on the same symbol at a higher timeframe
   and most of `ta.*`, `math.*`, `str.*` and `array.*`; strategies can use
-  stop, limit and trailing orders, quantities, commission and slippage.
+  stop, limit and trailing orders, quantities, commission and slippage. As on
+  TradingView, a v6 script divides whole numbers fractionally (`7 / 2` is
+  3.5), so wrap clock or date math in `int()`; v5 scripts truncate.
   **Settings…** beside a script opens its inputs as fields and toggles, and
   for the indicator a Style tab to hide or recolor what it draws.
   `label.new`, `line.new` and `box.new` draw on the chart (the newest 50 of
@@ -746,8 +751,8 @@ remembers its state.
   without pressing Analyze; otherwise those changes clear the results until you click Analyze
   again. Auto analyze only runs the local analysis, never the AI, and in
   replay and practice it sees only the revealed candles. The Analyze overlays
-  and which chart patterns to detect are also set only in the Indicators
-  overlay. Overlay visibility is preserved. VWAP resets each day on intraday charts and is
+  and which chart patterns to detect, with their minimum candles, are set
+  only in the Indicators overlay, under Chart patterns. Overlay visibility is preserved. VWAP resets each day on intraday charts and is
   anchored to the first candle on daily and longer intervals. Short histories
   show warm-up estimates and reduced confidence. Computed locally; not
   investment advice.
@@ -1226,13 +1231,14 @@ endpoint needs one, the API key. The key may stay empty for local endpoints. A s
 the page: the field shows "Key saved", leaving it blank keeps the key, and Clear
 removes it. **Test connection** saves the settings and checks each configured model.
 
-Model is the master model. To use a different one for a feature, fill in News
-model (headline tone) or Events model (event analysis); a blank field uses
-Model.
+Model is the master model. Every AI feature has its own model field: News
+model (headline tone), Events model (event analysis), Ask AI model, Why it's
+moving model, Strategist model and Optimizer model. A blank field uses Model.
 
 These are saved to `.env.local` in the settings folder (see [Files](#files)),
 not to `settings.json`, as `TICKR_AI_BASE_URL`, `TICKR_AI_MODEL`,
-`TICKR_AI_NEWS_MODEL`, `TICKR_AI_EVENTS_MODEL` and `TICKR_AI_API_KEY`; other
+one `TICKR_AI_<FEATURE>_MODEL` per feature (`NEWS`, `EVENTS`, `ASK`, `WHY`,
+`STRATEGIST`, `OPTIMIZER`) and `TICKR_AI_API_KEY`; other
 lines in that file are left alone. Results are cached
 per model and headline in the cache folder, so each headline is sent once. If
 AI is off, not configured or a call fails, the keyword tone is used.
