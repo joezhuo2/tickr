@@ -310,6 +310,7 @@
   let refreshStatus = $state<ReturnType<typeof refreshOutcome> | null>(null);
   let watchlistView: Watchlist | undefined = $state();
   let ownershipView: OwnershipView | undefined = $state();
+  let eventsView: EventsView | undefined = $state();
   let chartView: ChartView | undefined = $state();
   let finishQuote: ((error?: string) => void) | undefined;
   let refreshTimer: ReturnType<typeof setTimeout> | undefined;
@@ -2125,6 +2126,12 @@
           if (!analyzing) void runAnalysis();
         } else if (c.action === "zen") setZen(!zen);
         else if (c.action === "indicators") openIndicators();
+        else if (c.action === "export_ics") {
+          const blocked = await openPanel("events");
+          if (blocked) return blocked;
+          await tick();
+          return eventsView?.exportIcs() ?? "Open Events first";
+        }
         else if (c.action === "save_image") {
           const shown = await showChart();
           if (!shown?.saveImage()) return "Load a chart first";
@@ -2872,6 +2879,7 @@
               <MarketView {market} error={marketError} onretry={() => loadMarket()} onopen={openWatched} />
             {:else if view === "events"}
               <EventsView
+                bind:this={eventsView}
                 report={shownEvents}
                 error={eventsError}
                 loading={eventsLoading}

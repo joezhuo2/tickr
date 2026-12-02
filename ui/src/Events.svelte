@@ -22,6 +22,8 @@
   } from "./lib/calendar";
   import type { EventAnalysis, EventFilter, EventImportance, EventsReport, MarketEvent, WatchDates } from "./lib/types";
   import WatchCalendar from "./WatchCalendar.svelte";
+  import { saveBlob } from "./lib/download";
+  import { buildIcs, macroIcs, watchIcs } from "./lib/ics";
 
   // report: undefined while loading with nothing cached.
   let {
@@ -135,6 +137,18 @@
   const hidden = $derived((report?.events.length ?? 0) - visible.length);
   const showCountry = $derived(filter.countries.length !== 1);
   const chosen = (code: string) => filter.countries.length === 0 || filter.countries.includes(code);
+
+  export function exportIcs(): string | null {
+    const list =
+      tab === "economic"
+        ? visible.map(macroIcs)
+        : tab === "calendar"
+          ? merged.flatMap((d) => d.items.map((it) => (it.kind === "watch" ? watchIcs(it.entry) : macroIcs(it.event))))
+          : watchEntries(watchDates ?? [], today).map(watchIcs);
+    if (!list.length) return "No events to export";
+    saveBlob(new Blob([buildIcs(list, now)], { type: "text/calendar" }), `tickr-${tab}-${tab === "watchlist" ? today : week.start}.ics`);
+    return null;
+  }
 </script>
 
 {#snippet figures(e: MarketEvent)}
@@ -235,6 +249,7 @@
       <button role="tab" class:on={tab === "watchlist"} aria-selected={tab === "watchlist"} onclick={() => ontab("watchlist")}>Watchlist</button>
       <button role="tab" class:on={tab === "calendar"} aria-selected={tab === "calendar"} onclick={() => ontab("calendar")}>Calendar</button>
     </div>
+    <button class="btn export" title="Export the listed events as an .ics calendar file" aria-label="Export the listed events as an .ics calendar file" onclick={exportIcs}>Export .ics</button>
     {#if tab === "economic"}
       <button class="btn" onclick={onrefresh} disabled={loading}>{loading ? "Refreshing…" : "Refresh"}</button>
     {:else if tab === "calendar"}
@@ -394,6 +409,9 @@
     border-radius: 6px;
     padding: 3px 10px;
     cursor: pointer;
+  }
+  .export {
+    margin-left: auto;
   }
   .btn:disabled {
     opacity: 0.6;
