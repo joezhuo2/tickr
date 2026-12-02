@@ -1455,7 +1455,14 @@
   const chartRatings = $derived(dots.analysts && !practice ? (replay ? Replay.known(ratingChanges, (r) => r.date, replayCutoff) : ratingChanges) : []);
   const chartNews = $derived(dots.news && !practice ? (replay ? Replay.known(news ?? [], (a) => a.published, replayCutoff) : news) : []);
   const backtestKey = $derived(backtestRun && (backtestRun.from || backtestRun.to) ? `${symbol}|${interval}|${chartExtended}|${backtestRun.from}|${backtestRun.to}` : null);
-  const backtestCandles = $derived(backtestKey ? (backtestBars?.key === backtestKey ? backtestBars.candles : []) : (mainChart?.candles ?? []));
+  let backtestHeld: { run: BacktestRun | null; sig: string; candles: readonly Candle[] } | null = null;
+  const backtestCandles = $derived.by((): readonly Candle[] => {
+    if (backtestKey) return backtestBars?.key === backtestKey ? backtestBars.candles : [];
+    const c = mainChart?.candles ?? [];
+    const sig = `${symbol}|${interval}|${c.length}|${c[0]?.t}|${c[0]?.c}|${c[c.length - 1]?.t}`;
+    if (backtestHeld?.run !== backtestRun || backtestHeld.sig !== sig) backtestHeld = { run: backtestRun, sig, candles: c };
+    return backtestHeld.candles;
+  });
   const pineContext = $derived(mainChart ? { symbol: mainChart.meta.symbol, interval: mainChart.interval, timezone: mainChart.meta.timezone } : undefined);
   const backtestOut = $derived.by((): { report: Backtest.Report | null; error: string | null } => {
     const run = backtestRun;
