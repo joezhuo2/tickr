@@ -471,6 +471,7 @@ pub struct Keybinds {
     pub stats: String,
     pub ownership: String,
     pub screener: String,
+    pub portfolio: String,
     pub shortcuts: String,
 }
 
@@ -582,6 +583,7 @@ impl Default for Keybinds {
             stats: "F2".into(),
             ownership: String::new(),
             screener: String::new(),
+            portfolio: String::new(),
             shortcuts: "?".into(),
         }
     }
@@ -809,6 +811,7 @@ pub struct Settings {
     pub mini_ticker_geometry: Option<Geometry>,
     pub backup_schedule: crate::backup::Schedule,
     pub paper_alpaca: bool,
+    pub portfolio: Vec<crate::portfolio::Lot>,
     pub chart_windows: Vec<crate::chartwin::ChartWindow>,
 }
 
@@ -887,6 +890,7 @@ impl Default for Settings {
             mini_ticker_geometry: None,
             backup_schedule: crate::backup::Schedule::default(),
             paper_alpaca: false,
+            portfolio: Vec::new(),
             chart_windows: Vec::new(),
         }
     }

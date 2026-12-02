@@ -40,6 +40,7 @@ pub mod paper;
 pub mod paper_journal;
 pub mod assist;
 pub mod poller;
+pub mod portfolio;
 pub mod practice;
 pub mod quote;
 pub mod quickquote;
@@ -239,6 +240,8 @@ pub fn run() {
             backup::set_backup_schedule,
             backup::run_backup_now,
             backup::set_backup_local,
+            portfolio::get_portfolio,
+            portfolio::set_portfolio,
             stream::chart_quote,
             chartwin::set_chart_view,
         ])
