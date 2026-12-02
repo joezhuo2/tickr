@@ -6,6 +6,34 @@ All notable changes to tickr are listed here. The format follows
 
 ## [Unreleased]
 
+## [0.12.7] - 2026-12-02
+
+### Added
+- **A model for every AI feature:** Settings > AI has a model field for
+  headline tone, event analysis, Ask AI, Why it's moving, the Strategist and
+  the Optimizer. A blank field uses the master Model. Each is saved on this
+  device in `.env.local` as `TICKR_AI_<FEATURE>_MODEL`.
+- **Go to date with a time:** on intraday charts Go to date takes
+  `YYYY-MM-DD HH:MM` in the themed field and opens the themed calendar
+  instead of the system one. A date alone means 09:30, and picking a day
+  keeps the typed time.
+
+### Changed
+- **Chart patterns are set in Indicators:** which chart patterns to detect
+  and their minimum candles moved from Settings > Chart to the Chart patterns
+  indicator in the Indicators overlay. Settings search opens them there.
+  ([#375](https://github.com/joezhuo2/tickr/issues/375))
+- **Dragging across a drawing pans the chart:** a drawing only moves once it
+  is selected. Click it to select it, then drag it or its handles. This stops
+  large drawings such as an R:R box from being dragged by accident.
+  ([#376](https://github.com/joezhuo2/tickr/issues/376))
+- **Go to date layout:** the calendar button sits before the field, on one
+  row. Bar replay's start field uses the same themed date and time field.
+
+### Fixed
+- Ask AI, Why it's moving, the Strategist and the Optimizer no longer depend
+  on the News model being set; each uses its own model or the master Model.
+
 ## [0.12.6] - 2026-12-02
 
 ### Added
