@@ -86,7 +86,7 @@
     type WatchDates,
     type WatchQuote,
   } from "./lib/types";
-  import { actionFor, bindKey, keyLabel, nextGroupTab, overlayFor, practiceAllows, replayAllows } from "./lib/keybinds";
+  import { actionFor, bindKey, keyLabel, nextGroupTab, overlayFor, practiceAllows, replayAllows, typesToSearch } from "./lib/keybinds";
   import ReplayBar from "./ReplayBar.svelte";
   import * as Replay from "./lib/replay";
   import PracticeView from "./Practice.svelte";
@@ -181,6 +181,7 @@
   let tourOpen = $state(false);
   let alertsOpen = $state(false);
   let searchOpen = $state(false);
+  let searchText = $state("");
   let settingsJump = $state<SettingEntry | null>(null);
   let undoEntry = $state<UndoEntry | null>(null);
   let undoSeq = 0;
@@ -2131,6 +2132,14 @@
     }
     const key = bindKey(e);
     const action = key && actionFor(keybinds, key);
+    if (!action && !practice && !e.repeat && CHART_VIEWS.includes(view) && typesToSearch(keybinds, e)) {
+      e.preventDefault();
+      searchText = e.key;
+      searchOpen = true;
+      await tick();
+      searchText = "";
+      return;
+    }
     if (!action || (practice ? !practiceAllows(action) : replay && !replayAllows(action))) return;
     e.preventDefault();
     switch (action) {
@@ -2828,7 +2837,7 @@
       <Tour {hotkey} onclose={() => { tourOpen = false; invoke("set_tour_seen").catch(console.warn); }} />
     {/if}
     {#if searchOpen}
-      <CommandSearch {recent} current={symbol} groups={groups.map((g) => g.name)} onrun={runCommand} onclose={() => (searchOpen = false)} />
+      <CommandSearch initial={searchText} {recent} current={symbol} groups={groups.map((g) => g.name)} onrun={runCommand} onclose={() => (searchOpen = false)} />
     {/if}
     <UndoFuse entry={undoEntry} ondone={() => (undoEntry = null)} />
   </div>

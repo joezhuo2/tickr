@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { ACTIONS, DEFAULT_KEYBINDS, keybindsCustomized, CATEGORIES, actionFor, groupActions, bindKey, keyLabel, nextGroupTab, practiceAllows, rebind, replayAllows } from "./keybinds";
+import { ACTIONS, DEFAULT_KEYBINDS, keybindsCustomized, CATEGORIES, actionFor, groupActions, bindKey, keyLabel, nextGroupTab, practiceAllows, rebind, replayAllows, typesToSearch } from "./keybinds";
 import type { Keybinds } from "./types";
 
 const DEFAULTS: Keybinds = {
@@ -235,5 +235,27 @@ describe("indicator toggles", () => {
     expect([overlayFor("toggle_watchlist"), overlayFor("technicals")]).toEqual([null, null]);
     expect(replayAllows("toggle_levels")).toBe(true);
     expect(ACTIONS.filter((a) => a.category === "indicators")).toHaveLength(4);
+  });
+});
+
+describe("typesToSearch", () => {
+  const key = (k: string, mods: Partial<{ ctrlKey: boolean; altKey: boolean; metaKey: boolean }> = {}) => ({ key: k, ctrlKey: false, altKey: false, metaKey: false, ...mods });
+  const binds = { ...DEFAULT_KEYBINDS, news: "", toggle_volume_profile: "" };
+
+  it("opens search for unbound letters and digits", () => {
+    expect(typesToSearch(binds, key("n"))).toBe(true);
+    expect(typesToSearch(binds, key("N"))).toBe(true);
+    expect(typesToSearch(binds, key("9"))).toBe(true);
+    expect(typesToSearch(DEFAULT_KEYBINDS, key("0"))).toBe(true);
+  });
+
+  it("leaves bound keys, modified keys and other characters alone", () => {
+    expect(typesToSearch(binds, key("c"))).toBe(false);
+    expect(typesToSearch(binds, key("C"))).toBe(false);
+    expect(typesToSearch(DEFAULT_KEYBINDS, key("n"))).toBe(false);
+    expect(typesToSearch(binds, key("n", { ctrlKey: true }))).toBe(false);
+    expect(typesToSearch(binds, key("n", { altKey: true }))).toBe(false);
+    expect(typesToSearch(binds, key("n", { metaKey: true }))).toBe(false);
+    for (const k of ["-", " ", "Enter", "F2", "é"]) expect(typesToSearch(binds, key(k))).toBe(false);
   });
 });

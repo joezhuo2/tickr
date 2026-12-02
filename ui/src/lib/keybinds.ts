@@ -171,3 +171,7 @@ export function nextGroupTab(names: string[], tab: string | null): string | null
   const i = names.indexOf(tab);
   return i < 0 ? names[0] : (names[i + 1] ?? null);
 }
+
+export function typesToSearch(binds: Keybinds, e: { key: string; ctrlKey: boolean; altKey: boolean; metaKey: boolean }): boolean {
+  return !e.ctrlKey && !e.altKey && !e.metaKey && /^[a-z0-9]$/i.test(e.key) && !actionFor(binds, e.key.toLowerCase());
+}
