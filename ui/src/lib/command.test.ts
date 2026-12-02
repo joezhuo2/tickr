@@ -128,6 +128,20 @@ describe("navigation", () => {
     expect(cmd("analyze")).toEqual({ kind: "action", action: "analyze" });
     expect(cmd("practice")).toEqual({ kind: "action", action: "practice" });
   });
+
+  it("opens, loads and saves chart layouts", () => {
+    const withLayouts = { ...ctx, layouts: ["Earnings week", "Daily"] };
+    expect(cmd("layouts")).toEqual({ kind: "action", action: "layouts" });
+    expect(cmd("layout")).toEqual({ kind: "action", action: "layouts" });
+    expect(cmd("layout daily", withLayouts)).toEqual({ kind: "layout", name: "Daily", save: false });
+    expect(cmd("layout earn", withLayouts)).toEqual({ kind: "layout", name: "Earnings week", save: false });
+    expect(cmd("layout swing", withLayouts)).toBeNull();
+    expect(first("layout swing", withLayouts).detail).toContain("Earnings week, Daily");
+    expect(cmd("save layout daily", withLayouts)).toEqual({ kind: "layout", name: "Daily", save: true });
+    expect(first("save layout daily", withLayouts).detail).toBe("Overwrites Daily with the current chart setup");
+    expect(cmd("save layout swing")).toEqual({ kind: "layout", name: "swing", save: true });
+    expect(cmd("save layout")).toBeNull();
+  });
 });
 
 describe("chart settings", () => {

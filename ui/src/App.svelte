@@ -29,7 +29,11 @@
   import type { Command, Panel } from "./lib/command";
   import type { SettingEntry } from "./lib/settingsSearch";
   import { addedAlert } from "./lib/alerts";
-  import { studies, toggleStudy } from "./lib/studyStore.svelte";
+  import { changeSettings, studies, studySettings, toggleStudy } from "./lib/studyStore.svelte";
+  import { panes as studyPanes, setPanes } from "./lib/paneStore.svelte";
+  import { STUDIES } from "./lib/studies";
+  import { cleanSetup, pineFlags, type ChartSetup } from "./lib/layouts";
+  import Layouts from "./Layouts.svelte";
   import { addCompare, compare, removeCompare } from "./lib/compareStore.svelte";
   import ExtraChart from "./ExtraChart.svelte";
   import IntervalPicker from "./IntervalPicker.svelte";
@@ -37,7 +41,7 @@
   import { prefs, stream } from "./lib/prefsStore.svelte";
   import Settings from "./Settings.svelte";
   import PineEditor from "./PineEditor.svelte";
-  import { pineEditor } from "./lib/pineStore.svelte";
+  import { pineEditor, pineScripts, setPineScripts } from "./lib/pineStore.svelte";
   import NotAvailable from "./NotAvailable.svelte";
   import { isDerivativeMarket } from "./lib/instrument";
   import Technicals from "./Technicals.svelte";
@@ -1888,6 +1892,43 @@
     saveGrid(withPane(grid, i, patch));
   }
 
+  let layoutsView: Layouts | undefined = $state();
+
+  function captureSetup(): ChartSetup {
+    return cleanSetup({
+      symbol,
+      range,
+      interval,
+      mode,
+      studies: $state.snapshot(studies),
+      study_settings: $state.snapshot(studySettings),
+      panes: $state.snapshot(studyPanes),
+      split: layout.split,
+      sync_range: layout.sync_range,
+      grid: $state.snapshot(grid),
+      pine_on: pineScripts.list.filter((s) => s.on).map((s) => s.id),
+    })!;
+  }
+
+  async function applySetup(s: ChartSetup): Promise<string | null> {
+    if (practice) return "Exit practice first";
+    if (s.symbol !== symbol) {
+      const error = await pickSymbol(s.symbol);
+      if (error) return error;
+    }
+    setRange(s.range);
+    changeInterval(s.interval);
+    if (s.mode !== mode) setMode(s.mode);
+    view = "chart";
+    for (const st of STUDIES) if (studies[st.id] !== (s.studies[st.id] === true)) toggleStudy(st.id, s.studies[st.id] === true);
+    changeSettings((x) => Object.assign(x, structuredClone(s.study_settings)));
+    setPanes(structuredClone(s.panes));
+    setPineScripts(pineFlags(pineScripts.list, s.pine_on));
+    saveGrid(structuredClone(s.grid));
+    saveLayout({ split: s.split, sync_range: s.sync_range, orientation: orientationOf(s.grid.grid) });
+    return null;
+  }
+
   function hoverFrom(source: Pane, t: number | null) {
     if (t != null) syncHover = { source, t };
     else if (syncHover?.source === source) syncHover = null;
@@ -2034,6 +2075,7 @@
         else if (c.action === "practice") {
           if (!practiceOpen) togglePractice();
         } else if (c.action === "second_chart") toggleSplit();
+        else if (c.action === "layouts") layoutsView?.show();
         else if (c.action === "new_window") {
           if (replay) return "Exit bar replay first";
           openWindow();
@@ -2054,6 +2096,12 @@
         }
         if (c.date) restartReplay(c.date);
         return null;
+      case "layout": {
+        if (practice) return "Exit practice first";
+        const before = captureSetup();
+        const error = c.save ? (layoutsView?.save(c.name) ?? "Layouts are not available") : await (layoutsView?.load(c.name) ?? "Layouts are not available");
+        return error ?? (c.save ? null : () => applySetup(before));
+      }
       case "mode": {
         const before = mode;
         if (before === c.mode) return null;
@@ -2664,7 +2712,8 @@
                 <option value={g.id} title={g.title}>{g.label}</option>
               {/each}
             </select>
-            <button class="icon" title="Open {symbol} in a new window ({keyLabel(keybinds.new_window)})" aria-label="Open in new window" disabled={!!replay} onclick={openWindow}>
+            <Layouts bind:this={layoutsView} capture={captureSetup} onapply={applySetup} disabled={!!practice} />
+            <button class="icon" title="Open {symbol} in a new window ({keyLabel(keybinds.new_window)})" aria-label="Open in new window" disabled={!!replay || pair} onclick={openWindow}>
               <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M14 4h6v6M20 4l-8 8M18 14v4a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h4" /></svg>
             </button>
           </div>

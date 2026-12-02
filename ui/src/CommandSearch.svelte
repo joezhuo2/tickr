@@ -6,6 +6,7 @@
   import { MAX_RECENT } from "./lib/history";
   import { SEARCH_TYPES, exchangesOf, hitLabel, searchView, type SearchType } from "./lib/search";
   import { EXAMPLES, normalize, parse, searchable, type Command, type CommandRow } from "./lib/command";
+  import { chartLayouts } from "./lib/layoutStore.svelte";
 
   let { initial = "", recent, current, groups, onrun, onclose }: {
     initial?: string;
@@ -30,7 +31,7 @@
   let list: HTMLUListElement | undefined = $state();
   let panel: HTMLDivElement | undefined = $state();
 
-  const parsed = $derived(parse(q, { symbol: current, groups }));
+  const parsed = $derived(parse(q, { symbol: current, groups, layouts: chartLayouts.list.map((l) => l.name) }));
   const remote = $derived(searchable(q, parsed));
   const results = $derived(remote && searched === normalize(q) ? found : []);
   const exchanges = $derived(exchangesOf(results));

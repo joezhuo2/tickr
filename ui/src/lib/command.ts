@@ -8,7 +8,7 @@ import { check } from "./strategy";
 import { RANGES, intervalLabel, parseInterval, type AlertKind, type ChartMode, type ChartScale, type Overlays } from "./types";
 
 export type Panel = "news" | "options" | "ownership" | "earnings" | "analysts" | "stats" | "market" | "events" | "watchlist" | "technicals" | "paper" | "backtest" | "screener" | "alerts";
-export type AppAction = "second_chart" | "new_window" | "refresh" | "toggle_overview" | "analyze" | "practice" | "tour" | "zen" | "save_image";
+export type AppAction = "second_chart" | "layouts" | "new_window" | "refresh" | "toggle_overview" | "analyze" | "practice" | "tour" | "zen" | "save_image";
 export type Toggle = { type: "overlay"; key: keyof Overlays } | { type: "study"; id: StudyId };
 
 export type Command =
@@ -20,6 +20,7 @@ export type Command =
   | { kind: "settings"; entry: SettingEntry | null }
   | { kind: "action"; action: AppAction }
   | { kind: "replay"; date: string | null }
+  | { kind: "layout"; name: string; save: boolean }
   | { kind: "mode"; mode: ChartMode }
   | { kind: "scale"; scale: ChartScale }
   | { kind: "goto"; date: string }
@@ -44,6 +45,7 @@ export interface CommandRow {
 export interface CommandContext {
   symbol: string;
   groups: readonly string[];
+  layouts?: readonly string[];
 }
 
 export const EXAMPLES: string[] = ["nvda 1y 1d", "alert nvda >= 170", "buy 10 limit 180", "type candles", "rsi", "settings theme"];
@@ -72,6 +74,8 @@ const PANELS: Record<string, { panel: Panel; label: string }> = {
 
 const ACTIONS: Record<string, { action: AppAction; title: string; detail: string }> = {
   "second chart": { action: "second_chart", title: "Second chart", detail: "Shows or hides the second chart" },
+  layouts: { action: "layouts", title: "Chart layouts", detail: "Saves, loads, renames and deletes named chart layouts" },
+  "chart layouts": { action: "layouts", title: "Chart layouts", detail: "Saves, loads, renames and deletes named chart layouts" },
   "new window": { action: "new_window", title: "New window", detail: "Opens the current symbol in a new window" },
   refresh: { action: "refresh", title: "Refresh", detail: "Reloads the quote, chart and open panel" },
   "toggle overview": { action: "toggle_overview", title: "Toggle overview", detail: "Shows or hides the stock overview" },
@@ -296,6 +300,17 @@ function parseCommand(text: string, tokens: string[], ctx: CommandContext): Comm
     const entry = matchSettings(rest, undefined, 1)[0];
     if (!entry) return bad("Settings", `Settings · ${rest}`, `No setting matches "${rest}"`);
     return row({ kind: "settings", entry }, "Settings", `Settings · ${entry.label}`, `Opens Settings at ${entry.section}, ${entry.label}`);
+  }
+
+  if (w0 === "layout" || (w0 === "save" && w1 === "layout")) {
+    const save = w0 === "save";
+    const name = tokens.slice(save ? 2 : 1).join(" ");
+    const known = ctx.layouts ?? [];
+    if (!name) return save ? bad("Layout", "Save layout …", "Needs a name, e.g. save layout earnings") : row({ kind: "action", action: "layouts" }, "Layout", "Chart layouts", ACTIONS.layouts.detail);
+    const match = known.find((l) => l.toLowerCase() === name) ?? known.find((l) => l.toLowerCase().startsWith(name));
+    if (save) return row({ kind: "layout", name: match ?? name, save }, "Layout", `Save layout ${match ?? name}`, match ? `Overwrites ${match} with the current chart setup` : "Saves the current chart setup under this name");
+    if (!match) return bad("Layout", `Layout ${name}`, known.length ? `No layout named "${name}". Layouts: ${known.join(", ")}` : "No saved layouts yet");
+    return row({ kind: "layout", name: match, save }, "Layout", `Layout ${match}`, `Loads the ${match} chart layout`);
   }
 
   if (w0 === "replay") {
