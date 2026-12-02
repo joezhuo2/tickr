@@ -1,3 +1,5 @@
+import { mergeOlder } from "./scrollback";
+import { isIntraday } from "./session";
 import type { Candle } from "./types";
 
 export const MAX_COMPARE = 8;
@@ -25,4 +27,12 @@ export function rebase(aligned: readonly (number | null)[], from: number, to: nu
   for (let i = from; i < aligned.length && first == null; i++) first = aligned[i];
   const values = aligned.map((x, i) => (first && x != null && i >= from - 1 && i <= to + 1 ? (x / first) * base : null));
   return { values, first };
+}
+
+export function compareDue(at: number, now: number, interval: string, refreshSecs: number): boolean {
+  return isIntraday(interval) && now - at > refreshSecs * 1000;
+}
+
+export function refreshCompare(prev: Candle[] | undefined, fresh: Candle[]): Candle[] {
+  return fresh.length ? mergeOlder(prev ?? [], fresh) : (prev ?? fresh);
 }

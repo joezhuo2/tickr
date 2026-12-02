@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { alignCloses, cleanCompare, rebase } from "./compare";
+import { alignCloses, cleanCompare, compareDue, rebase, refreshCompare } from "./compare";
 import type { Candle } from "./types";
 
 const bar = (t: number, c: number): Candle => ({ t, o: c, h: c, l: c, c, v: 0 });
@@ -22,5 +22,18 @@ describe("compare", () => {
 
   it("skips leading gaps when rebasing", () => {
     expect(rebase([null, null, 5, 10], 0, 3, 50).values).toEqual([null, null, 50, 100]);
+  });
+
+  it("is due for a refresh on the main chart's intraday cadence only", () => {
+    expect(compareDue(0, 31_000, "5m", 30)).toBe(true);
+    expect(compareDue(0, 29_000, "5m", 30)).toBe(false);
+    expect(compareDue(0, 31_000, "1d", 30)).toBe(false);
+  });
+
+  it("merges a refresh over the loaded bars and keeps them when it fails", () => {
+    const prev = [bar(1, 10), bar(2, 20), bar(3, 30)];
+    expect(refreshCompare(prev, [bar(2, 21), bar(3, 31), bar(4, 40)])).toEqual([bar(1, 10), bar(2, 21), bar(3, 31), bar(4, 40)]);
+    expect(refreshCompare(prev, [])).toBe(prev);
+    expect(refreshCompare(undefined, [])).toEqual([]);
   });
 });

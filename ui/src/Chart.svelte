@@ -21,7 +21,8 @@
   import { LEFT_SCALES, mergeUp, movePane, paneName, paneRects, unmerge, visibleGroups, withPanes, type PaneId, type Slot } from "./lib/panes";
   import { panes, setPanes } from "./lib/paneStore.svelte";
   import { untrack } from "svelte";
-  import { COMPARE_COLORS, alignCloses, rebase } from "./lib/compare";
+  import { COMPARE_COLORS, alignCloses, compareDue, rebase, refreshCompare } from "./lib/compare";
+  import { prefs } from "./lib/prefsStore.svelte";
   import { addCompare, compare, fetchCandles, removeCompare } from "./lib/compareStore.svelte";
   import { drawSeasonality, seasonality } from "./lib/seasonality";
   import { axisRange, type GotoResult } from "./lib/scrollback";
@@ -166,6 +167,7 @@
   let compareInput = $state("");
   let compareData = $state.raw<Record<string, Candle[]>>({});
   let compareFor = "";
+  let compareAt = 0;
   const comparePending = new Set<string>();
   $effect(() => {
     const c = chart;
@@ -173,13 +175,19 @@
     if (!c) return;
     const key = `${c.range}|${c.interval}|${c.extended ?? false}`;
     untrack(() => {
-      if (key !== compareFor) { compareFor = key; compareData = {}; comparePending.clear(); }
+      if (key !== compareFor) { compareFor = key; compareData = {}; comparePending.clear(); compareAt = Date.now(); }
+      const stale = compareDue(compareAt, Date.now(), c.interval, prefs.refresh_secs);
+      if (stale) compareAt = Date.now();
       for (const s of symbols) {
-        if (s in compareData || comparePending.has(s)) continue;
+        if (comparePending.has(s) || (s in compareData && !stale)) continue;
         comparePending.add(s);
         fetchCandles(s, c.range, c.interval, c.extended ?? false)
           .catch((): Candle[] => [])
-          .then((cs) => { if (key === compareFor) compareData = { ...compareData, [s]: cs }; });
+          .then((cs) => {
+            if (key !== compareFor) return;
+            comparePending.delete(s);
+            compareData = { ...compareData, [s]: refreshCompare(compareData[s], cs) };
+          });
       }
     });
   });
