@@ -116,6 +116,8 @@
   import { DEFAULT_EVENT_FILTER, localDay, weekRange, type EventsTab } from "./lib/calendar";
   import { DEFAULT_WATCHLIST_COLUMNS, DEFAULT_WATCHLIST_SORT } from "./lib/watchlistSort";
   import type { TimeWindow } from "./lib/chartsync";
+  import { fetchChart, fetchOlder as olderBars } from "./lib/chartFetch";
+  import { comboQuote, isCombo, parseCombo } from "./lib/combo";
   import { GRIDS, chartCount, extraPanes, fromLayout, gridOf, loadGrid, orientationOf, storeGrid, withPane, type ExtraPane, type GridState } from "./lib/chartgrid";
 
   // Injected before load, so the first frame already has real content.
@@ -470,10 +472,12 @@
   }
 
   function openWindow() {
-    if (symbol) invoke("open_chart_window", { symbol }).catch(console.warn);
+    if (symbol && !isCombo(symbol)) invoke("open_chart_window", { symbol }).catch(console.warn);
   }
 
-  const quote = $derived(qs.quote && qs.quote.symbol === symbol ? qs.quote : null);
+  const pair = $derived(isCombo(symbol));
+  const quote = $derived(pair ? (chart && chart.meta.symbol === symbol ? comboQuote(chart) : null) : qs.quote && qs.quote.symbol === symbol ? qs.quote : null);
+  const PAIR_BLOCKED: Record<string, string> = { news: "News", analysts: "Analyst ratings", earnings: "Earnings", stats: "Stats and financials", options: "Options", ownership: "Ownership data" };
 
   const shownChart = $derived(chart && chart.meta.symbol.toUpperCase() === symbol.toUpperCase() ? chart : null);
   const offset = $derived(localOffset(now));
@@ -543,7 +547,7 @@
     if (!w) return false;
     olderBusy = true;
     try {
-      const older = await invoke<Candle[]>("get_older", { symbol: base.meta.symbol, interval: base.interval, start: w.start, end: w.end, extended: base.extended ?? false });
+      const older = await olderBars(base.meta.symbol, { interval: base.interval, start: w.start, end: w.end, extended: base.extended ?? false });
       const add = older.filter((k) => k.t < first);
       if (!add.length) {
         olderDone.add(key);
@@ -583,7 +587,7 @@
     }
     loading = true;
     try {
-      const c = await invoke<Chart>("get_chart", { symbol, range, interval: baseFor(interval, range) ?? interval, extended: chartExtended });
+      const c = await fetchChart(symbol, { range, interval: baseFor(interval, range) ?? interval, extended: chartExtended });
       if (mine !== chartSeq) return;
       const merged = withOlder(key, c);
       cache.set(key, { chart: merged, at: Date.now() });
@@ -1177,6 +1181,10 @@
     paperError = null;
     paperNotice = null;
     if (!account) return false;
+    if (isCombo(req.symbol)) {
+      paperError = "Paper trading needs one real symbol, not a spread or ratio";
+      return false;
+    }
     let r: Paper.Outcome;
     if (replay) {
       if (req.kind === "market" && paperMarketBlock) {
@@ -1434,7 +1442,7 @@
 
   function analyzeArgs(shown: Chart | null) {
     const custom = isCustom(interval) && shown?.interval === interval;
-    return { symbol, range, interval: baseFor(interval, range) ?? interval, extended: chartExtended, candles: custom || olderKept.has(cacheKey()) ? shown?.candles : undefined };
+    return { symbol, range, interval: baseFor(interval, range) ?? interval, extended: chartExtended, candles: custom || pair || olderKept.has(cacheKey()) ? shown?.candles : undefined };
   }
 
   /** Runs the local technical analysis on the chart on screen. */
@@ -1522,9 +1530,21 @@
 
   async function switchSymbol(next: string): Promise<string | null> {
     try {
-      qs = persist ? await invoke<QuoteState>("set_symbol", { symbol: next }) : await ownQuote(next);
+      const combo = parseCombo(next);
+      const text = next.trim().toUpperCase().replace(/\s+/g, "");
+      let both = combo?.op === "/";
+      if (!both) {
+        try {
+          qs = persist ? await invoke<QuoteState>("set_symbol", { symbol: next }) : await ownQuote(next);
+        } catch (e) {
+          if (!combo) throw e;
+          await fetchChart(text, { range, interval: baseFor(interval, range) ?? interval, extended: chartExtended });
+          if (!isCombo(text)) throw e;
+          both = true;
+        }
+      }
       exitReplay();
-      symbol = qs.quote?.symbol ?? next.toUpperCase();
+      symbol = both ? text : (qs.quote?.symbol ?? next.toUpperCase());
       recent = pushRecent(recent, symbol);
       const remembered = prefs.symbol_memory ? storedView(localStorage, symbol) : null;
       if (remembered) restoreView(remembered);
@@ -1532,20 +1552,24 @@
       logo = undefined;
       loadChart();
       analyst = undefined;
-      loadLogo();
-      loadAnalyst();
       earnings = undefined;
-      loadEarnings();
       ratingChanges = [];
-      loadRatingChanges();
       stats = undefined;
-      loadStats();
       financials = undefined;
       financialsSym = "";
       financialsError = null;
+      options = undefined;
+      if (both) {
+        news = [];
+        return null;
+      }
+      loadLogo();
+      loadAnalyst();
+      loadEarnings();
+      loadRatingChanges();
+      loadStats();
       if (view === "stats") loadFinancials();
       loadNews();
-      options = undefined;
       if (view === "options") loadOptions();
       return null;
     } catch (e) {
@@ -1601,6 +1625,7 @@
   }
 
   function toggleWatched(next: string) {
+    if (isCombo(next) && !watchlist.includes(next)) return;
     saveWatchlist(watchlist.includes(next) ? watchlist.filter((s) => s !== next) : [...watchlist, next]);
   }
 
@@ -1796,7 +1821,7 @@
     const chartDone = loadChart(true, true);
     for (const v of extraViews) void v?.load(true);
     let panelDone: Promise<string | void>;
-    switch (activeView) {
+    switch (pair && activeView in PAIR_BLOCKED ? "chart" : activeView) {
       case "news": panelDone = newsScope === "symbol" ? loadNews(true) : loadFeed(newsScope, [...feedSymbols], true); break;
       case "earnings": panelDone = loadEarnings(true); break;
       case "stats": panelDone = Promise.all([loadStats(true), loadFinancials(true)]).then(([a, b]) => a ?? b); break;
@@ -1979,6 +2004,7 @@
         return symbol === before.symbol && range === before.range && interval === before.interval ? null : () => restoreChart(before);
       }
       case "alert": {
+        if (isCombo(c.symbol)) return "Price alerts need one real symbol, not a spread or ratio";
         const before = alerts;
         try {
           alerts = await invoke<PriceAlert[]>("add_alert", { symbol: c.symbol, kind: c.alert, direction: c.direction, level: c.level, recurring: false, cooldownMins: 15, regularOnly: false });
@@ -1989,6 +2015,7 @@
         return added ? async () => (alerts = await invoke<PriceAlert[]>("delete_alert", { id: added.id })) : null;
       }
       case "chart_alert": {
+        if (isCombo(c.symbol)) return "Indicator alerts need one real symbol, not a spread or ratio";
         const r = addChartAlert(c.symbol, chart?.interval ?? "", c.expr, c.expr, null);
         if ("error" in r) return r.error;
         return () => setChartAlerts(chartAlerts.list.filter((a) => a.id !== r.id));
@@ -2063,6 +2090,7 @@
         return () => saveChartExtended(before);
       }
       case "watch": {
+        if (c.on && isCombo(c.symbol)) return "The watchlist needs real symbols, not a spread or ratio";
         if (watchlist.includes(c.symbol) === c.on) return null;
         const undo = watchSnapshot();
         await saveWatchlist(c.on ? [...watchlist, c.symbol] : watchlist.filter((s) => s !== c.symbol));
@@ -2706,7 +2734,9 @@
           />
         {/if}
             {#snippet panel()}
-            {#if view === "watchlist"}
+            {#if pair && view in PAIR_BLOCKED}
+              <NotAvailable {symbol} what={`${PAIR_BLOCKED[view]} (spreads and ratios chart only)`} />
+            {:else if view === "watchlist"}
               <Watchlist bind:this={watchlistView} {refreshMode} symbols={watchlist} {groups} current={symbol} sort={watchlistSort} view={watchlistLayout} columns={watchlistColumns} {screens} {screenColumns} bind:tab={groupTab} onopen={openWatched} onstar={toggleWatched} ongroups={saveGroups} onsort={saveSort} onview={saveWatchlistLayout} oncolumns={saveWatchlistColumns} onsavescreen={saveScreen} ondeletescreen={deleteScreen} onscreencolumns={saveScreenColumns} />
             {:else if view === "analysts" && isDerivativeMarket(symbol)}
               <NotAvailable {symbol} what="Analyst ratings" />
@@ -2950,7 +2980,7 @@
             <h2>Alerts</h2>
             <button class="close" aria-label="Close" onclick={() => (alertsOpen = false)}>×</button>
           </header>
-          <Alerts {symbol} {quote} {alerts} onchange={(next) => (alerts = next)} onopen={(s) => { alertsOpen = false; openWatched(s); }} interval={chart?.interval ?? ""} drawings={drawings[symbol.toUpperCase()] ?? []} onnote={(id) => { alertsOpen = false; view = "chart"; void tick().then(() => chartView?.showNote(id)); }} />
+          <Alerts {symbol} {quote} {alerts} blocked={pair ? `Price alerts need one real symbol; ${symbol} is a spread or ratio.` : null} onchange={(next) => (alerts = next)} onopen={(s) => { alertsOpen = false; openWatched(s); }} interval={chart?.interval ?? ""} drawings={drawings[symbol.toUpperCase()] ?? []} onnote={(id) => { alertsOpen = false; view = "chart"; void tick().then(() => chartView?.showNote(id)); }} />
         </div>
       </div>
     {/if}

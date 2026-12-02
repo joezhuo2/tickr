@@ -12,6 +12,13 @@ describe("symbols and chart", () => {
     expect(cmd("^gspc")).toEqual({ kind: "open", symbol: "^GSPC" });
   });
 
+  it("opens ratios and spreads", () => {
+    expect(cmd("nvda/spy")).toEqual({ kind: "open", symbol: "NVDA/SPY" });
+    expect(cmd("nvda/spy 1y")).toEqual({ kind: "open", symbol: "NVDA/SPY", range: "1y" });
+    expect(cmd("aapl-msft")).toEqual({ kind: "open", symbol: "AAPL-MSFT" });
+    expect(cmd("a/b/c")).toBeNull();
+  });
+
   it("opens a ticker with an interval and/or range", () => {
     expect(cmd("nvda 5m")).toEqual({ kind: "open", symbol: "NVDA", interval: "5m" });
     expect(cmd("nvda 1y")).toEqual({ kind: "open", symbol: "NVDA", range: "1y" });

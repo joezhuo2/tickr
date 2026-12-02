@@ -1,4 +1,5 @@
 import { CHART_MODES } from "./charttypes";
+import { parseCombo } from "./combo";
 import { MORE_TOOLS, TOOLS, type Tool } from "./drawTools";
 import { OVERLAY_TOGGLES } from "./indicators";
 import { matchSettings, type SettingEntry } from "./settingsSearch";
@@ -410,6 +411,9 @@ export function parse(input: string, ctx: CommandContext): CommandRow[] {
       const r = rangeInterval(more);
       if (r) out.push(openRow(w0, r));
     }
+  } else if (w0.includes("/") && parseCombo(w0)) {
+    const r = more.length ? rangeInterval(more) : {};
+    if (r) out.push(openRow(w0, r));
   }
   if (!out.length) out.push(bad("Search", input.trim(), `No command or symbol matches. Try ${EXAMPLES.slice(0, 3).join(", ")}`));
   return out;
