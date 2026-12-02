@@ -16,6 +16,9 @@
   import { parseStrategy, strategyPrompt, type AiStrategy } from "./lib/aiAssist";
   import { addPineScript, pineScripts } from "./lib/pineStore.svelte";
   import type { Candle } from "./lib/types";
+  import RunTable from "./backtest/RunTable.svelte";
+  import { hashSource, paramsInputs, paramsRules, pineParams, rulesParams, type RunEntry, type RunParams } from "./lib/runLog";
+  import { recordRun } from "./lib/runLog.svelte";
 
   let {
     report,
@@ -232,11 +235,29 @@ if ta.crossunder(fast, slow)
     try {
       localStorage.setItem(STORAGE_KEY, JSON.stringify({ ...rules, short_entry: shortEntry, short_exit: shortExit, mode, pine: script, inputs, from, to, symbols: symbolText, filters }));
     } catch {}
-    const run = { rules: pine ? script : applyFilters(rules, filters), inputs, from, to };
+    const applied = applyFilters(rules, filters);
+    pendingRun = { mode, params: pine ? pineParams(script, inputs) : rulesParams(applied), prev: report };
+    const run = { rules: pine ? script : applied, inputs, from, to };
     ran = !pine && filtered(rules, filters) ? rules : null;
     if (!slowRun(bars, pine)) return onrun(run);
     painting = true;
     requestAnimationFrame(() => setTimeout(() => { onrun(run); painting = false; }));
+  }
+
+  let pendingRun: { mode: "rules" | "pine"; params: RunParams; prev: Report | null } | null = null;
+  $effect(() => {
+    if (!report || busy || !pendingRun || report === pendingRun.prev) return;
+    recordRun({ symbol, report, candles, mode: pendingRun.mode, params: pendingRun.params });
+    pendingRun = null;
+  });
+
+  function loadRun(r: RunEntry) {
+    mode = r.mode;
+    if (r.mode === "pine") return void (inputs = paramsInputs(script, r.params));
+    const x = paramsRules(r.params);
+    filters = filters.map((f) => ({ ...f, on: false }));
+    (entry = x.entry), (exit = x.exit), (entryStop = x.entry_stop ?? ""), (side = x.side ?? "long"), (shortEntry = x.short_entry ?? ""), (shortExit = x.short_exit ?? "");
+    (stop = x.stop_pct), (target = x.target_pct), (capital = x.capital ?? capital), (sizing = x.sizing ?? sizing), (costs = x.costs ?? costs);
   }
 
   let painting = $state(false);
@@ -668,6 +689,8 @@ if ta.crossunder(fast, slow)
       <WalkForward {candles} run={runner} {when} sweep={{ params: chosen.map((id) => params.find((p) => p.id === id)!), points: plan.points, total: plan.total }} />
     </section>
   {/if}
+
+  <RunTable scriptHash={hashSource(script)} onload={loadRun} />
 
   {#if loadBars}
     <section aria-label="Multi-symbol backtest">
