@@ -1028,16 +1028,12 @@
       }
       // Price tag on the axis.
       const label = g.label(c.c);
-      ctx.fillStyle = v("--text");
-      ctx.fillRect(width - PAD.r + 2, y - 9, PAD.r - 4, 18);
-      ctx.fillStyle = v("--bg");
+      hoverBox(ctx, v, width - PAD.r + 2, y - 9, PAD.r - 4, 18);
       ctx.textAlign = "left";
       ctx.textBaseline = "middle";
       ctx.fillText(label, width - PAD.r + 8, y);
       if (panes.left !== "off") {
-        ctx.fillStyle = v("--text");
-        ctx.fillRect(2, y - 9, PAD.l - 4, 18);
-        ctx.fillStyle = v("--bg");
+        hoverBox(ctx, v, 2, y - 9, PAD.l - 4, 18);
         ctx.textAlign = "right";
         ctx.fillText(leftLabel(c.c, g), PAD.l - 6, y);
       }
@@ -1054,9 +1050,7 @@
       const label = fullTime(axisTimes[hover], displayOffset(axisTimes[hover], zone, clock, chart.interval), chart.interval);
       const w = ctx.measureText(label).width + 10;
       const left = Math.max(PAD.l, Math.min(width - PAD.r - w, x - w / 2));
-      ctx.fillStyle = v("--text");
-      ctx.fillRect(left, bottom + 2, w, PAD.b - 4);
-      ctx.fillStyle = v("--bg");
+      hoverBox(ctx, v, left, bottom + 2, w, PAD.b - 4);
       ctx.textAlign = "center";
       ctx.textBaseline = "middle";
       ctx.fillText(label, left + w / 2, bottom + PAD.b / 2);
@@ -1109,6 +1103,17 @@
       ctx.stroke();
     }
     ctx.setLineDash([]);
+  }
+
+  function hoverBox(ctx: CanvasRenderingContext2D, v: (name: string) => string, x: number, y: number, w: number, h: number) {
+    ctx.fillStyle = v("--tooltip-bg");
+    ctx.strokeStyle = v("--faint");
+    ctx.lineWidth = 1;
+    ctx.beginPath();
+    ctx.roundRect(x + 0.5, y + 0.5, w - 1, h - 1, 3);
+    ctx.fill();
+    ctx.stroke();
+    ctx.fillStyle = v("--text");
   }
 
   /** Tag on the price axis, like the crosshair's. */
@@ -3887,8 +3892,9 @@
   }
   .price-menu button { height: 24px; padding: 0 8px; border: 0; border-radius: 4px; background: none; color: var(--text); font-size: 12px; text-align: left; cursor: pointer; }
   .price-menu button:hover:not(:disabled), .price-menu button:focus-visible { background: var(--surface); }
-  .axis-price { position: absolute; z-index: 2; box-sizing: border-box; height: 18px; padding-left: 20px; border-radius: 3px; background: var(--text); color: var(--bg); font-size: 11px; line-height: 18px; white-space: nowrap; overflow: hidden; pointer-events: none; }
-  .axis-plus { position: absolute; z-index: 2; width: 18px; height: 18px; padding: 0; border: 0; border-radius: 3px; background: var(--accent); color: #fff; font-size: 13px; line-height: 18px; cursor: pointer; }
+  .axis-price { position: absolute; z-index: 2; box-sizing: border-box; height: 18px; padding-left: 20px; border: 1px solid var(--faint); border-radius: 3px; background: var(--tooltip-bg); color: var(--text); font-size: 11px; line-height: 16px; white-space: nowrap; overflow: hidden; pointer-events: none; }
+  .axis-plus { position: absolute; z-index: 2; box-sizing: border-box; width: 18px; height: 18px; padding: 0; border: 1px solid var(--faint); border-radius: 3px; background: var(--surface); color: var(--text); font-size: 13px; line-height: 16px; cursor: pointer; }
+  .axis-plus:hover, .axis-plus:focus-visible { border-color: var(--accent); color: var(--accent); outline: none; }
   .countdown {
     position: absolute;
     right: 4px;
