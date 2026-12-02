@@ -27,6 +27,7 @@ pub mod hotkey;
 pub mod ivrank;
 pub mod logo;
 pub mod market;
+pub mod marketcal;
 pub mod options;
 pub mod ownership;
 pub mod sec;
@@ -176,6 +177,7 @@ pub fn run() {
             commands::get_financials,
             commands::get_market,
             commands::get_heatmap,
+            commands::get_peers,
             commands::get_options,
             commands::get_ownership,
             commands::get_filings,
@@ -199,6 +201,8 @@ pub fn run() {
             commands::open_news,
             commands::get_events,
             commands::get_watch_calendar,
+            commands::get_market_calendar,
+            commands::get_ipo_calendar,
             commands::set_event_filter,
             commands::analyze_event,
             commands::get_paper,
