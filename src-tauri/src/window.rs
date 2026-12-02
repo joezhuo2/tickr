@@ -257,6 +257,10 @@ pub fn on_event(win: &Window, ev: &WindowEvent) {
         crate::ticker::on_event(win, ev);
         return;
     }
+    if win.label() == crate::quickquote::LABEL {
+        crate::quickquote::on_event(win, ev);
+        return;
+    }
     if win.label() != LABEL {
         if matches!(ev, WindowEvent::Destroyed) {
             crate::stream::unwatch_chart(&win.state::<Arc<Shared>>(), win.label());

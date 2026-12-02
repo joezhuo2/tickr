@@ -35,6 +35,7 @@ pub mod paper;
 pub mod poller;
 pub mod practice;
 pub mod quote;
+pub mod quickquote;
 pub mod screener;
 pub mod sentiment;
 pub mod settings;
@@ -210,6 +211,10 @@ pub fn run() {
             tray::get_tray_options,
             tray::set_tray_mode,
             ticker::set_mini_ticker,
+            quickquote::get_quote_hotkey,
+            quickquote::set_quote_hotkey,
+            quickquote::close_quick_quote,
+            quickquote::quick_quote_open,
             backup::get_backup_schedule,
             backup::set_backup_schedule,
             backup::run_backup_now,
@@ -231,6 +236,7 @@ pub fn run() {
                 log::warn!("hotkey: {e}");
                 *lock(&shared.hotkey_error) = Some(e);
             }
+            quickquote::register_saved(&handle, &shared);
             autostart::sync(&handle, &shared);
             tray::build(&handle)?;
             poller::spawn(handle.clone(), shared.clone());

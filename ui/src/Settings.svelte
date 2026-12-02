@@ -14,6 +14,7 @@
   import { CHART_GROUPS, matchSettings, type ChartGroup, type SettingEntry } from "./lib/settingsSearch";
   import { PREF_OPTIONS, STREAM_MS_OPTIONS } from "./lib/prefs";
   import { prefs, setPref, stream } from "./lib/prefsStore.svelte";
+  import { loadQuoteHotkey, quoteKey, recordQuoteKey, saveQuoteHotkey } from "./lib/quoteHotkey.svelte";
   import { isZone } from "./lib/session";
   import { chartAlerts } from "./lib/chartAlertStore.svelte";
   import { toHhmm, toMinutes } from "./lib/quiet";
@@ -436,6 +437,7 @@
   }
 
   let recording = $state<"hotkey" | Action | null>(null);
+  loadQuoteHotkey();
 
   function saveKeybinds(next: Keybinds) {
     recording = null;
@@ -459,6 +461,7 @@
   }
 
   function onKey(e: KeyboardEvent) {
+    if (recordQuoteKey(e)) return;
     if (!recording) {
       if (e.defaultPrevented || e.repeat) return;
       if (e.key === "Escape") {
@@ -752,6 +755,11 @@
       </select>
     </div>
     <p class="hint">Low-power slows updates while the window is hidden, and alerts keep their usual cadence.</p>
+    <label class="row">
+      <span>Hover peek</span>
+      <input type="checkbox" checked={prefs.hover_peek} onchange={(e) => setPref("hover_peek", e.currentTarget.checked)} />
+    </label>
+    <p class="hint">Hovering or focusing a ticker in News, the screener or the watchlist shows its price and a one-month sparkline.</p>
     {#if trayOptions}
       {@const t = trayOptions}
       <h3>Tray</h3>
@@ -799,6 +807,15 @@
       </span>
     </div>
     {#if error}<p class="error">{error}</p>{/if}
+    <div class="row">
+      <span>Quick quote popup</span>
+      <span class="keys">
+        {#if quoteKey.hotkey}<button class="link" onclick={() => saveQuoteHotkey("")}>Clear</button>{/if}
+        <button class="key" class:recording={quoteKey.recording} title="Backspace to clear" onclick={() => (quoteKey.recording = !quoteKey.recording)} onblur={() => (quoteKey.recording = false)}>{quoteKey.recording ? "Press keys…" : quoteKey.hotkey ? display(quoteKey.hotkey) : "Not set"}</button>
+      </span>
+    </div>
+    {#if quoteKey.error}<p class="error">{quoteKey.error}</p>{/if}
+    <p class="hint">Shows a small quote box from anywhere, even with the window closed. Type a ticker and press Enter; Enter again opens its chart.</p>
     <div class="row">
       <span>Reset all keybinds</span>
       <button class="link" disabled={hotkey === defaultHotkey && !keybindsCustomized(keybinds)} onclick={resetKeybinds}>Reset to defaults</button>
