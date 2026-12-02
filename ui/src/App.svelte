@@ -31,7 +31,7 @@
   import { addedAlert } from "./lib/alerts";
   import { studies, toggleStudy } from "./lib/studyStore.svelte";
   import { addCompare, compare, removeCompare } from "./lib/compareStore.svelte";
-  import SecondChart from "./SecondChart.svelte";
+  import ExtraChart from "./ExtraChart.svelte";
   import IntervalPicker from "./IntervalPicker.svelte";
   import { aggregateChart, withTick } from "./lib/aggregate";
   import { prefs, stream } from "./lib/prefsStore.svelte";
@@ -116,6 +116,7 @@
   import { DEFAULT_EVENT_FILTER, localDay, weekRange, type EventsTab } from "./lib/calendar";
   import { DEFAULT_WATCHLIST_COLUMNS, DEFAULT_WATCHLIST_SORT } from "./lib/watchlistSort";
   import type { TimeWindow } from "./lib/chartsync";
+  import { GRIDS, chartCount, extraPanes, fromLayout, gridOf, loadGrid, orientationOf, storeGrid, withPane, type ExtraPane, type GridState } from "./lib/chartgrid";
 
   // Injected before load, so the first frame already has real content.
   const reloaded = sessionStorage.getItem("tickr-reload-state") !== null;
@@ -173,8 +174,9 @@
   let chartTimeZone = $state<ChartTimeZone>("exchange");
   let layout = $state<ChartLayout>({ split: false, orientation: "side", sync_range: false, symbol: "", range: "", interval: "auto" });
   let layoutWrite = Promise.resolve();
-  let secondView: SecondChart | undefined = $state();
-  type Pane = "main" | "second";
+  let grid = $state<GridState>({ grid: "side", panes: [] });
+  let extraViews = $state<(ExtraChart | undefined)[]>([]);
+  type Pane = "main" | number;
   let syncHover = $state.raw<{ source: Pane; t: number } | null>(null);
   let syncWindow = $state.raw<{ source: Pane; w: TimeWindow } | null>(null);
   let hotkey = $state("");
@@ -379,6 +381,7 @@
     shadeSessions = init.chart_shade_sessions ?? true;
     chartTimeZone = init.chart_time_zone ?? "exchange";
     if (init.chart_layout) layout = persist ? init.chart_layout : { ...init.chart_layout, split: false };
+    grid = persist ? loadGrid(localStorage, layout) : fromLayout(layout);
     hotkey = init.hotkey;
     defaultHotkey = init.default_hotkey;
     hotkeyError = init.hotkey_error;
@@ -1791,7 +1794,7 @@
     if (persist) invoke("refresh_quote").catch((e) => finishQuote?.(String(e)));
     else void pollOwn();
     const chartDone = loadChart(true, true);
-    void secondView?.load(true);
+    for (const v of extraViews) void v?.load(true);
     let panelDone: Promise<string | void>;
     switch (activeView) {
       case "news": panelDone = newsScope === "symbol" ? loadNews(true) : loadFeed(newsScope, [...feedSymbols], true); break;
@@ -1845,6 +1848,21 @@
     if (persist) layoutWrite = layoutWrite.then(() => invoke<ChartLayout>("set_chart_layout", { layout: next })).then(() => undefined, console.warn);
   }
 
+  function saveGrid(next: GridState) {
+    grid = next;
+    if (persist) storeGrid(localStorage, next);
+  }
+
+  function chooseGrid(id: string) {
+    saveGrid({ ...grid, grid: id });
+    saveLayout({ split: true, orientation: orientationOf(id) });
+  }
+
+  function savePane(i: number, patch: Partial<ExtraPane>) {
+    if (patch.interval && isCustom(patch.interval)) recentIntervals = pushRecent(recentIntervals, patch.interval);
+    saveGrid(withPane(grid, i, patch));
+  }
+
   function hoverFrom(source: Pane, t: number | null) {
     if (t != null) syncHover = { source, t };
     else if (syncHover?.source === source) syncHover = null;
@@ -1866,6 +1884,10 @@
   let dockDrag: { x: number; w: number } | null = null;
   const docked = $derived(dockOn && DOCKABLE.has(view));
   const showSecond = $derived(split && view === "chart");
+  const gridDef = $derived(gridOf(grid.grid));
+  const manyCharts = $derived(view === "chart" && layout.split && chartCount(gridDef) > 2);
+  const shownPanes = $derived(showSecond ? extraPanes(grid, chartCount(gridDef)) : []);
+  const gridStyle = $derived(shownPanes.length > 1 ? `grid-template-columns: repeat(${gridDef.cols}, minmax(0, 1fr)); grid-template-rows: repeat(${gridDef.rows}, minmax(0, 1fr)); --main-rows: ${gridDef.mainRows}` : undefined);
 
   function toggleDock() {
     dockOn = !dockOn;
@@ -2378,8 +2400,10 @@
       olderDone.clear();
       clearAnalysis();
       void loadChart(true);
-      secondView?.clearCache();
-      void secondView?.load(true);
+      for (const v of extraViews) {
+        v?.clearCache();
+        void v?.load(true);
+      }
     });
     const unStream = listen<StreamStatus>("stream-status", (e) => (dataProvider.stream = e.payload));
     invoke<DataProvider>("get_data_provider").then((c) => (dataProvider = c)).catch(console.warn);
@@ -2603,16 +2627,22 @@
             ></span>{/if}
           <div class="seg" role="group" aria-label="Chart layout">
             {#each [{ id: "single", label: "1", title: "One chart" }, { id: "side", label: "Side", title: "Two charts side by side" }, { id: "stacked", label: "Stack", title: "Two charts stacked" }] as l (l.id)}
-              {@const on = view === "chart" && (l.id === "single" ? !layout.split : layout.split && layout.orientation === l.id)}
-              <button class:on aria-pressed={on} title={l.title} aria-label={l.title} disabled={!!practice} onclick={() => saveLayout(l.id === "single" ? { split: false } : { split: true, orientation: l.id as ChartLayout["orientation"] })}>{l.label}</button>
+              {@const on = view === "chart" && (l.id === "single" ? !layout.split : layout.split && grid.grid === l.id)}
+              <button class:on aria-pressed={on} title={l.title} aria-label={l.title} disabled={!!practice} onclick={() => (l.id === "single" ? saveLayout({ split: false }) : chooseGrid(l.id))}>{l.label}</button>
             {/each}
+            <select class="grid-pick" class:on={manyCharts} aria-label="Chart grid" title="Show three to eight charts" disabled={!!practice} value={manyCharts ? grid.grid : ""} onchange={(e) => { if (e.currentTarget.value) chooseGrid(e.currentTarget.value); }}>
+              <option value="" disabled>Grid</option>
+              {#each GRIDS.filter((g) => chartCount(g) > 2) as g (g.id)}
+                <option value={g.id} title={g.title}>{g.label}</option>
+              {/each}
+            </select>
             <button class="icon" title="Open {symbol} in a new window ({keyLabel(keybinds.new_window)})" aria-label="Open in new window" disabled={!!replay} onclick={openWindow}>
               <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M14 4h6v6M20 4l-8 8M18 14v4a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h4" /></svg>
             </button>
           </div>
           {#if layout.split}
             <div class="seg" role="group" aria-label="Chart sync">
-              <button class:on={layout.sync_range} aria-pressed={layout.sync_range} title="Pan and zoom both charts together" disabled={!!practice} onclick={() => saveLayout({ sync_range: !layout.sync_range })}>Sync</button>
+              <button class:on={layout.sync_range} aria-pressed={layout.sync_range} title="Pan and zoom the charts together" disabled={!!practice} onclick={() => saveLayout({ sync_range: !layout.sync_range })}>Sync</button>
             </div>
           {/if}
         </div>
@@ -2739,7 +2769,7 @@
         {:else}
           <div class="pane">
             <div class="dock">
-              <div class="charts" class:docked class:stacked={showSecond && layout.orientation === "stacked"}>
+              <div class="charts" class:docked class:stacked={showSecond && grid.grid === "stacked"} class:grid={!!gridStyle} style={gridStyle}>
                 {#if mainChart}
                   <ChartView
                     bind:this={chartView}
@@ -2758,9 +2788,9 @@
                     earnings={chartEarnings}
                     ratings={chartRatings}
                     news={chartNews}
-                    linkedTime={showSecond && syncHover?.source === "second" ? syncHover.t : null}
+                    linkedTime={showSecond && syncHover && syncHover.source !== "main" ? syncHover.t : null}
                     onhovertime={showSecond ? (t) => hoverFrom("main", t) : undefined}
-                    linkedWindow={showSecond && layout.sync_range && syncWindow?.source === "second" ? syncWindow.w : null}
+                    linkedWindow={showSecond && layout.sync_range && syncWindow && syncWindow.source !== "main" ? syncWindow.w : null}
                     onwindow={showSecond && layout.sync_range ? (w) => (syncWindow = { source: "main", w }) : undefined}
                     replay={!!replay}
                     fills={chartFills}
@@ -2782,10 +2812,11 @@
                 {:else}
                   <ChartSkeleton />
                 {/if}
-                {#if showSecond}
-                  <SecondChart
-                    bind:this={secondView}
-                    {layout}
+                {#each shownPanes as pane, i (i)}
+                  <ExtraChart
+                    bind:this={extraViews[i]}
+                    layout={pane}
+                    index={i}
                     mainSymbol={symbol}
                     mainRange={range}
                     mainInterval={interval}
@@ -2803,13 +2834,13 @@
                     saveDrawings={replay ? saveTempDrawings : saveDrawings}
                     replayAt={replay ? replayCutoff : null}
                     finer={replayChart?.candles ?? []}
-                    linkedTime={syncHover?.source === "main" ? syncHover.t : null}
-                    onhovertime={(t) => hoverFrom("second", t)}
-                    linkedWindow={layout.sync_range && syncWindow?.source === "main" ? syncWindow.w : null}
-                    onwindow={layout.sync_range ? (w) => (syncWindow = { source: "second", w }) : undefined}
-                    onlayout={saveLayout}
+                    linkedTime={syncHover && syncHover.source !== i ? syncHover.t : null}
+                    onhovertime={(t) => hoverFrom(i, t)}
+                    linkedWindow={layout.sync_range && syncWindow && syncWindow.source !== i ? syncWindow.w : null}
+                    onwindow={layout.sync_range ? (w) => (syncWindow = { source: i, w }) : undefined}
+                    onlayout={(patch) => savePane(i, patch)}
                   />
-                {/if}
+                {/each}
               </div>
               {#if docked}
                 <!-- svelte-ignore a11y_no_noninteractive_tabindex, a11y_no_noninteractive_element_interactions -->
@@ -2978,6 +3009,12 @@
   }
   .charts.stacked {
     flex-direction: column;
+  }
+  .charts.grid {
+    display: grid;
+  }
+  .charts.grid > :global(:first-child) {
+    grid-row: span var(--main-rows);
   }
   .dock {
     flex: 1;
@@ -3216,6 +3253,17 @@
   .seg button:disabled {
     opacity: 0.4;
     cursor: default;
+  }
+  .grid-pick {
+    border: 0;
+    background: none;
+    color: var(--muted);
+    border-radius: 5px;
+    font-size: 12px;
+  }
+  .grid-pick.on {
+    background: var(--bg);
+    color: var(--text);
   }
   .range-controls {
     display: flex;
