@@ -7,6 +7,20 @@ All notable changes to tickr are listed here. The format follows
 ## [Unreleased]
 
 ### Added
+- **Indicators overlay:** search every study, Analyze layer and Pine script
+  by name or category (Trend, Momentum, Volume, Volatility, Levels,
+  Patterns, Fundamentals, Scripts), switch them on, star favorites and edit
+  settings, copies and timeframe in one place. Open it from the toolbar,
+  Technicals, command search (`indicators`) or a hotkey you assign.
+- **Legend controls:** hover an indicator's name on the chart to hide it
+  without removing it, open its settings, or remove it. Works for studies
+  and Pine scripts.
+- **Indicator templates:** templates now save your studies, their settings
+  and which Pine scripts are on, as well as the Analyze layers. Rename them
+  from the Indicators overlay.
+- **Rating by timeframe:** Technicals shows the Analyze rating for 5m, 1h,
+  1D and 1W side by side, loaded only while the panel is open and cached per
+  symbol.
 - **Right-click price menu:** right-click the chart or price axis, or click
   the **+** that appears when you hover the price axis, to add a price alert,
   add a level, start a simulated paper buy or sell limit or stop order at
@@ -126,10 +140,17 @@ All notable changes to tickr are listed here. The format follows
   clipboard.
 
 ### Changed
+- **Technicals panel:** Analyze results now open in the right dock, like
+  Analysts, so the chart keeps its full height. Indicator settings moved to
+  the Indicators overlay.
+- **One RSI, MACD and moving average list:** Analyze no longer draws its own
+  RSI, MACD and moving averages. Any you had on become RSI, MACD, SMA or EMA
+  studies with the same lengths; their custom colors are not kept. The
+  Analyze score is unchanged.
 - **Toolbar:** Options, Ownership, Market, Events and News are icon buttons
   in the same group as Technicals, Analysts and the other panels, and
-  extended hours, Replay and Practice sit in that group too. Each has a
-  themed tooltip with its hotkey.
+  extended hours, Replay, Practice and the new Indicators button sit in that
+  group too. Each has a themed tooltip with its hotkey.
 
 ### Fixed
 - The chart's future time axis skips US market holidays and ends half-days
