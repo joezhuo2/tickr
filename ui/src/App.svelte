@@ -6,7 +6,7 @@
   import { CHART_MODES, nextMode } from "./lib/charttypes";
   import { changeTypeSettings, typeSettings } from "./lib/typeStore.svelte";
   import { invoke } from "@tauri-apps/api/core";
-  import { listen } from "@tauri-apps/api/event";
+  import { emit, listen } from "@tauri-apps/api/event";
   import { getCurrentWindow } from "@tauri-apps/api/window";
   import { onMount, tick, untrack } from "svelte";
   import Analysts from "./Analysts.svelte";
@@ -48,6 +48,7 @@
   import NotAvailable from "./NotAvailable.svelte";
   import { isDerivativeMarket } from "./lib/instrument";
   import { isCsvSymbol, needsLive } from "./lib/csvSymbol";
+  import { LINK_EVENT, frameThrottle, readLink } from "./lib/windowLink";
   import Technicals from "./Technicals.svelte";
   import Watchlist from "./Watchlist.svelte";
   import {
@@ -138,6 +139,15 @@
   const chartSymbol = window.__TICKR_CHART__ ?? null;
   const persist = !chartSymbol;
   const chartStart = window.__TICKR_CHART_VIEW__ ?? null;
+  const windowId = getCurrentWindow().label;
+  let windowHover = $state<number | null>(null);
+  let linkSymbol = $state(stored("tickr.linkSymbol") === "1");
+  let sentHover: number | null | undefined;
+  const sendHover = frameThrottle<number | null>((t) => {
+    if (t === sentHover) return;
+    sentHover = t;
+    emit(LINK_EVENT, { from: windowId, kind: "hover", t }).catch(console.warn);
+  });
 
   let dataProvider = $state<DataProvider>({ provider: "yahoo", feed: "iex", has_keys: false, stream: { kind: "off" } });
   let ready = $state(false);
@@ -1560,6 +1570,7 @@
     try {
       const error = await switchSymbol(next);
       if (!error) history = visit(history, from, symbol);
+      if (!error && linkSymbol) emit(LINK_EVENT, { from: windowId, kind: "symbol", symbol }).catch(console.warn);
       return error;
     } finally {
       picking--;
@@ -2557,6 +2568,12 @@
       tickChart();
       refreshChart();
     });
+    const unLink = listen(LINK_EVENT, (e) => {
+      const m = readLink(e.payload, windowId);
+      if (!m) return;
+      if (m.kind === "hover") windowHover = m.t;
+      else if (linkSymbol && m.symbol !== symbol && !replay && !practice) void switchSymbol(m.symbol);
+    });
     const unTraySymbol = persist ? listen<string>("tray-symbol", (e) => { if (e.payload !== symbol) void pickSymbol(e.payload); }) : undefined;
     const saveLocal = () => { if (persist) invoke("set_backup_local", { local: collectLocal(localStorage) }).catch(console.warn); };
     const onHidden = () => { if (document.hidden) saveLocal(); };
@@ -2565,6 +2582,7 @@
     window.addEventListener("blur", saveLocal);
     return () => {
       unChartQuote?.then((f) => f());
+      unLink.then((f) => f());
       unTraySymbol?.then((f) => f());
       document.removeEventListener("visibilitychange", onHidden);
       window.removeEventListener("blur", saveLocal);
@@ -2776,6 +2794,9 @@
             <button class="icon" title="Open {symbol} in a new window ({keyLabel(keybinds.new_window)})" aria-label="Open in new window" disabled={!!replay || (pair && !csv)} onclick={openWindow}>
               <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M14 4h6v6M20 4l-8 8M18 14v4a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h4" /></svg>
             </button>
+            <button class="icon" class:on={linkSymbol} aria-pressed={linkSymbol} title="Link the symbol across chart windows" aria-label="Link the symbol across chart windows" onclick={() => { linkSymbol = !linkSymbol; store("tickr.linkSymbol", linkSymbol ? "1" : "0"); }}>
+              <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M10 14a4 4 0 0 0 5.7 0l3-3a4 4 0 0 0-5.7-5.7l-1 1" /><path d="M14 10a4 4 0 0 0-5.7 0l-3 3a4 4 0 0 0 5.7 5.7l1-1" /></svg>
+            </button>
           </div>
           {#if layout.split}
             <div class="seg" role="group" aria-label="Chart sync">
@@ -2944,8 +2965,8 @@
                     earnings={chartEarnings}
                     ratings={chartRatings}
                     news={chartNews}
-                    linkedTime={showSecond && syncHover && syncHover.source !== "main" ? syncHover.t : null}
-                    onhovertime={showSecond ? (t) => hoverFrom("main", t) : undefined}
+                    linkedTime={(showSecond && syncHover && syncHover.source !== "main" ? syncHover.t : null) ?? windowHover}
+                    onhovertime={(t) => { if (showSecond) hoverFrom("main", t); sendHover(t); }}
                     linkedWindow={showSecond && layout.sync_range && syncWindow && syncWindow.source !== "main" ? syncWindow.w : null}
                     onwindow={showSecond && layout.sync_range ? (w) => (syncWindow = { source: "main", w }) : undefined}
                     replay={!!replay}
