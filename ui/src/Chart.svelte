@@ -43,6 +43,7 @@
   import { NOTE_MAX, noteBar, noteTitle, snapNoteTime } from "./lib/notes";
   import { center, firstAtOrAfter, follow, full, isFull, MAX_FUTURE, pan, reveal, visible, zoom, type View } from "./lib/viewport";
   import { barAt, viewWindow, windowView, type TimeWindow } from "./lib/chartsync";
+  import { saveBlob } from "./lib/download";
 
   let {
     chart,
@@ -115,7 +116,7 @@
   let width = $state(0);
   let height = $state(0);
   let hover = $state<number | null>(null);
-  let copied = $state<"image" | "csv" | null>(null);
+  let copied = $state<"image" | "csv" | "file" | null>(null);
   let view = $state<View>(full(0));
   let dragX = $state<number | null>(null);
   let dragY = 0;
@@ -2767,7 +2768,7 @@
   }
 
   let flashTimer: ReturnType<typeof setTimeout> | undefined;
-  function flash(kind: "image" | "csv") {
+  function flash(kind: "image" | "csv" | "file") {
     copied = kind;
     clearTimeout(flashTimer);
     flashTimer = setTimeout(() => (copied = null), 1200);
@@ -2777,8 +2778,8 @@
     navigator.clipboard.writeText(candlesCsv(chart?.candles ?? [])).then(() => flash("csv"), console.warn);
   }
 
-  function copyImage() {
-    if (!canvas) return;
+  function chartPng(): Promise<Blob> | null {
+    if (!canvas) return null;
     hover = null;
     draw();
     const out = document.createElement("canvas");
@@ -2788,8 +2789,23 @@
     ctx.fillStyle = getComputedStyle(canvas).getPropertyValue("--bg").trim();
     ctx.fillRect(0, 0, out.width, out.height);
     ctx.drawImage(canvas, 0, 0);
-    const png = new Promise<Blob>((ok, fail) => out.toBlob((b) => (b ? ok(b) : fail(new Error("toBlob failed")))));
-    navigator.clipboard.write([new ClipboardItem({ "image/png": png })]).then(() => flash("image"), console.warn);
+    return new Promise<Blob>((ok, fail) => out.toBlob((b) => (b ? ok(b) : fail(new Error("toBlob failed")))));
+  }
+
+  function copyImage() {
+    const png = chartPng();
+    if (png) navigator.clipboard.write([new ClipboardItem({ "image/png": png })]).then(() => flash("image"), console.warn);
+  }
+
+  export function saveImage(): boolean {
+    const png = chartPng();
+    if (!png || !candles.length) return false;
+    const name = `${(chart?.meta.symbol ?? "chart").replace(/[^\w.^=-]/g, "_")}-${new Date().toISOString().slice(0, 10)}.png`;
+    png.then((b) => {
+      saveBlob(b, name);
+      flash("file");
+    }, console.warn);
+    return true;
   }
 
   const tip = $derived.by(() => {
@@ -2982,6 +2998,9 @@
     >
       <button class:done={copied === "image"} title="Copy chart image" aria-label="Copy chart image" onclick={copyImage}>
         <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="5" width="18" height="14" rx="2" /><circle cx="9" cy="10" r="1.5" /><path d="M21 16l-5-5-8 8" /></svg>
+      </button>
+      <button class:done={copied === "file"} title="Save chart image…" aria-label="Save chart image" onclick={saveImage}>
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 4v11M7 10l5 5 5-5M5 20h14" /></svg>
       </button>
       <button class:done={copied === "csv"} title="Copy candles as CSV" aria-label="Copy candles as CSV" onclick={copyCsv}>
         <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M14 3H6a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V9z" /><path d="M14 3v6h6M8 13h8M8 17h8" /></svg>

@@ -4,6 +4,7 @@
   import { cssToHex } from "./lib/color";
   import { applyLocal, parseLocal, withLocal } from "./lib/backupLocal";
   import { invoke } from "@tauri-apps/api/core";
+  import { saveBlob } from "./lib/download";
   import { ago } from "./lib/format";
   import { accelerator, display } from "./lib/hotkey";
   import { DEFAULT_KEYBINDS, actionFor, bindKey, groupActions, keybindsCustomized, keyLabel, rebind, type Action, type Category } from "./lib/keybinds";
@@ -292,11 +293,7 @@
     backupError = false;
     try {
       const text = withLocal(await invoke<string>("export_settings"), localStorage);
-      const link = document.createElement("a");
-      link.href = URL.createObjectURL(new Blob([text], { type: "application/json" }));
-      link.download = `tickr-backup-${new Date().toISOString().slice(0, 10)}.json`;
-      link.click();
-      URL.revokeObjectURL(link.href);
+      saveBlob(new Blob([text], { type: "application/json" }), `tickr-backup-${new Date().toISOString().slice(0, 10)}.json`);
       backupStatus = "Exported";
     } catch (e) {
       backupStatus = String(e);

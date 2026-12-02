@@ -1971,6 +1971,10 @@
           await showChart();
           if (!analyzing) void runAnalysis();
         } else if (c.action === "zen") setZen(!zen);
+        else if (c.action === "save_image") {
+          const shown = await showChart();
+          if (!shown?.saveImage()) return "Load a chart first";
+        }
         return null;
       case "replay":
         if (practice) return "Exit practice first";
