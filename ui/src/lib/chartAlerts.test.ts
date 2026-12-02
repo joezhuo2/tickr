@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { MAX_CHART_ALERTS, PRESETS, addError, claim, combine, due, holds, lineBroken, lineValue, live, type ChartAlert } from "./chartAlerts";
+import { ALERT_CALLS, MAX_CHART_ALERTS, PRESETS, addError, claim, combine, due, holds, lineBroken, lineValue, live, pineFires, setPineSource, type ChartAlert } from "./chartAlerts";
 import type { Candle } from "./types";
 
 const closes = (...values: number[]): Candle[] => values.map((c, i) => ({ t: i * 60, o: c, h: c, l: c, c, v: 1 }));
@@ -104,5 +104,19 @@ describe("snooze and expiry", () => {
     expect(due([alert({ ...base, snooze_until: past })], "AAPL", "5m", bars)).toHaveLength(1);
     expect(due([alert({ ...base, expires_at: past })], "AAPL", "5m", bars)).toHaveLength(0);
     expect(due([alert({ ...base, expires_at: future })], "AAPL", "5m", bars)).toHaveLength(1);
+  });
+
+  it("fires a Pine alertcondition only when it turns true on the last bar", () => {
+    const source = '//@version=6\nindicator("p")\nalertcondition(close > 10, "Up")\nif close > 20\n    alert("big")\n';
+    setPineSource((id) => (id === 7 ? { source, inputs: {} } : null));
+    const up = alert({ pine: { script: 7, cond: "Up" } });
+    expect(due([up], "AAPL", "5m", closes(9, 9, 11))).toHaveLength(1);
+    expect(due([up], "AAPL", "5m", closes(9, 11, 12))).toHaveLength(0);
+    expect(due([up], "AAPL", "5m", closes(11))).toHaveLength(0);
+    expect(due([alert({ pine: { script: 7, cond: "Down" } })], "AAPL", "5m", closes(9, 11))).toHaveLength(0);
+    expect(due([alert({ pine: { script: 7, cond: ALERT_CALLS } })], "AAPL", "5m", closes(9, 21))).toHaveLength(1);
+    expect(due([alert({ pine: { script: 8, cond: "Up" } })], "AAPL", "5m", closes(9, 11))).toHaveLength(0);
+    expect(pineFires({ alerts: [{ title: "Up", message: "", prev: true, last: true }], calls: [] }, "Up")).toBe(false);
+    setPineSource(() => null);
   });
 });
