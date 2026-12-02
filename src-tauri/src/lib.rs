@@ -52,6 +52,7 @@ pub mod state;
 pub mod ticker;
 pub mod tray;
 pub mod trayicon;
+pub mod universe;
 pub mod updater;
 pub mod window;
 
@@ -199,6 +200,7 @@ pub fn run() {
             commands::get_watch_quotes,
             commands::get_screener_data,
             commands::get_sp500_symbols,
+            universe::get_universe_symbols,
             commands::get_screener_fundamentals,
             commands::set_screen_columns,
             commands::get_iv_ranks,

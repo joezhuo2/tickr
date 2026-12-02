@@ -877,8 +877,8 @@ pub async fn get_market(shared: State<'_, Arc<Shared>>) -> Result<Market, String
 }
 
 #[tauri::command]
-pub async fn get_heatmap(shared: State<'_, Arc<Shared>>) -> Result<Vec<HeatQuote>, String> {
-    crate::sp500::fetch(&shared.analysts).await.inspect_err(|e| log::warn!("heatmap: {e}"))
+pub async fn get_heatmap(shared: State<'_, Arc<Shared>>, index: Option<String>, perf: Option<bool>) -> Result<Vec<HeatQuote>, String> {
+    crate::universe::heatmap(&shared.analysts, index.as_deref().unwrap_or("sp500"), perf.unwrap_or(false)).await.inspect_err(|e| log::warn!("heatmap: {e}"))
 }
 
 #[tauri::command]
@@ -1116,23 +1116,25 @@ pub async fn watch_quotes(shared: &Shared, symbols: Vec<String>) -> Result<Vec<W
     Ok(out)
 }
 
-async fn screen_symbol(shared: &Shared, provider: &crate::provider::Provider, symbol: String, revision: u64) -> ScreenRow {
-    if let Some(row) = shared.screener.cached(&symbol, now_secs(), revision) {
+async fn screen_symbol(shared: &Shared, provider: &crate::provider::Provider, symbol: String, revision: u64, (interval, range): (&str, &str), fresh: bool) -> ScreenRow {
+    let daily = interval == screener::INTERVAL;
+    if let Some(row) = shared.screener.cached(&symbol, now_secs(), revision).filter(|_| daily && !fresh) {
         return row;
     }
     let Ok(_permit) = shared.screener.limit().acquire_owned().await else {
         return ScreenRow::failed(symbol, "Screener unavailable".into());
     };
-    if let Some(row) = shared.screener.cached(&symbol, now_secs(), revision) {
+    if let Some(row) = shared.screener.cached(&symbol, now_secs(), revision).filter(|_| daily && !fresh) {
         return row;
     }
-    match provider.fetch_chart(&shared.http, &symbol, screener::RANGE, screener::INTERVAL, false).await {
+    match provider.fetch_chart(&shared.http, &symbol, range, interval, false).await {
         Ok(chart) => {
             let mut row = ScreenRow::from_candles(symbol, &chart.candles);
             if let Ok(a) = crate::analysis::analyze_with_config(&chart, &Default::default()) {
                 (row.score, row.bias) = (Some(a.score), Some(a.bias));
+                row.patterns = screener::recent_patterns(&a.patterns, chart.candles.len());
             }
-            if row.error.is_none() && shared.revision() == revision {
+            if daily && row.error.is_none() && shared.revision() == revision {
                 shared.screener.store(&row, now_secs(), revision);
             }
             row
@@ -1142,8 +1144,8 @@ async fn screen_symbol(shared: &Shared, provider: &crate::provider::Provider, sy
 }
 
 fn screen_universe(shared: &Shared, symbols: Vec<String>, universe: Option<&str>) -> Vec<String> {
-    let allowed: Vec<String> = if universe == Some("sp500") {
-        crate::sp500::symbols().into_iter().map(String::from).collect()
+    let allowed: Vec<String> = if let Some(id) = universe.filter(|id| crate::universe::list(id).is_some()) {
+        crate::universe::symbols(id)
     } else {
         lock(&shared.settings).watchlist.clone()
     };
@@ -1156,7 +1158,9 @@ pub fn get_sp500_symbols() -> Vec<String> {
 }
 
 #[tauri::command]
-pub async fn get_screener_data(shared: State<'_, Arc<Shared>>, symbols: Vec<String>, universe: Option<String>) -> Result<Vec<ScreenRow>, String> {
+pub async fn get_screener_data(shared: State<'_, Arc<Shared>>, symbols: Vec<String>, universe: Option<String>, interval: Option<String>, fresh: Option<bool>, bars: Option<bool>) -> Result<Vec<ScreenRow>, String> {
+    let frame = screener::timeframe(interval.as_deref().unwrap_or(screener::INTERVAL)).ok_or("Unsupported timeframe")?;
+    let (fresh, bars) = (fresh.unwrap_or(false), bars.unwrap_or(false));
     let symbols = screen_universe(&shared, symbols, universe.as_deref());
     let revision = shared.revision();
     let provider = crate::provider::Provider::current(&shared);
@@ -1165,12 +1169,16 @@ pub async fn get_screener_data(shared: State<'_, Arc<Shared>>, symbols: Vec<Stri
         .into_iter()
         .map(|symbol| {
             let (shared, provider) = (shared.clone(), provider.clone());
-            tauri::async_runtime::spawn(async move { screen_symbol(&shared, &provider, symbol, revision).await })
+            tauri::async_runtime::spawn(async move { screen_symbol(&shared, &provider, symbol, revision, frame, fresh).await })
         })
         .collect();
     let mut out = Vec::with_capacity(tasks.len());
     for t in tasks {
-        out.push(t.await.map_err(|e| e.to_string())?);
+        let mut row = t.await.map_err(|e| e.to_string())?;
+        if !bars {
+            row.bars.clear();
+        }
+        out.push(row);
     }
     Ok(out)
 }
@@ -1234,7 +1242,7 @@ pub async fn get_iv_ranks(shared: State<'_, Arc<Shared>>, symbols: Vec<String>) 
                     Err(e) => (None, Some(e)),
                 };
                 let range = match iv {
-                    Some(_) => screen_symbol(&shared, &provider, symbol.clone(), revision).await.rv_range,
+                    Some(_) => screen_symbol(&shared, &provider, symbol.clone(), revision, (screener::INTERVAL, screener::RANGE), false).await.rv_range,
                     None => None,
                 };
                 IvRank { rank: iv.zip(range).map(|(iv, r)| ivrank::rank(iv, r)), symbol, iv, error }
