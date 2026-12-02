@@ -2014,7 +2014,7 @@
 
   $effect(() => {
     // Redraw when any of these change.
-    void [rr.reward, computed, pineOuts, onBalance, fund, pivotLevels, sessionKeys, redrawKey, list, preview, selected, tool, groupIds, marquee, groupMoved, erasing, hideDrawings, orderLines, orderDrag, candles, mode, width, height, hover, linkedIndex, geo, sessions, shadeSessions, zone, prefs.session_breaks, prefs.hilo_labels, analysis, show && { ...show }, earningsAt, ratingsAt, newsAt, dividendsAt, splitsAt, fillMarks, highlight];
+    void [rr.reward, computed, pineOuts, onBalance, fund, pivotLevels, sessionKeys, redrawKey, list, preview, selected, tool, groupIds, marquee, groupMoved, erasing, hideDrawings, orderLines, orderDrag, candles, mode, width, height, hover, linkedIndex, geo, sessions, shadeSessions, zone, prefs.session_breaks, prefs.hilo_labels, prefs.clock, prefs.date_order, analysis, show && { ...show }, earningsAt, ratingsAt, newsAt, dividendsAt, splitsAt, fillMarks, highlight];
     draw();
   });
 

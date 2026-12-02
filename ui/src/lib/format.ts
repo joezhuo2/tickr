@@ -92,15 +92,76 @@ function local(t: number, gmtoffset: number): Date {
   return new Date((t + gmtoffset) * 1000);
 }
 
-function hm(d: Date): string {
-  return `${String(d.getUTCHours()).padStart(2, "0")}:${String(d.getUTCMinutes()).padStart(2, "0")}`;
+export type ClockFormat = "system" | "12" | "24";
+export type DateOrder = "system" | "mdy" | "dmy" | "ymd";
+export interface TimeFormat {
+  clock: ClockFormat;
+  date_order: DateOrder;
+}
+
+let timeFormat: TimeFormat = { clock: "system", date_order: "system" };
+
+export function useTimeFormat(p: TimeFormat) {
+  timeFormat = p;
+}
+
+const two = (n: number) => String(n).padStart(2, "0");
+
+export function hm(d: Date, seconds = false): string {
+  const h = d.getUTCHours();
+  const rest = `${two(d.getUTCMinutes())}${seconds ? `:${two(d.getUTCSeconds())}` : ""}`;
+  return timeFormat.clock === "12" ? `${h % 12 || 12}:${rest} ${h < 12 ? "AM" : "PM"}` : `${two(h)}:${rest}`;
+}
+
+export function monthDay(d: Date): string {
+  const m = MONTHS[d.getUTCMonth()];
+  return timeFormat.date_order === "dmy" ? `${d.getUTCDate()} ${m}` : `${m} ${d.getUTCDate()}`;
+}
+
+export function fullDate(d: Date): string {
+  const y = d.getUTCFullYear();
+  switch (timeFormat.date_order) {
+    case "dmy":
+      return `${d.getUTCDate()} ${MONTHS[d.getUTCMonth()]} ${y}`;
+    case "ymd":
+      return `${y}-${two(d.getUTCMonth() + 1)}-${two(d.getUTCDate())}`;
+    default:
+      return `${MONTHS[d.getUTCMonth()]} ${d.getUTCDate()}, ${y}`;
+  }
+}
+
+function monthYear(d: Date): string {
+  return timeFormat.date_order === "ymd" ? `${d.getUTCFullYear()}-${two(d.getUTCMonth() + 1)}` : `${MONTHS[d.getUTCMonth()]} ${d.getUTCFullYear()}`;
+}
+
+export function isoDay(t: number): string {
+  const d = new Date(t * 1000);
+  return timeFormat.date_order === "system" ? d.toISOString().slice(0, 10) : fullDate(d);
+}
+
+function zoned(ms: number, timeZone?: string): Date {
+  if (!timeZone) return new Date(ms - new Date(ms).getTimezoneOffset() * 60_000);
+  const p: Record<string, string> = {};
+  for (const x of new Intl.DateTimeFormat("en-US", { timeZone, hourCycle: "h23", year: "numeric", month: "numeric", day: "numeric", hour: "numeric", minute: "numeric", second: "numeric" }).formatToParts(ms)) p[x.type] = x.value;
+  return new Date(Date.UTC(+p.year, +p.month - 1, +p.day, +p.hour % 24, +p.minute, +p.second));
+}
+
+export function stamp(ms: number, opts: Intl.DateTimeFormatOptions, locale?: Intl.LocalesArgument): string {
+  const time = !!(opts.hour || opts.timeStyle);
+  const clock: Intl.DateTimeFormatOptions = time && timeFormat.clock !== "system" ? { hour12: timeFormat.clock === "12" } : {};
+  if (timeFormat.date_order === "system" || !(opts.day || opts.dateStyle)) return new Date(ms).toLocaleString(locale, { ...opts, ...clock });
+  const d = zoned(ms, opts.timeZone);
+  const day = `${opts.weekday ? `${DAYS[d.getUTCDay()]} ` : ""}${opts.year || opts.dateStyle ? fullDate(d) : monthDay(d)}`;
+  if (!time) return day;
+  const t = timeFormat.clock === "system" ? new Date(ms).toLocaleTimeString(locale, { hour: "numeric", minute: "2-digit", timeZone: opts.timeZone }) : hm(d);
+  return `${day} ${t}`;
 }
 
 /** Short axis label for a candle time. */
 export function axisTime(t: number, gmtoffset: number, range: string, interval = "auto"): string {
   const d = local(t, gmtoffset);
   if (isIntraday(interval) && ["6mo", "ytd", "1y"].includes(range)) {
-    return `${MONTHS[d.getUTCMonth()]} ${d.getUTCDate()} ${hm(d)}`;
+    return `${monthDay(d)} ${hm(d)}`;
   }
   switch (range) {
     case "1d":
@@ -110,16 +171,16 @@ export function axisTime(t: number, gmtoffset: number, range: string, interval =
     case "1mo":
     case "6mo":
     case "ytd":
-      return `${MONTHS[d.getUTCMonth()]} ${d.getUTCDate()}`;
+      return monthDay(d);
     default:
-      return `${MONTHS[d.getUTCMonth()]} ${d.getUTCFullYear()}`;
+      return monthYear(d);
   }
 }
 
 /** Full label for the hover tooltip; intraday intervals include the time. */
 export function fullTime(t: number, gmtoffset: number, interval: string): string {
   const d = local(t, gmtoffset);
-  const date = `${DAYS[d.getUTCDay()]} ${MONTHS[d.getUTCMonth()]} ${d.getUTCDate()}, ${d.getUTCFullYear()}`;
+  const date = `${DAYS[d.getUTCDay()]} ${fullDate(d)}`;
   return isIntraday(interval) ? `${date} ${hm(d)}` : date;
 }
 
@@ -135,7 +196,7 @@ export function ago(t: number, now: number): string {
 /** Headline date, e.g. "Oct 2, 2026 14:05", in the given UTC offset (seconds). */
 export function newsDate(t: number, gmtoffset: number): string {
   const d = local(t, gmtoffset);
-  return `${MONTHS[d.getUTCMonth()]} ${d.getUTCDate()}, ${d.getUTCFullYear()} ${hm(d)}`;
+  return `${fullDate(d)} ${hm(d)}`;
 }
 
 /** "Positive", "Negative" or "Neutral" for a headline's tone. */

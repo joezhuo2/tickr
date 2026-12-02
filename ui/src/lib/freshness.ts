@@ -1,3 +1,4 @@
+import { hm, monthDay } from "./format";
 import { intervalSpec, type Chart, type Quote, type Session } from "./types";
 
 export type FreshnessState = "fresh" | "stale" | "closed" | "unknown";
@@ -34,7 +35,6 @@ export const UNKNOWN_DELAY_SECS = 900;
 export const CHART_GRACE_SECS = 120;
 
 const DAY = 86400;
-const MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
 const DAYS = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
 
 export function knownDelay(delay: number | null | undefined): number | null {
@@ -88,14 +88,8 @@ export function chartTime(chart: Pick<Chart, "candles" | "last_bar_time">): numb
   return validTime(last) ? last : null;
 }
 
-function two(n: number): string {
-  return String(n).padStart(2, "0");
-}
-
 export function clock(t: number, offset: number, seconds = false): string {
-  const d = new Date((t + offset) * 1000);
-  const hm = `${two(d.getUTCHours())}:${two(d.getUTCMinutes())}`;
-  return seconds ? `${hm}:${two(d.getUTCSeconds())}` : hm;
+  return hm(new Date((t + offset) * 1000), seconds);
 }
 
 export function asOf(t: number, now: number, offset: number, seconds = false): string {
@@ -104,7 +98,7 @@ export function asOf(t: number, now: number, offset: number, seconds = false): s
   if (days <= 0) return time;
   const d = new Date((t + offset) * 1000);
   if (days < 7) return `${DAYS[d.getUTCDay()]} ${time}`;
-  return `${MONTHS[d.getUTCMonth()]} ${d.getUTCDate()} ${time}`;
+  return `${monthDay(d)} ${time}`;
 }
 
 function make(time: number | null, now: number, state: FreshnessState, limit: number | null): Reading {
@@ -192,7 +186,7 @@ function chartLabel(t: number, interval: string, now: number, offset: number): s
   const step = intervalSeconds(interval);
   if (step === null || step < DAY) return asOf(t, now, offset);
   const d = new Date((t + offset) * 1000);
-  return `${MONTHS[d.getUTCMonth()]} ${d.getUTCDate()}`;
+  return monthDay(d);
 }
 
 function reason(kind: "quote" | "chart", ctx: StaleContext): string {

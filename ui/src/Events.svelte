@@ -1,6 +1,6 @@
 <script lang="ts">
   import { invoke } from "@tauri-apps/api/core";
-  import { ago, direction, sentimentLabel, sentimentTone, signed } from "./lib/format";
+  import { ago, direction, sentimentLabel, sentimentTone, signed, stamp } from "./lib/format";
   import {
     canShift,
     countryName,
@@ -126,8 +126,8 @@
     analyzing = false;
   }
 
-  const day = (t: number) => new Date(t * 1000).toLocaleDateString(undefined, { weekday: "short", month: "short", day: "numeric" });
-  const time = (t: number) => new Date(t * 1000).toLocaleTimeString(undefined, { hour: "numeric", minute: "2-digit" });
+  const day = (t: number) => stamp(t * 1000, { weekday: "short", month: "short", day: "numeric" });
+  const time = (t: number) => stamp(t * 1000, { hour: "numeric", minute: "2-digit" });
 
   const offsetFor = (t: number) => -new Date(t * 1000).getTimezoneOffset() * 60;
   const visible = $derived(filterEvents(report?.events ?? [], filter));
