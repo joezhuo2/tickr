@@ -6,17 +6,21 @@
   import { HOTLISTS, hotlist, type HotlistId } from "./lib/hotlists";
   import { layoutMarket, SECTOR_HEAD, sectorNames } from "./lib/marketmap";
   import type { HeatQuote, Market, Mover } from "./lib/types";
+  import Correlation from "./Correlation.svelte";
+  import MarketBreadth from "./MarketBreadth.svelte";
 
   let {
     market,
     error,
     onretry,
     onopen,
+    symbols,
   }: {
     market: Market | undefined;
     error: string | null;
     onretry: () => void;
     onopen: (symbol: string) => void;
+    symbols: string[];
   } = $props();
 
   const sections = $derived(
@@ -32,7 +36,7 @@
   let list = $state<HotlistId>("gainers");
   const hot = $derived(market ? hotlist(market, list) : []);
 
-  let mode = $state<"overview" | "heatmap">("overview");
+  let mode = $state<"overview" | "heatmap" | "correlation">("overview");
   let rows = $state.raw<HeatQuote[] | undefined>(undefined);
   let mapError = $state<string | null>(null);
   let sector = $state<string | null>(null);
@@ -91,8 +95,11 @@
   <div class="seg top" role="group" aria-label="Market view">
     <button class:on={mode === "overview"} aria-pressed={mode === "overview"} onclick={() => (mode = "overview")}>Overview</button>
     <button class:on={mode === "heatmap"} aria-pressed={mode === "heatmap"} onclick={() => (mode = "heatmap")}>Heatmap</button>
+    <button class:on={mode === "correlation"} aria-pressed={mode === "correlation"} onclick={() => (mode = "correlation")}>Correlation</button>
   </div>
-{#if mode === "heatmap"}
+{#if mode === "correlation"}
+  <Correlation {symbols} {onopen} />
+{:else if mode === "heatmap"}
   <div class="mapwrap">
     <div class="seg" role="group" aria-label="Sector">
       <button class:on={sector === null} aria-pressed={sector === null} onclick={() => (sector = null)}>All</button>
@@ -145,6 +152,7 @@
         </section>
       {/if}
     {/each}
+    <MarketBreadth />
     <section class="hot">
       <div class="seg" role="group" aria-label="Hotlist">
         {#each HOTLISTS as h (h.id)}

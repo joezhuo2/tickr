@@ -22,6 +22,7 @@
   import OwnershipView from "./Ownership.svelte";
   import StatsView from "./Stats.svelte";
   import PriceStats from "./PriceStats.svelte";
+  import Peers from "./Peers.svelte";
   import Left from "./Left.svelte";
   import News from "./News.svelte";
   import CommandSearch from "./CommandSearch.svelte";
@@ -2894,6 +2895,7 @@
               <div class="stats-scroll">
                 <StatsView {symbol} {stats} />
                 <PriceStats {symbol} />
+                <Peers {symbol} onopen={openWatched} />
                 {#if isDerivativeMarket(symbol)}
                   <NotAvailable {symbol} what="Financials" />
                 {:else}
@@ -2901,7 +2903,7 @@
                 {/if}
               </div>
             {:else if view === "market"}
-              <MarketView {market} error={marketError} onretry={() => loadMarket()} onopen={openWatched} />
+              <MarketView {market} error={marketError} onretry={() => loadMarket()} onopen={openWatched} symbols={watchlist} />
             {:else if view === "events"}
               <EventsView
                 bind:this={eventsView}

@@ -2,6 +2,7 @@
   import { invoke } from "@tauri-apps/api/core";
   import { untrack } from "svelte";
   import { direction } from "./lib/format";
+  import { publishSp500 } from "./lib/breadthStore.svelte";
   import {
     FIELDS,
     FIELD_GROUPS,
@@ -227,6 +228,7 @@
       return;
     }
     const list = [...pool];
+    const scope = universe;
     if (!list.length) {
       rows = [];
       loading = false;
@@ -244,6 +246,7 @@
           const fresh = new Set(got.map((r) => r.symbol));
           rows = [...got, ...rows.filter((r) => !fresh.has(r.symbol))];
           done = n;
+          if (scope === "sp500") publishSp500(rows, list.length);
         },
       );
     } catch (e) {

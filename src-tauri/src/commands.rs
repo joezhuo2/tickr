@@ -857,6 +857,21 @@ pub async fn get_heatmap(shared: State<'_, Arc<Shared>>) -> Result<Vec<HeatQuote
 }
 
 #[tauri::command]
+pub async fn get_peers(shared: State<'_, Arc<Shared>>, symbol: String) -> Result<Vec<HeatQuote>, String> {
+    crate::sp500::peers(&shared.analysts, &symbol).await.inspect_err(|e| log::warn!("peers: {e}"))
+}
+
+#[tauri::command]
+pub async fn get_market_calendar(shared: State<'_, Arc<Shared>>, kind: String, date: String, force: Option<bool>) -> Result<Vec<crate::marketcal::MarketDate>, String> {
+    crate::marketcal::dates(&shared.http, &kind, &date, force.unwrap_or(false)).await
+}
+
+#[tauri::command]
+pub async fn get_ipo_calendar(shared: State<'_, Arc<Shared>>, month: String, force: Option<bool>) -> Result<Vec<crate::marketcal::Ipo>, String> {
+    crate::marketcal::ipos(&shared.http, &month, force.unwrap_or(false)).await
+}
+
+#[tauri::command]
 pub async fn get_options(shared: State<'_, Arc<Shared>>, symbol: String, date: Option<i64>) -> Result<Options, String> {
     crate::options::fetch(&shared.analysts, &symbol, date).await.inspect_err(|e| log::warn!("options {symbol}: {e}"))
 }
