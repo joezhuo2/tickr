@@ -125,6 +125,16 @@ describe("box, ray, Fibonacci, position and anchored VWAP helpers", () => {
     expect(positionLevels(50, 52, 3)).toMatchObject({ long: false, risk: 2, target: 44 });
   });
 
+  it("measures a moved stop and target in R of the original risk", async () => {
+    const { positionPoints, positionR } = await import("./drawing");
+    const long = positionPoints([{ t: 1, price: 100 }, { t: 2, price: 90 }], 3);
+    expect(long.map((p) => p.price)).toEqual([100, 90, 130, 90]);
+    expect(positionR(long)).toEqual({ stop: -1, target: 3 });
+    expect(positionR([long[0], { t: 2, price: 95 }, { t: 2, price: 140 }, long[3]])).toEqual({ stop: -0.5, target: 4 });
+    expect(positionR(positionPoints([{ t: 1, price: 100 }, { t: 2, price: 110 }], 2))).toEqual({ stop: -1, target: 2 });
+    expect(positionPoints(long, 5)).toBe(long);
+  });
+
   it("clamps the configured reward multiple", async () => {
     const { clampReward } = await import("./drawing");
     expect([1.55, 0, -3, NaN, 99, 0.01].map(clampReward)).toEqual([1.6, 2, 2, 2, 20, 0.1]);

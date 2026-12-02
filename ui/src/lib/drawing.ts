@@ -115,6 +115,18 @@ export function positionLevels(entry: number, stop: number, reward = 2) {
   return { long: stop < entry, risk, riskPct: (risk / entry) * 100, target: entry + (entry - stop) * reward, reward };
 }
 
+export function positionPoints(points: DrawingPoint[], reward: number): DrawingPoint[] {
+  if (points.length >= 4) return points;
+  const [entry, stop] = points;
+  return [entry, stop, { t: stop.t, price: Math.max(positionLevels(entry.price, stop.price, reward).target, Number.EPSILON) }, { t: entry.t, price: stop.price }];
+}
+
+export function positionR(points: DrawingPoint[]): { stop: number; target: number } {
+  const [entry, stop, target, unit] = points.map((p) => p.price);
+  const risk = entry - unit;
+  return risk ? { stop: (stop - entry) / risk, target: (target - entry) / risk } : { stop: 0, target: 0 };
+}
+
 /** VWAP of typical price from the first candle at or after `from`; null before it or until volume trades. */
 export function anchoredVwap(candles: readonly Candle[], from: number): (number | null)[] {
   let pv = 0;
