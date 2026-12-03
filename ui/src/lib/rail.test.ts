@@ -15,6 +15,12 @@ describe("rail", () => {
     expect(tools.items.find((i) => i.id === "search")).toMatchObject({ label: "Search and commands", key: "search" });
   });
 
+  it("puts Indicators right under Technicals on the indicators hotkey", () => {
+    const ids = RAIL_GROUPS[0].items.map((i) => i.id);
+    expect(ids.slice(0, 2)).toEqual(["technicals", "indicators"]);
+    expect(RAIL_GROUPS[0].items[1]).toMatchObject({ label: "Indicators", title: "Indicators", key: "indicators" });
+  });
+
   it("moves to the next enabled button and wraps", () => {
     const on = [true, false, true, true];
     expect(railMove(on, 0, "ArrowDown")).toBe(2);

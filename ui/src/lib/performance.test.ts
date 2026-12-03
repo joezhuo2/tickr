@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { trailingReturns } from "./performance";
+import { rangeChange, trailingReturns } from "./performance";
 import type { Candle } from "./types";
 
 const bar = (y: number, m: number, d: number, c: number): Candle => ({ t: Date.UTC(y, m, d, 14, 30) / 1000, o: c, h: c, l: c, c, v: 0 });
@@ -39,5 +39,22 @@ describe("trailingReturns", () => {
   it("clamps month ends", () => {
     const r = trailingReturns([bar(2024, 1, 29, 100), bar(2024, 2, 31, 90)], clock);
     expect(r["1M"]).toBeCloseTo(-10);
+  });
+});
+
+describe("rangeChange", () => {
+  const candles = [{ ...bar(2024, 0, 2, 100), o: 80 }, bar(2024, 0, 3, 90)];
+
+  it("measures the price against the first bar's open", () => {
+    const r = rangeChange("1mo", candles, 100)!;
+    expect(r.change).toBeCloseTo(20);
+    expect(r.change_pct).toBeCloseTo(25);
+  });
+
+  it("leaves 1D, empty charts and missing prices to the session change", () => {
+    expect(rangeChange("1d", candles, 100)).toBeNull();
+    expect(rangeChange("1y", [], 100)).toBeNull();
+    expect(rangeChange("1y", candles, null)).toBeNull();
+    expect(rangeChange("1y", [{ ...candles[0], o: 0 }], 100)).toBeNull();
   });
 });

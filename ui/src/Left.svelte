@@ -19,6 +19,7 @@
     onanalysts,
     onstar,
     replay = null,
+    period = null,
     width = 230,
   }: {
     symbol: string;
@@ -30,9 +31,11 @@
     starred: boolean;
     onanalysts: () => void;
     onstar: () => void;
+    period?: { change: number; change_pct: number; label: string } | null;
     replay?: { bar: Candle; change: number | null; change_pct: number | null; currency: string; when: string; label?: string; name?: string; exchange?: string } | null;
   } = $props();
 
+  const move = $derived(period ?? quote);
   const home = $derived(quote ? homePrice(quote.price, quote.currency, symbol) : null);
   const up = $derived(upside(analyst?.target_mean, quote?.price));
   // Whole numbers once prices reach 100, so the range fits the panel.
@@ -98,8 +101,8 @@
   {:else if quote}
     {#key symbol}
       <div class="price"><AnimatedNumber value={quote.price} format={(v) => price(v, quote.currency, symbol)} /></div>
-      <div class="chg {direction(quote.change)}">
-        {#if quote.change == null || quote.change_pct == null}—{:else}<AnimatedNumber value={quote.change} format={(v) => signed(v, priceDigits(symbol, quote.price))} /> (<AnimatedNumber value={quote.change_pct} format={(v) => `${signed(v)}%`} />){/if}
+      <div class="chg {direction(move?.change)}" title={period ? `Change since the start of the ${period.label} range` : undefined}>
+        {#if move?.change == null || move.change_pct == null}—{:else}<AnimatedNumber value={move.change} format={(v) => signed(v, priceDigits(symbol, quote.price))} /> (<AnimatedNumber value={move.change_pct} format={(v) => `${signed(v)}%`} />){#if period}<span class="period"> {period.label}</span>{/if}{/if}
       </div>
     {/key}
     {#if home}<div class="home" title="Converted at the latest Yahoo exchange rate; the native price is above">{home}</div>{/if}
@@ -345,8 +348,13 @@
     font-size: 12px;
     font-variant-numeric: tabular-nums;
   }
-  .ext .label {
+  .ext .label,
+  .period {
     color: var(--muted);
+  }
+  .period {
+    font-size: 12px;
+    font-weight: 400;
   }
   dl {
     display: grid;

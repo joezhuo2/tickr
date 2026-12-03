@@ -2,6 +2,7 @@ import type { Action } from "./keybinds";
 
 export type RailId =
   | "technicals"
+  | "indicators"
   | "analysts"
   | "earnings"
   | "stats"
@@ -27,6 +28,7 @@ export const RAIL_GROUPS: { label: string; items: RailItem[] }[] = [
     label: "Symbol",
     items: [
       { id: "technicals", label: "Technicals", title: "Technicals", key: "technicals", icon: '<path d="M3 20h18M4 16l4-6 4 3 4-7 4 4" />' },
+      { id: "indicators", label: "Indicators", title: "Indicators", key: "indicators", icon: '<path d="M7 20c2 0 2.5-1.5 3-4l1.6-8.5C12 5 13 4 15 4M7 11h7M14 13l6 6M20 13l-6 6" />' },
       { id: "analysts", label: "Analysts", title: "Analysts", key: "analysts", icon: '<circle cx="12" cy="12" r="8" /><circle cx="12" cy="12" r="3.5" /><path d="M12 12l8-8" />' },
       { id: "earnings", label: "Earnings", title: "Earnings", key: "earnings", icon: '<circle cx="12" cy="12" r="9" /><path d="M15 9.5c0-1.4-1.3-2.5-3-2.5s-3 1-3 2.3c0 3 6 1.7 6 4.7 0 1.4-1.3 2.5-3 2.5s-3-1.1-3-2.5M12 5.5v13" />' },
       { id: "stats", label: "Stats", title: "Stats and financials", key: "stats", icon: '<path d="M4 20h16M7 16v-5M12 16V5M17 16V9" />' },
