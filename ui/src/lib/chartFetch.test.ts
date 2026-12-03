@@ -14,7 +14,7 @@ vi.mock("@tauri-apps/api/core", () => ({
   },
 }));
 
-const { fetchChart, fetchOlder } = await import("./chartFetch");
+const { chartCacheKey, fetchChart, fetchOlder } = await import("./chartFetch");
 const { isCombo } = await import("./combo");
 
 const T = 1_767_623_400;
@@ -58,5 +58,14 @@ describe("fetchOlder", () => {
     const older = await fetchOlder("AAPL/MSFT", { interval: "1d", start: 0, end: T + 1, extended: false });
     expect(older).toEqual([{ t: T, o: 2.5, h: 4, l: 2.5, c: 4, v: 0 }]);
     expect(await fetchOlder("BRK-B", { interval: "1d", start: 0, end: T + 1, extended: false })).toEqual(bar(400, 410));
+  });
+});
+
+describe("chartCacheKey", () => {
+  it("splits extended and overnight charts and ignores both outside the 1d range", () => {
+    const keys = [[false, false], [true, false], [true, true]].map(([e, o]) => chartCacheKey("AAPL", "1d", "5m", e, o));
+    expect(new Set(keys).size).toBe(3);
+    expect(chartCacheKey("AAPL", "1d", "5m", false, true)).toBe(keys[0]);
+    expect(chartCacheKey("AAPL", "5d", "5m", true, true)).toBe(chartCacheKey("AAPL", "5d", "5m", false, false));
   });
 });

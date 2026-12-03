@@ -58,8 +58,8 @@ pub fn vwap(c: &[Candle], session: impl Fn(i64) -> i64) -> Vec<Option<f64>> {
 }
 
 /// Opening range per day as (high, low): it grows through the first `window`
-/// seconds after `open` (seconds past local midnight), then holds for the day.
-pub fn opening_range(c: &[Candle], gmt: i64, open: i64, window: i64) -> Vec<Option<(f64, f64)>> {
+/// seconds after `open` (seconds past local midnight), then holds until `close`.
+pub fn opening_range(c: &[Candle], gmt: i64, open: i64, close: i64, window: i64) -> Vec<Option<(f64, f64)>> {
     let (mut day, mut range) = (None, None::<(f64, f64)>);
     c.iter()
         .map(|k| {
@@ -69,7 +69,7 @@ pub fn opening_range(c: &[Candle], gmt: i64, open: i64, window: i64) -> Vec<Opti
                 day = Some(d);
                 range = None;
             }
-            if tod < open {
+            if tod < open || tod >= close {
                 return None;
             }
             if tod < open + window {
@@ -81,8 +81,8 @@ pub fn opening_range(c: &[Candle], gmt: i64, open: i64, window: i64) -> Vec<Opti
 }
 
 /// Per bar: the prior day's regular-session (high, low) and today's premarket
-/// (high, low) so far. `open` and `close` are seconds past local midnight.
-pub fn key_levels(c: &[Candle], gmt: i64, open: i64, close: i64) -> Vec<(Range, Range)> {
+/// (high, low) so far. `pre_open`, `open` and `close` are seconds past local midnight.
+pub fn key_levels(c: &[Candle], gmt: i64, pre_open: i64, open: i64, close: i64) -> Vec<(Range, Range)> {
     let grow = |r: Range, k: &Candle| Some(r.map_or((k.h, k.l), |(h, l)| (h.max(k.h), l.min(k.l))));
     let (mut day, mut prior, mut regular, mut pre): (Option<i64>, Range, Range, Range) = (None, None, None, None);
     c.iter()
@@ -98,7 +98,9 @@ pub fn key_levels(c: &[Candle], gmt: i64, open: i64, close: i64) -> Vec<(Range, 
                 pre = None;
             }
             if tod < open {
-                pre = grow(pre, k);
+                if tod >= pre_open {
+                    pre = grow(pre, k);
+                }
             } else if tod < close {
                 regular = grow(regular, k);
             }
@@ -345,11 +347,28 @@ pub(crate) mod tests {
             bar(86_400 + open + 900, 30.0, 25.0),
             bar(86_400 + open, 5.0, 4.0),
         ];
-        let got = opening_range(&bars, 0, open, 900);
+        let got = opening_range(&bars, 0, open, 57_600, 900);
         assert_eq!(got[..5], [None, Some((10.0, 8.0)), Some((12.0, 8.0)), Some((12.0, 7.0)), Some((12.0, 7.0))]);
         assert_eq!(got[5..7], [None, None]);
         assert_eq!(got[7], Some((5.0, 4.0)));
-        assert_eq!(opening_range(&bars[1..2], -3_600, open - 3_600, 900), [Some((10.0, 8.0))]);
+        assert_eq!(opening_range(&bars[1..2], -3_600, open - 3_600, 57_600 - 3_600, 900), [Some((10.0, 8.0))]);
+    }
+
+    #[test]
+    fn opening_range_skips_premarket_and_after_hours() {
+        let bar = |t: i64, h: f64, l: f64| Candle { t, o: l, h, l, c: h, v: 1.0 };
+        let (open, close) = (34_200, 57_600);
+        let bars = [
+            bar(14_400, 99.0, 1.0),
+            bar(open - 300, 98.0, 2.0),
+            bar(open, 10.0, 8.0),
+            bar(open + 900, 11.0, 9.0),
+            bar(close - 300, 12.0, 9.5),
+            bar(close, 50.0, 40.0),
+            bar(72_000, 60.0, 55.0),
+            bar(86_400 + 3_600, 70.0, 65.0),
+        ];
+        assert_eq!(opening_range(&bars, 0, open, close, 900), [None, None, Some((10.0, 8.0)), Some((10.0, 8.0)), Some((10.0, 8.0)), None, None, None]);
     }
 
     #[test]
@@ -366,12 +385,14 @@ pub(crate) mod tests {
             bar(day + open, 20.0, 5.0),
             bar(3 * day + open, 7.0, 6.0),
         ];
-        let got = key_levels(&bars, 0, open, close);
+        let got = key_levels(&bars, 0, 0, open, close);
         assert_eq!(got[0], (None, Some((9.0, 8.0))));
         assert_eq!(got[3], (None, Some((9.0, 8.0))));
         assert_eq!(got[4], (Some((15.0, 10.0)), Some((14.0, 13.0))));
         assert_eq!(got[6], (Some((15.0, 10.0)), Some((16.0, 12.5))));
         assert_eq!(got[7], (Some((20.0, 5.0)), None));
+        let overnight = [bar(day + 3_600, 50.0, 0.5), bar(day + open - 600, 14.0, 13.0), bar(day + 72_000, 60.0, 0.1)];
+        assert_eq!(key_levels(&overnight, 0, 14_400, open, close), [(None, None), (None, Some((14.0, 13.0))), (None, Some((14.0, 13.0)))]);
     }
 
     #[test]

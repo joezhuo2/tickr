@@ -131,6 +131,8 @@ pub struct Chart {
     pub splits: Vec<Split>,
     pub last_bar_time: Option<i64>,
     pub delay_secs: Option<i64>,
+    pub overnight: bool,
+    pub overnight_note: Option<String>,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize)]
@@ -284,7 +286,7 @@ pub fn parse_chart(body: &[u8], range: &str, interval: &str) -> Result<Chart, St
     splits.sort_by_key(|x| x.t);
     let last_bar_time = candles.last().map(|c| c.t);
     let delay_secs = yahoo_delay(&meta.symbol, &meta.exchange);
-    Ok(Chart { source: "yahoo".into(), meta, range: range.into(), interval: interval.into(), extended: false, candles, dividends, splits, last_bar_time, delay_secs })
+    Ok(Chart { source: "yahoo".into(), meta, range: range.into(), interval: interval.into(), extended: false, candles, dividends, splits, last_bar_time, delay_secs, overnight: false, overnight_note: None })
 }
 
 const YAHOO_DELAY_MINUTES: &[(&str, i64)] = &[

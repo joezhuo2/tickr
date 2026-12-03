@@ -29,6 +29,8 @@ pub async fn chart(shared: &Arc<Shared>, symbol: &str, name: &str, range: &str, 
         splits: Vec::new(),
         last_bar_time: Some(last.t),
         delay_secs: None,
+        overnight: false,
+        overnight_note: None,
     })
 }
 

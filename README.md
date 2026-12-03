@@ -379,11 +379,22 @@ taskbar to keep it visible.
   date; when the window is narrow the interval-to-layout controls collapse into
   a **More** menu instead of wrapping. A vertical bar on the chart's left edge,
   styled like the panel rail, holds Show or hide stock overview, Indicators,
-  Compare, extended hours (on 1D), the drawing tools and the chart actions
+  Compare, extended hours and Overnight (on 1D), the drawing tools and the chart actions
   (copy image, save image, copy CSV, left price scale, auto price scale and
   reset zoom when they apply). It scrolls when the window is short, and Up,
   Down, Home and End move along it. Nothing sits under the chart, so it uses
   the full height.
+- **Overnight:** on the 1D range with extended hours on, the **Overnight**
+  toggle next to extended hours adds US overnight session candles (8 pm to
+  4 am Eastern, Sunday to Thursday nights) for US stocks on intraday
+  intervals. Yahoo has no overnight data, so these come from Alpaca's
+  `overnight` feed (derived from Blue Ocean ATS, 15 minutes delayed) and need
+  Alpaca keys in Settings, whichever data source is chosen. Overnight candles
+  are shaded like extended hours and never count toward the regular session,
+  so the opening range, key levels and `day_high` / `day_low` ignore them. When the
+  keys are missing or Alpaca refuses the request (the feed may need a market
+  data subscription), the chart loads without them and says why. Crypto,
+  forex, futures, CSV charts and daily or longer intervals never get them.
 - **Grid lines and watermark:** turn the chart grid off, or show a faint
   symbol and interval behind the candles, included in saved images.
 - **CSV as a symbol:** every imported CSV dataset opens as `CSV:<name>` from
@@ -619,7 +630,7 @@ taskbar to keep it visible.
   arithmetic and `and` / `or` / `not`. Session terms cover intraday setups:
   `time` (exchange time as HHMM, so 945 is 9:45), `vwap`, `atr(n)`,
   `or_high(minutes)` and `or_low(minutes)` for the opening range once it is
-  complete, `day_high` and `day_low` for the regular session before the current
+  complete (regular session only), `day_high` and `day_low` for the regular session before the current
   bar, and `prev_high`, `prev_low`, `prev_close` for the prior day on the chart.
   The study functions `macd(fast, slow, signal)`, `macd_signal`, `macd_hist`,
   `bb_upper(n, k)`, `bb_mid`, `bb_lower`, `stoch_k(n, smooth, d)`, `stoch_d`,
@@ -808,7 +819,7 @@ remembers its state.
   **Opening range** (off by default, intraday charts only) draws the high, low
   and midpoint of the first minutes of each regular session, 15 by default and
   1 to 240 in the Indicators overlay. The lines grow while the range forms and then
-  hold for the rest of the day. **Extension** adds target lines that many range
+  hold until the regular close, never across pre-market or after hours. **Extension** adds target lines that many range
   heights above the high and below the low; 0 hides them. The area between
   the high and low is shaded as a box. After a bar closes beyond the high or
   low, the chart marks a **failed breakout** (✕) if a bar closes back inside
