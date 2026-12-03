@@ -3,6 +3,7 @@
   import { listen } from "@tauri-apps/api/event";
   import { onMount } from "svelte";
   import { applyDisplay } from "./lib/display";
+  import { tint } from "./lib/motion";
   import { tickerCell } from "./lib/ticker";
   import type { TickerPayload } from "./lib/types";
 
@@ -19,7 +20,7 @@
 <div class="strip" data-tauri-drag-region>
   {#each data.rows as row (row.symbol)}
     {@const cell = tickerCell(row, data.percent)}
-    <span class="item"><b>{row.symbol}</b> <span class="num">{cell.price}</span> <span class="num {cell.tone}">{cell.change}</span></span>
+    <span class="item"><b>{row.symbol}</b> <span class="num" use:tint={row.price}>{cell.price}</span> <span class="num {cell.tone}">{cell.change}</span></span>
   {:else}
     <span class="item muted">Add symbols to the watchlist</span>
   {/each}
