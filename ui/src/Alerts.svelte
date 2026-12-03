@@ -8,6 +8,7 @@
   import { PRESETS } from "./lib/chartAlerts";
   import { invoke } from "@tauri-apps/api/core";
   import { ALERT_FILTERS, addedAlert, alertCounts, alertStatus, dormancy, emptyMessage, fireTime, isEventKind, kindLevelError, levelNoun, levelUnit, toggleLabel, triggerInfo, usesLevel, visibleAlerts, type AlertFilter } from "./lib/alerts";
+  import { paneIn } from "./lib/motion";
   import { localInputToEpoch } from "./lib/snooze";
   import { ackAlerts } from "./lib/alertMode.svelte";
   import { RELEASES } from "./lib/econRelease";
@@ -246,7 +247,7 @@
     </div>
   {/if}
   {#if !shown.length}
-    <div class="empty">{emptyMessage(filter)}</div>
+    <div class="empty" in:paneIn>{emptyMessage(filter)}</div>
   {:else}
     <ul aria-label="Saved price alerts">
       {#each shown as alert (alert.id)}

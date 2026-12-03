@@ -4,6 +4,7 @@
   import { direction, price, sessionMove, signed, volume } from "./lib/format";
   import { WATCHLIST_SORT_KEYS, nextSort, sortSymbols } from "./lib/watchlistSort";
   import { heatColor, heatWeights, layoutHeatmap, tileDetail } from "./lib/heatmap";
+  import { paneIn } from "./lib/motion";
   import type { Group, RefreshMode, SavedScreen, ScreenRule, WatchQuote, WatchlistColumns, WatchlistSort, WatchlistView } from "./lib/types";
   import Screener from "./Screener.svelte";
   import WatchTable from "./WatchTable.svelte";
@@ -304,7 +305,7 @@
 </script>
 
 {#if symbols.length === 0}
-  <div class="empty">
+  <div class="empty" in:paneIn>
     <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3.5l2.6 5.3 5.9.9-4.3 4.1 1 5.8L12 16.9l-5.2 2.7 1-5.8-4.3-4.1 5.9-.9z" /></svg>
     <p>No starred stocks yet.</p>
     <p class="hint">Click the star next to a ticker to add it here, or import a list.</p>
@@ -350,7 +351,7 @@
     {/if}
   </div>
   {#if !shown.length}
-    <div class="empty">
+    <div class="empty" in:paneIn>
       <p>No stocks in {group?.name} yet.</p>
       <p class="hint">Click Edit to pick some from your starred stocks, or import a list.</p>
       <WatchIO symbols={[]} {meta} label={group?.name ?? "Watchlist"} onimport={importList} />

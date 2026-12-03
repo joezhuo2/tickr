@@ -1,6 +1,7 @@
 <script lang="ts">
   import { direction, newsDate, price, signed } from "./lib/format";
   import { localOffset } from "./lib/freshness";
+  import { paneIn } from "./lib/motion";
   import { INTERVALS, INTERVAL_LABELS, RANGES, importedSymbols, isInterval, rangesFor, scopes, validSetup, type Decision, type ImportedSeries, type Exercise, type Result, type SavedRun, type Setup, type Summary } from "./lib/practice";
   import { breakdown, computeStats, filterRows, parseTags, tradeRows, type TradeRow } from "./lib/practiceStats";
   import { MODE_LABELS, NEXT_BARS, quizInfo, type PracticeMode, type Question, type Score } from "./lib/quiz";
@@ -293,7 +294,7 @@
             {/each}
           </tbody>
         </table>
-        {#if !shown.length}<span class="muted">No trades match.</span>{/if}
+        {#if !shown.length}<span class="muted" in:paneIn>No trades match.</span>{/if}
       </div>
     {/if}
   {:else if quiz}
