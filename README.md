@@ -1238,19 +1238,26 @@ drawing styles, is included as of the last time the window was open.
 
 Headline tone (the dots on the chart and the News view) comes from a local
 keyword lexicon by default. Optionally, Settings > AI > News analysis sends new
-headlines to any OpenAI-compatible chat-completions endpoint (OpenAI, Ollama,
-LM Studio, ...) to classify them as positive, neutral or negative. Fill in the
-base URL (for example `https://api.openai.com/v1`), the model and, if the
-endpoint needs one, the API key. The key may stay empty for local endpoints. A saved key is never sent back to
+headlines to an AI model to classify them as positive, neutral or negative.
+Pick a Provider: **Claude** (Anthropic, `https://api.anthropic.com/v1`),
+**ChatGPT** (OpenAI, `https://api.openai.com/v1`) or **OpenAI compatible**
+(Ollama, LM Studio or any other chat-completions endpoint). Base URL is shown
+only for OpenAI compatible, and is kept when you switch provider. Fill in the
+model and, if the endpoint needs one, the API key (Claude and ChatGPT do). The
+key may stay empty for local endpoints. A saved key is never sent back to
 the page: the field shows "Key saved", leaving it blank keeps the key, and Clear
-removes it. **Test connection** saves the settings and checks each configured model.
+removes it. **Test connection** saves the settings and checks each configured
+model with the same request shape real calls use. Calls ask for temperature 0;
+a model that rejects that with HTTP 400 is retried once at its default
+temperature. Errors show the provider's own message, with the key redacted.
 
 Model is the master model. Every AI feature has its own model field: News
 model (headline tone), Events model (event analysis), Ask AI model, Why it's
 moving model, Strategy builder model, Optimizer model and Audit model. A blank field uses Model.
 
 These are saved to `.env.local` in the settings folder (see [Files](#files)),
-not to `settings.json`, as `TICKR_AI_BASE_URL`, `TICKR_AI_MODEL`,
+not to `settings.json`, as `TICKR_AI_PROVIDER` (`claude`, `chatgpt` or
+`openai_compatible`, the default when missing), `TICKR_AI_BASE_URL`, `TICKR_AI_MODEL`,
 one `TICKR_AI_<FEATURE>_MODEL` per feature (`NEWS`, `EVENTS`, `ASK`, `WHY`,
 `STRATEGIST`, `OPTIMIZER`) and `TICKR_AI_API_KEY`; other
 lines in that file are left alone. Results are cached
