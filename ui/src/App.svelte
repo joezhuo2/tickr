@@ -61,7 +61,7 @@
   import Technicals from "./Technicals.svelte";
   import Watchlist from "./Watchlist.svelte";
   import PanelRail from "./PanelRail.svelte";
-  import { RAIL_GROUPS, type RailId } from "./lib/rail";
+  import { RAIL_GROUPS, railKey, type RailId } from "./lib/rail";
   import { fitCount } from "./lib/overflow";
   import {
     RANGES,
@@ -2149,7 +2149,7 @@
     })),
   );
 
-  const BAR_ITEMS = ["interval", "type", "scale", "tools", "layout"] as const;
+  const BAR_ITEMS = ["interval", "type", "scale", "layout"] as const;
   const barWidths: Record<string, number> = {};
   let barWrap: HTMLDivElement | undefined = $state();
   let barFit = $state<number>(BAR_ITEMS.length);
@@ -2861,6 +2861,27 @@
       ></div>
       </div>
       {/if}
+      <div class="rail rail-left" role="toolbar" tabindex="-1" aria-label="Chart tools" aria-orientation="vertical" onkeydown={railKey}>
+        <div class="rail-group">
+          <button title="{leftOn ? "Hide" : "Show"} stock overview ({keyLabel(keybinds.side_panel)})" aria-label="Stock overview" aria-pressed={leftOn} onclick={toggleLeft}>
+            <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="4" y="5" width="16" height="14" rx="2" /><path d="M10 5v14" /></svg>
+          </button>
+        </div>
+        <div class="rail-group" role="group" aria-label="Indicators and compare">
+          <button aria-label="Indicators" aria-pressed={indicatorsPanel.open} title={keyTip("Indicators, studies, Pine scripts and templates", keybinds.indicators)} disabled={!!practice} onclick={() => openIndicators()}>
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 20c2 0 2.5-1.5 3-4l1.6-8.5C12 5 13 4 15 4M7 11h7M14 13l6 6M20 13l-6 6" /></svg>
+          </button>
+          <button class:on={chartCompare || compare.symbols.length > 0} aria-label="Compare with other symbols" aria-pressed={chartCompare || compare.symbols.length > 0} title="Compare with other symbols" disabled={!!practice || !mainChart} onclick={() => (chartCompare = !chartCompare)}>
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 17l5-6 4 3 8-9M3 21l6-4 5 2 6-5" /></svg>
+          </button>
+          {#if range === "1d"}
+            <button class:on={chartExtended} aria-pressed={chartExtended} aria-label="Extended hours" title={keyTip("Show pre-market and after-hours candles", keybinds.extended_hours)} disabled={!!practice} onclick={() => saveChartExtended(!chartExtended)}>
+              <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20 14.5A8 8 0 1 1 9.5 4a6.5 6.5 0 0 0 10.5 10.5z" /></svg>
+            </button>
+          {/if}
+        </div>
+        {#if chartView && !zen}{@render chartView.railTools()}{/if}
+      </div>
       <section>
         {#snippet barItem(id: string)}
           {#if id === "interval"}
@@ -2894,20 +2915,6 @@
                 <option value="indexed" title="Indexed to 100 at the first visible candle">100</option>
               </select>
             </div>
-          {:else if id === "tools"}
-            <div class="seg" role="group" aria-label="Indicators and compare">
-              <button class="icon" aria-label="Indicators" aria-pressed={indicatorsPanel.open} title={keyTip("Indicators, studies, Pine scripts and templates", keybinds.indicators)} disabled={!!practice} onclick={() => openIndicators()}>
-                <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 20c2 0 2.5-1.5 3-4l1.6-8.5C12 5 13 4 15 4M7 11h7M14 13l6 6M20 13l-6 6" /></svg>
-              </button>
-              <button class="icon" class:on={chartCompare || compare.symbols.length > 0} aria-label="Compare with other symbols" aria-pressed={chartCompare || compare.symbols.length > 0} title="Compare with other symbols" disabled={!!practice || !mainChart} onclick={() => (chartCompare = !chartCompare)}>
-                <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 17l5-6 4 3 8-9M3 21l6-4 5 2 6-5" /></svg>
-              </button>
-              {#if range === "1d"}
-                <button class="icon" class:on={chartExtended} aria-pressed={chartExtended} aria-label="Extended hours" title={keyTip("Show pre-market and after-hours candles", keybinds.extended_hours)} disabled={!!practice} onclick={() => saveChartExtended(!chartExtended)}>
-                  <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20 14.5A8 8 0 1 1 9.5 4a6.5 6.5 0 0 0 10.5 10.5z" /></svg>
-                </button>
-              {/if}
-            </div>
           {:else if id === "layout"}
             <div class="bar-group">
               <div class="seg" role="group" aria-label="Chart layout">
@@ -2939,9 +2946,6 @@
         {/snippet}
         <div class="toolbar">
           <div class="nav">
-            <button title="{leftOn ? "Hide" : "Show"} stock overview ({keyLabel(keybinds.side_panel)})" aria-label="Stock overview" aria-pressed={leftOn} onclick={toggleLeft}>
-              <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="4" y="5" width="16" height="14" rx="2" /><path d="M10 5v14" /></svg>
-            </button>
             <button title="Back (Alt+←)" aria-label="Back (Alt+←)" disabled={!history.back.length} onclick={() => navigate(goBack)}>
               <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15 5l-7 7 7 7" /></svg>
             </button>
@@ -3096,7 +3100,7 @@
                     loadingOlder={olderBusy}
                     bind:compareOpen={chartCompare}
                     bind:gotoOpen={chartGoto}
-                    barControls
+                    barControls={!zen}
                   />
                 {:else if chartError}
                   <div class="msg">

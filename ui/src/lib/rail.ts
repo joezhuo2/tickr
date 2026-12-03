@@ -68,3 +68,15 @@ export function railMove(enabled: boolean[], from: number, key: string): number 
   if (!step || !n) return null;
   return scan((from + step + n) % n, step);
 }
+
+export function railKey(e: KeyboardEvent & { currentTarget: HTMLElement }) {
+  if (e.ctrlKey || e.altKey || e.metaKey || e.shiftKey) return;
+  const buttons = [...e.currentTarget.querySelectorAll<HTMLButtonElement>(".rail-group button:not([tabindex='-1'])")];
+  const from = buttons.indexOf(document.activeElement as HTMLButtonElement);
+  if (from < 0) return;
+  const next = railMove(buttons.map((b) => !b.disabled), from, e.key);
+  if (next == null) return;
+  e.preventDefault();
+  e.stopPropagation();
+  buttons[next].focus();
+}

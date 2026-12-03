@@ -3443,6 +3443,8 @@
     navigator.clipboard.writeText(candlesCsv(chart?.candles ?? [])).then(() => flash("csv"), console.warn);
   }
 
+  export const railTools = toolRail;
+
   export function chartPng(): Promise<Blob> | null {
     if (!canvas) return null;
     hover = null;
@@ -3484,6 +3486,58 @@
   });
 </script>
 
+{#snippet drawActions()}
+  <button aria-label="Undo" aria-pressed={false} title="Undo (Ctrl+Z); redo (Ctrl+Shift+Z)" disabled={!history.past.length || drawingBusy} onclick={() => { cancelDrawing(); void changeDrawings("undo"); }}><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 14L4 9l5-5M4 9h10a6 6 0 0 1 0 12h-3" /></svg></button>
+  <button aria-label="Delete" aria-pressed={false} title="Delete (Delete / Backspace)" disabled={selected == null || drawingBusy || !!selectedDrawing?.locked} onclick={removeDrawing}><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h16M10 11v6M14 11v6M6 7l1 13h10l1-13M9 7V4h6v3" /></svg></button>
+  <button aria-label="Stay in tool" aria-pressed={stayInTool} title={hk("Stay in tool: keep the drawing tool armed after each drawing", "stay_in_tool")} onclick={toggleStayInTool}><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 11V7a5 5 0 0 1 10 0v4M5 11h14v10H5zM12 15v2" /></svg></button>
+  <button aria-label="Magnet" aria-pressed={magnet} title={hk("Magnet: snap new points and dragged endpoints to the open, high, low or close", "magnet")} onclick={toggleMagnet}><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 4v8a6 6 0 0 0 12 0V4h-4v8a2 2 0 0 1-4 0V4zM6 8h4M14 8h4" /></svg></button>
+  <button aria-label="Hide drawings" aria-pressed={hideDrawings} title={hk("Hide all drawings", "hide_drawings")} onclick={toggleHideDrawings}><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M2 12s3.6-6 10-6 10 6 10 6-3.6 6-10 6S2 12 2 12zM12 9a3 3 0 1 0 0 6 3 3 0 0 0 0-6zM4 4l16 16" /></svg></button>
+  <button aria-label="Object tree" aria-pressed={treeOpen} title={hk("List, select, show, hide, lock and delete this chart's drawings", "object_tree")} onclick={() => (treeOpen = !treeOpen)}><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 6h11M9 12h11M9 18h11M4 6h.01M4 12h.01M4 18h.01" /></svg></button>
+{/snippet}
+
+{#snippet exportButtons()}
+  <button title={hk("Copy chart image", "copy_image")} aria-label="Copy chart image" onclick={copyImage}>
+    {#if copied === "image"}{@render doneIcon()}{:else}<svg class="swap" viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="5" width="18" height="14" rx="2" /><circle cx="9" cy="10" r="1.5" /><path d="M21 16l-5-5-8 8" /></svg>{/if}
+  </button>
+  <button title={hk("Save chart image…", "save_image")} aria-label="Save chart image" onclick={saveImage}>
+    {#if copied === "file"}{@render doneIcon()}{:else}<svg class="swap" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 4v11M7 10l5 5 5-5M5 20h14" /></svg>{/if}
+  </button>
+  <button title={hk("Copy candles as CSV", "copy_csv")} aria-label="Copy candles as CSV" onclick={copyCsv}>
+    {#if copied === "csv"}{@render doneIcon()}{:else}<svg class="swap" viewBox="0 0 24 24" aria-hidden="true"><path d="M14 3H6a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V9z" /><path d="M14 3v6h6M8 13h8M8 17h8" /></svg>{/if}
+  </button>
+  {#snippet doneIcon()}<svg class="swap" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12.5l4.5 4.5L19 7.5" /></svg>{/snippet}
+  {#if !barControls}
+    <button title={hk("Go to date", "go_to_date")} aria-label="Go to date" aria-pressed={gotoOpen} onclick={() => (gotoOpen = !gotoOpen)}>
+      <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="5" width="18" height="16" rx="2" /><path d="M3 10h18M8 3v4M16 3v4" /></svg>
+    </button>
+    <button title={hk("Compare with other symbols", "compare")} aria-label="Compare with other symbols" aria-pressed={compareOpen || compare.symbols.length > 0} onclick={() => (compareOpen = !compareOpen)}>
+      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 17l5-6 4 3 8-9M3 21l6-4 5 2 6-5" /></svg>
+    </button>
+  {/if}
+  <button title={hk(`Left price scale: ${LEFT_LABELS[panes.left]} (click to change)`, "left_scale")} aria-label="Left price scale: {LEFT_LABELS[panes.left]}" aria-pressed={panes.left !== "off"} onclick={cycleLeft}>
+    <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 3v18M9 7h4M9 12h7M9 17h4" /></svg>
+  </button>
+  {#if manual}
+    <button title={hk("Auto price scale (double-click the price axis)", "auto_scale")} aria-label="Auto price scale" onclick={() => (manual = null)}>
+      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3v18M8 7l4-4 4 4M8 17l4 4 4-4" /></svg>
+    </button>
+  {/if}
+  {#if !isFull(view, candles.length)}
+    <button title={hk("Reset zoom (double-click)", "reset_zoom")} aria-label="Reset zoom" onclick={resetView}>
+      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5" /></svg>
+    </button>
+  {/if}
+{/snippet}
+
+{#snippet toolRail()}
+  {#if chart}
+    <DrawingStrip docked {tool} keybinds={keybinds ?? undefined} onpick={chooseTool}>{@render drawActions()}</DrawingStrip>
+  {/if}
+  {#if candles.length}
+    <div class="rail-group" role="group" aria-label="Chart actions">{@render exportButtons()}</div>
+  {/if}
+{/snippet}
+
 <!-- svelte-ignore a11y_no_noninteractive_tabindex, a11y_no_noninteractive_element_interactions -->
 <div
   class="chart"
@@ -3516,14 +3570,7 @@
 >
   <canvas bind:this={canvas} style:width="{width}px" style:height="{height}px"></canvas>
   {#if chart}
-    <DrawingStrip {tool} keybinds={keybinds ?? undefined} onpick={chooseTool}>
-      <button aria-label="Undo" aria-pressed={false} title="Undo (Ctrl+Z); redo (Ctrl+Shift+Z)" disabled={!history.past.length || drawingBusy} onclick={() => { cancelDrawing(); void changeDrawings("undo"); }}><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 14L4 9l5-5M4 9h10a6 6 0 0 1 0 12h-3" /></svg></button>
-      <button aria-label="Delete" aria-pressed={false} title="Delete (Delete / Backspace)" disabled={selected == null || drawingBusy || !!selectedDrawing?.locked} onclick={removeDrawing}><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h16M10 11v6M14 11v6M6 7l1 13h10l1-13M9 7V4h6v3" /></svg></button>
-      <button aria-label="Stay in tool" aria-pressed={stayInTool} title={hk("Stay in tool: keep the drawing tool armed after each drawing", "stay_in_tool")} onclick={toggleStayInTool}><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 11V7a5 5 0 0 1 10 0v4M5 11h14v10H5zM12 15v2" /></svg></button>
-      <button aria-label="Magnet" aria-pressed={magnet} title={hk("Magnet: snap new points and dragged endpoints to the open, high, low or close", "magnet")} onclick={toggleMagnet}><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 4v8a6 6 0 0 0 12 0V4h-4v8a2 2 0 0 1-4 0V4zM6 8h4M14 8h4" /></svg></button>
-      <button aria-label="Hide drawings" aria-pressed={hideDrawings} title={hk("Hide all drawings", "hide_drawings")} onclick={toggleHideDrawings}><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M2 12s3.6-6 10-6 10 6 10 6-3.6 6-10 6S2 12 2 12zM12 9a3 3 0 1 0 0 6 3 3 0 0 0 0-6zM4 4l16 16" /></svg></button>
-      <button aria-label="Object tree" aria-pressed={treeOpen} title={hk("List, select, show, hide, lock and delete this chart's drawings", "object_tree")} onclick={() => (treeOpen = !treeOpen)}><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 6h11M9 12h11M9 18h11M4 6h.01M4 12h.01M4 18h.01" /></svg></button>
-    </DrawingStrip>
+    {#if !barControls}<DrawingStrip {tool} keybinds={keybinds ?? undefined} onpick={chooseTool}>{@render drawActions()}</DrawingStrip>{/if}
     <div class="drawing-bar">
     {#if tool === "icon" || selectedDrawing?.kind === "icon"}
       <div class="drawing-tools drawing-style" role="toolbar" aria-label="Icon">
@@ -3687,7 +3734,7 @@
   {#if editing}
     <input class="drawing-input" aria-label="Drawing text" maxlength="200" style:left={`${editing.x}px`} style:top={`${editing.y}px`} bind:value={inputText} onkeydown={textKey} use:focusInput />
   {/if}
-  {#if candles.length}
+  {#if candles.length && !barControls}
     <!-- svelte-ignore a11y_no_static_element_interactions -->
     <div
       class="exports"
@@ -3696,37 +3743,7 @@
         hover = null;
       }}
     >
-      <button title={hk("Copy chart image", "copy_image")} aria-label="Copy chart image" onclick={copyImage}>
-        {#if copied === "image"}{@render doneIcon()}{:else}<svg class="swap" viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="5" width="18" height="14" rx="2" /><circle cx="9" cy="10" r="1.5" /><path d="M21 16l-5-5-8 8" /></svg>{/if}
-      </button>
-      <button title={hk("Save chart image…", "save_image")} aria-label="Save chart image" onclick={saveImage}>
-        {#if copied === "file"}{@render doneIcon()}{:else}<svg class="swap" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 4v11M7 10l5 5 5-5M5 20h14" /></svg>{/if}
-      </button>
-      <button title={hk("Copy candles as CSV", "copy_csv")} aria-label="Copy candles as CSV" onclick={copyCsv}>
-        {#if copied === "csv"}{@render doneIcon()}{:else}<svg class="swap" viewBox="0 0 24 24" aria-hidden="true"><path d="M14 3H6a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V9z" /><path d="M14 3v6h6M8 13h8M8 17h8" /></svg>{/if}
-      </button>
-      {#snippet doneIcon()}<svg class="swap" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12.5l4.5 4.5L19 7.5" /></svg>{/snippet}
-      {#if !barControls}
-        <button title={hk("Go to date", "go_to_date")} aria-label="Go to date" aria-pressed={gotoOpen} onclick={() => (gotoOpen = !gotoOpen)}>
-          <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="5" width="18" height="16" rx="2" /><path d="M3 10h18M8 3v4M16 3v4" /></svg>
-        </button>
-        <button title={hk("Compare with other symbols", "compare")} aria-label="Compare with other symbols" aria-pressed={compareOpen || compare.symbols.length > 0} onclick={() => (compareOpen = !compareOpen)}>
-          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 17l5-6 4 3 8-9M3 21l6-4 5 2 6-5" /></svg>
-        </button>
-      {/if}
-      <button title={hk(`Left price scale: ${LEFT_LABELS[panes.left]} (click to change)`, "left_scale")} aria-label="Left price scale: {LEFT_LABELS[panes.left]}" aria-pressed={panes.left !== "off"} onclick={cycleLeft}>
-        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 3v18M9 7h4M9 12h7M9 17h4" /></svg>
-      </button>
-      {#if manual}
-        <button title={hk("Auto price scale (double-click the price axis)", "auto_scale")} aria-label="Auto price scale" onclick={() => (manual = null)}>
-          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3v18M8 7l4-4 4 4M8 17l4 4 4-4" /></svg>
-        </button>
-      {/if}
-      {#if !isFull(view, candles.length)}
-        <button title={hk("Reset zoom (double-click)", "reset_zoom")} aria-label="Reset zoom" onclick={resetView}>
-          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5" /></svg>
-        </button>
-      {/if}
+      {@render exportButtons()}
     </div>
   {/if}
   {#if compareOpen}
@@ -3751,7 +3768,7 @@
   {/if}
   {#if gotoOpen && chart && candles.length}
     <DateInput
-      class={barControls ? "goto low" : "goto"}
+      class="goto"
       type={isIntraday(chart.interval) ? "datetime-local" : "date"}
       aria-label="Go to date"
       iconFirst
@@ -3762,7 +3779,7 @@
       autofocus
     />
     {#if gotoBusy || gotoNote}
-      <div class="older-note goto-note" class:low={barControls} role="status">{gotoBusy ? "Loading history…" : gotoNote}</div>
+      <div class="older-note goto-note" role="status">{gotoBusy ? "Loading history…" : gotoNote}</div>
     {/if}
   {/if}
   {#if tip && chart}
@@ -3920,7 +3937,6 @@
   .compare-box button { font-size: 11px; padding: 2px 6px; }
   .compare-box .muted { font-size: 11px; color: var(--muted); }
   .chart :global(.goto) { position: absolute; top: 34px; right: 8px; z-index: 2; cursor: default; }
-  .chart :global(.goto.low) { top: auto; right: auto; bottom: 30px; left: 8px; }
   .price-menu {
     position: absolute;
     z-index: 3;
@@ -3952,7 +3968,6 @@
     pointer-events: none;
   }
   .older-note.goto-note { left: auto; right: 8px; top: 62px; }
-  .older-note.goto-note.low { top: auto; right: auto; bottom: 60px; left: 8px; }
   .older-note {
     position: absolute;
     left: 40px;
@@ -4078,7 +4093,7 @@
     stroke-linecap: round;
     stroke-linejoin: round;
   }
-  .exports svg.swap {
+  svg.swap {
     animation: icon-swap var(--motion-slow) var(--ease-out);
   }
   @keyframes icon-swap {
