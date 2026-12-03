@@ -436,9 +436,12 @@ export interface AiTestResult {
   error: string | null;
 }
 
+export type AiProvider = "claude" | "chatgpt" | "openai_compatible";
+
 /** AI settings: the news toggle from settings.json plus the .env.local credentials and models. */
 export interface AiConfig {
   enabled: boolean;
+  provider: AiProvider;
   base_url: string;
   /** The master model, used where a feature's own model is blank. */
   model: string;

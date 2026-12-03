@@ -24,6 +24,7 @@
   import type { Quiet } from "./lib/types";
   import type { ChartTimeZone, ConnectionsReport, ServiceStatus, AiConfig, AiTestResult, DataProvider, Dots, Keybinds, RefreshMode, Theme, TextSize, Palette } from "./lib/types";
   import { AI_FEATURES } from "./lib/types";
+  import { aiReady, hasFixedUrl } from "./lib/aiAssist";
 
   let {
     custom = $bindable(),
@@ -120,7 +121,7 @@
   }
 
 
-  let ai = $state<AiConfig>({ enabled: true, base_url: "", model: "", news_model: "", events_model: "", ask_model: "", why_model: "", strategist_model: "", optimizer_model: "", audit_model: "", api_key: "", has_key: false });
+  let ai = $state<AiConfig>({ enabled: true, provider: "openai_compatible", base_url: "", model: "", news_model: "", events_model: "", ask_model: "", why_model: "", strategist_model: "", optimizer_model: "", audit_model: "", api_key: "", has_key: false });
   let aiStatus = $state<{ text: string; ok: boolean } | null>(null);
   let aiTesting = $state(false);
   let aiResults = $state<AiTestResult[]>([]);
@@ -388,12 +389,11 @@
       await invoke("set_ai_config", { prefs: ai });
       if (ai.api_key.trim()) ai.has_key = true;
       ai.api_key = "";
-      const ready = (own: string) => !!ai.base_url.trim() && !!(own.trim() || ai.model.trim());
       aiStatus = {
         ok: true,
         text:
-          AI_FEATURES.some((f) => (f.id !== "news" || ai.enabled) && !ready(ai[`${f.id}_model`]))
-            ? "Saved. Base URL and a model are needed to use AI."
+          AI_FEATURES.some((f) => (f.id !== "news" || ai.enabled) && !aiReady(ai, f.id))
+            ? hasFixedUrl(ai.provider) ? "Saved. A model is needed to use AI." : "Saved. Base URL and a model are needed to use AI."
             : ai.enabled
               ? "Saved."
               : "Saved. News uses keyword tone.",
@@ -1078,9 +1078,17 @@
       <input type="checkbox" bind:checked={ai.enabled} onchange={saveAi} />
     </label>
     <label class="row">
-      <span>Base URL</span>
-      <input class="field" type="text" placeholder="https://api.openai.com/v1" spellcheck="false" bind:value={ai.base_url} onchange={saveAi} />
+      <span>Provider</span>
+      <select class="field" bind:value={ai.provider} onchange={saveAi}>
+        <option value="claude">Claude</option><option value="chatgpt">ChatGPT</option><option value="openai_compatible">OpenAI compatible</option>
+      </select>
     </label>
+    {#if ai.provider === "openai_compatible"}
+      <label class="row">
+        <span>Base URL</span>
+        <input class="field" type="text" placeholder="http://localhost:11434/v1" spellcheck="false" bind:value={ai.base_url} onchange={saveAi} />
+      </label>
+    {/if}
     <label class="row">
       <span>Model</span>
       <input class="field" type="text" placeholder="gpt-4o-mini" spellcheck="false" bind:value={ai.model} onchange={saveAi} />
@@ -1103,7 +1111,7 @@
       <p class="hint" class:error={!result.ok}>{result.model}: {result.ok ? "OK (" + result.ms + " ms)" : result.error}</p>
     {/each}
     <p class:error={aiStatus && !aiStatus.ok} class="hint">
-      {aiStatus ? aiStatus.text : "Any OpenAI-compatible endpoint. Leave a feature's model blank to use Model. Saved to .env.local; keyword tone is the fallback."}
+      {aiStatus ? aiStatus.text : "Claude, ChatGPT or any OpenAI-compatible endpoint. Leave a feature's model blank to use Model. Saved to .env.local; keyword tone is the fallback."}
     </p>
     {/if}
     {#if tab === "backup"}
