@@ -1,6 +1,7 @@
 <script lang="ts">
   import { onMount, untrack } from "svelte";
   import { FLAGS, NOTE_MAX, type WatchFlag } from "./lib/watchMeta";
+  import { fadeOut, popIn } from "./lib/motion";
 
   let {
     symbol,
@@ -74,7 +75,7 @@
   });
 </script>
 
-<div class="menu" use:portal role="dialog" aria-label="{symbol} options" bind:this={el} style="left: {left}px; top: {top}px">
+<div class="menu" use:portal in:popIn out:fadeOut role="dialog" aria-label="{symbol} options" bind:this={el} style="left: {left}px; top: {top}px">
   <div class="flags" role="group" aria-label="Flag">
     {#each FLAGS as f (f.id)}
       <button class="swatch" style="--c: {f.color}" aria-pressed={flag === f.id} title="{f.label} flag" aria-label="{f.label} flag" onclick={() => onflag(flag === f.id ? null : f.id)}></button>

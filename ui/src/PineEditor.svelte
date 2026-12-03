@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { backdrop, dialog } from "./lib/motion";
+  import { backdrop, dialog, fadeOut } from "./lib/motion";
   import { checkPine, runIndicator } from "./lib/pine";
   import { SAMPLE } from "./lib/pineStyle";
   import { addPineScript, duplicatePineScript, pineEditor, pineScripts, removePineScript, updatePineScript } from "./lib/pineStore.svelte";
@@ -67,7 +67,7 @@
 <!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_static_element_interactions -->
 <div class="backdrop" onclick={onclose} transition:backdrop>
   <!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_static_element_interactions -->
-  <div class="panel" role="dialog" tabindex="-1" aria-modal="true" aria-label="Pine scripts" onclick={(e) => e.stopPropagation()} transition:dialog>
+  <div class="panel" role="dialog" tabindex="-1" aria-modal="true" aria-label="Pine scripts" onclick={(e) => e.stopPropagation()} in:dialog out:fadeOut>
     <header>
       <h2>Pine scripts</h2>
       <button class="close" aria-label="Close" onclick={onclose}>×</button>

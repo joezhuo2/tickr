@@ -219,4 +219,9 @@
   .unknown i {
     background: var(--flat);
   }
+  @media (prefers-reduced-motion: reduce) {
+    .refresh.spinning svg {
+      animation-duration: 2.4s;
+    }
+  }
 </style>

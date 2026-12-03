@@ -1,7 +1,7 @@
 <script lang="ts">
   import { cubicOut } from "svelte/easing";
   import { fly } from "svelte/transition";
-  import { backdrop, dialog, duration } from "./lib/motion";
+  import { backdrop, dialog, fadeOut, duration } from "./lib/motion";
   import { INDICATOR_FILTERS, filterIndicators, indicatorCatalog, type IndicatorFilter, type IndicatorItem } from "./lib/indicatorCatalog";
   import StudyIntervals from "./StudyIntervals.svelte";
   import { indicatorPrefs, indicatorsPanel, setHidden, toggleFavorite } from "./lib/indicatorStore.svelte";
@@ -134,7 +134,7 @@
 <!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_static_element_interactions -->
 <div class="backdrop" onclick={onclose} transition:backdrop>
   <!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_static_element_interactions -->
-  <div class="panel" class:focused={!!focus} role="dialog" tabindex="-1" aria-modal="true" aria-label="Indicators" onclick={(e) => e.stopPropagation()} transition:dialog>
+  <div class="panel" class:focused={!!focus} role="dialog" tabindex="-1" aria-modal="true" aria-label="Indicators" onclick={(e) => e.stopPropagation()} in:dialog out:fadeOut>
     <header>
       <h2>{focus ? `${current?.label ?? "Indicator"} settings` : "Indicators"}</h2>
       {#if focus}

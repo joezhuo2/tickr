@@ -55,6 +55,7 @@
     from {
       opacity: 0;
       transform: translateY(-3px);
+      filter: blur(2px);
     }
   }
   .head {

@@ -1,5 +1,6 @@
 <script lang="ts">
   import { num, price, signed } from "./lib/format";
+  import { expand } from "./lib/motion";
   import { accountStats } from "./lib/paperStats";
   import Broker from "./Broker.svelte";
   import PaperJournal from "./PaperJournal.svelte";
@@ -212,7 +213,7 @@
   {/if}
 
   {#if showSettings}
-    <form class="settings" onsubmit={saveCosts} aria-label="Simulation settings">
+    <form class="settings" transition:expand onsubmit={saveCosts} aria-label="Simulation settings">
       <label>Commission per trade <input type="number" min="0" max={LIMITS.maxCommission} step="any" bind:value={commission} /></label>
       <label>Commission (bps of notional) <input type="number" min="0" max={LIMITS.maxBps} step="any" bind:value={commissionBps} /></label>
       <label>Slippage (bps) <input type="number" min="0" max={LIMITS.maxBps} step="any" bind:value={slippageBps} /></label>
