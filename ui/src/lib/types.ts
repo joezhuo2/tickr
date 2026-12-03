@@ -131,6 +131,8 @@ export interface Chart {
   splits: { t: number; ratio: string }[];
   last_bar_time?: number | null;
   delay_secs?: number | null;
+  overnight?: boolean;
+  overnight_note?: string | null;
 }
 
 export interface Extended {
@@ -222,6 +224,7 @@ export interface Init {
   stream_ms?: number;
   chart_scale: ChartScale;
   chart_extended_hours: boolean;
+  chart_overnight?: boolean;
   chart_shade_sessions: boolean;
   chart_time_zone: ChartTimeZone;
   chart_layout: ChartLayout;

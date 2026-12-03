@@ -375,9 +375,20 @@ taskbar to keep it visible.
   Magnet, Hide, the study toggles, indicator favorites and hidden legends are
   all restored when you relaunch tickr.
 - **Chart bar:** the bar above the chart holds only chart controls (interval,
-  type, scale, Indicators, Compare, extended hours, layout) and collapses into
+  type, scale, Indicators, Compare, extended hours, Overnight, layout) and collapses into
   a **More** menu instead of wrapping. Date ranges and Go to date sit under
   the chart.
+- **Overnight:** on the 1D range with extended hours on, the **Overnight**
+  toggle next to extended hours adds US overnight session candles (8 pm to
+  4 am Eastern, Sunday to Thursday nights) for US stocks on intraday
+  intervals. Yahoo has no overnight data, so these come from Alpaca's
+  `overnight` feed (derived from Blue Ocean ATS, 15 minutes delayed) and need
+  Alpaca keys in Settings, whichever data source is chosen. Overnight candles
+  are shaded like extended hours and never count toward the regular session,
+  so the opening range, key levels and `day_high` / `day_low` ignore them. When the
+  keys are missing or Alpaca refuses the request (the feed may need a market
+  data subscription), the chart loads without them and says why. Crypto,
+  forex, futures, CSV charts and daily or longer intervals never get them.
 - **Grid lines and watermark:** turn the chart grid off, or show a faint
   symbol and interval behind the candles, included in saved images.
 - **CSV as a symbol:** every imported CSV dataset opens as `CSV:<name>` from

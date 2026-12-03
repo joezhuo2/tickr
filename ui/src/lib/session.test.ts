@@ -246,6 +246,13 @@ describe("classifying bars", () => {
     expect(classifyBars(times, NY, NY_WINTER, "60m")).toEqual(["pre", "regular", "post"]);
   });
 
+  it("shades overnight bars as extended, never regular", () => {
+    const overnight = ["2026-01-05T01:00:00Z", "2026-01-05T05:30:00Z", "2026-01-05T08:55:00Z", "2026-01-06T01:00:00Z"].map(utc);
+    const kinds = classifyBars(overnight, NY, NY_WINTER, "5m");
+    expect(kinds).toEqual(["closed", "closed", "closed", "closed"]);
+    expect(kinds.every(isExtendedSession)).toBe(true);
+  });
+
   it("treats daily and longer bars as regular", () => {
     for (const interval of ["1d", "1wk", "1mo"]) expect(classifyBars(times, NY, NY_WINTER, interval)).toEqual(["regular", "regular", "regular"]);
   });

@@ -143,7 +143,7 @@
   import { DEFAULT_EVENT_FILTER, localDay, weekRange, type EventsTab } from "./lib/calendar";
   import { DEFAULT_WATCHLIST_COLUMNS, DEFAULT_WATCHLIST_SORT } from "./lib/watchlistSort";
   import type { TimeWindow } from "./lib/chartsync";
-  import { fetchChart, fetchOlder as olderBars } from "./lib/chartFetch";
+  import { chartCacheKey, fetchChart, fetchOlder as olderBars } from "./lib/chartFetch";
   import { comboQuote, isCombo, parseCombo } from "./lib/combo";
   import { GRIDS, chartCount, extraPanes, fromLayout, gridOf, loadGrid, orientationOf, storeGrid, withPane, type ExtraPane, type GridState } from "./lib/chartgrid";
 
@@ -214,6 +214,7 @@
   let refreshMode = $state<RefreshMode>("balanced");
   let scale = $state<ChartScale>("linear");
   let chartExtended = $state(true);
+  let chartOvernight = $state(false);
   let shadeSessions = $state(true);
   let chartTimeZone = $state<ChartTimeZone>("exchange");
   let layout = $state<ChartLayout>({ split: false, orientation: "side", sync_range: false, symbol: "", range: "", interval: "auto" });
@@ -371,7 +372,7 @@
   let chartAt = 0;
   /** Charts fetched this session, keyed "SYMBOL|range|interval". */
   const cache = new Map<string, { chart: Chart; at: number }>();
-  const cacheKey = () => `${symbol}|${range}|${interval}|${chartExtended && range === "1d"}`;
+  const cacheKey = () => chartCacheKey(symbol, range, interval, chartExtended, chartOvernight);
   /** Headlines fetched this session, keyed by symbol. */
   const newsCache = new Map<string, Article[]>();
   let newsSeq = 0;
@@ -444,6 +445,7 @@
     stream.ms = init.stream_ms ?? 250;
     scale = init.chart_scale;
     chartExtended = init.chart_extended_hours ?? true;
+    chartOvernight = init.chart_overnight ?? false;
     shadeSessions = init.chart_shade_sessions ?? true;
     chartTimeZone = init.chart_time_zone ?? "exchange";
     if (init.chart_layout) layout = persist ? init.chart_layout : { ...init.chart_layout, split: false };
@@ -570,7 +572,7 @@
           stream: dataProvider.stream.kind,
           lowPower: refreshMode === "low_power",
           delay: shownChart.delay_secs,
-        })
+        }) ?? shownChart.overnight_note ?? null
       : null,
   );
   const quoteLabel = $derived(quoteSegment(quoteReading, now, offset));
@@ -656,7 +658,7 @@
     }
     loading = true;
     try {
-      const c = await fetchChart(symbol, { range, interval: baseFor(interval, range) ?? interval, extended: chartExtended });
+      const c = await fetchChart(symbol, { range, interval: baseFor(interval, range) ?? interval, extended: chartExtended, overnight: chartOvernight });
       if (mine !== chartSeq) return;
       const merged = withOlder(key, c);
       cache.set(key, { chart: merged, at: Date.now() });
@@ -1456,7 +1458,7 @@
   const chartEarnings = $derived(dots.earnings && !practice ? (replay ? Replay.known(earnings?.history ?? [], (e) => e.reported, replayCutoff) : earnings?.history) : []);
   const chartRatings = $derived(dots.analysts && !practice ? (replay ? Replay.known(ratingChanges, (r) => r.date, replayCutoff) : ratingChanges) : []);
   const chartNews = $derived(dots.news && !practice ? (replay ? Replay.known(news ?? [], (a) => a.published, replayCutoff) : news) : []);
-  const backtestKey = $derived(backtestRun && (backtestRun.from || backtestRun.to) ? `${symbol}|${interval}|${chartExtended}|${backtestRun.from}|${backtestRun.to}` : null);
+  const backtestKey = $derived(backtestRun && (backtestRun.from || backtestRun.to) ? `${symbol}|${interval}|${chartExtended}|${chartOvernight}|${backtestRun.from}|${backtestRun.to}` : null);
   let backtestHeld: { run: BacktestRun | null; sig: string; candles: readonly Candle[] } | null = null;
   const backtestCandles = $derived.by((): readonly Candle[] => {
     if (backtestKey) return backtestBars?.key === backtestKey ? backtestBars.candles : [];
@@ -1552,7 +1554,7 @@
 
   function analyzeArgs(shown: Chart | null) {
     const custom = isCustom(interval) && shown?.interval === interval;
-    return { symbol, range, interval: baseFor(interval, range) ?? interval, extended: chartExtended, candles: custom || pair || olderKept.has(cacheKey()) ? shown?.candles : undefined };
+    return { symbol, range, interval: baseFor(interval, range) ?? interval, extended: chartExtended, overnight: chartOvernight, candles: custom || pair || olderKept.has(cacheKey()) ? shown?.candles : undefined };
   }
 
   /** Runs the local technical analysis on the chart on screen. */
@@ -1667,7 +1669,7 @@
           qs = persist ? await invoke<QuoteState>("set_symbol", { symbol: next }) : await ownQuote(next);
         } catch (e) {
           if (!combo) throw e;
-          await fetchChart(text, { range, interval: baseFor(interval, range) ?? interval, extended: chartExtended });
+          await fetchChart(text, { range, interval: baseFor(interval, range) ?? interval, extended: chartExtended, overnight: chartOvernight });
           if (!isCombo(text)) throw e;
           both = true;
         }
@@ -1980,6 +1982,13 @@
     if (range === "1d") exitReplay();
     chartExtended = enabled;
     invoke("set_chart_extended_hours", { enabled }).catch(console.warn);
+    if (range === "1d") loadChart(true);
+  }
+
+  function saveChartOvernight(enabled: boolean) {
+    if (range === "1d") exitReplay();
+    chartOvernight = enabled;
+    invoke("set_chart_overnight", { enabled }).catch(console.warn);
     if (range === "1d") loadChart(true);
   }
 
@@ -2905,6 +2914,9 @@
               {#if range === "1d"}
                 <button class="icon" class:on={chartExtended} aria-pressed={chartExtended} aria-label="Extended hours" title={keyTip("Show pre-market and after-hours candles", keybinds.extended_hours)} disabled={!!practice} onclick={() => saveChartExtended(!chartExtended)}>
                   <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20 14.5A8 8 0 1 1 9.5 4a6.5 6.5 0 0 0 10.5 10.5z" /></svg>
+                </button>
+                <button class="icon" class:on={chartOvernight} aria-pressed={chartOvernight} aria-label="Overnight" title={dataProvider.has_keys ? "Overnight: show 8 pm to 4 am ET candles from Alpaca (with extended hours, US stocks)" : "Overnight: needs Alpaca keys (Settings)"} disabled={!!practice} onclick={() => saveChartOvernight(!chartOvernight)}>
+                  <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 18h18M6 14l2-2M12 11V8M18 14l-2-2M8 18a4 4 0 0 1 8 0" /></svg>
                 </button>
               {/if}
             </div>
