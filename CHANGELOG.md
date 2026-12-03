@@ -6,6 +6,38 @@ All notable changes to tickr are listed here. The format follows
 
 ## [Unreleased]
 
+## [0.12.12] - 2026-12-02
+
+### Added
+- **Overnight candles:** on the 1D range with extended hours on, the
+  **Overnight** toggle adds the 8 pm to 4 am Eastern session for US stocks.
+  The candles come from Alpaca's overnight feed and need Alpaca keys in
+  Settings; without them the chart loads as before and says why.
+  ([#393](https://github.com/joezhuo2/tickr/issues/393))
+- **Pine user-defined types:** `type` declarations, `Name.new()`, `copy()`,
+  field reads and writes, arrays of objects and `method` declarations. Field
+  history (`obj.field[1]`), maps and matrices as fields are not supported.
+  ([#395](https://github.com/joezhuo2/tickr/issues/395))
+
+### Changed
+- **Chart tools on a left bar:** a vertical bar beside the chart, styled like
+  the right rail, holds Show or hide stock overview, Indicators, Compare,
+  extended hours, Overnight, the drawing tools and the chart actions (copy
+  image, save image, copy CSV, left price scale, reset zoom).
+  ([#397](https://github.com/joezhuo2/tickr/issues/397))
+- **One row above the chart:** interval, chart type, scale, layout, the date
+  ranges and Go to date share the top row, and the chart uses the space that
+  was under it.
+  ([#397](https://github.com/joezhuo2/tickr/issues/397))
+- **Search moved to the rail:** the search bar at the top is now a **Search**
+  button in the right rail's Tools section. `S` and `Ctrl+K` still open it.
+  ([#397](https://github.com/joezhuo2/tickr/issues/397))
+
+### Fixed
+- **Opening range drawn into after hours:** the ORB lines and the backtest's
+  opening range end at the regular close.
+  ([#394](https://github.com/joezhuo2/tickr/issues/394))
+
 ## [0.12.11] - 2026-12-02
 
 ### Added
