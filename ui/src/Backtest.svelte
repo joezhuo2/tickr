@@ -205,6 +205,7 @@ if ta.crossunder(fast, slow)
   }
 
   function runCard(c: StrategyCard): string | null {
+    mode = "rules";
     fillFromAi(c);
     sizing = { ...c.sizing };
     formError = rulesError();
@@ -389,20 +390,34 @@ if ta.crossunder(fast, slow)
   }
   const TABS = [
     { id: "strategy", label: "Strategy" },
+    { id: "build", label: "Build" },
     { id: "report", label: "Report" },
     { id: "optimize", label: "Optimize" },
+    { id: "sweep", label: "Sweep" },
     { id: "robust", label: "Robustness" },
+    { id: "audit", label: "Audit" },
     { id: "runs", label: "Runs" },
   ] as const;
   type Tab = (typeof TABS)[number]["id"];
   let tab = $state<Tab>("strategy");
-  let opened = $state<Record<Tab, boolean>>({ strategy: true, report: false, optimize: false, robust: false, runs: false });
+  let opened = $state<Record<Tab, boolean>>({ strategy: true, build: false, report: false, optimize: false, sweep: false, robust: false, audit: false, runs: false });
   const TRADE_ROWS = 200;
   let tradeRows = $state(TRADE_ROWS);
 
   function go(id: Tab) {
     opened[id] = true;
     tab = id;
+  }
+
+  function navKey(e: KeyboardEvent) {
+    const i = TABS.findIndex((t) => t.id === tab);
+    const moves: Record<string, number> = { ArrowDown: i + 1, ArrowRight: i + 1, ArrowUp: i - 1, ArrowLeft: i - 1, Home: 0, End: TABS.length - 1 };
+    const next = moves[e.key];
+    if (next == null) return;
+    e.preventDefault();
+    const id = TABS[(next + TABS.length) % TABS.length].id;
+    go(id);
+    void tick().then(() => document.getElementById(`bt-tab-${id}`)?.focus());
   }
   const mixed = $derived(!!report?.trades.some((t) => t.side));
   const runner = $derived.by(() => {
@@ -583,11 +598,13 @@ if ta.crossunder(fast, slow)
       {#if running}Running backtest…{:else if busy}Loading candles…{:else if bars}{num(bars, 0)} candles, {when(candles[0].t)} to {when(candles[bars - 1].t)}{:else}No candles in that range{/if}
     </span>
   </div>
-  <Workflow {report} form={() => ({ symbol, mode, rules: pine ? null : applyFilters(current(), filters), pine: pine ? script : "", inputs: pine ? inputs : {}, from, to })} onbacktest={() => { formError = pine ? scriptError : rulesError(); if (!formError) runNow(); }} onaudit={() => { go("robust"); void tick().then(() => auditor?.run()); }} onsweep={() => go("optimize")} />
+  <Workflow {report} form={() => ({ symbol, mode, rules: pine ? null : applyFilters(current(), filters), pine: pine ? script : "", inputs: pine ? inputs : {}, from, to })} onbacktest={() => { formError = pine ? scriptError : rulesError(); if (!formError) runNow(); }} onaudit={() => { go("audit"); void tick().then(() => auditor?.run()); }} onsweep={() => go("sweep")} onstage={(st) => go(st === "backtest" ? "report" : st === "ready" ? "audit" : st)} />
   {#if formError ?? error}<p class="error" role="alert">{formError ?? error}</p>{/if}
-  <div class="seg" role="tablist" aria-label="Backtest sections">
-    {#each TABS as t (t.id)}<button type="button" role="tab" aria-selected={tab === t.id} class:on={tab === t.id} onclick={() => go(t.id)}>{t.label}</button>{/each}
+  <div class="body">
+  <div class="cats" role="tablist" tabindex="-1" aria-label="Backtest sections" aria-orientation="vertical" onkeydown={navKey}>
+    {#each TABS as t (t.id)}<button type="button" role="tab" id="bt-tab-{t.id}" class="cat" aria-selected={tab === t.id} tabindex={tab === t.id ? 0 : -1} onclick={() => go(t.id)}>{t.label}</button>{/each}
   </div>
+  <div class="panels">
 
   <div role="tabpanel" aria-label="Strategy" hidden={tab !== "strategy"}>
   <p class="note">
@@ -613,7 +630,6 @@ if ta.crossunder(fast, slow)
   <p class="note">Pine v5 and v6: if / else, for, while and switch, your own functions, tuples, arrays, strings, var, the history operator x[n], every input.* type (open Settings for them as fields and toggles), time, session and timeframe values, request.security on this symbol at a higher timeframe, and the ta.*, math.*, str.*, array.* and color.* libraries. Strategies: strategy.entry, order, exit, close, close_all and cancel with market, stop, limit and trailing orders, quantities, pyramiding, commission and slippage. With no default_qty_type each order commits the full equity. Indent blocks with four spaces. Labels, lines, boxes, tables and alerts are accepted but draw nothing; types, methods, enums, libraries, matrices, maps and other symbols in request.security are reported with their line.</p>
   {:else}
   <AiAsk label="Describe a strategy" placeholder="e.g. buy when RSI drops under 30, sell above 70, 5% stop" system={strategyPrompt()} parse={parseStrategy} onfill={fillFromAi} />
-  <Strategist {symbol} interval={ctx?.interval} {busy} onrun={runCard} />
   <div class="builder" role="group" aria-label="Condition builder">
     {@render operand(left, (o) => (left = o), "Left")}
     <select aria-label="Condition" bind:value={op}>
@@ -665,6 +681,13 @@ if ta.crossunder(fast, slow)
   <p class="note">Use close, open, high, low, volume, sma(n), ema(n), rsi(n), atr(n), wma(n), hma(n), vwma(n), macd(fast, slow, signal), macd_signal(…), macd_hist(…), bb_upper(n, k), bb_mid(n, k), bb_lower(n, k), stoch_k(n, smooth, d), stoch_d(…), stochrsi(rsi, stoch, k, d), cci(n), mfi(n), willr(n), adx(n), aroon_up(n), aroon_down(n), cmf(n), roc(n), supertrend(n, multiplier), donchian_high(n), donchian_low(n), volume_sma(n) (left-out numbers use the study defaults, so macd() is 12, 26, 9), vwap, time (exchange HHMM, 945 = 9:45), or_high(minutes), or_low(minutes), day_high, day_low, prev_high, prev_low, prev_close, crosses_above(a, b), crosses_below(a, b), + − * /, &gt; &lt; &gt;= &lt;= ==, and, or, not.</p>
   {/if}
   </div>
+
+  {#if opened.build}
+  <div role="tabpanel" aria-label="Build" hidden={tab !== "build"}>
+    {#if pine}<p class="note">The strategy builder writes rule strategies; running a card switches Written as to Rules.</p>{/if}
+    <Strategist {symbol} interval={ctx?.interval} {busy} onrun={runCard} />
+  </div>
+  {/if}
 
   {#if opened.report}
   <div role="tabpanel" aria-label="Report" class="report" hidden={tab !== "report"}>
@@ -762,6 +785,19 @@ if ta.crossunder(fast, slow)
   {#if opened.optimize}
   <div role="tabpanel" aria-label="Optimize" hidden={tab !== "optimize"}>
   {#if report}
+    <section aria-label="AI optimizer">
+      <h3>AI optimizer</h3>
+      <AiOptimizer {params} {runner} {candles} metrics={METRICS} {show} onapply={applyRow} />
+    </section>
+  {:else}
+    {@render blank()}
+  {/if}
+  </div>
+  {/if}
+
+  {#if opened.sweep}
+  <div role="tabpanel" aria-label="Sweep" hidden={tab !== "sweep"}>
+  {#if report}
     <section aria-label="Parameter sweep">
       <h3>Parameter sweep</h3>
       {#if params.length}
@@ -801,10 +837,6 @@ if ta.crossunder(fast, slow)
         <p class="muted">{pine ? "The script has no numeric, true/false or options input to sweep." : "The rules contain no numbers to sweep."}</p>
       {/if}
     </section>
-    <section aria-label="AI optimizer">
-      <h3>AI optimizer</h3>
-      <AiOptimizer {params} {runner} {candles} metrics={METRICS} {show} onapply={applyRow} />
-    </section>
   {:else}
     {@render blank()}
   {/if}
@@ -819,6 +851,15 @@ if ta.crossunder(fast, slow)
       <h3>Out-of-sample</h3>
       <WalkForward {candles} run={runner} {when} sweep={{ params: chosen.map((id) => params.find((p) => p.id === id)!), points: plan.points, total: plan.total }} />
     </section>
+  {:else}
+    {@render blank()}
+  {/if}
+  </div>
+  {/if}
+
+  {#if opened.audit}
+  <div role="tabpanel" aria-label="Audit" hidden={tab !== "audit"}>
+  {#if report}
     <Audit bind:this={auditor} {report} {candles} {runner} costs={pine ? null : numericCosts()} sweep={swept && !sweeping ? swept.rows : null} ongrade={recordGrade} />
   {:else}
     {@render blank()}
@@ -861,6 +902,8 @@ if ta.crossunder(fast, slow)
   {/if}
   </div>
   {/if}
+  </div>
+  </div>
 </div>
 
 {#if settings}
@@ -912,6 +955,7 @@ if ta.crossunder(fast, slow)
     padding: 8px 4px 2px;
     font-size: 12px;
     font-variant-numeric: tabular-nums;
+    container-type: inline-size;
   }
   .head {
     display: flex;
@@ -924,31 +968,47 @@ if ta.crossunder(fast, slow)
     font-size: 14px;
     font-weight: 600;
   }
-  .seg {
-    display: inline-flex;
-    margin: 10px 0 2px;
-    background: var(--surface);
-    border: 1px solid var(--faint);
-    border-radius: 7px;
-    padding: 2px;
+  .body {
+    display: grid;
+    grid-template-columns: 110px minmax(0, 1fr);
+    gap: 14px;
+    margin-top: 10px;
   }
-  .seg button {
-    border: 0;
-    background: none;
-    padding: 2px 12px;
-    border-radius: 5px;
-    cursor: pointer;
+  .cats {
+    position: sticky;
+    top: 0;
+    align-self: start;
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+  }
+  .cat {
+    text-align: left;
     color: var(--muted);
-    font: inherit;
+    border-color: transparent;
+    background: none;
+    transition:
+      background-color var(--motion-fast) var(--ease-out),
+      border-color var(--motion-fast) var(--ease-out);
   }
-  .seg button.on {
-    background: var(--bg);
+  .cat[aria-selected="true"] {
     color: var(--text);
-    box-shadow: 0 1px 2px rgba(0, 0, 0, 0.15);
+    background: var(--surface);
+    border-color: var(--faint);
   }
-  .seg button:focus-visible {
+  .cat:focus-visible {
     outline: 2px solid var(--accent);
     outline-offset: 1px;
+  }
+  @container (max-width: 560px) {
+    .body {
+      grid-template-columns: minmax(0, 1fr);
+      gap: 6px;
+    }
+    .cats {
+      position: static;
+      flex-flow: row wrap;
+    }
   }
   h3 {
     margin: 10px 0 4px;
