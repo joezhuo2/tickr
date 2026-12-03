@@ -154,6 +154,19 @@ export function metricDelta(key: RunMetric, run: RunEntry, base: RunEntry): { de
   return { delta, tone: Math.abs(delta) < 1e-9 ? "" : good > 0 ? "up" : "down" };
 }
 
+export type RunSort = "time" | "symbol" | "label" | RunMetric;
+
+export function sortValue(r: RunEntry, key: RunSort): number | string | null | undefined {
+  return key === "time" || key === "symbol" || key === "label" ? r[key] : r.metrics[key];
+}
+
+export function compareValues(a: unknown, b: unknown, desc = false): number {
+  const miss = (v: unknown) => v == null || v === "" || Number.isNaN(v);
+  if (miss(a) || miss(b)) return Number(miss(a)) - Number(miss(b));
+  const c = typeof a === "number" && typeof b === "number" ? (a < b ? -1 : a > b ? 1 : 0) : String(a).localeCompare(String(b));
+  return desc ? -c : c;
+}
+
 export function sameRange(runs: readonly RunEntry[]): boolean {
   return runs.every((r) => r.from === runs[0].from && r.to === runs[0].to);
 }

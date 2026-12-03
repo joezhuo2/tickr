@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { Report } from "./backtest";
-import { addRun, baselineOf, cleanRuns, makeRun, metricDelta, paramDiff, paramsInputs, paramsRules, pinRun, pineParams, pointAt, rulesParams, scriptName, MAX_RUNS_KEPT, type RunEntry } from "./runLog";
+import { addRun, baselineOf, cleanRuns, compareValues, makeRun, sortValue, metricDelta, paramDiff, paramsInputs, paramsRules, pinRun, pineParams, pointAt, rulesParams, scriptName, MAX_RUNS_KEPT, type RunEntry } from "./runLog";
 
 const report = (total: number, dd = 5): Report => ({
   side: "long",
@@ -77,6 +77,15 @@ describe("runLog", () => {
     expect(out.map((r) => r.pinned)).toEqual([true, false]);
     expect(out[1].params).toEqual({ a: 1 });
     expect(cleanRuns("nope")).toEqual([]);
+  });
+
+  it("compares sort values: numbers numerically, text by locale, missing last", () => {
+    const sortNums = (v: (number | null)[], desc = false) => [...v].sort((a, b) => compareValues(a, b, desc));
+    expect(sortNums([10, null, 2, 33, NaN])).toEqual([2, 10, 33, null, NaN]);
+    expect(sortNums([10, null, 2, Infinity], true)).toEqual([Infinity, 10, 2, null]);
+    expect(["b", "", "a", undefined, "C"].sort((a, b) => compareValues(a, b))).toEqual(["a", "b", "C", "", undefined]);
+    const r = { ...run(5), label: "x" };
+    expect([sortValue(r, "time"), sortValue(r, "symbol"), sortValue(r, "label"), sortValue(r, "total_return")]).toEqual([5, "AAPL", "x", 10]);
   });
 
   it("keeps the AI source tag and loads runs without one", () => {
