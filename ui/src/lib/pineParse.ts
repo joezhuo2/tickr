@@ -10,6 +10,7 @@ export type Node =
   | { k: "bin"; op: string; a: Node; b: Node; line: number }
   | { k: "tern"; c: Node; a: Node; b: Node; line: number }
   | { k: "idx"; a: Node; n: Node; line: number }
+  | { k: "fld"; a: Node; name: string; line: number }
   | { k: "tup"; items: Node[]; line: number }
   | { k: "if"; cond: Node; then: Stmt[]; else: Stmt[]; line: number }
   | { k: "switch"; subj: Node | null; arms: { c: Node | null; body: Stmt[] }[]; line: number }
@@ -17,11 +18,13 @@ export type Node =
   | { k: "forin"; i: string | null; v: string; arr: Node; body: Stmt[]; line: number }
   | { k: "while"; cond: Node; body: Stmt[]; line: number };
 export type FnParam = { name: string; def: Node | null; type: string | null };
+export type Field = { name: string; type: string; def: Node | null; line: number };
 export type Stmt =
   | { k: "decl"; names: string[]; tuple: boolean; init: Node; persist: boolean; type: string | null; line: number }
-  | { k: "set"; name: string; op: string; value: Node; line: number }
+  | { k: "set"; name: string; op: string; value: Node; line: number; obj?: Node }
   | { k: "expr"; e: Node; line: number }
-  | { k: "fn"; name: string; params: FnParam[]; body: Stmt[]; line: number }
+  | { k: "fn"; name: string; params: FnParam[]; body: Stmt[]; line: number; method?: boolean }
+  | { k: "type"; name: string; fields: Field[]; line: number }
   | { k: "break" | "continue"; line: number };
 
 type Tok = { t: "num" | "str" | "id" | "op" | "nl" | "in" | "de" | "end"; v: string; line: number; pos: number };
@@ -30,7 +33,8 @@ const TOKEN = /[ \t\r]+|\/\/.*|(\d+\.?\d*(?:[eE][+-]?\d+)?|\.\d+)|("(?:[^"\\]|\\
 export const KEYWORDS = new Set(["if", "else", "for", "while", "switch", "var", "varip", "import", "export", "type", "method", "enum", "and", "or", "not", "break", "continue"]);
 const BLOCKS = new Set(["if", "switch", "for", "while"]);
 const QUALIFIERS = new Set(["series", "simple", "const"]);
-const TYPE_WORDS = new Set(["int", "float", "bool", "string", "color", "line", "label", "box", "table", "linefill", "polyline", "array", "matrix", "map"]);
+export const TYPE_WORDS = new Set(["int", "float", "bool", "string", "color", "line", "label", "box", "table", "linefill", "polyline", "array", "matrix", "map"]);
+const SET = /^(:|[-+*/%])=$/;
 const PREC = new Map(Object.entries({ or: 1, and: 2, "==": 3, "!=": 3, "<": 4, "<=": 4, ">": 4, ">=": 4, "+": 5, "-": 5, "*": 6, "/": 6, "%": 6 }));
 
 function lex(src: string): Tok[] {
@@ -90,6 +94,7 @@ export function parse(src: string): Stmt[] {
   const want = (v: string, t: Tok["t"] = "op") => eat(v, t) || fail(toks[p].line, `expected '${v}' but found ${show(toks[p])}`);
   const name = (): string => (toks[p].t === "id" && !KEYWORDS.has(toks[p].v) && !toks[p].v.includes(".") ? toks[p++].v : fail(toks[p].line, `expected a name but found ${show(toks[p])}`));
   const opens = () => toks[p].t === "nl" && toks[p + 1].t === "in";
+  const utypes = new Set<string>();
 
   function expr(): Node {
     const tok = toks[p];
@@ -123,9 +128,12 @@ export function parse(src: string): Stmt[] {
         a = { k: "idx", a, n, line: a.line };
       } else if (eat(".")) {
         const m = toks[p];
-        const id = name();
-        if (!eat("(")) return fail(m.line, `fields ('.${id}') are not supported`);
-        a = { ...args(id, m.line), recv: a };
+        if (m.t !== "id" || KEYWORDS.has(m.v)) name();
+        p++;
+        const segs = m.v.split(".");
+        const id = segs.pop()!;
+        for (const f of segs) a = { k: "fld", a, name: f, line: m.line };
+        a = eat("(") ? { ...args(id, m.line), recv: a } : { k: "fld", a, name: id, line: m.line };
       } else return a;
     }
   }
@@ -269,7 +277,7 @@ export function parse(src: string): Stmt[] {
     return false;
   }
 
-  function fn(): Stmt {
+  function fn(method = false): Stmt {
     const line = toks[p].line;
     const id = toks[p].v;
     if (id.includes(".") || KEYWORDS.has(id)) fail(line, `'${id}' cannot be a function name`);
@@ -278,9 +286,17 @@ export function parse(src: string): Stmt[] {
     while (!is(")")) {
       const words: string[] = [];
       while (toks[p].t === "id") {
-        words.push(toks[p++].v);
-        if (eat("<")) while (!eat(">") && toks[p].t !== "end") p++;
-        if (is("[") && toks[p + 1].t === "op" && toks[p + 1].v === "]") p += 2;
+        let w = toks[p++].v;
+        if (eat("<")) {
+          const parts: string[] = [];
+          while (!eat(">") && toks[p].t !== "end") parts.push(toks[p++].v);
+          w = `${w}<${parts.join("")}>`;
+        }
+        if (is("[") && toks[p + 1].t === "op" && toks[p + 1].v === "]") {
+          p += 2;
+          w = `array<${w}>`;
+        }
+        words.push(w);
       }
       if (!words.length) fail(toks[p].line, `expected a parameter name but found ${show(toks[p])}`);
       const type = words.slice(0, -1).filter((w) => !QUALIFIERS.has(w)).pop() ?? null;
@@ -289,7 +305,31 @@ export function parse(src: string): Stmt[] {
     }
     want(")");
     want("=>");
-    return { k: "fn", name: id, params, body: opens() ? body() : statement(), line };
+    return { k: "fn", name: id, params, body: opens() ? body() : statement(), line, method };
+  }
+
+  function typeDecl(): Stmt {
+    const line = toks[p++].line;
+    const id = name();
+    utypes.add(id);
+    if (!opens()) fail(toks[p].line, `expected an indented list of fields but found ${show(toks[p])}`);
+    p += 2;
+    const fields: Field[] = [];
+    while (toks[p].t !== "de") {
+      if (toks[p].t === "nl") {
+        p++;
+        continue;
+      }
+      const at = toks[p].line;
+      eat("varip", "id");
+      if (toks[p].t !== "id") fail(at, `expected a field type but found ${show(toks[p])}`);
+      const type = typeName(at);
+      const nm = name();
+      fields.push({ name: nm, type, def: eat("=") ? expr() : null, line: at });
+      end();
+    }
+    p++;
+    return { k: "type", name: id, fields, line };
   }
 
   function tupleDecl(): boolean {
@@ -307,7 +347,7 @@ export function parse(src: string): Stmt[] {
   function isType(): boolean {
     const t = toks[p];
     const n = toks[p + 1];
-    if (t.t !== "id" || !TYPE_WORDS.has(t.v)) return false;
+    if (t.t !== "id" || !(TYPE_WORDS.has(t.v) || utypes.has(t.v))) return false;
     return n.t === "id" || (n.t === "op" && (n.v === "<" || (n.v === "[" && toks[p + 2].v === "]")));
   }
 
@@ -340,8 +380,16 @@ export function parse(src: string): Stmt[] {
         end();
         return [{ k: first.v, line }];
       }
-      if (first.v === "method") fail(line, "methods ('method') are not supported");
-      if (first.v === "type" && next.t === "id") fail(line, "user-defined types ('type') are not supported");
+      if (first.v === "export" && next.t === "id" && (next.v === "type" || next.v === "method")) {
+        p++;
+        return statement();
+      }
+      if (first.v === "method" && next.t === "id") {
+        if (!(toks[p + 2].t === "op" && toks[p + 2].v === "(")) fail(line, `expected '(' but found ${show(toks[p + 2])}`);
+        p++;
+        return [fn(true)];
+      }
+      if (first.v === "type" && next.t === "id") return [typeDecl()];
       if (first.v === "enum" && next.t === "id") fail(line, "enums ('enum') are not supported");
       if (first.v === "import" || first.v === "export") fail(line, `'${first.v}' is not supported`);
       if (next.t === "op" && next.v === "(" && arrowAfter(p + 1)) return [fn()];
@@ -362,15 +410,23 @@ export function parse(src: string): Stmt[] {
     const type = isType() ? typeName(line) : null;
     const nm = toks[p];
     const op = toks[p + 1].t === "op" ? toks[p + 1].v : "";
-    if (nm.t === "id" && (op === "=" || (!persist && !type && /^(:|[-+*/%])=$/.test(op)))) {
-      if (KEYWORDS.has(nm.v) || nm.v.includes(".")) fail(line, `cannot assign to '${nm.v}'`);
+    const dot = nm.v.lastIndexOf(".");
+    if (nm.t === "id" && (op === "=" || (!persist && !type && SET.test(op)))) {
+      if (KEYWORDS.has(nm.v) || (dot >= 0 && op === "=")) fail(line, `cannot assign to '${nm.v}'`);
       p += 2;
       const value = expr();
       end();
+      if (dot >= 0) return [{ k: "set", name: nm.v.slice(dot + 1), op, value, line, obj: { k: "id", name: nm.v.slice(0, dot), line } }];
       return [op === "=" ? { k: "decl", names: [nm.v], tuple: false, init: value, persist, type, line } : { k: "set", name: nm.v, op, value, line }];
     }
     if (persist || type) fail(line, `expected a declaration but found ${show(nm)}`);
     const e = expr();
+    if (e.k === "fld" && toks[p].t === "op" && SET.test(toks[p].v)) {
+      const op = toks[p++].v;
+      const value = expr();
+      end();
+      return [{ k: "set", name: e.name, op, value, line, obj: e.a }];
+    }
     end();
     return [{ k: "expr", e, line }];
   }
