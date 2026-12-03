@@ -53,7 +53,7 @@ export const SETTINGS: SettingEntry[] = [
   ...ANALYSIS.map((x) => ({ label: x.label, section: "Indicators · Technical analysis", tab: "chart" as const, part: "analysis" as const, indicator: x.id })),
   ...["Minimum candles for patterns", ...CHART_PATTERN_KINDS.map((k) => CHART_PATTERN_INFO[k].name)].map((label) => ({ label, section: "Indicators · Chart patterns", tab: "chart" as const, part: "analysis" as const, indicator: "analysis:chart_patterns" })),
   ...entry("data", "Market data", ["Provider", "Clear cached history", "Import candles from CSV", "SEC contact email"]),
-  ...entry("ai", "AI", ["News analysis", "Base URL", "Model", ...AI_FEATURES.map((f) => f.label), "API key"]),
+  ...entry("ai", "AI", ["News analysis", "Provider", "Base URL", "Model", ...AI_FEATURES.map((f) => f.label), "API key"]),
   ...entry("display", "Display · Tray", ["Tray icon shows", "Rotate every", "Floating ticker"]),
   ...entry("backup", "Backup", ["Export", "Import"]),
   ...entry("backup", "Backup · Scheduled", ["Save automatically", "Folder", "How often", "Files to keep", "Back up now"]),

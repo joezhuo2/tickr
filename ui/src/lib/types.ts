@@ -436,9 +436,12 @@ export interface AiTestResult {
   error: string | null;
 }
 
+export type AiProvider = "claude" | "chatgpt" | "openai_compatible";
+
 /** AI settings: the news toggle from settings.json plus the .env.local credentials and models. */
 export interface AiConfig {
   enabled: boolean;
+  provider: AiProvider;
   base_url: string;
   /** The master model, used where a feature's own model is blank. */
   model: string;
@@ -448,19 +451,21 @@ export interface AiConfig {
   why_model: string;
   strategist_model: string;
   optimizer_model: string;
+  audit_model: string;
   api_key: string;
   has_key: boolean;
 }
 
-export type AiFeature = "news" | "events" | "ask" | "why" | "strategist" | "optimizer";
+export type AiFeature = "news" | "events" | "ask" | "why" | "strategist" | "optimizer" | "audit";
 
 export const AI_FEATURES: { id: AiFeature; label: string }[] = [
   { id: "news", label: "News model" },
   { id: "events", label: "Events model" },
   { id: "ask", label: "Ask AI model" },
   { id: "why", label: "Why it's moving model" },
-  { id: "strategist", label: "Strategist model" },
+  { id: "strategist", label: "Strategy builder model" },
   { id: "optimizer", label: "Optimizer model" },
+  { id: "audit", label: "Audit model" },
 ];
 
 /** Tone of a headline, from sentiment.rs. */

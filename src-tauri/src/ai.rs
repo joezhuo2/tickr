@@ -11,6 +11,7 @@ use crate::news::Article;
 use crate::sentiment::Sentiment;
 use crate::state::{lock, now_secs, Shared};
 
+const KEY_PROVIDER: &str = "TICKR_AI_PROVIDER";
 const KEY_BASE_URL: &str = "TICKR_AI_BASE_URL";
 const KEY_MODEL: &str = "TICKR_AI_MODEL";
 const KEY_API_KEY: &str = "TICKR_AI_API_KEY";
@@ -24,10 +25,11 @@ pub enum Feature {
     Why,
     Strategist,
     Optimizer,
+    Audit,
 }
 
 impl Feature {
-    pub const ALL: [Feature; 6] = [Feature::News, Feature::Events, Feature::Ask, Feature::Why, Feature::Strategist, Feature::Optimizer];
+    pub const ALL: [Feature; 7] = [Feature::News, Feature::Events, Feature::Ask, Feature::Why, Feature::Strategist, Feature::Optimizer, Feature::Audit];
 
     pub fn id(self) -> &'static str {
         match self {
@@ -37,6 +39,7 @@ impl Feature {
             Feature::Why => "why",
             Feature::Strategist => "strategist",
             Feature::Optimizer => "optimizer",
+            Feature::Audit => "audit",
         }
     }
 
@@ -51,6 +54,8 @@ impl Feature {
 
 #[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
 pub struct AiConfig {
+    #[serde(default)]
+    pub provider: String,
     pub base_url: String,
     /// The master model, used by every feature whose own model is blank.
     pub model: String,
@@ -66,6 +71,8 @@ pub struct AiConfig {
     pub strategist_model: String,
     #[serde(default)]
     pub optimizer_model: String,
+    #[serde(default)]
+    pub audit_model: String,
     pub api_key: String,
 }
 
@@ -78,6 +85,7 @@ impl AiConfig {
             Feature::Why => &mut self.why_model,
             Feature::Strategist => &mut self.strategist_model,
             Feature::Optimizer => &mut self.optimizer_model,
+            Feature::Audit => &mut self.audit_model,
         }
     }
 
@@ -89,6 +97,7 @@ impl AiConfig {
             Feature::Why => &self.why_model,
             Feature::Strategist => &self.strategist_model,
             Feature::Optimizer => &self.optimizer_model,
+            Feature::Audit => &self.audit_model,
         }
     }
 
@@ -100,13 +109,30 @@ impl AiConfig {
         }
     }
 
+    pub fn effective_base_url(&self) -> &str {
+        // shortcut: Claude goes through Anthropic's OpenAI-compatible endpoint, switch to the native Messages API if a needed feature is missing there
+        match provider_id(&self.provider) {
+            "claude" => "https://api.anthropic.com/v1",
+            "chatgpt" => "https://api.openai.com/v1",
+            _ => self.base_url.trim(),
+        }
+    }
+
     /// The API key may stay empty for local endpoints.
     pub fn configured(&self, feature: Feature) -> bool {
-        !self.base_url.trim().is_empty() && !self.model_for(feature).is_empty()
+        !self.effective_base_url().is_empty() && !self.model_for(feature).is_empty()
     }
 
     pub fn any_configured(&self) -> bool {
         Feature::ALL.into_iter().any(|f| self.configured(f))
+    }
+}
+
+pub fn provider_id(value: &str) -> &'static str {
+    match value.trim() {
+        "claude" => "claude",
+        "chatgpt" => "chatgpt",
+        _ => "openai_compatible",
     }
 }
 
@@ -193,7 +219,7 @@ pub fn env_set(text: &str, key: &str, value: &str) -> String {
 pub fn load_config(path: &Path) -> AiConfig {
     let text = std::fs::read_to_string(path).unwrap_or_default();
     let get = |k: &str| env_get(&text, k).unwrap_or_default();
-    let mut cfg = AiConfig { base_url: get(KEY_BASE_URL), model: get(KEY_MODEL), api_key: get(KEY_API_KEY), ..Default::default() };
+    let mut cfg = AiConfig { provider: provider_id(&get(KEY_PROVIDER)).into(), base_url: get(KEY_BASE_URL), model: get(KEY_MODEL), api_key: get(KEY_API_KEY), ..Default::default() };
     for f in Feature::ALL {
         *cfg.own_model_mut(f) = get(&f.env_key());
     }
@@ -202,7 +228,7 @@ pub fn load_config(path: &Path) -> AiConfig {
 
 pub fn save_config(path: &Path, cfg: &AiConfig) -> std::io::Result<()> {
     let keys: Vec<(String, &str)> = Feature::ALL.into_iter().map(|f| (f.env_key(), cfg.own_model(f).trim())).collect();
-    let mut values = vec![(KEY_BASE_URL, cfg.base_url.trim()), (KEY_MODEL, cfg.model.trim())];
+    let mut values = vec![(KEY_PROVIDER, provider_id(&cfg.provider)), (KEY_BASE_URL, cfg.base_url.trim()), (KEY_MODEL, cfg.model.trim())];
     values.extend(keys.iter().map(|(k, v)| (k.as_str(), *v)));
     values.push((KEY_API_KEY, cfg.api_key.trim()));
     save_env(path, &values)
@@ -252,7 +278,7 @@ pub fn test_models(cfg: &AiConfig) -> Vec<String> {
 }
 
 pub fn test_body(model: &str) -> Value {
-    json!({"model": model, "messages": [{"role": "user", "content": "Reply OK."}]})
+    json!({"model": model, "temperature": 0, "messages": [{"role": "user", "content": "Reply OK."}]})
 }
 
 pub fn chat_url(base_url: &str) -> String {
@@ -277,10 +303,30 @@ pub fn parse_reply(body: &[u8], expected: usize) -> Result<Vec<Sentiment>, Strin
         .collect()
 }
 
-/// Posts a chat request and returns the raw response body.
-pub async fn chat(client: &reqwest::Client, cfg: &AiConfig, body: Value, timeout: Duration) -> Result<Vec<u8>, String> {
+pub fn retry_body(status: reqwest::StatusCode, body: &Value) -> Option<Value> {
+    if status != reqwest::StatusCode::BAD_REQUEST || body.get("temperature").is_none() {
+        return None;
+    }
+    let mut body = body.clone();
+    body.as_object_mut()?.remove("temperature");
+    Some(body)
+}
+
+pub fn error_text(status: reqwest::StatusCode, body: &[u8], api_key: &str) -> String {
+    let v: Value = serde_json::from_slice(body).unwrap_or_default();
+    let message = v["error"]["message"].as_str().or_else(|| v["error"].as_str()).unwrap_or_default();
+    let message = crate::connections::redact(message.trim(), &[api_key], None);
+    if message.is_empty() {
+        return format!("HTTP {status}");
+    }
+    let clipped: String = message.chars().take(200).collect();
+    let more = if clipped.len() < message.len() { "\u{2026}" } else { "" };
+    format!("HTTP {status}: {clipped}{more}")
+}
+
+async fn post(client: &reqwest::Client, cfg: &AiConfig, body: &Value, timeout: Duration) -> Result<(reqwest::StatusCode, Vec<u8>), String> {
     let mut req = client
-        .post(chat_url(&cfg.base_url))
+        .post(chat_url(cfg.effective_base_url()))
         .timeout(timeout)
         .header("content-type", "application/json")
         .body(body.to_string());
@@ -289,11 +335,20 @@ pub async fn chat(client: &reqwest::Client, cfg: &AiConfig, body: Value, timeout
     }
     let resp = req.send().await.map_err(|e| format!("request failed: {}", e.without_url()))?;
     let status = resp.status();
-    let body = resp.bytes().await.map_err(|e| format!("read failed: {}", e.without_url()))?;
-    if !status.is_success() {
-        return Err(format!("HTTP {status}"));
+    let bytes = resp.bytes().await.map_err(|e| format!("read failed: {}", e.without_url()))?;
+    Ok((status, bytes.to_vec()))
+}
+
+/// Posts a chat request and returns the raw response body.
+pub async fn chat(client: &reqwest::Client, cfg: &AiConfig, body: Value, timeout: Duration) -> Result<Vec<u8>, String> {
+    let (mut status, mut bytes) = post(client, cfg, &body, timeout).await?;
+    if let Some(retry) = retry_body(status, &body) {
+        (status, bytes) = post(client, cfg, &retry, timeout).await?;
     }
-    Ok(body.to_vec())
+    if !status.is_success() {
+        return Err(error_text(status, &bytes, &cfg.api_key));
+    }
+    Ok(bytes)
 }
 
 pub fn reply_content(body: &[u8]) -> Result<String, String> {
@@ -472,7 +527,7 @@ mod tests {
         let dir = tempfile::tempdir().unwrap();
         let p = dir.path().join("sub/.env.local");
         let cfg = AiConfig {
-            base_url: "http://localhost:11434/v1".into(), model: "llama3".into(), events_model: "qwen3".into(),
+            provider: "openai_compatible".into(), base_url: "http://localhost:11434/v1".into(), model: "llama3".into(), events_model: "qwen3".into(),
             ask_model: "a".into(), why_model: "w".into(), strategist_model: "s".into(), optimizer_model: "o".into(), ..Default::default()
         };
         assert!(!load_config(&p).configured(Feature::News));
@@ -576,8 +631,60 @@ mod tests {
     }
 
     #[test]
-    fn connection_body_has_only_model_and_short_user_message() {
-        assert_eq!(test_body("m"), json!({"model": "m", "messages": [{"role": "user", "content": "Reply OK."}]}));
+    fn connection_body_matches_real_calls() {
+        assert_eq!(test_body("m"), json!({"model": "m", "temperature": 0, "messages": [{"role": "user", "content": "Reply OK."}]}));
+    }
+
+    #[test]
+    fn provider_picks_base_url_and_keeps_typed_one() {
+        let mut cfg = AiConfig { base_url: " http://h/v1 ".into(), model: "m".into(), ..Default::default() };
+        assert_eq!(cfg.effective_base_url(), "http://h/v1");
+        cfg.provider = "claude".into();
+        assert_eq!(cfg.effective_base_url(), "https://api.anthropic.com/v1");
+        cfg.provider = "chatgpt".into();
+        cfg.base_url.clear();
+        assert_eq!(cfg.effective_base_url(), "https://api.openai.com/v1");
+        assert!(cfg.configured(Feature::News));
+        cfg.provider = "bogus".into();
+        assert!(!cfg.configured(Feature::News));
+        assert_eq!(provider_id(" claude "), "claude");
+        assert_eq!(provider_id(""), "openai_compatible");
+        let dir = tempfile::tempdir().unwrap();
+        let p = dir.path().join(".env.local");
+        save_config(&p, &AiConfig { provider: "evil\nX=1".into(), base_url: "u".into(), ..Default::default() }).unwrap();
+        let loaded = load_config(&p);
+        assert_eq!(loaded.provider, "openai_compatible");
+        assert_eq!(loaded.base_url, "u");
+        save_config(&p, &AiConfig { provider: "claude".into(), ..loaded }).unwrap();
+        let loaded = load_config(&p);
+        assert_eq!((loaded.provider.as_str(), loaded.base_url.as_str()), ("claude", "u"));
+    }
+
+    #[test]
+    fn retries_without_temperature_only_on_400() {
+        let body = request_body("m", "A", &["t"]);
+        let retry = retry_body(reqwest::StatusCode::BAD_REQUEST, &body).unwrap();
+        assert!(retry.get("temperature").is_none());
+        assert_eq!(retry["model"], "m");
+        assert_eq!(retry["messages"], body["messages"]);
+        assert_eq!(retry_body(reqwest::StatusCode::UNAUTHORIZED, &body), None);
+        assert_eq!(retry_body(reqwest::StatusCode::BAD_REQUEST, &retry), None);
+    }
+
+    #[test]
+    fn error_text_shows_provider_message_without_key() {
+        let s = reqwest::StatusCode::BAD_REQUEST;
+        let openai = br#"{"error":{"message":"Unsupported value: 'temperature' does not support 0 with this model.","type":"invalid_request_error"}}"#;
+        assert_eq!(error_text(s, openai, ""), "HTTP 400 Bad Request: Unsupported value: 'temperature' does not support 0 with this model.");
+        assert_eq!(error_text(s, br#"{"error":"model not found"}"#, ""), "HTTP 400 Bad Request: model not found");
+        assert_eq!(error_text(s, b"<html>nope</html>", ""), "HTTP 400 Bad Request");
+        assert_eq!(error_text(s, br#"{"error":{"message":"  "}}"#, ""), "HTTP 400 Bad Request");
+        let unauthorized = error_text(reqwest::StatusCode::UNAUTHORIZED, br#"{"error":{"message":"bad key sk-123"}}"#, "sk-123");
+        assert_eq!(unauthorized, "HTTP 401 Unauthorized: bad key [redacted]");
+        let long = json!({"error": {"message": "x".repeat(300)}}).to_string();
+        let text = error_text(s, long.as_bytes(), "");
+        assert!(text.ends_with('\u{2026}'));
+        assert_eq!(text.chars().filter(|&c| c == 'x').count(), 200);
     }
 
     #[test]

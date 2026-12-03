@@ -40,7 +40,7 @@ pub fn request_body(model: &str, system: &str, user: &str) -> Value {
 
 pub fn ask_feature(id: &str) -> Result<Feature, String> {
     match Feature::from_id(id) {
-        Some(f @ (Feature::Ask | Feature::Why | Feature::Strategist | Feature::Optimizer)) => Ok(f),
+        Some(f @ (Feature::Ask | Feature::Why | Feature::Strategist | Feature::Optimizer | Feature::Audit)) => Ok(f),
         _ => Err(format!("Unknown AI feature {id:?}")),
     }
 }
@@ -88,6 +88,7 @@ mod tests {
     fn accepts_only_ask_features() {
         assert_eq!(ask_feature("why"), Ok(Feature::Why));
         assert_eq!(ask_feature("optimizer"), Ok(Feature::Optimizer));
+        assert_eq!(ask_feature("audit"), Ok(Feature::Audit));
         assert!(ask_feature("news").is_err());
         assert!(ask_feature("").is_err());
     }

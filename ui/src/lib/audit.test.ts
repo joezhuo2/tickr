@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { Report, SweepRow, Trade } from "./backtest";
-import { atLeast, audit, fragility, topWarnings, type AuditInput } from "./audit";
+import { atLeast, audit, auditPrompt, fragility, topWarnings, type AuditInput } from "./audit";
 import type { MoreMetrics } from "./metrics";
 import type { McResult } from "./monteCarlo";
 import type { Split } from "./walkForward";
@@ -119,5 +119,20 @@ describe("atLeast", () => {
     expect(atLeast("Gold", "Gold")).toBe(true);
     expect(atLeast("Silver", "Gold")).toBe(false);
     expect(atLeast("", "Bronze")).toBe(false);
+  });
+});
+
+describe("auditPrompt", () => {
+  it("lists the grade, every check and the headline metrics within the request limits", () => {
+    const result = { grade: "Silver" as const, checks: [{ id: "sample", label: "Sample size", status: "warn" as const, detail: "x".repeat(9000) }, { id: "pf", label: "Profit factor", status: "pass" as const, detail: "PF 2" }] };
+    const { system, user } = auditPrompt(result, report({ profit_factor: Infinity, win_rate: null }));
+    expect(system.length).toBeLessThanOrEqual(12_000);
+    expect(user.length).toBeLessThanOrEqual(6000);
+    expect(user.startsWith("Grade: Silver\n\nChecks:\n- Sample size: warn. xxx")).toBe(true);
+    const short = auditPrompt({ ...result, checks: [result.checks[1]] }, report({ profit_factor: Infinity, win_rate: null })).user;
+    expect(short).toContain("- Profit factor: pass. PF 2");
+    expect(short).toContain("Total return: 40.00%");
+    expect(short).toContain("Profit factor: infinite");
+    expect(short).toContain("Win rate: n/a\n");
   });
 });

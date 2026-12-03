@@ -195,3 +195,27 @@ export function topWarnings(checks: readonly Check[], n = 3): string[] {
 export function atLeast(g: string, min: Grade): boolean {
   return GRADES.indexOf(g as Grade) >= GRADES.indexOf(min);
 }
+
+export const AUDIT_SYSTEM =
+  "You review the robustness audit of a trading strategy backtest. Explain in plain words what the grade and the failed or warned checks mean, which risks matter most, and two to four concrete changes or tests that could raise the grade. Be brief, under 200 words, plain text without tables. Do not invent numbers that are not given.";
+
+export function auditPrompt(result: AuditResult, report: Report): { system: string; user: string } {
+  const fmt = (v: number | null, unit = "") => (v == null ? "n/a" : v === Infinity ? "infinite" : `${num(v, 2)}${unit}`);
+  const lines = [
+    `Grade: ${result.grade}`,
+    "",
+    "Checks:",
+    ...result.checks.map((c) => `- ${c.label}: ${c.status}. ${c.detail}`),
+    "",
+    "Report:",
+    `Total return: ${fmt(report.total_return, "%")}`,
+    `Buy and hold: ${fmt(report.buy_hold, "%")}`,
+    `Trades: ${report.count}`,
+    `Win rate: ${fmt(report.win_rate, "%")}`,
+    `Average trade: ${fmt(report.avg_trade, "%")}`,
+    `Max drawdown: ${fmt(report.max_drawdown, "%")}`,
+    `Profit factor: ${fmt(report.profit_factor)}`,
+    `Sharpe: ${fmt(report.sharpe)}`,
+  ];
+  return { system: AUDIT_SYSTEM, user: lines.join("\n").slice(0, 6000) };
+}

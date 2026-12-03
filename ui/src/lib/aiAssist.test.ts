@@ -21,6 +21,12 @@ describe("aiReady", () => {
     expect(aiReady({ base_url: "http://h/v1", model: "", news_model: "n" }, "ask")).toBe(false);
     expect(aiReady({ base_url: "http://h/v1", model: "m", optimizer_model: " " }, "optimizer")).toBe(true);
   });
+  it("needs no base URL for Claude or ChatGPT", () => {
+    expect(aiReady({ provider: "claude", base_url: "", model: "m" }, "ask")).toBe(true);
+    expect(aiReady({ provider: "chatgpt", base_url: " ", model: "m" }, "ask")).toBe(true);
+    expect(aiReady({ provider: "chatgpt", base_url: "", model: " " }, "ask")).toBe(false);
+    expect(aiReady({ provider: "openai_compatible", base_url: "", model: "m" }, "ask")).toBe(false);
+  });
 });
 
 describe("extractJson", () => {

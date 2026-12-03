@@ -241,7 +241,7 @@
   let undoEntry = $state<UndoEntry | null>(null);
   let undoSeq = 0;
   let qs = $state<QuoteState>({ quote: null, error: null, updated_at: 0 });
-  let chart = $state<Chart | null>(null);
+  let chart = $state.raw<Chart | null>(null);
   let chartError = $state<string | null>(null);
   let loading = $state(false);
   // undefined while loading (skeleton), null when there is no logo.
@@ -314,7 +314,7 @@
   let recentIntervals = $state<string[]>([]);
   let history = $state<History>(emptyHistory());
   let paper = $state.raw<Paper.Account>(Paper.newAccount());
-  type BacktestRun = { rules: Backtest.Rules | string; inputs: PineInputs; from: string; to: string };
+  type BacktestRun = { rules: Backtest.Rules | string; inputs: PineInputs; from: string; to: string; base?: Backtest.Rules | null };
   let backtestRun = $state.raw<BacktestRun | null>(null);
   let backtestBars = $state.raw<{ key: string; candles: Candle[] } | null>(null);
   let backtestBusy = $state(false);
@@ -1466,9 +1466,10 @@
     return backtestHeld.candles;
   });
   const pineContext = $derived(mainChart ? { symbol: mainChart.meta.symbol, interval: mainChart.interval, timezone: mainChart.meta.timezone } : undefined);
-  let backtestOut = $state.raw<{ report: Backtest.Report | null; error: string | null }>({ report: null, error: null });
+  let backtestOut = $state.raw<{ report: Backtest.Report | null; unfiltered: number | null; error: string | null }>({ report: null, unfiltered: null, error: null });
   let backtestRunning = $state(false);
   let backtestWorker: Worker | undefined;
+  let backtestSent: readonly Candle[] | null = null;
   let backtestJob = 0;
   $effect(() => {
     const run = backtestRun;
@@ -1480,19 +1481,26 @@
         backtestWorker = undefined;
         backtestRunning = false;
       }
-      if (!run || !mainChart || !candles.length) return void (backtestOut = { report: null, error: null });
-      backtestWorker ??= new Worker(new URL("./lib/backtestWorker.ts", import.meta.url), { type: "module" });
+      if (!run || !mainChart || !candles.length) return void (backtestOut = { report: null, unfiltered: null, error: null });
+      if (!backtestWorker) {
+        backtestWorker = new Worker(new URL("./lib/backtestWorker.ts", import.meta.url), { type: "module" });
+        backtestSent = null;
+      }
       backtestWorker.onmessage = (e: MessageEvent<BacktestDone>) => {
         if (e.data.id !== backtestJob) return;
         backtestRunning = false;
-        backtestOut = { report: e.data.report, error: e.data.error };
+        backtestOut = { report: e.data.report, unfiltered: e.data.unfiltered, error: e.data.error };
       };
       backtestWorker.onerror = (e) => {
         backtestRunning = false;
-        backtestOut = { report: null, error: e.message || "Backtest failed" };
+        backtestSent = null;
+        backtestOut = { report: null, unfiltered: null, error: e.message || "Backtest failed" };
       };
       backtestRunning = true;
-      backtestWorker.postMessage($state.snapshot({ id, candles, rules: run.rules, inputs: run.inputs, ctx: pineContext, clock: clockFor(mainChart.meta) }) as BacktestJob);
+      const job: BacktestJob = { id, ...$state.snapshot({ rules: run.rules, inputs: run.inputs, base: run.base ?? null, ctx: pineContext, clock: clockFor(mainChart.meta) }) };
+      if (candles !== backtestSent) job.candles = candles as Candle[];
+      backtestWorker.postMessage(job);
+      backtestSent = candles;
     });
   });
   const backtestReport = $derived(backtestOut.report);
@@ -3311,7 +3319,7 @@
     {#if alertsOpen}
       <AlertsOverlay {symbol} {quote} {alerts} {groups} closeTitle={keyTip("Close alerts", keybinds.alerts)} onclose={() => (alertsOpen = false)} blocked={csv ? `Price alerts need live data; ${symbol} is an imported CSV.` : pair ? `Price alerts need one real symbol; ${symbol} is a spread or ratio.` : null} onchange={(next) => (alerts = next)} onopen={(s) => { alertsOpen = false; openWatched(s); }} interval={chart?.interval ?? ""} drawings={drawings[symbol.toUpperCase()] ?? []} onnote={(id) => { alertsOpen = false; view = "chart"; void tick().then(() => chartView?.showNote(id)); }} />
     {/if}
-    <BacktestOverlay open={backtestOpen} closeTitle={keyTip("Close backtest", keybinds.backtest)} onclose={() => (backtestOpen = false)} report={backtestReport} candles={backtestCandles} busy={backtestBusy || backtestRunning} running={backtestRunning} error={backtestOut.error ?? backtestNote} ctx={pineContext} clock={mainChart ? clockFor(mainChart.meta) : undefined} currency={mainChart?.meta.currency ?? "USD"} when={chartWhen} symbol={mainChart?.meta.symbol ?? symbol} {watchlist} loadBars={backtestBarsFor} onrun={(run) => (backtestRun = run)} />
+    <BacktestOverlay open={backtestOpen} closeTitle={keyTip("Close backtest", keybinds.backtest)} onclose={() => (backtestOpen = false)} report={backtestReport} candles={backtestCandles} busy={backtestBusy || backtestRunning} running={backtestRunning} error={backtestOut.error ?? backtestNote} unfiltered={backtestOut.unfiltered} ctx={pineContext} clock={mainChart ? clockFor(mainChart.meta) : undefined} currency={mainChart?.meta.currency ?? "USD"} when={chartWhen} symbol={mainChart?.meta.symbol ?? symbol} {watchlist} loadBars={backtestBarsFor} onrun={(run) => (backtestRun = run)} />
     {#if indicatorsPanel.open}
       <Indicators config={indicators ?? null} presets={indicatorPresets} onsave={saveIndicators} onsavepreset={savePreset} ondeletepreset={deletePreset} onrenamepreset={renamePreset} onclose={() => (indicatorsPanel.open = false)} />
     {/if}

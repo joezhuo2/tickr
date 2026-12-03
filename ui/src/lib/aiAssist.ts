@@ -7,10 +7,12 @@ export const AI_OFF_HINT = "AI not configured — set it in Settings";
 export const MAX_ASK = 300;
 const MAX_REPLY = 20_000;
 
-export type AiConfigLike = { base_url: string; model: string } & Partial<Record<`${AiFeature}_model`, string>>;
+export type AiConfigLike = { provider?: string; base_url: string; model: string } & Partial<Record<`${AiFeature}_model`, string>>;
+
+export const hasFixedUrl = (provider: string | undefined) => provider === "claude" || provider === "chatgpt";
 
 export function aiReady(c: AiConfigLike | null | undefined, feature: AiFeature): boolean {
-  return !!c && c.base_url.trim() !== "" && ((c[`${feature}_model`] ?? "").trim() !== "" || c.model.trim() !== "");
+  return !!c && (hasFixedUrl(c.provider) || c.base_url.trim() !== "") && ((c[`${feature}_model`] ?? "").trim() !== "" || c.model.trim() !== "");
 }
 
 export type Parsed<T> = { ok: true; value: T } | { ok: false; error: string };

@@ -311,7 +311,7 @@ mod tests {
         for value in ["a", "TESTONLY", &"x".repeat(128)] { assert!(validate_key(value).is_ok()); }
         let dir = tempfile::tempdir().unwrap();
         let path = dir.path().join(".env.local");
-        let ai = crate::ai::AiConfig { api_key: "test only AI secret".into(), model: "test".into(), ..Default::default() };
+        let ai = crate::ai::AiConfig { provider: "openai_compatible".into(), api_key: "test only AI secret".into(), model: "test".into(), ..Default::default() };
         crate::ai::save_config(&path,&ai).unwrap();
         let keys = AlpacaCreds { key_id: "TESTONLY".into(), secret: "TESTONLYSECRET".into() };
         save_keys(&path,Some(&keys)).unwrap();

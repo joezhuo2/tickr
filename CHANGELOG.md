@@ -6,6 +6,36 @@ All notable changes to tickr are listed here. The format follows
 
 ## [Unreleased]
 
+## [0.12.11] - 2026-12-02
+
+### Added
+- **AI providers:** Settings has a **Provider** choice of Claude, ChatGPT or
+  OpenAI compatible. Base URL is asked for only with OpenAI compatible.
+  ([#390](https://github.com/joezhuo2/tickr/issues/390))
+- **Monthly returns heatmap:** each month in the backtest report is shaded
+  green or red by the size of its return.
+  ([#388](https://github.com/joezhuo2/tickr/issues/388))
+- **AI audit review:** the Audit category has **Review with AI**, with its own
+  **Audit model** in Settings.
+  ([#392](https://github.com/joezhuo2/tickr/issues/392))
+
+### Changed
+- **Backtest layout:** a navbar on the left replaces the tab row, with
+  Strategy, Build, Report, Optimize, Sweep, Robustness, Audit and Runs. The AI
+  optimizer and the parameter sweep are separate categories. The workflow
+  stages are icon buttons with hover text.
+  ([#392](https://github.com/joezhuo2/tickr/issues/392))
+- **Faster backtest start:** candles are sent to the background run once
+  instead of being copied on every run, and the filter count no longer reruns
+  the backtest on the window's own thread.
+  ([#389](https://github.com/joezhuo2/tickr/issues/389))
+
+### Fixed
+- **HTTP 400 from AI features while the connection test passes:** a model that
+  refuses a fixed temperature is retried without it, the test sends the same
+  request as the features, and errors show the provider's message.
+  ([#391](https://github.com/joezhuo2/tickr/issues/391))
+
 ## [0.12.10] - 2026-12-02
 
 ### Added
