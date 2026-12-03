@@ -683,7 +683,7 @@ pub struct AiTestResult {
 pub async fn test_ai(shared: State<'_, Arc<Shared>>) -> Result<Vec<AiTestResult>, String> {
     let cfg = crate::ai::load_config(&crate::ai::env_path());
     let models = crate::ai::test_models(&cfg);
-    if cfg.base_url.trim().is_empty() || models.is_empty() {
+    if cfg.effective_base_url().is_empty() || models.is_empty() {
         return Err("Base URL and a model are needed to test AI.".into());
     }
     let mut results = Vec::new();
