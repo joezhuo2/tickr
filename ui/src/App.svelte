@@ -2948,7 +2948,7 @@
             </div>
           {/if}
         {/snippet}
-        <div class="toolbar">
+        <div class="toolbar" role="toolbar" tabindex="-1" aria-label="Chart controls">
           <div class="nav">
             <button title="Back (Alt+←)" aria-label="Back (Alt+←)" disabled={!history.back.length} onclick={() => navigate(goBack)}>
               <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15 5l-7 7 7 7" /></svg>
@@ -2978,6 +2978,17 @@
               </div>
             {/if}
           </div>
+          <div class="seg ranges" role="tablist" aria-label="Date range" title={keyTip("Date range", keybinds.range)}>
+            {#each RANGES as r (r.id)}
+              {@const on = !practice && range === r.id}
+              <button role="tab" aria-selected={on} class:on disabled={!!practice} onclick={() => setRange(r.id)}>
+                {r.label}
+              </button>
+            {/each}
+          </div>
+          <button class="foot-btn" class:on={chartGoto} title="Go to date" aria-label="Go to date" aria-pressed={chartGoto} disabled={!mainChart} onclick={() => (chartGoto = !chartGoto)}>
+            <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="5" width="18" height="16" rx="2" /><path d="M3 10h18M8 3v4M16 3v4" /></svg>
+          </button>
         </div>
             {#snippet panel()}
             {#if pair && view in PAIR_BLOCKED}
@@ -3138,19 +3149,6 @@
                     onlayout={(patch) => savePane(i, patch)}
                   />
                 {/each}
-              </div>
-              <div class="chart-foot">
-                <div class="seg ranges" role="tablist" aria-label="Date range" title={keyTip("Date range", keybinds.range)}>
-                  {#each RANGES as r (r.id)}
-                    {@const on = !practice && range === r.id}
-                    <button role="tab" aria-selected={on} class:on disabled={!!practice} onclick={() => setRange(r.id)}>
-                      {r.label}
-                    </button>
-                  {/each}
-                </div>
-                <button class="foot-btn" class:on={chartGoto} title="Go to date" aria-label="Go to date" aria-pressed={chartGoto} disabled={!mainChart} onclick={() => (chartGoto = !chartGoto)}>
-                  <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="5" width="18" height="16" rx="2" /><path d="M3 10h18M8 3v4M16 3v4" /></svg>
-                </button>
               </div>
               </div>
               {#if docked}
@@ -3343,7 +3341,6 @@
 <style>
   .app.zen .left-wrap,
   .app.zen .toolbar,
-  .app.zen .chart-foot,
   .app.zen .watch-rail,
   .app.zen :global(.rail),
   .app.zen > :global(footer) {
@@ -3404,14 +3401,8 @@
     display: flex;
     flex-direction: column;
   }
-  .chart-foot {
-    flex: none;
-    display: flex;
-    align-items: center;
-    gap: 6px;
-    margin-top: 6px;
-  }
   .foot-btn {
+    flex: none;
     width: 26px;
     height: 26px;
     padding: 5px;
@@ -3709,6 +3700,12 @@
   .grid-pick.on {
     background: var(--bg);
     color: var(--text);
+  }
+  .ranges {
+    flex: 0 1 auto;
+    min-width: 0;
+    overflow-x: auto;
+    scrollbar-width: none;
   }
   .ranges button {
     padding: 3px 8px;
