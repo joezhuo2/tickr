@@ -96,6 +96,30 @@ impl Provider {
     }
 }
 
+pub fn overnight_applies(chart: &Chart) -> bool {
+    chart.extended && chart.interval.ends_with('m') && chart.meta.timezone == "America/New_York" && eligible(&chart.meta.symbol)
+}
+
+pub async fn add_overnight(client: &reqwest::Client, chart: &mut Chart) {
+    if !overnight_applies(chart) { return; }
+    chart.overnight = true;
+    let Some(start) = chart.candles.first().map(|c| c.t - 8 * 3_600) else { return };
+    let Some(keys) = alpaca::load_keys(&crate::ai::env_path()) else {
+        chart.overnight_note = Some("Overnight candles need Alpaca keys (Settings)".into());
+        return;
+    };
+    match alpaca::overnight_bars(client, &keys, &chart.meta.symbol, &chart.interval, start).await {
+        Ok(bars) => {
+            alpaca::merge_bars(&mut chart.candles, bars);
+            chart.last_bar_time = chart.candles.last().map(|c| c.t).max(chart.last_bar_time);
+        },
+        Err(e) => {
+            log::warn!("Alpaca overnight bars: {e}");
+            chart.overnight_note = Some(format!("Overnight candles unavailable: {e}"));
+        },
+    }
+}
+
 fn apply_bars(chart: &mut Chart, result: Result<Vec<Candle>, String>, feed: Feed) {
     match result {
         Ok(candles) if !candles.is_empty() => {
@@ -136,6 +160,21 @@ mod tests {
             assert_eq!(chart.splits, original.splits);
         }
     }
+    #[test]
+    fn overnight_only_for_extended_us_intraday() {
+        let mut chart = quote::parse_chart(include_bytes!("../../fixtures/chart-1d-post.json"), "1d", "5m").unwrap();
+        chart.extended = true;
+        chart.meta.timezone = "America/New_York".into();
+        chart.meta.symbol = "AAPL".into();
+        assert!(overnight_applies(&chart));
+        let changes: [fn(&mut Chart); 4] = [|c| c.extended = false, |c| c.interval = "1d".into(), |c| c.meta.symbol = "BTC-USD".into(), |c| c.meta.timezone = "America/Toronto".into()];
+        for change in changes {
+            let mut other = chart.clone();
+            change(&mut other);
+            assert!(!overnight_applies(&other));
+        }
+    }
+
     #[test]
     fn symbol_gate() {
         for s in ["A", "AAPL", "GOOGL"] { assert!(eligible(s)); }

@@ -81,8 +81,8 @@ pub fn opening_range(c: &[Candle], gmt: i64, open: i64, close: i64, window: i64)
 }
 
 /// Per bar: the prior day's regular-session (high, low) and today's premarket
-/// (high, low) so far. `open` and `close` are seconds past local midnight.
-pub fn key_levels(c: &[Candle], gmt: i64, open: i64, close: i64) -> Vec<(Range, Range)> {
+/// (high, low) so far. `pre_open`, `open` and `close` are seconds past local midnight.
+pub fn key_levels(c: &[Candle], gmt: i64, pre_open: i64, open: i64, close: i64) -> Vec<(Range, Range)> {
     let grow = |r: Range, k: &Candle| Some(r.map_or((k.h, k.l), |(h, l)| (h.max(k.h), l.min(k.l))));
     let (mut day, mut prior, mut regular, mut pre): (Option<i64>, Range, Range, Range) = (None, None, None, None);
     c.iter()
@@ -98,7 +98,9 @@ pub fn key_levels(c: &[Candle], gmt: i64, open: i64, close: i64) -> Vec<(Range, 
                 pre = None;
             }
             if tod < open {
-                pre = grow(pre, k);
+                if tod >= pre_open {
+                    pre = grow(pre, k);
+                }
             } else if tod < close {
                 regular = grow(regular, k);
             }
@@ -383,12 +385,14 @@ pub(crate) mod tests {
             bar(day + open, 20.0, 5.0),
             bar(3 * day + open, 7.0, 6.0),
         ];
-        let got = key_levels(&bars, 0, open, close);
+        let got = key_levels(&bars, 0, 0, open, close);
         assert_eq!(got[0], (None, Some((9.0, 8.0))));
         assert_eq!(got[3], (None, Some((9.0, 8.0))));
         assert_eq!(got[4], (Some((15.0, 10.0)), Some((14.0, 13.0))));
         assert_eq!(got[6], (Some((15.0, 10.0)), Some((16.0, 12.5))));
         assert_eq!(got[7], (Some((20.0, 5.0)), None));
+        let overnight = [bar(day + 3_600, 50.0, 0.5), bar(day + open - 600, 14.0, 13.0), bar(day + 72_000, 60.0, 0.1)];
+        assert_eq!(key_levels(&overnight, 0, 14_400, open, close), [(None, None), (None, Some((14.0, 13.0))), (None, Some((14.0, 13.0)))]);
     }
 
     #[test]

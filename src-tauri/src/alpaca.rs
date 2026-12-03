@@ -159,11 +159,11 @@ fn timeframe(interval: &str) -> Result<&'static str, String> {
     })
 }
 
-async fn fetch_bars(client: &reqwest::Client, keys: &AlpacaCreds, feed: Feed, symbol: &str, timeframe: &str, window: &[(&str, &str)], keep: impl Fn(i64) -> bool) -> Result<Vec<Candle>, String> {
+async fn fetch_bars(client: &reqwest::Client, keys: &AlpacaCreds, feed: &str, symbol: &str, timeframe: &str, window: &[(&str, &str)], keep: impl Fn(i64) -> bool) -> Result<Vec<Candle>, String> {
     let mut token = String::new();
     let mut candles = Vec::new();
     for page in 0..10 {
-        let mut query = vec![("timeframe", timeframe), ("adjustment", "split"), ("limit", "10000"), ("feed", feed.name())];
+        let mut query = vec![("timeframe", timeframe), ("adjustment", "split"), ("limit", "10000"), ("feed", feed)];
         query.extend_from_slice(window);
         if !token.is_empty() { query.push(("page_token", &token)); }
         let v = get(client, keys, &format!("/v2/stocks/{symbol}/bars"), &query).await?;
@@ -178,16 +178,31 @@ async fn fetch_bars(client: &reqwest::Client, keys: &AlpacaCreds, feed: Feed, sy
 pub async fn bars(client: &reqwest::Client, keys: &AlpacaCreds, feed: Feed, chart: &Chart) -> Result<Vec<Candle>, String> {
     let start = format_time(chart.candles.first().ok_or("No Yahoo candles")?.t);
     let (prepost, periods, intraday) = (chart.extended, chart.meta.periods, chart.interval.ends_with('m'));
-    fetch_bars(client, keys, feed, &chart.meta.symbol, timeframe(&chart.interval)?, &[("start", start.as_str())], move |t| !intraday || prepost || regular_bar(t, periods)).await
+    fetch_bars(client, keys, feed.name(), &chart.meta.symbol, timeframe(&chart.interval)?, &[("start", start.as_str())], move |t| !intraday || prepost || regular_bar(t, periods)).await
 }
 
 pub async fn older_bars(client: &reqwest::Client, keys: &AlpacaCreds, feed: Feed, symbol: &str, interval: &str, prepost: bool, (start, end): (i64, i64)) -> Result<Vec<Candle>, String> {
     if start <= 0 || end <= start { return Err("bad date range".into()); }
     let (from, to) = (format_time(start), format_time(end - 1));
     let intraday = interval.ends_with('m');
-    let mut candles = fetch_bars(client, keys, feed, symbol, timeframe(interval)?, &[("start", from.as_str()), ("end", to.as_str())], move |t| !intraday || prepost || regular_bar(t, None)).await?;
+    let mut candles = fetch_bars(client, keys, feed.name(), symbol, timeframe(interval)?, &[("start", from.as_str()), ("end", to.as_str())], move |t| !intraday || prepost || regular_bar(t, None)).await?;
     candles.retain(|c| c.t >= start && c.t < end);
     Ok(candles)
+}
+
+pub fn overnight_bar(t: i64) -> bool {
+    !(14_400..72_000).contains(&(t + new_york_offset(t)).rem_euclid(86_400))
+}
+
+pub async fn overnight_bars(client: &reqwest::Client, keys: &AlpacaCreds, symbol: &str, interval: &str, start: i64) -> Result<Vec<Candle>, String> {
+    let from = format_time(start);
+    fetch_bars(client, keys, "overnight", symbol, timeframe(interval)?, &[("start", from.as_str())], overnight_bar).await
+}
+
+pub fn merge_bars(candles: &mut Vec<Candle>, extra: Vec<Candle>) {
+    candles.extend(extra);
+    candles.sort_by_key(|b| b.t);
+    candles.dedup_by_key(|b| b.t);
 }
 
 #[cfg(test)]
@@ -295,6 +310,18 @@ mod tests {
         let mut early = p;
         early.regular.end = p.regular.start + 3600;
         assert!(!regular_bar(p.regular.start+3600,Some(early)));
+    }
+
+    #[test]
+    fn overnight_window_and_merge() {
+        for (time, keep) in [("2026-01-06T00:59:00Z",false),("2026-01-06T01:00:00Z",true),("2026-01-06T05:00:00Z",true),("2026-01-06T08:59:00Z",true),("2026-01-06T09:00:00Z",false),("2026-01-06T15:00:00Z",false),
+            ("2026-07-07T23:59:00Z",false),("2026-07-08T00:00:00Z",true),("2026-07-08T07:59:00Z",true),("2026-07-08T08:00:00Z",false)] {
+            assert_eq!(overnight_bar(parse_time(time).unwrap()), keep, "{time}");
+        }
+        let bar = |t: i64, c: f64| Candle { t, o: c, h: c, l: c, c, v: 1.0 };
+        let mut candles = vec![bar(100, 1.0), bar(300, 3.0)];
+        merge_bars(&mut candles, vec![bar(400, 4.0), bar(300, 9.0), bar(50, 0.5), bar(200, 2.0)]);
+        assert_eq!(candles, vec![bar(50, 0.5), bar(100, 1.0), bar(200, 2.0), bar(300, 3.0), bar(400, 4.0)]);
     }
 
     #[test]
