@@ -650,13 +650,15 @@ taskbar to keep it visible.
   and the seconds elapsed until the report is ready; the run happens in the
   background, so the window keeps scrolling and responding. The **Trades** list is collapsed until you expand it and shows 200
   trades at a time.
-- **Strategy research tools:** the backtest is split into **Strategy**,
-  **Report**, **Optimize**, **Robustness** and **Runs** tabs, with a research
-  workflow on top. **Run backtest** opens the Report tab, and a tab loads the
-  first time you open it. A tab with no report yet offers **Run backtest** on
+- **Strategy research tools:** the backtest has a navbar on the left with
+  **Strategy**, **Build**, **Report**, **Optimize**, **Sweep**, **Robustness**,
+  **Audit** and **Runs**, with a research workflow on top. **Run backtest**
+  opens Report, and a category loads the first time you open it. **Monthly
+  returns** in the report is a heatmap, greener for gains and redder for
+  losses. A tab with no report yet offers **Run backtest** on
   the current strategy. The report reruns when the chart's bars change, not
   on every chart refresh.
-  - **AI Strategist:** describe a strategy in plain English and refine it in a
+  - **Build:** the AI strategy builder. Describe a strategy in plain English and refine it in a
     chat. Each proposal is a card with instrument, entry, exit, parameters,
     stop, target, risk:reward and size, with **Run backtest**, **Edit params**
     and **Save** on the card.
@@ -669,18 +671,21 @@ taskbar to keep it visible.
     and builds 1-minute candles from them.
   - **More metrics:** Sortino, expectancy, average win and loss, payoff ratio,
     streaks, exposure, CAGR, Calmar and recovery factor.
-  - **Optimize:** the sweep heatmap has its own metric picker (Sharpe first), a
-    **Best configuration** card applies the winner or saves it as a named
-    variant, and the **AI optimizer** changes parameters, reruns the backtest
+  - **Optimize:** the **AI optimizer** changes parameters, reruns the backtest
     and logs its reason at each step.
+  - **Sweep:** the parameter sweep. Its heatmap has its own metric picker
+    (Sharpe first), and a **Best configuration** card applies the winner or
+    saves it as a named variant.
   - **Robustness:** **Monte Carlo** (95th-percentile profit, worst-case
-    drawdown, chance of a loss), an **Out-of-sample** split, **Walk-forward**
-    folds, and an **Audit** that grades the strategy Fail, Bronze, Silver, Gold
-    or Platinum and warns on too few trades or overfitting.
+    drawdown, chance of a loss), an **Out-of-sample** split and
+    **Walk-forward** folds.
+  - **Audit:** grades the strategy Fail, Bronze, Silver, Gold or Platinum and
+    warns on too few trades or overfitting. **Review with AI** asks the Audit
+    model to comment on the result.
   - **Runs:** every backtest is kept in a table that shows what changed against
     a pinned baseline; tick runs to overlay their equity and drawdown curves.
   - **Workflow:** a saved strategy moves through build → backtest → optimize →
-    audit → ready. The **Strategy dashboard** (Tools rail) re-runs every active
+    audit → ready, shown as icon buttons that open the matching category. The **Strategy dashboard** (Tools rail) re-runs every active
     strategy on its own symbol and shows per-strategy P&L and the combined
     portfolio equity. tickr does not place live orders for strategies.
 
