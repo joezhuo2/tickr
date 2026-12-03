@@ -26,12 +26,19 @@ export function sideIn(node: Element) {
   return slide(node, { axis: "x", duration: duration("base"), easing: cubicOut });
 }
 
+let byKey = false;
+
+export function openedByKey() {
+  byKey = true;
+  setTimeout(() => (byKey = false));
+}
+
 export function backdrop(node: Element) {
-  return fade(node, { duration: duration("base") });
+  return fade(node, { duration: byKey ? 0 : duration("base") });
 }
 
 export function dialog(node: Element) {
-  return scale(node, { start: 0.96, duration: duration("base"), easing: cubicOut });
+  return scale(node, { start: 0.96, duration: byKey ? 0 : duration("base"), easing: cubicOut });
 }
 
 export function fadeOut(node: Element) {
@@ -49,6 +56,24 @@ export function popIn(_node: Element) {
 export function fadeIn(el: Element | undefined) {
   const d = duration("base");
   if (el && d) el.animate([{ opacity: 0.25 }, { opacity: 1 }], { duration: d, easing: token("--ease-out").trim() || "ease-out" });
+}
+
+export function tintTone(prev: number, next: number): "--up" | "--down" | null {
+  if (!Number.isFinite(prev) || !Number.isFinite(next) || prev === next) return null;
+  return next > prev ? "--up" : "--down";
+}
+
+export function tint(node: HTMLElement, value: number) {
+  return {
+    update(next: number) {
+      const tone = tintTone(value, next);
+      value = next;
+      if (!tone) return;
+      node.getAnimations().forEach((a) => a.cancel());
+      const from = token(tone).trim();
+      if (from) node.animate([{ color: from }, { color: getComputedStyle(node).color }], { duration: 400, easing: token("--ease-out").trim() || "ease-out" });
+    },
+  };
 }
 
 export function expand(node: Element) {

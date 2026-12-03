@@ -1,5 +1,14 @@
 import { describe, expect, it } from "vitest";
-import { ms } from "./motion";
+import { ms, tintTone } from "./motion";
+
+describe("tintTone", () => {
+  it("tints up or down only when the price moves", () => {
+    expect(tintTone(10, 10.5)).toBe("--up");
+    expect(tintTone(10, 9.5)).toBe("--down");
+    expect(tintTone(10, 10)).toBeNull();
+    expect(tintTone(NaN, 10)).toBeNull();
+  });
+});
 
 describe("ms", () => {
   it("reads CSS times in milliseconds", () => {

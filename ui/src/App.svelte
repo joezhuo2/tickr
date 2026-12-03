@@ -138,7 +138,7 @@
   import { refreshOutcome, type RefreshView } from "./lib/refresh";
   import { nextOffsetChange } from "./lib/quiet";
   import { chartNote, chartSegment, chartTime, classifyChart, classifyQuote, delayLabel, localOffset, quoteNote, quoteSegment, quoteStatus, quoteTime, sourceName } from "./lib/freshness";
-  import { expand, paneIn, sideIn } from "./lib/motion";
+  import { expand, openedByKey, paneIn, sideIn } from "./lib/motion";
   import { displayOffset, isIntraday } from "./lib/session";
   import { emptyHistory, goBack, goForward, previous, pushRecent, visit, type History, type Move } from "./lib/history";
   import { DEFAULT_EVENT_FILTER, localDay, weekRange, type EventsTab } from "./lib/calendar";
@@ -2565,6 +2565,7 @@
     if (!action && !practice && !e.repeat && CHART_VIEWS.includes(view) && typesToSearch(keybinds, e)) {
       e.preventDefault();
       searchText = e.key;
+      openedByKey();
       searchOpen = true;
       await tick();
       searchText = "";
@@ -2584,7 +2585,10 @@
         if (!e.repeat) togglePractice();
         break;
       case "settings":
-        if (!e.repeat) settingsOpen = true;
+        if (!e.repeat) {
+          openedByKey();
+          settingsOpen = true;
+        }
         break;
       case "side_panel":
         if (!e.repeat) toggleLeft();
@@ -2694,13 +2698,19 @@
         break;
       }
       case "search":
-        if (!e.repeat) searchOpen = true;
+        if (!e.repeat) {
+          openedByKey();
+          searchOpen = true;
+        }
         break;
       case "zen_mode":
         if (!e.repeat) setZen(!zen);
         break;
       case "shortcuts":
-        if (!e.repeat) shortcutsOpen = true;
+        if (!e.repeat) {
+          openedByKey();
+          shortcutsOpen = true;
+        }
         break;
       case "indicators":
         if (!e.repeat) openIndicators();

@@ -6,6 +6,17 @@ All notable changes to tickr are listed here. The format follows
 
 ## [Unreleased]
 
+## [0.12.15] - 2026-12-03
+
+### Changed
+- **Price tint:** prices in the floating ticker flash green or red for a moment
+  when they move up or down, then fade back. It is colour only, so it stays on
+  with reduced motion.
+- **Empty states:** "No trades match", an empty watchlist and an empty alerts
+  list settle in once when they appear.
+- **Keyboard:** search, Settings and the shortcuts sheet open instantly when
+  opened with a shortcut or by typing; mouse opens keep their animation.
+
 ## [0.12.14] - 2026-12-03
 
 ### Changed
