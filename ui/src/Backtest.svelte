@@ -4,7 +4,7 @@
   import { buildCondition, check, DEFAULT_CLOCK, type Condition, type Operand, type SessionClock } from "./lib/strategy";
   import { prefs, setPref } from "./lib/prefsStore.svelte";
   import { PREF_OPTIONS } from "./lib/prefs";
-  import { backtest, DEFAULT_SIZING, grid, MAX_RUNS, MAX_SYMBOLS, monthlyReturns, parameters, parseSymbols, sizingError, sweepRow, symbolRows, thin, toRow, tradesCsv, withParam, type ExitReason, type Param, type PositionSizing, type Range, type Report, type Rules, type SweepRow } from "./lib/backtest";
+  import { backtest, DEFAULT_SIZING, grid, MAX_RUNS, MAX_SYMBOLS, monthlyReturns, monthScale, monthShade, parameters, parseSymbols, sizingError, sweepRow, symbolRows, thin, toRow, tradesCsv, withParam, type ExitReason, type Param, type PositionSizing, type Range, type Report, type Rules, type SweepRow } from "./lib/backtest";
   import { cashError, costsError, DEFAULT_COSTS, DEFAULT_STARTING_CASH, LIMITS, type Costs } from "./lib/paper";
   import { checkPine, pineInputs, pineKind, runPine, type PineContext, type PineInputs } from "./lib/pine";
   import { record } from "./lib/pineStyle";
@@ -339,6 +339,7 @@ if ta.crossunder(fast, slow)
   });
   const point = $derived(curve[hover ?? curve.length - 1]);
   const months = $derived(report ? monthlyReturns(report.curve, clock.gmtoffset) : []);
+  const monthMax = $derived(monthScale(months));
   const MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
 
   function download(text: string, name: string) {
@@ -741,7 +742,7 @@ if ta.crossunder(fast, slow)
             {#each months as row (row.year)}
               <tr>
                 <th>{row.year}</th>
-                {#each row.months as v, i (i)}<td class={v != null ? tone(v) : ""}>{v != null ? `${signed(v)}%` : ""}</td>{/each}
+                {#each row.months as v, i (i)}<td style={monthShade(v, monthMax)}>{v != null ? `${signed(v)}%` : ""}</td>{/each}
                 <td class={tone(row.total)}><strong>{signed(row.total)}%</strong></td>
               </tr>
             {/each}
@@ -1261,7 +1262,16 @@ if ta.crossunder(fast, slow)
     width: auto;
   }
   .months td {
-    padding-right: 10px;
+    padding: 3px 6px;
+    text-align: right;
+    border: 1px solid var(--bg);
+  }
+  .months thead th + th {
+    padding: 3px 6px;
+    text-align: right;
+  }
+  .months td:last-child {
+    border-left-color: var(--faint);
   }
   .total td {
     border-top: 1px solid var(--faint);
