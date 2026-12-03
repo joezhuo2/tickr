@@ -52,6 +52,7 @@
     watchlist = [],
     loadBars,
     onrun,
+    unfiltered = null,
   }: {
     report: Report | null;
     candles: readonly Candle[];
@@ -65,7 +66,8 @@
     symbol?: string;
     watchlist?: readonly string[];
     loadBars?: (symbol: string, from: string, to: string) => Promise<Candle[]>;
-    onrun: (run: { rules: Rules | string; inputs: PineInputs; from: string; to: string }) => void;
+    onrun: (run: { rules: Rules | string; inputs: PineInputs; from: string; to: string; base: Rules | null }) => void;
+    unfiltered?: number | null;
   } = $props();
   const bars = $derived(candles.length);
 
@@ -280,8 +282,8 @@ if ta.crossunder(fast, slow)
     } catch {}
     const applied = applyFilters(rules, filters);
     pendingRun = { mode, params: pine ? pineParams(script, inputs) : rulesParams(applied), prev: report };
-    const run = { rules: pine ? script : applied, inputs, from, to };
     ran = !pine && filtered(rules, filters) ? rules : null;
+    const run = { rules: pine ? script : applied, inputs, from, to, base: ran };
     tradeRows = TRADE_ROWS;
     painting = true;
     onrun(run);
@@ -291,8 +293,9 @@ if ta.crossunder(fast, slow)
   let pendingRun: { mode: "rules" | "pine"; params: RunParams; prev: Report | null } | null = null;
   $effect(() => {
     if (!report || busy || !pendingRun || report === pendingRun.prev) return;
-    recordRun({ symbol, report, candles, mode: pendingRun.mode, params: pendingRun.params });
+    const entry = { symbol, report, candles, mode: pendingRun.mode, params: pendingRun.params };
     pendingRun = null;
+    setTimeout(() => recordRun(entry), 50);
   });
 
   function loadRun(r: RunEntry) {
@@ -653,7 +656,7 @@ if ta.crossunder(fast, slow)
       <label class="expr" title="Opens a short at the next bar's open; while long, it closes the long and reverses">Short entry <input class:bad={!!shortEntryError} bind:value={shortEntry} spellcheck="false" aria-invalid={!!shortEntryError} /></label>
       <label class="expr">Short exit <input class:bad={!!shortExitError} bind:value={shortExit} spellcheck="false" placeholder="optional" aria-invalid={!!shortExitError} /></label>
     {/if}
-    <Filters bind:filters {ran} {report} {candles} {clock} />
+    <Filters bind:filters {ran} {report} {unfiltered} />
     <label>Stop-loss % <input type="number" min="0" max="100" step="any" placeholder="none" bind:value={stop} /></label>
     <label>Take-profit % <input type="number" min="0" max="100" step="any" placeholder="none" bind:value={target} /></label>
     <button type="submit" class="run" disabled={busy}>Run backtest</button>
