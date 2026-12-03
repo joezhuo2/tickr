@@ -51,5 +51,8 @@ describe("strategist", () => {
     expect(u.endsWith("User: make it tighter")).toBe(true);
     expect(u).not.toContain("User: q0\n");
     expect(capMessages(hist)).toHaveLength(20);
+    const s = strategistUser(hist, "go", { symbol: "AAPL" }, "Saved runs on this symbol");
+    expect(s.length).toBeLessThanOrEqual(MAX_USER);
+    expect(s).toContain("Chart symbol: AAPL\nSaved runs on this symbol\n");
   });
 });

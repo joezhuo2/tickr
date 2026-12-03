@@ -6,6 +6,43 @@ All notable changes to tickr are listed here. The format follows
 
 ## [Unreleased]
 
+## [0.12.13] - 2026-12-03
+
+### Added
+- **Thinking orbs:** every AI feature shows an animated orb while it waits,
+  a different one for each area (Strategist, AI optimizer, audit review, Ask
+  AI, Why is it moving, event analysis, Test connection). The orbs are a
+  Svelte port of the MIT-licensed thinking-orbs library and stand still when
+  reduced motion is on.
+  ([#400](https://github.com/joezhuo2/tickr/issues/400))
+- **AI thinking in Backtest:** the Strategist, AI optimizer and AI audit
+  review say what is happening while they wait, and when the model returns
+  its reasoning it appears in a collapsed **Thinking** fold above the reply.
+  `<think>` blocks are removed from the answer.
+  ([#400](https://github.com/joezhuo2/tickr/issues/400))
+- **Weighted optimizer goals:** the AI optimizer takes several goals, each
+  with a weight (Sharpe, total return, profit factor, return/drawdown, win
+  rate, max drawdown, trades), and ranks steps by the combined score. A run
+  with no trades cannot win.
+  ([#401](https://github.com/joezhuo2/tickr/issues/401))
+- **Save AI runs:** a **Save to Runs** option in the AI optimizer (off by
+  default) adds every backtest it runs to the Runs list, tagged AI. The
+  optimizer and the Strategist read the best saved runs for the symbol so
+  they build on what worked.
+  ([#402](https://github.com/joezhuo2/tickr/issues/402))
+- **Sortable Runs list:** click a Runs column header to sort by it, and
+  again to flip the order.
+  ([#403](https://github.com/joezhuo2/tickr/issues/403))
+
+### Changed
+- **Indicators button:** it sits in the right rail under Technicals and is
+  labelled Indicators.
+  ([#399](https://github.com/joezhuo2/tickr/issues/399))
+- **Overview card change follows the range:** the dollar and % change on the
+  stock overview card cover the selected date range, with a small label such
+  as 1M; 1D still shows the change since the previous close.
+  ([#404](https://github.com/joezhuo2/tickr/issues/404))
+
 ## [0.12.12] - 2026-12-02
 
 ### Added

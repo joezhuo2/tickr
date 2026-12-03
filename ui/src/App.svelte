@@ -1,6 +1,7 @@
 <script lang="ts">
   import { applyCustom, loadCustom } from "./lib/display";
   import * as Scrollback from "./lib/scrollback";
+  import { rangeChange } from "./lib/performance";
   import * as ChartAlertRules from "./lib/chartAlerts";
   import { addChartAlert, chartAlerts, fireChartAlerts, setChartAlerts, startBackgroundChartAlerts } from "./lib/chartAlertStore.svelte";
   import { syncLinked } from "./lib/lineAlertLink";
@@ -551,6 +552,10 @@
   const PAIR_BLOCKED: Record<string, string> = { news: "News", analysts: "Analyst ratings", earnings: "Earnings", stats: "Stats and financials", options: "Options", ownership: "Ownership data" };
 
   const shownChart = $derived(chart && chart.meta.symbol.toUpperCase() === symbol.toUpperCase() ? chart : null);
+  const rangeMove = $derived.by(() => {
+    const move = shownChart && rangeChange(range, Scrollback.ownCandles(shownChart.candles, olderOwn.get(cacheKey())), quote?.price);
+    return move ? { ...move, label: RANGES.find((r) => r.id === range)?.label ?? range } : null;
+  });
   const offset = $derived(localOffset(now));
   const quoteReading = $derived(quote ? classifyQuote({ time: quoteTime(quote), session: quote.session, now, delay: quote.delay_secs }) : null);
   const chartReading = $derived(
@@ -2109,6 +2114,7 @@
 
   const RAIL_PICK: Record<RailId, () => void> = {
     technicals: () => flip("technicals"),
+    indicators: () => openIndicators(),
     analysts: () => flip("analysts"),
     earnings: () => flip("earnings"),
     stats: toggleStats,
@@ -2135,12 +2141,13 @@
     if (id === "practice") return !!practice || practiceOpen;
     if (id === "backtest") return backtestOpen;
     if (id === "search") return searchOpen;
+    if (id === "indicators") return indicatorsPanel.open;
     return view === id;
   }
 
   function railDisabled(id: RailId): boolean {
     if (id === "technicals" || id === "practice") return false;
-    if (id === "search") return !!practice;
+    if (id === "search" || id === "indicators") return !!practice;
     if (id === "paper" || id === "watchlist") return !!practice;
     if (id === "replay") return !!practice || (!replay && !canStartReplay);
     if (id === "screener") return !!replay || !!practice;
@@ -2852,6 +2859,7 @@
           if (!practice) toggleStar();
         }}
         replay={replayHeader}
+        period={rangeMove}
       />
       <!-- svelte-ignore a11y_no_noninteractive_tabindex, a11y_no_noninteractive_element_interactions -->
       <div
@@ -2880,10 +2888,7 @@
             <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="4" y="5" width="16" height="14" rx="2" /><path d="M10 5v14" /></svg>
           </button>
         </div>
-        <div class="rail-group" role="group" aria-label="Indicators and compare">
-          <button aria-label="Indicators" aria-pressed={indicatorsPanel.open} title={keyTip("Indicators, studies, Pine scripts and templates", keybinds.indicators)} disabled={!!practice} onclick={() => openIndicators()}>
-            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 20c2 0 2.5-1.5 3-4l1.6-8.5C12 5 13 4 15 4M7 11h7M14 13l6 6M20 13l-6 6" /></svg>
-          </button>
+        <div class="rail-group" role="group" aria-label="Compare and sessions">
           <button class:on={chartCompare || compare.symbols.length > 0} aria-label="Compare with other symbols" aria-pressed={chartCompare || compare.symbols.length > 0} title="Compare with other symbols" disabled={!!practice || !mainChart} onclick={() => (chartCompare = !chartCompare)}>
             <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 17l5-6 4 3 8-9M3 21l6-4 5 2 6-5" /></svg>
           </button>

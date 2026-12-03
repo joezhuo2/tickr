@@ -13,7 +13,7 @@ export interface StrategyCard extends AiStrategy {
   rationale: string;
 }
 
-export type ChatMsg = { role: "user"; text: string } | { role: "assistant"; text: string; card: StrategyCard | null; error?: string };
+export type ChatMsg = { role: "user"; text: string } | { role: "assistant"; text: string; card: StrategyCard | null; error?: string; thinking?: string };
 
 export function strategistPrompt(): string {
   return `You are a trading strategy assistant in a backtester. Talk with the user and turn their plain-English ideas into strategy cards. Reply with only JSON, no prose outside it:
@@ -32,8 +32,8 @@ function turn(m: ChatMsg): string {
   return `Assistant: ${m.text}${card}${err}`;
 }
 
-export function strategistUser(history: readonly ChatMsg[], message: string, chart: { symbol?: string; interval?: string }): string {
-  const head = [`Chart symbol: ${chart.symbol || "unknown"}`, chart.interval ? `Chart interval: ${chart.interval}` : ""].filter(Boolean).join("\n");
+export function strategistUser(history: readonly ChatMsg[], message: string, chart: { symbol?: string; interval?: string }, saved = ""): string {
+  const head = [`Chart symbol: ${chart.symbol || "unknown"}`, chart.interval ? `Chart interval: ${chart.interval}` : "", saved].filter(Boolean).join("\n");
   const last = `User: ${message.trim().slice(0, MAX_MESSAGE)}`;
   const turns = history.map(turn);
   const build = (t: string[]) => (t.length ? `${head}\nConversation so far:\n${t.join("\n")}\n${last}` : `${head}\n${last}`);

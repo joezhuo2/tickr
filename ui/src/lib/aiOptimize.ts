@@ -1,14 +1,19 @@
 import type { SweepRow } from "./backtest";
 import { extractJson } from "./aiAssist";
 import { defaultRange, type Axis } from "./sweepTune";
+import { RUN_METRICS, type RunEntry } from "./runLog";
 
 export const GOALS = [
-  { key: "sharpe", label: "Sharpe" },
-  { key: "total_return", label: "Total return" },
-  { key: "profit_factor", label: "Profit factor" },
-  { key: "return_dd", label: "Return / drawdown" },
+  { key: "sharpe", label: "Sharpe", ref: 2, low: false },
+  { key: "total_return", label: "Total return", ref: 50, low: false },
+  { key: "profit_factor", label: "Profit factor", ref: 2, low: false },
+  { key: "return_dd", label: "Return / drawdown", ref: 5, low: false },
+  { key: "win_rate", label: "Win rate", ref: 50, low: false },
+  { key: "max_drawdown", label: "Max drawdown", ref: 20, low: true },
+  { key: "count", label: "Trades", ref: 100, low: false },
 ] as const;
 export type Goal = (typeof GOALS)[number]["key"];
+export type Weights = Partial<Record<Goal, number>>;
 export type Metrics = Omit<SweepRow, "values">;
 export type Values = Record<string, number>;
 export interface OptStep {
@@ -33,17 +38,41 @@ export function bounds(a: Axis): { min: number; max: number; step: number } {
   return { min: a.min ?? (a.value > 0 ? step : a.value - span), max: a.max ?? a.value + span, step };
 }
 
-export function score(m: Metrics, goal: Goal): number | null {
+export function metric(m: Metrics, goal: Goal): number | null {
   if (!m.count) return null;
   const v = goal === "return_dd" ? m.total_return / Math.max(m.max_drawdown, 1) : m[goal];
   return v == null || Number.isNaN(v) ? null : v;
 }
 
-export function bestStep(history: readonly OptStep[], goal: Goal): OptStep | null {
+export function normalise(v: number, goal: Goal): number {
+  const g = GOALS.find((x) => x.key === goal)!;
+  const x = g.low ? -v : v;
+  return x === Infinity ? 1 : x === -Infinity ? 0 : 0.5 + x / (2 * (Math.abs(x) + g.ref));
+}
+
+export function score(m: Metrics, weights: Weights): number | null {
+  let sum = 0;
+  let total = 0;
+  for (const g of GOALS) {
+    const w = weights[g.key] ?? 0;
+    if (!(w > 0)) continue;
+    const v = metric(m, g.key);
+    if (v == null) return null;
+    sum += w * normalise(v, g.key);
+    total += w;
+  }
+  return total ? sum / total : null;
+}
+
+export function objective(weights: Weights): string {
+  return GOALS.filter((g) => (weights[g.key] ?? 0) > 0).map((g) => `${g.label}${g.low ? " (lower is better)" : ""} weight ${fmt(weights[g.key]!)}`).join(", ");
+}
+
+export function bestStep(history: readonly OptStep[], weights: Weights): OptStep | null {
   let best: OptStep | null = null;
   let top = -Infinity;
   for (const h of history) {
-    const s = score(h.metrics, goal);
+    const s = score(h.metrics, weights);
     if (s != null && s > top) (best = h), (top = s);
   }
   return best;
@@ -56,7 +85,14 @@ export function seen(history: readonly OptStep[], values: Values): boolean {
   });
 }
 
-const fmt = (v: number | null) => (v == null || Number.isNaN(v) ? "-" : v === Infinity ? "inf" : String(Number(v.toFixed(2))));
+const fmt = (v: number | null, d = 2) => (v == null || Number.isNaN(v) ? "-" : v === Infinity ? "inf" : String(Number(v.toFixed(d))));
+
+export function savedRuns(runs: readonly RunEntry[], weights: Weights, describe: (r: RunEntry) => string, max = 8): string {
+  const rank = runs.map((r) => ({ r, s: score({ ...r.metrics, count: r.metrics.count ?? 0 } as Metrics, weights) })).sort((a, b) => (b.s ?? -Infinity) - (a.s ?? -Infinity)).slice(0, max);
+  if (!rank.length) return "";
+  const lines = rank.map(({ r, s }) => [...RUN_METRICS.map((k) => fmt(r.metrics[k])), fmt(s, 3), describe(r) || "same as current"].join(",").slice(0, 300));
+  return [`Saved runs on this symbol, best first (avoid repeating poor ones, build on good ones):`, "return%,profit_factor,sharpe,max_dd%,win%,trades,score,parameters", ...lines].join("\n");
+}
 
 export const OPTIMIZE_SYSTEM = `You tune the parameters of a trading strategy backtest. Each step you propose new parameter values, the app runs the backtest on them and shows you the results, and you repeat.
 Reply with only JSON, no prose:
@@ -68,19 +104,19 @@ Rules:
 - Distrust results with very few trades (under about 20): they are luck, not edge.
 - Set "done": true when you see no further improvement worth testing.`;
 
-export function optimizePrompt(axes: readonly Axis[], history: readonly OptStep[], goal: Goal, feedback = ""): { system: string; user: string } {
+export function optimizePrompt(axes: readonly Axis[], history: readonly OptStep[], weights: Weights, feedback = "", saved = ""): { system: string; user: string } {
   const axisLines = axes.map((a) => {
     const b = bounds(a);
     const kind = a.choices ? `choices ${a.choices.map((c, i) => `${i}=${c}`).join(", ")}` : `${a.int ? "whole number" : "number"}, min ${fmt(b.min)}, max ${fmt(b.max)}, step ${fmt(b.step)}`;
     return `${a.id} (${a.label}): current ${fmt(a.value)}; ${kind}`;
   });
-  const goalLabel = GOALS.find((g) => g.key === goal)?.label ?? goal;
-  const head = [`Goal: maximise ${goalLabel}.`, "Axes:", ...axisLines, ""].join("\n");
+  const goal = `Goal: maximise the score, a weighted average of ${objective(weights)}. Each metric is first scaled to 0..1 (0.5 at zero, rising towards 1 as it improves), and a run with no trades has no score.`;
+  const head = [goal, "Axes:", ...axisLines, ...(saved ? [saved] : []), ""].join("\n");
   const tail = feedback ? `\n${feedback}` : "";
-  const header = `step,${axes.map((a) => a.id).join(",")},return%,sharpe,profit_factor,max_dd%,win%,trades`;
+  const header = `step,${axes.map((a) => a.id).join(",")},return%,sharpe,profit_factor,max_dd%,win%,trades,score`;
   const line = (h: OptStep) =>
-    [h.step, ...axes.map((a) => fmt(h.values[a.id] ?? a.value)), fmt(h.metrics.total_return), fmt(h.metrics.sharpe), fmt(h.metrics.profit_factor), fmt(h.metrics.max_drawdown), fmt(h.metrics.win_rate), h.metrics.count].join(",");
-  const best = bestStep(history, goal);
+    [h.step, ...axes.map((a) => fmt(h.values[a.id] ?? a.value)), fmt(h.metrics.total_return), fmt(h.metrics.sharpe), fmt(h.metrics.profit_factor), fmt(h.metrics.max_drawdown), fmt(h.metrics.win_rate), h.metrics.count, fmt(score(h.metrics, weights), 3)].join(",");
+  const best = bestStep(history, weights);
   const lines = history.map(line);
   let room = MAX_USER - head.length - tail.length - header.length - 80;
   const keep = new Set<number>();

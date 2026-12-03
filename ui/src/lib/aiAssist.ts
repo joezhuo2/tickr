@@ -9,6 +9,8 @@ const MAX_REPLY = 20_000;
 
 export type AiConfigLike = { provider?: string; base_url: string; model: string } & Partial<Record<`${AiFeature}_model`, string>>;
 
+export type AiReply = { content: string; model: string; thinking: string };
+
 export const hasFixedUrl = (provider: string | undefined) => provider === "claude" || provider === "chatgpt";
 
 export function aiReady(c: AiConfigLike | null | undefined, feature: AiFeature): boolean {

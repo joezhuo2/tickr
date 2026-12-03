@@ -22,6 +22,7 @@
   } from "./lib/calendar";
   import type { EventAnalysis, EventFilter, EventImportance, EventsReport, MarketEvent, WatchDates } from "./lib/types";
   import WatchCalendar from "./WatchCalendar.svelte";
+  import ThinkingOrb from "./ThinkingOrb.svelte";
   import { saveBlob } from "./lib/download";
   import { buildIcs, macroIcs, watchIcs } from "./lib/ics";
   import MarketCalendar from "./MarketCalendar.svelte";
@@ -221,7 +222,7 @@
       {/if}
       {#if analyzing}
         <div aria-busy="true" aria-label="Analyzing event">
-          <h3>Details</h3>
+          <h3>Details <ThinkingOrb state="weaving" label="Analyzing the event" /></h3>
           <span class="sk" style="width: 92%; height: 12px"></span>
           <span class="sk" style="width: 70%; height: 12px; margin-top: 6px"></span>
           <h3>Affected</h3>

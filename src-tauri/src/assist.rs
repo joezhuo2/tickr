@@ -15,6 +15,7 @@ pub const MAX_USER: usize = 6_000;
 pub struct AiReply {
     pub content: String,
     pub model: String,
+    pub thinking: String,
 }
 
 pub fn check_lengths(system: &str, user: &str) -> Result<(), String> {
@@ -38,6 +39,29 @@ pub fn request_body(model: &str, system: &str, user: &str) -> Value {
     })
 }
 
+pub fn split_reply(body: &[u8]) -> Result<(String, String), String> {
+    let content = ai::reply_content(body)?;
+    let v: Value = serde_json::from_slice(body).unwrap_or_default();
+    let msg = &v["choices"][0]["message"];
+    let mut thinking: Vec<String> = ["reasoning_content", "reasoning"].iter().filter_map(|k| msg[*k].as_str()).map(str::to_string).collect();
+    let mut answer = String::new();
+    let mut rest = content.as_str();
+    if let Some(end) = rest.find("</think>").filter(|&end| !rest[..end].contains("<think>")) {
+        thinking.push(rest[..end].to_string());
+        rest = &rest[end + "</think>".len()..];
+    }
+    while let Some(start) = rest.find("<think>") {
+        answer.push_str(&rest[..start]);
+        let inner = &rest[start + "<think>".len()..];
+        let end = inner.find("</think>").unwrap_or(inner.len());
+        thinking.push(inner[..end].to_string());
+        rest = inner.get(end + "</think>".len()..).unwrap_or("");
+    }
+    answer.push_str(rest);
+    let thinking: Vec<&str> = thinking.iter().map(|t| t.trim()).filter(|t| !t.is_empty()).collect();
+    Ok((answer.trim().to_string(), thinking.join("\n\n")))
+}
+
 pub fn ask_feature(id: &str) -> Result<Feature, String> {
     match Feature::from_id(id) {
         Some(f @ (Feature::Ask | Feature::Why | Feature::Strategist | Feature::Optimizer | Feature::Audit)) => Ok(f),
@@ -56,9 +80,9 @@ pub async fn ai_ask(shared: State<'_, Arc<Shared>>, feature: String, system: Str
     let model = cfg.model_for(feature).to_string();
     let result = ai::chat(&shared.http, &cfg, request_body(&model, &system, &user), Duration::from_secs(45))
         .await
-        .and_then(|body| ai::reply_content(&body));
+        .and_then(|body| split_reply(&body));
     lock(&shared.connections).ai.record(&result, now_secs());
-    result.map(|content| AiReply { content, model })
+    result.map(|(content, thinking)| AiReply { content, model, thinking })
 }
 
 #[cfg(test)]
@@ -82,6 +106,18 @@ mod tests {
         assert!(check_lengths("s", "").is_err());
         assert!(check_lengths(&"x".repeat(MAX_SYSTEM + 1), "u").is_err());
         assert!(check_lengths("s", &"x".repeat(MAX_USER + 1)).is_err());
+    }
+
+    #[test]
+    fn splits_reasoning_from_the_answer() {
+        let body = |msg: Value| json!({"choices": [{"message": msg}]}).to_string().into_bytes();
+        assert_eq!(split_reply(&body(json!({"content": " plain "}))), Ok(("plain".to_string(), String::new())));
+        assert_eq!(split_reply(&body(json!({"content": "<think>hmm\n</think>\n{\"a\":1}"}))), Ok(("{\"a\":1}".to_string(), "hmm".to_string())));
+        assert_eq!(split_reply(&body(json!({"content": "first</think>answer"}))), Ok(("answer".to_string(), "first".to_string())));
+        assert_eq!(split_reply(&body(json!({"content": "a<think>x</think>b<think>y"}))), Ok(("ab".to_string(), "x\n\ny".to_string())));
+        assert_eq!(split_reply(&body(json!({"content": "ok", "reasoning_content": "step 1"}))), Ok(("ok".to_string(), "step 1".to_string())));
+        assert_eq!(split_reply(&body(json!({"content": "ok", "reasoning": "r", "reasoning_content": null}))), Ok(("ok".to_string(), "r".to_string())));
+        assert!(split_reply(&body(json!({"refusal": "no"}))).is_err());
     }
 
     #[test]
