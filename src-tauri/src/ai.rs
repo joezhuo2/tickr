@@ -24,10 +24,11 @@ pub enum Feature {
     Why,
     Strategist,
     Optimizer,
+    Audit,
 }
 
 impl Feature {
-    pub const ALL: [Feature; 6] = [Feature::News, Feature::Events, Feature::Ask, Feature::Why, Feature::Strategist, Feature::Optimizer];
+    pub const ALL: [Feature; 7] = [Feature::News, Feature::Events, Feature::Ask, Feature::Why, Feature::Strategist, Feature::Optimizer, Feature::Audit];
 
     pub fn id(self) -> &'static str {
         match self {
@@ -37,6 +38,7 @@ impl Feature {
             Feature::Why => "why",
             Feature::Strategist => "strategist",
             Feature::Optimizer => "optimizer",
+            Feature::Audit => "audit",
         }
     }
 
@@ -66,6 +68,8 @@ pub struct AiConfig {
     pub strategist_model: String,
     #[serde(default)]
     pub optimizer_model: String,
+    #[serde(default)]
+    pub audit_model: String,
     pub api_key: String,
 }
 
@@ -78,6 +82,7 @@ impl AiConfig {
             Feature::Why => &mut self.why_model,
             Feature::Strategist => &mut self.strategist_model,
             Feature::Optimizer => &mut self.optimizer_model,
+            Feature::Audit => &mut self.audit_model,
         }
     }
 
@@ -89,6 +94,7 @@ impl AiConfig {
             Feature::Why => &self.why_model,
             Feature::Strategist => &self.strategist_model,
             Feature::Optimizer => &self.optimizer_model,
+            Feature::Audit => &self.audit_model,
         }
     }
 

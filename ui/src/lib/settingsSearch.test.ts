@@ -11,7 +11,7 @@ describe("settings search", () => {
   it("ranks label prefixes, then label matches, then section matches", () => {
     const found = matchSettings("the");
     expect(found[0].label).toBe("Theme");
-    expect(matchSettings("model").map((e) => e.label)).toEqual(["Model", "News model", "Events model", "Ask AI model", "Why it's moving model", "Strategist model", "Optimizer model"]);
+    expect(matchSettings("model").map((e) => e.label)).toEqual(["Model", "News model", "Events model", "Ask AI model", "Why it's moving model", "Strategy builder model", "Optimizer model", "Audit model"]);
     expect(matchSettings("backup").map((e) => e.label).slice(0, 2)).toEqual(["Export", "Import"]);
     expect(matchSettings("back up")[0]).toMatchObject({ label: "Back up now", tab: "backup" });
     expect(matchSettings("floating")[0]).toMatchObject({ label: "Floating ticker", tab: "display" });

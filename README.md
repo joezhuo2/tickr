@@ -1247,7 +1247,7 @@ removes it. **Test connection** saves the settings and checks each configured mo
 
 Model is the master model. Every AI feature has its own model field: News
 model (headline tone), Events model (event analysis), Ask AI model, Why it's
-moving model, Strategist model and Optimizer model. A blank field uses Model.
+moving model, Strategy builder model, Optimizer model and Audit model. A blank field uses Model.
 
 These are saved to `.env.local` in the settings folder (see [Files](#files)),
 not to `settings.json`, as `TICKR_AI_BASE_URL`, `TICKR_AI_MODEL`,

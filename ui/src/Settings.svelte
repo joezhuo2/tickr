@@ -120,7 +120,7 @@
   }
 
 
-  let ai = $state<AiConfig>({ enabled: true, base_url: "", model: "", news_model: "", events_model: "", ask_model: "", why_model: "", strategist_model: "", optimizer_model: "", api_key: "", has_key: false });
+  let ai = $state<AiConfig>({ enabled: true, base_url: "", model: "", news_model: "", events_model: "", ask_model: "", why_model: "", strategist_model: "", optimizer_model: "", audit_model: "", api_key: "", has_key: false });
   let aiStatus = $state<{ text: string; ok: boolean } | null>(null);
   let aiTesting = $state(false);
   let aiResults = $state<AiTestResult[]>([]);
