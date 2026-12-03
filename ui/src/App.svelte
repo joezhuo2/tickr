@@ -1,6 +1,7 @@
 <script lang="ts">
   import { applyCustom, loadCustom } from "./lib/display";
   import * as Scrollback from "./lib/scrollback";
+  import { rangeChange } from "./lib/performance";
   import * as ChartAlertRules from "./lib/chartAlerts";
   import { addChartAlert, chartAlerts, fireChartAlerts, setChartAlerts, startBackgroundChartAlerts } from "./lib/chartAlertStore.svelte";
   import { syncLinked } from "./lib/lineAlertLink";
@@ -551,6 +552,10 @@
   const PAIR_BLOCKED: Record<string, string> = { news: "News", analysts: "Analyst ratings", earnings: "Earnings", stats: "Stats and financials", options: "Options", ownership: "Ownership data" };
 
   const shownChart = $derived(chart && chart.meta.symbol.toUpperCase() === symbol.toUpperCase() ? chart : null);
+  const rangeMove = $derived.by(() => {
+    const move = shownChart && rangeChange(range, Scrollback.ownCandles(shownChart.candles, olderOwn.get(cacheKey())), quote?.price);
+    return move ? { ...move, label: RANGES.find((r) => r.id === range)?.label ?? range } : null;
+  });
   const offset = $derived(localOffset(now));
   const quoteReading = $derived(quote ? classifyQuote({ time: quoteTime(quote), session: quote.session, now, delay: quote.delay_secs }) : null);
   const chartReading = $derived(
@@ -2854,6 +2859,7 @@
           if (!practice) toggleStar();
         }}
         replay={replayHeader}
+        period={rangeMove}
       />
       <!-- svelte-ignore a11y_no_noninteractive_tabindex, a11y_no_noninteractive_element_interactions -->
       <div

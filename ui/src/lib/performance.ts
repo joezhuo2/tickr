@@ -30,3 +30,10 @@ export function trailingReturns(daily: readonly Candle[], clock: Clock, last?: n
   }
   return out;
 }
+
+export function rangeChange(range: string, candles: readonly Candle[], price: number | null | undefined): { change: number; change_pct: number } | null {
+  const base = candles[0]?.o;
+  if (range === "1d" || base == null || !(base > 0) || price == null || !Number.isFinite(price)) return null;
+  const change = price - base;
+  return { change, change_pct: (change / base) * 100 };
+}
