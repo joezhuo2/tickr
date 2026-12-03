@@ -899,6 +899,7 @@ export interface IndicatorConfig {
   keep_analysis: boolean;
   chart_patterns: boolean;
   chart_patterns_off: string[];
+  patterns_off: string[];
 }
 export interface IndicatorPreset { name: string; config: IndicatorConfig; extra?: { studies: Record<string, boolean>; settings: unknown; pine: Record<string, boolean> } | null }
 

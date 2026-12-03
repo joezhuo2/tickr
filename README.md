@@ -121,7 +121,7 @@ update themselves: install v0.5.1 once from Releases.
   `changelog` in the command search) opens every release's notes in an
   overlay. Versions load as you scroll, the list on the left jumps to a
   version, the search box filters to matching entries, and the arrow at the
-  bottom right returns to the top.
+  bottom right scrolls smoothly back to the top.
 - **Launch at login** is off until you turn it on. Once on, it survives
   upgrades: tickr re-registers itself if an installer removed the entry,
   unless you turned it off in Task Manager.
@@ -747,8 +747,11 @@ Signals, it collapses and expands, shows its count while collapsed and
 remembers its state.
   **Indicators** (toolbar button, command `indicators`, or a hotkey you
   assign) lists every study, Analyze layer and Pine script by category
-  (Trend, Momentum, Volume, Volatility, Levels, Patterns, Fundamentals,
-  Scripts), with search, favorites and each indicator's settings. Besides All,
+  (Trend, Momentum, Volume, Volatility, Levels, Patterns, Candlesticks, Chart
+  patterns, Fundamentals, Scripts), with search, favorites and each indicator's
+  settings. **Candlesticks** and **Chart patterns** list every pattern with its
+  own switch, so you can hide one pattern and keep the rest; turning one on
+  while its layer is off shows only that pattern. Besides All,
   **Active** and **Inactive** tabs list what is and is not on the chart and
   update as you toggle; switching tabs slides the list in the direction you
   moved. A study, copy or Pine script can be shown only on minute, hour, day
@@ -762,8 +765,8 @@ remembers its state.
   without pressing Analyze; otherwise those changes clear the results until you click Analyze
   again. Auto analyze only runs the local analysis, never the AI, and in
   replay and practice it sees only the revealed candles. The Analyze overlays
-  and which chart patterns to detect, with their minimum candles, are set
-  only in the Indicators overlay, under Chart patterns. Overlay visibility is preserved. VWAP resets each day on intraday charts and is
+  and which patterns to draw, with the chart patterns' minimum candles, are set
+  only in the Indicators overlay. Overlay visibility is preserved. VWAP resets each day on intraday charts and is
   anchored to the first candle on daily and longer intervals. Short histories
   show warm-up estimates and reduced confidence. Computed locally; not
   investment advice.

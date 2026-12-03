@@ -1430,6 +1430,7 @@
   const activeAnalysis = $derived(analysis && analysisKey === cacheKey() ? analysis : null);
   const shownAnalysis = $derived(replay ? shownReplayAnalysis : activeAnalysis);
   const techAnalysis = $derived(shownAnalysis && quiz && quiz.mode !== "move" && quizGuess == null ? { ...shownAnalysis, patterns: [] } : shownAnalysis);
+  const chartAnalysis = $derived(techAnalysis && indicators?.patterns_off.length ? { ...techAnalysis, patterns: techAnalysis.patterns.filter((p) => !indicators!.patterns_off.includes(p.kind)) } : techAnalysis);
   const chartPatterns = $derived.by(() => {
     const a = techAnalysis;
     if (!a || !indicators || (quiz && quiz.mode !== "move" && quizGuess == null)) return [];
@@ -3064,7 +3065,7 @@
                     drawings={replay ? tempDrawings : drawings}
                     {drawingBusy}
                     saveDrawings={replay ? saveTempDrawings : saveDrawings}
-                    analysis={techAnalysis}
+                    analysis={chartAnalysis}
                     {overlays}
                     earnings={chartEarnings}
                     ratings={chartRatings}
@@ -3310,7 +3311,7 @@
     {#if alertsOpen}
       <AlertsOverlay {symbol} {quote} {alerts} {groups} closeTitle={keyTip("Close alerts", keybinds.alerts)} onclose={() => (alertsOpen = false)} blocked={csv ? `Price alerts need live data; ${symbol} is an imported CSV.` : pair ? `Price alerts need one real symbol; ${symbol} is a spread or ratio.` : null} onchange={(next) => (alerts = next)} onopen={(s) => { alertsOpen = false; openWatched(s); }} interval={chart?.interval ?? ""} drawings={drawings[symbol.toUpperCase()] ?? []} onnote={(id) => { alertsOpen = false; view = "chart"; void tick().then(() => chartView?.showNote(id)); }} />
     {/if}
-    <BacktestOverlay open={backtestOpen} closeTitle={keyTip("Close backtest", keybinds.backtest)} onclose={() => (backtestOpen = false)} report={backtestReport} candles={backtestCandles} busy={backtestBusy || backtestRunning} running={backtestRunning} error={backtestOut.error ?? backtestNote} ctx={pineContext} clock={mainChart ? clockFor(mainChart.meta) : undefined} currency={mainChart?.meta.currency ?? "USD"} when={chartWhen} symbol={mainChart?.meta.symbol ?? symbol} {watchlist} loadBars={backtestBarsFor} onrun={(run) => { backtestBars = null; backtestRun = run; }} />
+    <BacktestOverlay open={backtestOpen} closeTitle={keyTip("Close backtest", keybinds.backtest)} onclose={() => (backtestOpen = false)} report={backtestReport} candles={backtestCandles} busy={backtestBusy || backtestRunning} running={backtestRunning} error={backtestOut.error ?? backtestNote} ctx={pineContext} clock={mainChart ? clockFor(mainChart.meta) : undefined} currency={mainChart?.meta.currency ?? "USD"} when={chartWhen} symbol={mainChart?.meta.symbol ?? symbol} {watchlist} loadBars={backtestBarsFor} onrun={(run) => (backtestRun = run)} />
     {#if indicatorsPanel.open}
       <Indicators config={indicators ?? null} presets={indicatorPresets} onsave={saveIndicators} onsavepreset={savePreset} ondeletepreset={deletePreset} onrenamepreset={renamePreset} onclose={() => (indicatorsPanel.open = false)} />
     {/if}

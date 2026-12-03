@@ -1,6 +1,6 @@
 <script lang="ts">
   import { onMount, tick } from "svelte";
-  import { backdrop, dialog, paneIn } from "./lib/motion";
+  import { backdrop, dialog, duration, paneIn } from "./lib/motion";
   import { inline, parseChangelog, searchReleases, type Release } from "./lib/changelog";
 
   let { version = "", onclose }: { version?: string; onclose: () => void } = $props();
@@ -122,7 +122,7 @@
         {/if}
       </div>
       {#if scrolled}
-        <button type="button" class="top" title="Back to top" aria-label="Back to top" transition:paneIn onclick={() => scroller && (scroller.scrollTop = 0)}>
+        <button type="button" class="top" title="Back to top" aria-label="Back to top" transition:paneIn onclick={() => scroller?.scrollTo({ top: 0, behavior: duration("base") ? "smooth" : "auto" })}>
           <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 19V5M5 12l7-7 7 7" /></svg>
         </button>
       {/if}
@@ -317,9 +317,14 @@
     color: var(--muted);
     box-shadow: var(--shadow);
     cursor: pointer;
+    transition: color var(--motion-fast) var(--ease-out), transform var(--motion-fast) var(--ease-out);
   }
   .top:hover {
     color: var(--text);
+    transform: translateY(-2px);
+  }
+  .top:active {
+    transform: scale(0.92);
   }
   .top svg {
     width: 100%;

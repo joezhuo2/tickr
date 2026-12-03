@@ -6,6 +6,33 @@ All notable changes to tickr are listed here. The format follows
 
 ## [Unreleased]
 
+## [0.12.10] - 2026-12-02
+
+### Added
+- **Turn single patterns on and off:** the Indicators overlay has
+  **Candlesticks** and **Chart patterns** tabs that list every pattern with its
+  own switch, alongside All, Active, Inactive and Favorites. Turning one on
+  while its layer is off shows only that pattern.
+  ([#386](https://github.com/joezhuo2/tickr/issues/386))
+
+### Changed
+- **Changelog back-to-top button:** it scrolls smoothly to the top, lifts on
+  hover and presses in on click.
+  ([#385](https://github.com/joezhuo2/tickr/issues/385))
+- **Smoother placeholders:** the shimmer sweeps across each placeholder at an
+  even pace instead of jumping from one side to the other.
+  ([#383](https://github.com/joezhuo2/tickr/issues/383))
+- **Less cursor lag on the chart:** moving the cursor no longer reallocates the
+  chart's drawing surface on every frame.
+  ([#383](https://github.com/joezhuo2/tickr/issues/383))
+
+### Fixed
+- **"No report yet" after Run backtest:** running again with the same dates,
+  or pressing OK in the Pine settings, showed "No report yet" for several
+  seconds before the placeholders. The loaded candles are now reused, so the
+  placeholders appear at once.
+  ([#383](https://github.com/joezhuo2/tickr/issues/383))
+
 ## [0.12.9] - 2026-12-02
 
 ### Changed

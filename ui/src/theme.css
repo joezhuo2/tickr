@@ -192,8 +192,8 @@ button {
 .sk {
   display: block;
   border-radius: 5px;
-  background: linear-gradient(90deg, var(--sk-base) 0%, var(--sk-shine) 50%, var(--sk-base) 100%) 0 0 / 300% 100%;
-  animation: sk-shimmer 1.4s ease-in-out infinite;
+  background: linear-gradient(90deg, var(--sk-base) 35%, var(--sk-shine) 50%, var(--sk-base) 65%) 0 0 / 300% 100%;
+  animation: sk-shimmer 1.6s linear infinite;
 }
 @keyframes sk-shimmer {
   from {

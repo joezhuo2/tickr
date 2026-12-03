@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
-import { alertLevels, chartPatternKinds, clampPanel, legendText, orSignals, overlayVisibility, paneLayout, valueArea, volumeProfile, shouldAnalyze, toggleChartPattern, toggleOverlay } from "./indicators";
-import { CHART_PATTERN_KINDS } from "./patternInfo";
+import { alertLevels, chartPatternKinds, clampPanel, legendText, orSignals, overlayVisibility, paneLayout, valueArea, volumeProfile, shouldAnalyze, patternOn, togglePattern, toggleOverlay } from "./indicators";
+import { CHART_PATTERN_KINDS, PATTERN_KINDS } from "./patternInfo";
 import type { IndicatorConfig, Overlays } from "./types";
 
 const config = (): IndicatorConfig => ({
@@ -9,7 +9,7 @@ const config = (): IndicatorConfig => ({
   bollinger: { length: 20, k: 2, color: "", visible: true },
   vwap: { color: "", visible: true }, vwap_bands: 0, volume_profile: false, opening_range: { minutes: 15, extension: 1, color: "", visible: false }, levels: { color: "", visible: false }, volume_ma: { length: 20, color: "", visible: true }, rsi: { length: 14, color: "", visible: true },
   macd: { fast: 12, slow: 26, signal: 9, color: "", signal_color: "", visible: false },
-  fib: true, targets: true, patterns: true, keep_analysis: false, chart_patterns: true, chart_patterns_off: [],
+  fib: true, targets: true, patterns: true, keep_analysis: false, chart_patterns: true, chart_patterns_off: [], patterns_off: [],
 });
 
 describe("opening range signals", () => {
@@ -67,12 +67,24 @@ it("persists each group toggle without changing the other settings", () => {
 it("turns single chart patterns off and back on", () => {
   const saved = config();
   expect(chartPatternKinds(saved)).toEqual([...CHART_PATTERN_KINDS]);
-  const off = toggleChartPattern(toggleChartPattern(saved, "bull_flag", false), "bull_flag", false);
+  const off = togglePattern(togglePattern(saved, "chart_patterns", "bull_flag", false), "chart_patterns", "bull_flag", false);
   expect(off.chart_patterns_off).toEqual(["bull_flag"]);
   expect(chartPatternKinds(off)).toHaveLength(CHART_PATTERN_KINDS.length - 1);
   expect(chartPatternKinds(off)).not.toContain("bull_flag");
-  expect(toggleChartPattern(off, "bull_flag", true).chart_patterns_off).toEqual([]);
+  expect(togglePattern(off, "chart_patterns", "bull_flag", true).chart_patterns_off).toEqual([]);
   expect(saved.chart_patterns_off).toEqual([]);
+});
+
+it("turns single candlestick patterns off, and on alone when the layer is off", () => {
+  const off = togglePattern(config(), "patterns", "doji", false);
+  expect(off.patterns_off).toEqual(["doji"]);
+  expect(patternOn(off, "patterns", "doji")).toBe(false);
+  expect(patternOn(off, "patterns", "hammer")).toBe(true);
+  const alone = togglePattern({ ...config(), patterns: false }, "patterns", "hammer", true);
+  expect(alone.patterns).toBe(true);
+  expect(patternOn(alone, "patterns", "hammer")).toBe(true);
+  expect(patternOn(alone, "patterns", "doji")).toBe(false);
+  expect(alone.patterns_off).toHaveLength(PATTERN_KINDS.length - 1);
 });
 
 it("spreads each candle's volume over the price bins it touches", () => {

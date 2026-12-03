@@ -13,7 +13,7 @@ const config = (): IndicatorConfig => ({
   bollinger: { length: 20, k: 2, color: "", visible: true },
   vwap: { color: "", visible: true }, vwap_bands: 0, volume_profile: false, opening_range: { minutes: 15, extension: 1, color: "", visible: false }, levels: { color: "", visible: false }, volume_ma: { length: 20, color: "", visible: true }, rsi: { length: 7, color: "", visible: true },
   macd: { fast: 8, slow: 21, signal: 5, color: "", signal_color: "", visible: true },
-  fib: true, targets: true, patterns: true, keep_analysis: false, chart_patterns: true, chart_patterns_off: [],
+  fib: true, targets: true, patterns: true, keep_analysis: false, chart_patterns: true, chart_patterns_off: [], patterns_off: [],
 });
 const none = () => Object.fromEntries(STUDIES.map((s) => [s.id, false])) as Record<StudyId, boolean>;
 
@@ -25,6 +25,8 @@ describe("indicator catalog", () => {
     expect(items.find((x) => x.id === "analysis:bollinger")).toMatchObject({ category: "Volatility", kind: "analysis" });
     expect(items.find((x) => x.id === "pine:3")).toMatchObject({ label: "My RSI", category: "Scripts" });
     expect(items.some((x) => x.id === "analysis:rsi" || x.id === "analysis:mas")).toBe(false);
+    expect(items.find((x) => x.id === "patterns:hammer")).toMatchObject({ label: "Hammer", category: "Candlesticks", kind: "patterns" });
+    expect(filterIndicators(items, "", "Chart patterns", []).every((x) => x.kind === "chart_patterns")).toBe(true);
   });
 
   it("filters by words and category and sorts favorites first", () => {

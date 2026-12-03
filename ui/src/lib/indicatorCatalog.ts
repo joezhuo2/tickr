@@ -1,8 +1,9 @@
 import { OVERLAY_TOGGLES } from "./indicators";
+import { CHART_PATTERN_INFO, CHART_PATTERN_KINDS, PATTERN_INFO, PATTERN_KINDS } from "./patternInfo";
 import { STUDIES } from "./studies";
 import type { Overlays } from "./types";
 
-export const INDICATOR_CATEGORIES = ["Trend", "Momentum", "Volume", "Volatility", "Levels", "Patterns", "Fundamentals", "Scripts"] as const;
+export const INDICATOR_CATEGORIES = ["Trend", "Momentum", "Volume", "Volatility", "Levels", "Patterns", "Candlesticks", "Chart patterns", "Fundamentals", "Scripts"] as const;
 export type IndicatorCategory = (typeof INDICATOR_CATEGORIES)[number];
 export type IndicatorFilter = IndicatorCategory | "All" | "Active" | "Inactive" | "Favorites";
 export const INDICATOR_FILTERS: readonly IndicatorFilter[] = ["All", "Active", "Inactive", "Favorites", ...INDICATOR_CATEGORIES];
@@ -12,12 +13,14 @@ export const ANALYSIS_CATEGORIES: Partial<Record<keyof Overlays, IndicatorCatego
   fib: "Levels", targets: "Levels", patterns: "Patterns", chart_patterns: "Patterns",
 };
 
-export interface IndicatorItem { id: string; label: string; category: IndicatorCategory; kind: "study" | "analysis" | "pine" }
+export interface IndicatorItem { id: string; label: string; category: IndicatorCategory; kind: "study" | "analysis" | "pine" | "patterns" | "chart_patterns" }
 
 export function indicatorCatalog(scripts: readonly { id: number; name: string }[]): IndicatorItem[] {
   return [
     ...STUDIES.map((s): IndicatorItem => ({ id: `study:${s.id}`, label: s.label, category: s.category, kind: "study" })),
     ...OVERLAY_TOGGLES.flatMap((o): IndicatorItem[] => (ANALYSIS_CATEGORIES[o.key] ? [{ id: `analysis:${o.key}`, label: o.label, category: ANALYSIS_CATEGORIES[o.key]!, kind: "analysis" }] : [])),
+    ...PATTERN_KINDS.map((k): IndicatorItem => ({ id: `patterns:${k}`, label: PATTERN_INFO[k].name, category: "Candlesticks", kind: "patterns" })),
+    ...CHART_PATTERN_KINDS.map((k): IndicatorItem => ({ id: `chart_patterns:${k}`, label: CHART_PATTERN_INFO[k].name, category: "Chart patterns", kind: "chart_patterns" })),
     ...scripts.map((s): IndicatorItem => ({ id: `pine:${s.id}`, label: s.name, category: "Scripts", kind: "pine" })),
   ];
 }
