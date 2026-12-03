@@ -1,6 +1,6 @@
 <script lang="ts">
   import { num, signed, stamp } from "../lib/format";
-  import { baselineOf, MAX_COMPARE, metricDelta, paramDiff, RUN_METRICS, type RunEntry, type RunMetric } from "../lib/runLog";
+  import { baselineOf, compareValues, MAX_COMPARE, metricDelta, paramDiff, RUN_METRICS, sortValue, type RunEntry, type RunMetric, type RunSort } from "../lib/runLog";
   import { clearRuns, deleteRun, labelRun, pinLoggedRun, runLog } from "../lib/runLog.svelte";
   import RunCompare from "./RunCompare.svelte";
 
@@ -11,6 +11,12 @@
   let confirming = $state(false);
   const base = $derived(baselineOf(runLog.list));
   const picked = $derived(runLog.list.filter((r) => selected.includes(r.id)));
+  let sort = $state<{ key: RunSort; desc: boolean } | null>(null);
+  const rows = $derived(sort ? [...runLog.list].sort((a, b) => compareValues(sortValue(a, sort!.key), sortValue(b, sort!.key), sort!.desc)) : runLog.list);
+
+  function sortBy(key: RunSort) {
+    sort = sort?.key === key ? { key, desc: !sort.desc } : { key, desc: key !== "symbol" && key !== "label" };
+  }
 
   function show(key: RunMetric, v: number | null): string {
     if (v == null) return "–";
@@ -34,6 +40,12 @@
   }
 </script>
 
+{#snippet head(key: RunSort, label: string)}
+  <th aria-sort={sort?.key === key ? (sort.desc ? "descending" : "ascending") : "none"}>
+    <button type="button" class="link" onclick={() => sortBy(key)}>{label}{sort?.key === key ? (sort.desc ? " ↓" : " ↑") : ""}</button>
+  </th>
+{/snippet}
+
 <section aria-label="Backtest runs">
   <h3>
     Runs
@@ -53,22 +65,22 @@
         <thead>
           <tr>
             <th><span class="sr">Compare</span></th>
-            <th>Time</th>
-            <th>Symbol</th>
-            <th>Label</th>
+            {@render head("time", "Time")}
+            {@render head("symbol", "Symbol")}
+            {@render head("label", "Label")}
             <th>Changes</th>
-            {#each RUN_METRICS as k (k)}<th>{LABELS[k]}</th>{/each}
+            {#each RUN_METRICS as k (k)}{@render head(k, LABELS[k])}{/each}
             <th><span class="sr">Actions</span></th>
           </tr>
         </thead>
         <tbody>
-          {#each runLog.list as r (r.id)}
+          {#each rows as r (r.id)}
             {@const diff = paramDiff(base.params, r.params)}
             {@const on = selected.includes(r.id)}
             <tr class:base={r.id === base.id}>
               <td><input type="checkbox" aria-label="Compare this run" checked={on} disabled={!on && selected.length >= MAX_COMPARE} onchange={(e) => toggle(r.id, e.currentTarget.checked)} /></td>
               <td>{stamp(r.time, { month: "short", day: "numeric", hour: "numeric", minute: "2-digit" })}</td>
-              <td>{r.symbol}</td>
+              <td>{r.symbol}{#if r.source === "ai"} <span class="chip" title="Run by the AI optimizer">AI</span>{/if}</td>
               <td><input class="label" aria-label="Run label" placeholder="Label" value={r.label ?? ""} onchange={(e) => labelRun(r.id, e.currentTarget.value)} /></td>
               <td class="changes">
                 {#if r.id === base.id}<span class="chip">baseline</span>
