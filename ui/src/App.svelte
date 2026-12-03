@@ -2116,6 +2116,7 @@
     dashboard: () => flip("dashboard"),
     replay: toggleReplay,
     practice: togglePractice,
+    search: () => (searchOpen = true),
   };
 
   function railOn(id: RailId): boolean {
@@ -2124,11 +2125,13 @@
     if (id === "replay") return !!replay && !practice;
     if (id === "practice") return !!practice || practiceOpen;
     if (id === "backtest") return backtestOpen;
+    if (id === "search") return searchOpen;
     return view === id;
   }
 
   function railDisabled(id: RailId): boolean {
     if (id === "technicals" || id === "practice") return false;
+    if (id === "search") return !!practice;
     if (id === "paper" || id === "watchlist") return !!practice;
     if (id === "replay") return !!practice || (!replay && !canStartReplay);
     if (id === "screener") return !!replay || !!practice;
@@ -2139,6 +2142,7 @@
     if (id === "replay") return practice ? "Exit practice first" : replay ? `Exit bar replay (${keyLabel(keybinds.chart_replay)} or Esc)` : canStartReplay ? keyTip(title, key) : "Bar replay needs more candles";
     if (id === "practice" && practice) return `Exit practice (${keyLabel(keybinds.practice)} or Esc)`;
     if (id === "watchlist") return keyTip(watchShown ? "Hide watchlist" : "Show watchlist", key);
+    if (id === "search") return `${title} (${key ? `${keyLabel(key)} or ` : ""}${navigator.platform.startsWith("Mac") ? "Cmd" : "Ctrl"}+K)`;
     return keyTip(title, key);
   }
 
@@ -2952,11 +2956,6 @@
             <button title="Forward (Alt+→)" aria-label="Forward (Alt+→)" disabled={!history.forward.length} onclick={() => navigate(goForward)}>
               <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 5l7 7-7 7" /></svg>
             </button>
-            <button class="search-open" title="Search and commands ({keyLabel(keybinds.search)} or {navigator.platform.startsWith("Mac") ? "Cmd" : "Ctrl"}+K)" aria-label="Search and commands" aria-haspopup="dialog" disabled={!!practice} onclick={() => (searchOpen = true)}>
-              <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="6.5" /><path d="M16 16l4.5 4.5" /></svg>
-              <span>Search</span>
-              {#if keybinds.search}<kbd>{keyLabel(keybinds.search)}</kbd>{/if}
-            </button>
             <span class="spin" style:visibility={(view === "news" ? (newsScope === "symbol" ? newsLoading : feedLoading) : view === "market" ? marketLoading : view === "events" ? (eventsTab === "watchlist" ? watchCalLoading : eventsTab === "calendar" ? eventsLoading || watchCalLoading : eventsLoading) : view === "options" ? optionsLoading : loading || (view === "technicals" && analyzing)) ? "visible" : "hidden"} aria-label="Loading"></span>
           </div>
           <div class="bar-fit" bind:this={barWrap}>
@@ -3642,40 +3641,6 @@
   .nav button:disabled {
     opacity: 0.4;
     cursor: default;
-  }
-  .nav .search-open {
-    display: flex;
-    align-items: center;
-    gap: 6px;
-    width: auto;
-    min-width: 150px;
-    margin-left: 4px;
-    padding: 3px 6px 3px 8px;
-    border: 1px solid var(--faint);
-    border-radius: 7px;
-    background: var(--surface);
-    font: inherit;
-    color: var(--muted);
-  }
-  .nav .search-open:hover:not(:disabled) {
-    border-color: var(--accent);
-  }
-  .nav .search-open svg {
-    flex: none;
-    width: 14px;
-    height: 14px;
-  }
-  .nav .search-open span {
-    flex: 1;
-    text-align: left;
-  }
-  .nav .search-open kbd {
-    padding: 0 5px;
-    border: 1px solid var(--faint);
-    border-radius: 4px;
-    font: inherit;
-    font-size: 10px;
-    line-height: 16px;
   }
   .nav svg {
     width: 100%;

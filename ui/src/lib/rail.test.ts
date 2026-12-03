@@ -10,6 +10,11 @@ describe("rail", () => {
     for (const item of RAIL_GROUPS.flatMap((g) => g.items)) if (item.key) expect(item.key in DEFAULT_KEYBINDS).toBe(true);
   });
 
+  it("puts Search in the Tools section on the search hotkey", () => {
+    const tools = RAIL_GROUPS.find((g) => g.label === "Tools")!;
+    expect(tools.items.find((i) => i.id === "search")).toMatchObject({ label: "Search and commands", key: "search" });
+  });
+
   it("moves to the next enabled button and wraps", () => {
     const on = [true, false, true, true];
     expect(railMove(on, 0, "ArrowDown")).toBe(2);
