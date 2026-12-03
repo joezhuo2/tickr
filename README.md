@@ -597,8 +597,10 @@ taskbar to keep it visible.
   Pine editor, which keeps several scripts in a list where you can switch
   each on or off and edit them; every script that is on draws in its own
   pane, or on the price with `overlay=true`. tickr runs Pine v5 and v6 with
-  loops, `switch`, your own functions, tuples, arrays, strings, every
-  `input.*` type, `request.security` on the same symbol at a higher timeframe
+  loops, `switch`, your own functions, tuples, arrays, strings, user-defined
+  types (`type`, `Name.new()`, `Name.copy()`, fields, arrays of objects),
+  `method` declarations, every `input.*` type, `request.security` on the
+  same symbol at a higher timeframe
   and most of `ta.*`, `math.*`, `str.*` and `array.*`; strategies can use
   stop, limit and trailing orders, quantities, commission and slippage. As on
   TradingView, a v6 script divides whole numbers fractionally (`7 / 2` is
@@ -606,8 +608,11 @@ taskbar to keep it visible.
   **Settings…** beside a script opens its inputs as fields and toggles, and
   for the indicator a Style tab to hide or recolor what it draws.
   `label.new`, `line.new` and `box.new` draw on the chart (the newest 50 of
-  each by default); tables draw nothing. Types, methods, libraries, matrices,
-  maps and other symbols are reported with their line. In the Strategy panel,
+  each by default); tables draw nothing. Enums, libraries and `import`,
+  matrices, maps, recursive functions and other symbols are reported with
+  their line. As on TradingView, a field
+  cannot take the history operator (`p.price[1]`); `p[1]` gives the object
+  the variable held on the previous bar. In the Strategy panel,
   **Load saved script…** picks a strategy from your saved Pine scripts, and
   **Save to list** adds the current one. Pine `alertcondition()` and `alert()`
   calls can be armed in the Pine editor for the current symbol and interval.
