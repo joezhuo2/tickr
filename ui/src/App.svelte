@@ -3758,4 +3758,9 @@
     padding: 3px 10px;
     cursor: pointer;
   }
+  @media (prefers-reduced-motion: reduce) {
+    .spin {
+      animation-duration: 2.4s;
+    }
+  }
 </style>

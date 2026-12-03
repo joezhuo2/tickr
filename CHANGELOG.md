@@ -6,6 +6,26 @@ All notable changes to tickr are listed here. The format follows
 
 ## [Unreleased]
 
+## [0.12.14] - 2026-12-03
+
+### Changed
+- **Calmer micro-interactions:** segmented controls, select menus, toggle
+  buttons and checkboxes ease to a stop instead of overshooting. The
+  segmented-control thumb slides with a clip-path, so it no longer reflows the
+  toolbar, and selected toggle buttons no longer push their neighbours aside.
+  Select menus open from 96% instead of 86%.
+- **Exits:** select menus now fade out instead of vanishing, and dialogs close
+  with a short fade instead of shrinking back.
+- **Keyboard:** moving through a select menu with the arrow keys moves the
+  highlight instantly.
+- **Missing motion:** the watchlist right-click menu, Paper's simulation
+  settings and Backtest tab switches now animate like the rest of the app.
+  Tooltips, select menus, the peek card and the row menu come in with a light
+  blur.
+
+### Fixed
+- Loading spinners spin slower when reduced motion is on.
+
 ## [0.12.13] - 2026-12-03
 
 ### Added

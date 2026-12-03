@@ -1134,6 +1134,9 @@ if ta.crossunder(fast, slow)
   .report > :global(:not(.skeleton)) {
     animation: settle var(--motion-base, 180ms) ease-out both;
   }
+  [role="tabpanel"]:not(.report, [hidden]) {
+    animation: settle var(--motion-base, 180ms) var(--ease-out) backwards;
+  }
   @keyframes settle {
     from {
       opacity: 0;

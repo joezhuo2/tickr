@@ -1,6 +1,8 @@
 // App-wide micro interactions, wired once at startup: themed tooltips for every `title`,
 // a themed menu for every native <select>, and a sliding thumb for every `.seg` control.
 
+import { duration } from "./motion";
+
 type Box = { left: number; top: number; width: number; height: number };
 
 /** Where a popup of `w` by `h` goes next to `anchor`: on the preferred side unless only the other fits, kept on screen. */
@@ -93,14 +95,19 @@ function selects() {
   function close() {
     sel?.removeAttribute("data-open");
     sel?.removeAttribute("aria-activedescendant");
-    menu?.remove();
+    const m = menu;
+    if (m) {
+      m.classList.replace("in", "out");
+      setTimeout(() => m.remove(), duration("fast"));
+    }
     sel = menu = glide = null;
   }
 
-  function move(i: number) {
+  function move(i: number, kbd = false) {
     const row = menu?.querySelector<HTMLElement>(`[data-i="${i}"]`);
     if (!row || !glide || row.ariaDisabled) return;
     active = i;
+    glide.classList.toggle("kbd", kbd);
     row.scrollIntoView({ block: "nearest" });
     glide.style.transform = `translateY(${row.offsetTop}px)`;
     glide.style.height = `${row.offsetHeight}px`;
@@ -111,7 +118,7 @@ function selects() {
   function step(by: number) {
     if (!sel) return;
     for (let i = active + by; i >= 0 && i < sel.options.length; i += by) {
-      if (!sel.options[i].disabled) return move(i);
+      if (!sel.options[i].disabled) return move(i, true);
     }
   }
 
@@ -228,10 +235,8 @@ function segments() {
     thumb.style.opacity = on ? "1" : "0";
     if (!on) return;
     const left = on.offsetLeft;
-    // The leading edge moves first and the trailing edge catches up, which is the stretch.
-    thumb.dataset.dir = left > parseFloat(thumb.style.left || "0") ? "right" : "left";
-    thumb.style.left = `${left}px`;
-    thumb.style.right = `${seg.clientWidth - left - on.offsetWidth}px`;
+    thumb.style.setProperty("--l", `${left}px`);
+    thumb.style.setProperty("--r", `${seg.clientWidth - left - on.offsetWidth}px`);
     thumb.style.top = `${on.offsetTop}px`;
     thumb.style.height = `${on.offsetHeight}px`;
     // The first placement is flushed before transitions turn on, so the thumb does not fly in from the corner.

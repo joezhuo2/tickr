@@ -1,6 +1,6 @@
 <script lang="ts">
   import { untrack } from "svelte";
-  import { backdrop, dialog } from "./lib/motion";
+  import { backdrop, dialog, fadeOut } from "./lib/motion";
   import { pineInputs, runIndicator, type PineInput, type PineInputs, type PineKind } from "./lib/pine";
   import { rows, SAMPLE, SOURCES, styleItems, TIMEFRAMES, valueOf, type PineStyles, type StyleItem } from "./lib/pineStyle";
 
@@ -64,7 +64,7 @@
 <!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_static_element_interactions -->
 <div class="veil" onclick={onclose} transition:backdrop>
   <!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_static_element_interactions -->
-  <div class="sheet" role="dialog" tabindex="-1" aria-modal="true" aria-label={`${title} settings`} onclick={(e) => e.stopPropagation()} transition:dialog use:focusFirst>
+  <div class="sheet" role="dialog" tabindex="-1" aria-modal="true" aria-label={`${title} settings`} onclick={(e) => e.stopPropagation()} in:dialog out:fadeOut use:focusFirst>
   <form onsubmit={(e) => { e.preventDefault(); onapply($state.snapshot(draft), $state.snapshot(look)); }}>
     <header>
       <strong>{title}</strong>

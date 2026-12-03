@@ -11,7 +11,7 @@
   import { importText } from "./lib/tickImport";
   import { accelerator, display } from "./lib/hotkey";
   import { DEFAULT_KEYBINDS, actionFor, bindKey, groupActions, keybindsCustomized, keyLabel, rebind, type Action, type Category } from "./lib/keybinds";
-  import { backdrop, dialog, expand, paneIn } from "./lib/motion";
+  import { backdrop, dialog, fadeOut, expand, paneIn } from "./lib/motion";
   import { onMount, tick } from "svelte";
   import { ANALYSIS_HOME, CHART_GROUPS, matchSettings, type ChartGroup, type SettingEntry } from "./lib/settingsSearch";
   import { HOME_CURRENCIES, PREF_OPTIONS, STREAM_MS_OPTIONS } from "./lib/prefs";
@@ -591,7 +591,7 @@
 <!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_static_element_interactions -->
 <div class="backdrop" onclick={onclose} transition:backdrop>
   <!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_static_element_interactions -->
-  <div class="panel" role="dialog" tabindex="-1" aria-modal="true" aria-label="Settings" onclick={(e) => e.stopPropagation()} transition:dialog>
+  <div class="panel" role="dialog" tabindex="-1" aria-modal="true" aria-label="Settings" onclick={(e) => e.stopPropagation()} in:dialog out:fadeOut>
     <header>
       <h2>Settings</h2>
       <div class="find" onfocusout={(e) => { if (!e.currentTarget.contains(e.relatedTarget as Node | null)) findOpen = false; }}>

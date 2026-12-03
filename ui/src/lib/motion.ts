@@ -34,6 +34,18 @@ export function dialog(node: Element) {
   return scale(node, { start: 0.96, duration: duration("base"), easing: cubicOut });
 }
 
+export function fadeOut(node: Element) {
+  return fade(node, { duration: duration("fast") });
+}
+
+export function popIn(_node: Element) {
+  return {
+    duration: duration("fast"),
+    easing: cubicOut,
+    css: (_t: number, u: number) => `opacity: ${1 - u}; translate: 0 ${-3 * u}px; filter: blur(${2 * u}px)`,
+  };
+}
+
 export function fadeIn(el: Element | undefined) {
   const d = duration("base");
   if (el && d) el.animate([{ opacity: 0.25 }, { opacity: 1 }], { duration: d, easing: token("--ease-out").trim() || "ease-out" });
