@@ -335,6 +335,16 @@ export function monthlyReturns(curve: readonly CurvePoint[], gmtoffset = 0): Mon
   return [...rows.values()].sort((a, b) => a.year - b.year);
 }
 
+export function monthScale(rows: readonly MonthRow[]): number {
+  const mags = rows.flatMap((r) => r.months.flatMap((v) => (v != null && v !== 0 && Number.isFinite(v) ? [Math.abs(v)] : []))).sort((a, b) => a - b);
+  return mags.length ? mags[Math.min(mags.length - 1, Math.floor(mags.length * 0.9))] : 0;
+}
+
+export function monthShade(v: number | null, scale: number): string {
+  if (v == null || v === 0 || !Number.isFinite(v) || !(scale > 0)) return "";
+  return `background: color-mix(in srgb, var(${v > 0 ? "--up" : "--down"}) ${Math.round(Math.min(1, Math.abs(v) / scale) * 55)}%, transparent)`;
+}
+
 export function tradesCsv(runs: readonly { symbol: string; report: Report }[]): string {
   const iso = (t: number) => new Date(t * 1000).toISOString();
   const rows = runs.flatMap(({ symbol, report }) =>

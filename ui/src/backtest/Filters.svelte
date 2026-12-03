@@ -1,28 +1,18 @@
 <script lang="ts">
-  import { backtest, slowRun, type Report, type Rules } from "../lib/backtest";
+  import type { Report, Rules } from "../lib/backtest";
   import { addFilter, filterError, PRESETS, type Applies, type Filter } from "../lib/filters";
   import { num } from "../lib/format";
-  import type { SessionClock } from "../lib/strategy";
-  import type { Candle } from "../lib/types";
 
   let {
     filters = $bindable(),
     ran,
     report,
-    candles,
-    clock,
-  }: { filters: Filter[]; ran: Rules | null; report: Report | null; candles: readonly Candle[]; clock: SessionClock } = $props();
+    unfiltered = null,
+  }: { filters: Filter[]; ran: Rules | null; report: Report | null; unfiltered?: number | null } = $props();
 
   const CUSTOM = { label: "Custom", expr: "close > sma(50)", applies: "both" as Applies };
 
-  const effect = $derived.by(() => {
-    if (!ran || !report || !candles.length || slowRun(candles.length, false)) return null;
-    try {
-      return { all: backtest(candles, ran, clock).count, kept: report.count };
-    } catch {
-      return null;
-    }
-  });
+  const effect = $derived(ran && report && unfiltered != null ? { all: unfiltered, kept: report.count } : null);
 
   function edit(id: number, patch: Partial<Filter>) {
     filters = filters.map((f) => (f.id === id ? { ...f, ...patch } : f));

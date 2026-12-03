@@ -1,13 +1,20 @@
 <script lang="ts">
   import { tick, untrack } from "svelte";
   import type { Report } from "../lib/backtest";
-  import { STAGES, type SavedStrategy } from "../lib/strategyLib";
+  import { STAGES, type SavedStrategy, type Stage } from "../lib/strategyLib";
   import { patchStrategy, saveStrategy } from "../lib/strategyLib.svelte";
   import { canAdvance, confirmReady, nextStage, STAGE_LABEL, stageHint, type Facts } from "../lib/workflow";
   import { trackStrategy, tracked } from "../lib/workflow.svelte";
 
   type Form = Partial<Omit<SavedStrategy, "id" | "created">>;
-  let { report, form, onbacktest, onaudit, onsweep }: { report: Report | null; form: () => Form; onbacktest: () => void; onaudit: () => void; onsweep?: () => void } = $props();
+  let { report, form, onbacktest, onaudit, onsweep, onstage }: { report: Report | null; form: () => Form; onbacktest: () => void; onaudit: () => void; onsweep?: () => void; onstage?: (stage: Stage) => void } = $props();
+  const ICONS: Record<Stage, string> = {
+    build: "M14.7 6.3a4 4 0 0 0-5.4 5.4L3 18l3 3 6.3-6.3a4 4 0 0 0 5.4-5.4l-2.5 2.5-2.4-.6-.6-2.4z",
+    backtest: "M7 4l13 8-13 8z",
+    optimize: "M4 6h9M17 6h3M15 4v4M4 12h3M11 12h9M9 10v4M4 18h11M19 18h1M17 16v4",
+    audit: "M12 3l8 3v6c0 5-3.5 8-8 9-4.5-1-8-4-8-9V6zM8.5 12l2.5 2.5 4.5-5",
+    ready: "M5 21V4M5 4h11l-2 4 2 4H5",
+  };
 
   const s = $derived(tracked());
   const sig = $derived(JSON.stringify(form()));
@@ -80,7 +87,8 @@
 <section class="workflow" aria-label="Research workflow">
   <ol class="steps">
     {#each STAGES as st, i (st)}
-      <li class:done={i < at || s?.stage === "ready"} class:current={i === at && st !== "ready"} aria-current={i === at ? "step" : undefined}>{i < at || s?.stage === "ready" ? "✓ " : ""}{STAGE_LABEL[st]}</li>
+      {@const done = i < at || s?.stage === "ready"}
+      <li><button type="button" class:done class:current={i === at && st !== "ready"} aria-current={i === at ? "step" : undefined} aria-label={done ? `${STAGE_LABEL[st]}, done` : STAGE_LABEL[st]} title={STAGE_LABEL[st]} onclick={() => onstage?.(st)}><svg viewBox="0 0 24 24" aria-hidden="true"><path d={ICONS[st]} /></svg></button></li>
     {/each}
   </ol>
   {#if s}
@@ -127,11 +135,19 @@
     margin: 0 0 4px;
     padding: 0;
   }
-  .steps li {
+  .steps button {
+    display: grid;
     color: var(--muted);
-    border: 1px solid var(--faint);
-    border-radius: 6px;
-    padding: 1px 8px;
+    padding: 3px 6px;
+  }
+  .steps svg {
+    width: 14px;
+    height: 14px;
+    fill: none;
+    stroke: currentColor;
+    stroke-width: 2;
+    stroke-linecap: round;
+    stroke-linejoin: round;
   }
   .steps .done {
     color: var(--up);

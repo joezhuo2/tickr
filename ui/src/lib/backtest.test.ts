@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { backtest, dateWindow, grid, markers, mergeBars, monthlyReturns, parameters, parseSymbols, profitFactor, sharpe, slowRun, sizingError, steps, sweepRow, symbolRows, thin, tradesCsv, withParam, type Rules } from "./backtest";
+import { backtest, dateWindow, grid, markers, mergeBars, monthlyReturns, monthScale, monthShade, parameters, parseSymbols, profitFactor, sharpe, slowRun, sizingError, steps, sweepRow, symbolRows, thin, tradesCsv, withParam, type Rules } from "./backtest";
 import type { Candle } from "./types";
 
 const bar = (t: number, o: number, h: number, l: number, c: number): Candle => ({ t, o, h, l, c, v: 1 });
@@ -343,6 +343,21 @@ describe("monthly returns", () => {
     expect(monthlyReturns(curve, -5 * 3600)[0].months[0]).toBeCloseTo(20);
     expect(monthlyReturns(curve)[0].months[1]).toBeCloseTo(20);
     expect(monthlyReturns([])).toEqual([]);
+  });
+
+  it("shades months by size against a scale that ignores one outlier", () => {
+    const months = [1, -2, 3, 4, 5, 6, 7, 8, 9, 100, null, 0];
+    const scale = monthScale([{ year: 2025, months, total: 0 }]);
+    expect(scale).toBe(100);
+    const twelve = monthScale([{ year: 2025, months: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 500], total: 0 }]);
+    expect(twelve).toBe(11);
+    expect(monthShade(11, twelve)).toBe("background: color-mix(in srgb, var(--up) 55%, transparent)");
+    expect(monthShade(500, twelve)).toBe("background: color-mix(in srgb, var(--up) 55%, transparent)");
+    expect(monthShade(-5.5, twelve)).toBe("background: color-mix(in srgb, var(--down) 28%, transparent)");
+    expect(monthShade(null, twelve)).toBe("");
+    expect(monthShade(0, twelve)).toBe("");
+    expect(monthShade(3, 0)).toBe("");
+    expect(monthScale([])).toBe(0);
   });
 });
 
