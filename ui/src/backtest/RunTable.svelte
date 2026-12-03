@@ -68,7 +68,7 @@
             <tr class:base={r.id === base.id}>
               <td><input type="checkbox" aria-label="Compare this run" checked={on} disabled={!on && selected.length >= MAX_COMPARE} onchange={(e) => toggle(r.id, e.currentTarget.checked)} /></td>
               <td>{stamp(r.time, { month: "short", day: "numeric", hour: "numeric", minute: "2-digit" })}</td>
-              <td>{r.symbol}</td>
+              <td>{r.symbol}{#if r.source === "ai"} <span class="chip" title="Run by the AI optimizer">AI</span>{/if}</td>
               <td><input class="label" aria-label="Run label" placeholder="Label" value={r.label ?? ""} onchange={(e) => labelRun(r.id, e.currentTarget.value)} /></td>
               <td class="changes">
                 {#if r.id === base.id}<span class="chip">baseline</span>

@@ -5,7 +5,9 @@
   import type { Candle } from "../lib/types";
   import { AI_OFF_HINT, aiReady, type AiConfigLike } from "../lib/aiAssist";
   import { axisText, type Axis } from "../lib/sweepTune";
-  import { GOALS, bestStep, objective, optimizePrompt, parseStep, score, seen, type Goal, type Metrics, type OptStep, type Values, type Weights } from "../lib/aiOptimize";
+  import { GOALS, bestStep, objective, optimizePrompt, parseStep, savedRuns, score, seen, type Goal, type Metrics, type OptStep, type Values, type Weights } from "../lib/aiOptimize";
+  import { paramDiff, type RunParams } from "../lib/runLog";
+  import { recordRun, runLog } from "../lib/runLog.svelte";
 
   type Metric = keyof Metrics;
   let {
@@ -15,6 +17,9 @@
     metrics,
     show,
     onapply,
+    symbol,
+    mode,
+    paramsOf,
   }: {
     params: Axis[];
     runner: (bars: readonly Candle[], o?: Record<string, number>) => Report;
@@ -22,7 +27,20 @@
     metrics: readonly { key: Metric; label: string }[];
     show: (key: Metric, v: number | null | undefined) => string;
     onapply: (row: SweepRow, axes: Axis[]) => void;
+    symbol: string;
+    mode: "rules" | "pine";
+    paramsOf: (o: Values) => RunParams;
   } = $props();
+
+  const SAVE_KEY = "tickr.aiOptimizerSaveRuns";
+  let saveRuns = $state(readSave());
+  function readSave(): boolean {
+    try { return localStorage.getItem(SAVE_KEY) === "1"; } catch { return false; }
+  }
+  function toggleSave(on: boolean) {
+    saveRuns = on;
+    try { localStorage.setItem(SAVE_KEY, on ? "1" : "0"); } catch { /* storage unavailable */ }
+  }
 
   let goals = $state(Object.fromEntries(GOALS.map((g) => [g.key, { on: g.key === "sharpe", w: 1 }])) as Record<Goal, { on: boolean; w: number }>);
   const weights = $derived(Object.fromEntries(GOALS.flatMap((g) => (goals[g.key].on && goals[g.key].w > 0 ? [[g.key, goals[g.key].w]] : []))) as Weights);
@@ -56,9 +74,20 @@
   }
 
   async function start() {
-    const run = runner;
     const bars = candles;
     const g = $state.snapshot(weights);
+    const [exec, toParams, sym, m, keep] = [runner, paramsOf, symbol, mode, saveRuns];
+    const cur = toParams({});
+    const saved = savedRuns(
+      runLog.list.filter((r) => r.symbol === sym && r.mode === m && r.params.hash === cur.hash),
+      g,
+      (r) => paramDiff(cur, r.params).filter((d) => d.key !== "script" && d.key !== "hash").map((d) => `${d.key}=${JSON.stringify(d.to ?? null)}`).join("; "),
+    );
+    const run = (b: readonly Candle[], values: Values): Report => {
+      const report = exec(b, values);
+      if (keep) recordRun({ symbol: sym, mode: m, params: toParams(values), report, candles: b, source: "ai" });
+      return report;
+    };
     const limit = Math.min(30, Math.max(1, Math.round(maxSteps) || 10));
     axes = params.map((a) => ({ ...a }));
     runWeights = g;
@@ -75,7 +104,7 @@
       let feedback = "";
       for (let i = 1; i <= limit && !stopping; i++) {
         status = `Asking the AI for step ${i} of ${limit}…`;
-        const { system, user } = optimizePrompt(axes, log, g, feedback);
+        const { system, user } = optimizePrompt(axes, log, g, feedback, saved);
         const reply = await invoke<{ content: string; model: string }>("ai_ask", { feature: "optimizer", system, user });
         if (stopping) break;
         const p = parseStep(reply.content, axes);
@@ -131,6 +160,7 @@
       {/each}
     </fieldset>
     <label>Max steps <input class="n" type="number" min="1" max="30" bind:value={maxSteps} disabled={running} /></label>
+    <label title="Add every backtest the AI runs to the Runs list, tagged AI"><input type="checkbox" checked={saveRuns} disabled={running} onchange={(e) => toggleSave(e.currentTarget.checked)} />Save to Runs</label>
     {#if running}
       <button type="button" disabled={stopping} onclick={() => (stopping = true)}>{stopping ? "Stopping…" : "Stop"}</button>
     {:else}

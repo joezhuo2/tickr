@@ -32,8 +32,8 @@ function turn(m: ChatMsg): string {
   return `Assistant: ${m.text}${card}${err}`;
 }
 
-export function strategistUser(history: readonly ChatMsg[], message: string, chart: { symbol?: string; interval?: string }): string {
-  const head = [`Chart symbol: ${chart.symbol || "unknown"}`, chart.interval ? `Chart interval: ${chart.interval}` : ""].filter(Boolean).join("\n");
+export function strategistUser(history: readonly ChatMsg[], message: string, chart: { symbol?: string; interval?: string }, saved = ""): string {
+  const head = [`Chart symbol: ${chart.symbol || "unknown"}`, chart.interval ? `Chart interval: ${chart.interval}` : "", saved].filter(Boolean).join("\n");
   const last = `User: ${message.trim().slice(0, MAX_MESSAGE)}`;
   const turns = history.map(turn);
   const build = (t: string[]) => (t.length ? `${head}\nConversation so far:\n${t.join("\n")}\n${last}` : `${head}\n${last}`);

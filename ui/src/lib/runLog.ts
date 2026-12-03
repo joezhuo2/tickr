@@ -25,6 +25,7 @@ export interface RunEntry {
   curve: CurvePoint[];
   pinned: boolean;
   label?: string;
+  source?: "ai";
 }
 
 export interface ParamChange {
@@ -94,7 +95,7 @@ export function paramsInputs(src: string, p: RunParams): PineInputs {
   return Object.fromEntries(pineInputs(src).flatMap((i) => (i.id in p && p[i.id] !== i.defval ? [[i.id, p[i.id]]] : [])));
 }
 
-export function makeRun(o: { id: number; time: number; symbol: string; mode: "rules" | "pine"; params: RunParams; report: Report; candles: readonly Candle[] }): RunEntry {
+export function makeRun(o: { id: number; time: number; symbol: string; mode: "rules" | "pine"; params: RunParams; report: Report; candles: readonly Candle[]; source?: "ai" }): RunEntry {
   const r = o.report;
   return {
     id: o.id,
@@ -108,6 +109,7 @@ export function makeRun(o: { id: number; time: number; symbol: string; mode: "ru
     metrics: Object.fromEntries(RUN_METRICS.map((k) => [k, Number.isFinite(r[k]) ? r[k] : null])) as RunMetrics,
     curve: thin(r.curve, CURVE_POINTS).points.map((p) => ({ t: p.t, equity: p.equity, drawdown: p.drawdown })),
     pinned: false,
+    ...(o.source ? { source: o.source } : {}),
   };
 }
 
@@ -192,6 +194,7 @@ export function cleanRuns(v: unknown): RunEntry[] {
       curve,
       pinned: pin,
       ...(typeof r.label === "string" && r.label ? { label: r.label.slice(0, 80) } : {}),
+      ...(r.source === "ai" ? { source: "ai" as const } : {}),
     });
   }
   return trimRuns(out);

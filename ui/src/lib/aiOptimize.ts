@@ -1,6 +1,7 @@
 import type { SweepRow } from "./backtest";
 import { extractJson } from "./aiAssist";
 import { defaultRange, type Axis } from "./sweepTune";
+import { RUN_METRICS, type RunEntry } from "./runLog";
 
 export const GOALS = [
   { key: "sharpe", label: "Sharpe", ref: 2, low: false },
@@ -86,6 +87,13 @@ export function seen(history: readonly OptStep[], values: Values): boolean {
 
 const fmt = (v: number | null, d = 2) => (v == null || Number.isNaN(v) ? "-" : v === Infinity ? "inf" : String(Number(v.toFixed(d))));
 
+export function savedRuns(runs: readonly RunEntry[], weights: Weights, describe: (r: RunEntry) => string, max = 8): string {
+  const rank = runs.map((r) => ({ r, s: score({ ...r.metrics, count: r.metrics.count ?? 0 } as Metrics, weights) })).sort((a, b) => (b.s ?? -Infinity) - (a.s ?? -Infinity)).slice(0, max);
+  if (!rank.length) return "";
+  const lines = rank.map(({ r, s }) => [...RUN_METRICS.map((k) => fmt(r.metrics[k])), fmt(s, 3), describe(r) || "same as current"].join(",").slice(0, 300));
+  return [`Saved runs on this symbol, best first (avoid repeating poor ones, build on good ones):`, "return%,profit_factor,sharpe,max_dd%,win%,trades,score,parameters", ...lines].join("\n");
+}
+
 export const OPTIMIZE_SYSTEM = `You tune the parameters of a trading strategy backtest. Each step you propose new parameter values, the app runs the backtest on them and shows you the results, and you repeat.
 Reply with only JSON, no prose:
 {"values":{"<axis id>":<number>, ...},"reason":"<one or two sentences>","done":false}
@@ -96,14 +104,14 @@ Rules:
 - Distrust results with very few trades (under about 20): they are luck, not edge.
 - Set "done": true when you see no further improvement worth testing.`;
 
-export function optimizePrompt(axes: readonly Axis[], history: readonly OptStep[], weights: Weights, feedback = ""): { system: string; user: string } {
+export function optimizePrompt(axes: readonly Axis[], history: readonly OptStep[], weights: Weights, feedback = "", saved = ""): { system: string; user: string } {
   const axisLines = axes.map((a) => {
     const b = bounds(a);
     const kind = a.choices ? `choices ${a.choices.map((c, i) => `${i}=${c}`).join(", ")}` : `${a.int ? "whole number" : "number"}, min ${fmt(b.min)}, max ${fmt(b.max)}, step ${fmt(b.step)}`;
     return `${a.id} (${a.label}): current ${fmt(a.value)}; ${kind}`;
   });
   const goal = `Goal: maximise the score, a weighted average of ${objective(weights)}. Each metric is first scaled to 0..1 (0.5 at zero, rising towards 1 as it improves), and a run with no trades has no score.`;
-  const head = [goal, "Axes:", ...axisLines, ""].join("\n");
+  const head = [goal, "Axes:", ...axisLines, ...(saved ? [saved] : []), ""].join("\n");
   const tail = feedback ? `\n${feedback}` : "";
   const header = `step,${axes.map((a) => a.id).join(",")},return%,sharpe,profit_factor,max_dd%,win%,trades,score`;
   const line = (h: OptStep) =>

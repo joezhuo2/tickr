@@ -431,6 +431,12 @@ if ta.crossunder(fast, slow)
     return (bars: readonly Candle[], o: Record<string, number> = {}): Report =>
       isPine ? runPine(bars, source, { ...inp, ...tuned(o) }, ctx) : backtest(bars, Object.entries(o).reduce((acc, [id, v]) => withParam(acc, id, v), rules), clock);
   });
+  const aiParams = $derived.by(() => {
+    const rules = applyFilters(current(), filters);
+    const [source, inp, isPine, axes] = [script, inputs, pine, params];
+    const tuned = (o: Record<string, number>) => Object.fromEntries(Object.entries(o).map(([id, v]) => [id, axisValue(axes.find((a) => a.id === id) ?? { id, label: id, value: v }, v)]));
+    return (o: Record<string, number>): RunParams => (isPine ? pineParams(source, { ...inp, ...tuned(o) }) : rulesParams(Object.entries(o).reduce((acc, [id, v]) => withParam(acc, id, v), rules)));
+  });
 
   function track(e: PointerEvent) {
     const r = (e.currentTarget as HTMLElement).getBoundingClientRect();
@@ -791,7 +797,7 @@ if ta.crossunder(fast, slow)
   {#if report}
     <section aria-label="AI optimizer">
       <h3>AI optimizer</h3>
-      <AiOptimizer {params} {runner} {candles} metrics={METRICS} {show} onapply={applyRow} />
+      <AiOptimizer {params} {runner} {candles} metrics={METRICS} {show} onapply={applyRow} {symbol} {mode} paramsOf={aiParams} />
     </section>
   {:else}
     {@render blank()}

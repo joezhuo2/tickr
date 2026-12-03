@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
-import { GOALS, MAX_USER, bestStep, bounds, metric, normalise, optimizePrompt, parseStep, score, seen, type Metrics, type OptStep } from "./aiOptimize";
+import { GOALS, MAX_USER, bestStep, bounds, metric, normalise, optimizePrompt, parseStep, savedRuns, score, seen, type Metrics, type OptStep } from "./aiOptimize";
 import type { Axis } from "./sweepTune";
+import type { RunEntry } from "./runLog";
 
 const axes: Axis[] = [
   { id: "p0", label: "SMA period", value: 20, int: true },
@@ -82,6 +83,15 @@ describe("optimizePrompt", () => {
     expect(user).toContain("choices 0=SMA, 1=EMA, 2=WMA");
     expect(user).toContain("0,20,2,0,10,1,1.5,5,50,30");
     expect(bounds(axes[0])).toEqual({ min: 2, max: 60, step: 2 });
+  });
+  it("summarises saved runs best first and bounded", () => {
+    const entry = (id: number, sharpe: number | null, count: number) => ({ id, metrics: { total_return: 5, profit_factor: 1.2, sharpe, max_drawdown: 4, win_rate: 50, count }, params: { p: id } }) as unknown as RunEntry;
+    const text = savedRuns([entry(1, 0.5, 30), entry(2, 9, 0), entry(3, 2, 30), entry(4, 1, 30)], { sharpe: 1 }, (r) => `p=${r.params.p}`, 3);
+    const lines = text.split("\n").slice(2);
+    expect(lines.map((l) => l.split(",").pop())).toEqual(["p=3", "p=4", "p=1"]);
+    expect(savedRuns([], { sharpe: 1 }, () => "")).toBe("");
+    const { user } = optimizePrompt(axes, [], { sharpe: 1 }, "", text);
+    expect(user).toContain("Saved runs on this symbol, best first");
   });
   it("trims long histories but keeps the best and latest steps", () => {
     const h = Array.from({ length: 400 }, (_, i) => step(i, { p0: i, stop: 2, kind: 0 }, { sharpe: i === 5 ? 9 : 0.1 }));

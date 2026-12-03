@@ -2,6 +2,8 @@
   import { invoke } from "@tauri-apps/api/core";
   import { AI_OFF_HINT, aiReady, type AiConfigLike } from "../lib/aiAssist";
   import { saveStrategy, strategies } from "../lib/strategyLib.svelte";
+  import { savedRuns } from "../lib/aiOptimize";
+  import { runLog } from "../lib/runLog.svelte";
   import { capMessages, cardParams, MAX_MESSAGE, parseStrategist, riskReward, sizeText, strategistPrompt, strategistUser, withCardParam, type ChatMsg, type StrategyCard } from "../lib/strategist";
 
   let { symbol = "", interval, busy = false, onrun }: {
@@ -28,6 +30,11 @@
     if (msgs.length && thread) thread.scrollTop = thread.scrollHeight;
   });
 
+  function pastRuns(): string {
+    const keys = ["entry", "exit", "side", "stop_pct", "target_pct"];
+    return savedRuns(runLog.list.filter((r) => r.symbol === symbol && r.mode === "rules"), { sharpe: 1 }, (r) => keys.map((k) => `${k}=${JSON.stringify(r.params[k] ?? null)}`).join("; "), 5);
+  }
+
   async function send(e: SubmitEvent) {
     e.preventDefault();
     const q = text.trim();
@@ -40,7 +47,7 @@
     editing = null;
     notes = {};
     try {
-      const r = await invoke<{ content: string; model: string }>("ai_ask", { feature: "strategist", system: strategistPrompt(), user: strategistUser(history, q, { symbol, interval }) });
+      const r = await invoke<{ content: string; model: string }>("ai_ask", { feature: "strategist", system: strategistPrompt(), user: strategistUser(history, q, { symbol, interval }, pastRuns()) });
       const p = parseStrategist(r.content, symbol);
       const reply: ChatMsg = p.ok ? { role: "assistant", text: p.value.text, card: p.value.card } : { role: "assistant", text: "", card: null, error: p.error };
       msgs = capMessages([...msgs, reply]);

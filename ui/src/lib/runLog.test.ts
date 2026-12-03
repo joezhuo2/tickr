@@ -78,4 +78,11 @@ describe("runLog", () => {
     expect(out[1].params).toEqual({ a: 1 });
     expect(cleanRuns("nope")).toEqual([]);
   });
+
+  it("keeps the AI source tag and loads runs without one", () => {
+    const ai = makeRun({ id: 3, time: 3, symbol: "AAPL", mode: "rules", params: {}, report: report(1), candles, source: "ai" });
+    const out = cleanRuns([ai, run(1), { ...run(2), source: "robot" }]);
+    expect(out.map((r) => r.source)).toEqual(["ai", undefined, undefined]);
+    expect("source" in run(1)).toBe(false);
+  });
 });
