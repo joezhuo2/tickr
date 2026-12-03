@@ -10,6 +10,7 @@
   import { filterArticles, topics } from "./lib/newsfeed";
   import { AI_OFF_HINT, WHY_MAX_HEADLINES, WHY_SYSTEM, aiReady, cachedWhy, parseWhy, storeWhy, whyUser, type AiConfigLike, type WhyResult } from "./lib/aiAssist";
   import { peek } from "./lib/peek.svelte";
+  import ThinkingOrb from "./ThinkingOrb.svelte";
 
   // articles: undefined while loading with nothing cached.
   let {
@@ -149,7 +150,7 @@
 {#if whyShown && (whyBusy || whyError || whyResult)}
   <section class="why" aria-label={`Why ${symbol} is moving`} aria-live="polite">
     {#if whyBusy}
-      <p class="muted" aria-busy="true">Asking AI why {symbol} is moving…</p>
+      <p class="muted" aria-busy="true"><ThinkingOrb state="listening" label="Reading the headlines" /> Asking AI why {symbol} is moving…</p>
     {:else if whyError}
       <p>Could not summarize: {whyError} <button class="retry" title="Ask again" aria-label="Ask again" onclick={() => explain(true)}>Retry</button></p>
     {:else if whyResult}

@@ -1,5 +1,6 @@
 <script lang="ts" generics="T">
   import { invoke } from "@tauri-apps/api/core";
+  import ThinkingOrb from "./ThinkingOrb.svelte";
   import { AI_OFF_HINT, MAX_ASK, aiReady, type AiConfigLike, type Parsed } from "./lib/aiAssist";
 
   let { label, placeholder, system, parse, onfill }: {
@@ -45,6 +46,7 @@
 <form class="ai-ask" onsubmit={ask} aria-label={label}>
   <input aria-label={label} title={ready === false ? AI_OFF_HINT : label} {placeholder} maxlength={MAX_ASK} bind:value={text} disabled={!ready || busy} />
   <button type="submit" title={ready === false ? AI_OFF_HINT : "Ask AI to fill the form"} aria-label="Ask AI to fill the form" disabled={!ready || busy || !text.trim()}>{busy ? "Asking…" : "Ask AI"}</button>
+  {#if busy}<ThinkingOrb state="shaping" label="Filling the form" />{/if}
   {#if ready === false}<span class="muted">{AI_OFF_HINT}</span>{/if}
   {#if error}<span class="error" role="alert">{error}</span>{/if}
   {#if done}<span class="muted" role="status">{done}</span>{/if}
