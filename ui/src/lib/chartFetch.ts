@@ -6,7 +6,13 @@ export interface ChartArgs {
   range: string;
   interval: string;
   extended: boolean;
+  overnight?: boolean;
   secondary?: boolean;
+}
+
+export function chartCacheKey(symbol: string, range: string, interval: string, extended: boolean, overnight: boolean): string {
+  const prepost = extended && range === "1d";
+  return `${symbol}|${range}|${interval}|${prepost}|${prepost && overnight}`;
 }
 
 export async function fetchChart(symbol: string, args: ChartArgs): Promise<Chart> {

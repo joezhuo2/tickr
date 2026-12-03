@@ -47,7 +47,29 @@ export class Draw {
   ) {}
 }
 
-export type Value = number | boolean | string | PArr | Ref | Draw | Value[];
+export class UType {
+  idx: Map<string, number>;
+  constructor(
+    public name: string,
+    public names: string[],
+    public types: string[],
+    public defs: Value[],
+  ) {
+    this.idx = new Map(names.map((n, i) => [n, i]));
+  }
+}
+
+export class Obj {
+  constructor(
+    public t: UType,
+    public f: Value[],
+  ) {}
+  copy(): Obj {
+    return new Obj(this.t, this.f.slice());
+  }
+}
+
+export type Value = number | boolean | string | PArr | Ref | Draw | Obj | Value[];
 export type Args = (Value | undefined)[];
 
 export class Buf<T = Value> {
@@ -113,7 +135,7 @@ export const truthy = (v: Value | undefined): boolean => v === true || (typeof v
 export const isNa = (v: Value | undefined): boolean => v === undefined || (typeof v === "number" && v !== v);
 
 export const describe = (v: Value | undefined): string =>
-  typeof v === "number" ? "number" : typeof v === "boolean" ? "true/false value" : typeof v === "string" ? "string" : v instanceof PArr ? "array" : v instanceof Ref ? "plot" : v instanceof Draw ? v.kind : Array.isArray(v) ? "tuple" : "missing value";
+  typeof v === "number" ? "number" : typeof v === "boolean" ? "true/false value" : typeof v === "string" ? "string" : v instanceof PArr ? "array" : v instanceof Ref ? "plot" : v instanceof Draw ? v.kind : v instanceof Obj ? v.t.name : Array.isArray(v) ? "tuple" : "missing value";
 
 export function num(v: Value | undefined, line: number): number {
   if (typeof v === "number") return v;

@@ -767,6 +767,7 @@ pub struct Settings {
     pub refresh_mode: RefreshMode,
     pub chart_scale: ChartScale,
     pub chart_extended_hours: bool,
+    pub chart_overnight: bool,
     pub chart_shade_sessions: bool,
     pub chart_time_zone: ChartTimeZone,
     pub chart_layout: ChartLayout,
@@ -858,6 +859,7 @@ impl Default for Settings {
             refresh_mode: RefreshMode::Balanced,
             chart_scale: ChartScale::Linear,
             chart_extended_hours: true,
+            chart_overnight: false,
             chart_shade_sessions: true,
             chart_time_zone: ChartTimeZone::Exchange,
             chart_layout: ChartLayout::default(),
@@ -1280,6 +1282,7 @@ mod tests {
     fn chart_session_settings_default_and_roundtrip() {
         let old: Settings = serde_json::from_str(r#"{"symbol":"NVDA"}"#).unwrap();
         assert!(old.chart_extended_hours);
+        assert!(!old.chart_overnight);
         assert!(old.chart_shade_sessions);
         assert_eq!(old.chart_time_zone, ChartTimeZone::Exchange);
         let local: Settings = serde_json::from_str(r#"{"chart_extended_hours":false,"chart_shade_sessions":false,"chart_time_zone":"local"}"#).unwrap();
@@ -1290,7 +1293,7 @@ mod tests {
         assert!(serde_json::from_str::<Settings>(r#"{"chart_time_zone":"utc"}"#).is_err());
         let dir = tempfile::tempdir().unwrap();
         let p = dir.path().join("settings.json");
-        let s = Settings { chart_extended_hours: false, chart_shade_sessions: false, chart_time_zone: ChartTimeZone::Local, show_extended: false, ..Settings::default() };
+        let s = Settings { chart_extended_hours: false, chart_overnight: true, chart_shade_sessions: false, chart_time_zone: ChartTimeZone::Local, show_extended: false, ..Settings::default() };
         s.save(&p).unwrap();
         assert_eq!(Settings::load(&p), s);
         assert!(!Settings::load(&p).show_extended);

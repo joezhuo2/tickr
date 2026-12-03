@@ -136,7 +136,7 @@ taskbar to keep it visible.
 
 ### Chart
 
-- **Symbol and range:** open search (the Search button in the header, S or
+- **Symbol and range:** open search (the Search button in the rail's Tools section, S or
   Ctrl+K) to change the symbol, pick a range from 1D to Max and choose a chart
   type. Search filters by asset type and exchange, and exact ticker matches
   come first. Press Enter on a typed ticker to open it directly. 1D, 5D and 1M
@@ -261,7 +261,7 @@ taskbar to keep it visible.
   in settings backups.
 - **Price scales:** linear, logarithmic, or percentage change rebased to the
   first visible candle as you pan and zoom. Press L to cycle scales. The
-  **Left price scale** button at the top right adds a second scale on the left:
+  **Left price scale** button in the chart bar on the left adds a second scale on the left:
   the same labels as the right, or percent change from the first visible bar.
   **Indexed to 100** (100 in the scale menu) shows each price relative to the
   first visible candle, set to 100. Settings > Chart > Price scale can invert
@@ -287,7 +287,7 @@ taskbar to keep it visible.
   place. Drag the border between the price chart and RSI, MACD or any other
   pane, or focus it and use the arrow keys, to resize them; double-click
   resets. Heights are kept in layouts and Backup.
-- **Drawings:** the vertical strip on the chart's left edge places levels,
+- **Drawings:** the chart bar on the left edge of the chart places levels,
   trendlines, text, freehand pen strokes, boxes, rays, Fibonacci
   retracements, long / short positions and anchored VWAPs, saved per symbol.
   Tools are grouped into Lines, Fibonacci and Gann, Patterns, Measure, Shapes
@@ -338,7 +338,7 @@ taskbar to keep it visible.
   pitchforks, trend angle (shows its angle), info line (shows the price
   change, percent, bars and time), triangle, arc, curve, ABCD and three drives
   patterns, bars pattern (pick a range of bars, then drag the copy where you
-  want it) and price label. The eraser and every tool in the strip's flyouts can be
+  want it) and price label. The eraser and every tool in the bar's flyouts can be
   given a hotkey in Settings > Hotkeys > Draw. They are unbound by default.
   Shift-click drawings or Shift-drag a box to select several; drag one to move
   them all, or press Delete to remove them. Dragging across a drawing that is
@@ -374,10 +374,27 @@ taskbar to keep it visible.
   pixels, and **Hide** hides every drawing until you click it again. Drawings,
   Magnet, Hide, the study toggles, indicator favorites and hidden legends are
   all restored when you relaunch tickr.
-- **Chart bar:** the bar above the chart holds only chart controls (interval,
-  type, scale, Indicators, Compare, extended hours, layout) and collapses into
-  a **More** menu instead of wrapping. Date ranges and Go to date sit under
-  the chart.
+- **Chart bars:** the row above the chart holds Back and Forward, the
+  interval, chart type, scale and layout controls, the date ranges and Go to
+  date; when the window is narrow the interval-to-layout controls collapse into
+  a **More** menu instead of wrapping. A vertical bar on the chart's left edge,
+  styled like the panel rail, holds Show or hide stock overview, Indicators,
+  Compare, extended hours and Overnight (on 1D), the drawing tools and the chart actions
+  (copy image, save image, copy CSV, left price scale, auto price scale and
+  reset zoom when they apply). It scrolls when the window is short, and Up,
+  Down, Home and End move along it. Nothing sits under the chart, so it uses
+  the full height.
+- **Overnight:** on the 1D range with extended hours on, the **Overnight**
+  toggle next to extended hours adds US overnight session candles (8 pm to
+  4 am Eastern, Sunday to Thursday nights) for US stocks on intraday
+  intervals. Yahoo has no overnight data, so these come from Alpaca's
+  `overnight` feed (derived from Blue Ocean ATS, 15 minutes delayed) and need
+  Alpaca keys in Settings, whichever data source is chosen. Overnight candles
+  are shaded like extended hours and never count toward the regular session,
+  so the opening range, key levels and `day_high` / `day_low` ignore them. When the
+  keys are missing or Alpaca refuses the request (the feed may need a market
+  data subscription), the chart loads without them and says why. Crypto,
+  forex, futures, CSV charts and daily or longer intervals never get them.
 - **Grid lines and watermark:** turn the chart grid off, or show a faint
   symbol and interval behind the candles, included in saved images.
 - **CSV as a symbol:** every imported CSV dataset opens as `CSV:<name>` from
@@ -435,7 +452,7 @@ taskbar to keep it visible.
 - **Jump to latest:** a button appears at the chart's bottom-right once you
   scroll back; it, or End, returns to the newest bar and follows new candles
   again.
-- **Go to date:** the calendar button under the chart opens a
+- **Go to date:** the calendar button above the chart, after the date ranges, opens a
   date box with a themed calendar (on intraday charts type the time too, as
   `YYYY-MM-DD HH:MM`; a date alone means 09:30). Picking a date centers the
   first candle at or after it and puts the crosshair there. On the main chart
@@ -448,7 +465,7 @@ taskbar to keep it visible.
 - **Price axis:** drag the price axis up or down to stretch or compress the
   price scale. While it is set by hand the scale stays locked as you pan and
   zoom, and dragging the chart also moves it vertically. Double-click the axis,
-  or use the **Auto price scale** button at the top right, to fit the visible
+  or use the **Auto price scale** button in the chart bar on the left, to fit the visible
   bars again; changing symbol, range or scale type also returns to auto.
 - **Price menu:** right-click the chart or the price axis, or click the +
   that appears when you hover the price axis, for actions at that price: add
@@ -469,13 +486,15 @@ taskbar to keep it visible.
   circle: green when that candle's headlines lean positive, red when they lean
   negative, and plain when neutral. Earnings, news and rating dots can be
   turned off in Settings.
-- **Exports:** hover the chart for the export buttons at its top left. One
+- **Exports:** the chart actions at the bottom of the left chart bar (on extra
+  grid charts and the chart window, hover the chart for them at its top right). One
   copies the chart as a PNG image, another its candles as CSV (time in UTC, open,
   high, low, close, volume). A button's icon pops to a check mark once the copy lands. The
   download button (or the `save image` command) saves the chart as a PNG file
   named after the symbol and date.
 - **Zen mode** (F11 by default, or `zen` / `fullscreen` in search) hides the
-  overview, toolbar and footer and makes the window fullscreen. Esc or F11
+  overview, both chart bars, the panel rail and footer and makes the window
+  fullscreen; the drawing tools and export buttons go back onto the chart. Esc or F11
   leaves it.
 - **Refresh:** the button in the bottom bar fetches the quote and reloads the
   chart right away, then force-reloads the panel on screen (News, Earnings,
@@ -578,8 +597,10 @@ taskbar to keep it visible.
   Pine editor, which keeps several scripts in a list where you can switch
   each on or off and edit them; every script that is on draws in its own
   pane, or on the price with `overlay=true`. tickr runs Pine v5 and v6 with
-  loops, `switch`, your own functions, tuples, arrays, strings, every
-  `input.*` type, `request.security` on the same symbol at a higher timeframe
+  loops, `switch`, your own functions, tuples, arrays, strings, user-defined
+  types (`type`, `Name.new()`, `Name.copy()`, fields, arrays of objects),
+  `method` declarations, every `input.*` type, `request.security` on the
+  same symbol at a higher timeframe
   and most of `ta.*`, `math.*`, `str.*` and `array.*`; strategies can use
   stop, limit and trailing orders, quantities, commission and slippage. As on
   TradingView, a v6 script divides whole numbers fractionally (`7 / 2` is
@@ -587,8 +608,11 @@ taskbar to keep it visible.
   **Settings…** beside a script opens its inputs as fields and toggles, and
   for the indicator a Style tab to hide or recolor what it draws.
   `label.new`, `line.new` and `box.new` draw on the chart (the newest 50 of
-  each by default); tables draw nothing. Types, methods, libraries, matrices,
-  maps and other symbols are reported with their line. In the Strategy panel,
+  each by default); tables draw nothing. Enums, libraries and `import`,
+  matrices, maps, recursive functions and other symbols are reported with
+  their line. As on TradingView, a field
+  cannot take the history operator (`p.price[1]`); `p[1]` gives the object
+  the variable held on the previous bar. In the Strategy panel,
   **Load saved script…** picks a strategy from your saved Pine scripts, and
   **Save to list** adds the current one. Pine `alertcondition()` and `alert()`
   calls can be armed in the Pine editor for the current symbol and interval.
@@ -611,7 +635,7 @@ taskbar to keep it visible.
   arithmetic and `and` / `or` / `not`. Session terms cover intraday setups:
   `time` (exchange time as HHMM, so 945 is 9:45), `vwap`, `atr(n)`,
   `or_high(minutes)` and `or_low(minutes)` for the opening range once it is
-  complete, `day_high` and `day_low` for the regular session before the current
+  complete (regular session only), `day_high` and `day_low` for the regular session before the current
   bar, and `prev_high`, `prev_low`, `prev_close` for the prior day on the chart.
   The study functions `macd(fast, slow, signal)`, `macd_signal`, `macd_hist`,
   `bb_upper(n, k)`, `bb_mid`, `bb_lower`, `stoch_k(n, smooth, d)`, `stoch_d`,
@@ -701,8 +725,9 @@ backtests stay in native currency.
 
 Every panel sits in one rail on the right edge, grouped as Symbol
 (Technicals, Analysts, Earnings, Stats, Ownership, Options, News), Market
-(Market, Events, Screener, Watchlist, Portfolio) and Tools (Paper,
-Backtest, Replay, Practice). The Alerts bell and the Changelog button sit at the
+(Market, Events, Screener, Watchlist, Portfolio) and Tools (Search, Paper,
+Backtest, Strategy dashboard, Replay, Practice). Search opens the same search
+and command window as S or Ctrl+K. The Alerts bell and the Changelog button sit at the
 bottom left, next to Settings, and open overlays rather than rail panels. Each button shows its hotkey in its tooltip, for example
 "Options (O)", and Up, Down, Home and End move along the rail.
 
@@ -799,7 +824,7 @@ remembers its state.
   **Opening range** (off by default, intraday charts only) draws the high, low
   and midpoint of the first minutes of each regular session, 15 by default and
   1 to 240 in the Indicators overlay. The lines grow while the range forms and then
-  hold for the rest of the day. **Extension** adds target lines that many range
+  hold until the regular close, never across pre-market or after hours. **Extension** adds target lines that many range
   heights above the high and below the low; 0 hides them. The area between
   the high and low is shaded as a box. After a bar closes beyond the high or
   low, the chart marks a **failed breakout** (✕) if a bar closes back inside

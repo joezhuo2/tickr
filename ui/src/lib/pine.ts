@@ -1,10 +1,10 @@
 import type { Param, Report } from "./backtest";
 import { autoContract } from "./futures";
 import { Broker, type BrokerOpts } from "./pineBroker";
-import { Buf, color, Draw, fail, frame, isNa, num, PArr, PineError, Ref, text, truthy, type Args, type FDef, type Frame, type Group, type Out, type Run, type SecRt, type Value } from "./pineBase";
+import { Buf, color, describe, Draw, fail, frame, isNa, num, Obj, PArr, PineError, Ref, text, truthy, UType, type Args, type FDef, type Frame, type Group, type Out, type Run, type SecRt, type Value } from "./pineBase";
 import { DEFAULT_DRAWS, DRAW, drawMethod, liveDraws, MAX_DRAWS } from "./pineDraw";
 import { COLORS, isColor, LIB, MATH } from "./pineLib";
-import { parse, type Call, type FnParam, type Node, type Stmt } from "./pineParse";
+import { parse, TYPE_WORDS, type Call, type FnParam, type Node, type Stmt } from "./pineParse";
 import { newDay, TA, TA_VARS, type Builtin } from "./pineTa";
 import { bucket, inSession, isoWeek, offset, parseTf, parts, period, sameTf, session, tfFromInterval, type Tf } from "./pineTime";
 import type { Candle } from "./types";
@@ -38,9 +38,9 @@ export interface PineAlert { title: string; message: string; prev: boolean; last
 export interface PineIndicator { title: string; overlay: boolean; plots: PinePlot[]; lines: PineLine[]; marks: PineMark[]; fills: PineFill[]; bg: (string | null)[] | null; barcolors: (string | null)[] | null; drawings: PineDrawing[]; alerts: PineAlert[]; calls: string[] }
 
 type Ev = (x: Run) => Value;
-type C = { ev: Ev; int: boolean; n: number };
-type Sym = { slot: number; g: boolean; int: boolean };
-type Fn = { params: FnParam[]; d: FDef; body: Ev; n: number; int: boolean; reads: Set<number>; secs: Set<number>; defs: (Ev | null)[] };
+type C = { ev: Ev; int: boolean; n: number; t?: string };
+type Sym = { slot: number; g: boolean; int: boolean; t?: string };
+type Fn = { params: FnParam[]; d: FDef; body: Ev; n: number; int: boolean; t?: string; m: boolean; reads: Set<number>; secs: Set<number>; defs: (Ev | null)[] };
 type Track = { reads: Set<number>; writes: Set<number>; secs: Set<number> };
 type Top = Track & { ev: Ev };
 type Input = PineInput & { name: string | null; lit: Node | null; call: string; top: boolean; titleArg: string };
@@ -141,6 +141,7 @@ const STRATEGY: Record<string, string> = {
 const TRADE_FIELDS = new Set(["entry_price", "exit_price", "entry_bar_index", "exit_bar_index", "entry_time", "exit_time", "profit", "size", "commission", "entry_id", "exit_id", "entry_comment", "exit_comment"]);
 const STATE = ["position_size", "position_avg_price", "equity", "netprofit", "openprofit", "closedtrades", "opentrades", "wintrades", "losstrades", "eventrades", "initial_capital", "grossprofit", "grossloss", "max_drawdown", "max_runup"];
 
+const ELEM = new Set(["array.get", "array.first", "array.last", "array.pop", "array.shift", "array.remove"]);
 const strip = (p: string) => p.replace(/^[?!]/, "");
 const letters = (n: number) => Array.from({ length: n }, (_, i) => String.fromCharCode(97 + i)).join(", ");
 const what = (e: Node) => (e.k === "call" ? e.name : "the expression");
@@ -289,7 +290,7 @@ function enter(x: Run, f: Frame): void {
   f.pass = x.pass;
   const p = f.d.persist;
   if (!p.length) return;
-  const copy = (v: Value) => (v instanceof PArr ? new PArr(v.v.slice(), v.t) : v);
+  const copy = (v: Value) => (v instanceof PArr ? new PArr(v.v.slice(), v.t) : v instanceof Obj ? v.copy() : v);
   if (f.bar === x.bar && f.snap) for (let i = 0; i < p.length; i++) f.v[p[i]] = copy(f.snap[i]);
   else {
     f.bar = x.bar;
@@ -326,6 +327,8 @@ function compile(src: string, mode: PineKind): Prog {
   let track: Track | null = null;
   let loops = 0;
   const fns = new Map<string, Fn[]>();
+  const types = new Map<string, UType>();
+  const pre = new Map<Node, C>();
   const globals = new Map<string, number>();
   const inputs: Input[] = [];
   const inputSlots: [number, number][] = [];
@@ -357,12 +360,14 @@ function compile(src: string, mode: PineKind): Prog {
     return null;
   };
   const local = () => !!inFn || scopes.length > 1;
+  const elem = (t: string | undefined) => (t?.startsWith("array<") ? t.slice(6, -1) : undefined);
+  const utype = (t: string | null | undefined): string | undefined => (t && types.has(elem(t) ?? t) ? t : undefined);
 
-  function declare(name: string, line: number, int: boolean): Sym {
+  function declare(name: string, line: number, int: boolean, t?: string): Sym {
     if (CANDLE[name] || name === "na") fail(line, `cannot redefine the built-in '${name}'`);
     const top = scopes[scopes.length - 1];
     if (top.has(name)) fail(line, `'${name}' is already declared; declaring a name twice is not supported`);
-    const sym = { slot: cur.slots++, g: cur === g, int };
+    const sym = { slot: cur.slots++, g: cur === g, int, t };
     top.set(name, sym);
     if (sym.g && scopes.length === 1) globals.set(name, sym.slot);
     if (sym.g && track) track.writes.add(sym.slot);
@@ -389,6 +394,115 @@ function compile(src: string, mode: PineKind): Prog {
       },
       int: last.int,
       n: last.n,
+      t: last.t,
+    };
+  }
+
+  function member(o: C, name: string, line: number, val?: Ev): C {
+    if (elem(o.t)) fail(line, `an array has no field '${name}'`);
+    const st = o.t ? types.get(o.t) : undefined;
+    let ct: UType | undefined = st;
+    let ck = st ? (st.idx.get(name) ?? fail(line, `${st.name} has no field '${name}'`)) : -1;
+    const A = o.ev;
+    const fields = (x: Run): Value[] => {
+      const v = A(x);
+      if (!(v instanceof Obj)) return fail(line, isNa(v) ? `cannot access the field '${name}' of an na object` : `a ${describe(v)} has no field '${name}'`);
+      if (v.t !== ct) {
+        ck = v.t.idx.get(name) ?? fail(line, `${v.t.name} has no field '${name}'`);
+        ct = v.t;
+      }
+      return v.f;
+    };
+    const ft = st ? st.types[ck] : "";
+    const ev: Ev = val
+      ? (x) => {
+          const f = fields(x);
+          const k = ck;
+          return (f[k] = val(x));
+        }
+      : (x) => fields(x)[ck];
+    return { ev, int: ft === "int", n: 1, t: utype(ft) };
+  }
+
+  function chain(name: string, line: number): C {
+    const parts = name.split(".");
+    let c = ident(parts[0], line);
+    for (let i = 1; i < parts.length; i++) c = member(c, parts[i], line);
+    return c;
+  }
+
+  function defineType(s: Extract<Stmt, { k: "type" }>): C {
+    if (local()) fail(s.line, "types must be declared at the top level");
+    if (types.has(s.name) || TYPE_WORDS.has(s.name)) fail(s.line, `the type '${s.name}' is already declared`);
+    const T = new UType(s.name, [], [], []);
+    types.set(s.name, T);
+    for (const f of s.fields) {
+      const base = elem(f.type) ?? f.type;
+      if (!TYPE_WORDS.has(base) && !types.has(base)) fail(f.line, `unknown type '${base}'`);
+      if (T.idx.has(f.name)) fail(f.line, `the field '${f.name}' is already declared in ${s.name}`);
+      const def = f.def ? constant(f.def, `default value of the field '${f.name}'`, f.line) : f.type === "bool" && v6 ? false : NaN;
+      if (typeof def === "object") fail(f.line, `the default value of the field '${f.name}' must be a constant`);
+      T.idx.set(f.name, T.names.length);
+      T.names.push(f.name);
+      T.types.push(f.type);
+      T.defs.push(def);
+    }
+    return NONE;
+  }
+
+  function construct(e: Call, T: UType, op: string): C {
+    const line = e.line;
+    if (op === "copy") {
+      const A = expr(bindArgs(e, ["object"])[0]!).ev;
+      return { ev: (x) => ((v) => (v instanceof Obj ? v.copy() : isNa(v) ? NaN : fail(line, `${e.name} needs a ${T.name} but found a ${describe(v)}`)))(A(x)), int: false, n: 1, t: T.name };
+    }
+    if (op !== "new") return fail(line, `${e.name}() is not supported`);
+    for (const k of Object.keys(e.named)) if (!T.idx.has(k)) fail(line, `${T.name} has no field '${k}'`);
+    const evs = bindArgs(e, T.names.map((n) => `?${n}`)).map((nd) => (nd ? expr(nd).ev : null));
+    const defs = T.defs;
+    const k = evs.length;
+    return {
+      ev: (x) => {
+        const f = new Array<Value>(k);
+        for (let i = 0; i < k; i++) {
+          const ev = evs[i];
+          f[i] = ev ? ev(x) : defs[i];
+        }
+        return new Obj(T, f);
+      },
+      int: false,
+      n: 1,
+      t: T.name,
+    };
+  }
+
+  function setField(s: Extract<Stmt, { k: "set" }>, obj: Node): C {
+    const line = s.line;
+    if (obj.k === "id" && !lookup(obj.name.split(".")[0])) fail(line, `cannot assign to '${obj.name}.${s.name}'`);
+    const outer = track;
+    if (outer) track = { reads: new Set(), writes: outer.writes, secs: outer.secs };
+    const o = expr(obj);
+    if (outer) {
+      for (const r of track!.reads) {
+        outer.reads.add(r);
+        outer.writes.add(r);
+      }
+      track = outer;
+    }
+    pre.set(obj, o);
+    const c = expr(s.op === ":=" ? s.value : { k: "bin", op: s.op[0], a: { k: "fld", a: obj, name: s.name, line }, b: s.value, line });
+    pre.delete(obj);
+    if (c.n > 1) fail(line, `${what(s.value)} returns ${c.n} values and cannot be assigned to '${s.name}'`);
+    const set = member(o, s.name, line, c.ev);
+    const ev = set.ev;
+    return {
+      ev: (x) => {
+        x.line = line;
+        return ev(x);
+      },
+      int: set.int,
+      n: 1,
+      t: set.t,
     };
   }
 
@@ -398,6 +512,8 @@ function compile(src: string, mode: PineKind): Prog {
       case "fn":
         defineFn(s);
         return NONE;
+      case "type":
+        return defineType(s);
       case "break":
       case "continue": {
         if (!loops) fail(line, `'${s.k}' can only be used inside a loop`);
@@ -425,6 +541,7 @@ function compile(src: string, mode: PineKind): Prog {
         };
       }
       case "set": {
+        if (s.obj) return setField(s, s.obj);
         const sym = lookup(s.name);
         if (!sym) fail(line, CANDLE[s.name] || BVARS.has(s.name) ? `cannot assign to '${s.name}'` : `'${s.name}' is not declared; declare it with = before using :=`);
         if (sym!.g && inFn) fail(line, `cannot change the global variable '${s.name}' inside a function`);
@@ -446,6 +563,7 @@ function compile(src: string, mode: PineKind): Prog {
               },
           int: sym!.int,
           n: 1,
+          t: sym!.t,
         };
       }
       case "decl": {
@@ -473,7 +591,8 @@ function compile(src: string, mode: PineKind): Prog {
         const c = isInput ? input(s.init as Call, name) : expr(s.init);
         if (c.n > 1) fail(line, `${what(s.init)} returns ${c.n} values; write [${letters(c.n)}] = ${what(s.init)}(...)`);
         const int = s.type ? s.type === "int" : c.int;
-        const sym = declare(name, line, int);
+        const t = s.type ? utype(s.type) : c.t;
+        const sym = declare(name, line, int, t);
         if (isInput && sym.g) inputSlots.push([sym.slot, inputs.length - 1]);
         const slot = sym.slot;
         const init = c.ev;
@@ -489,6 +608,7 @@ function compile(src: string, mode: PineKind): Prog {
             },
             int,
             n: 1,
+            t,
           };
         }
         return {
@@ -498,6 +618,7 @@ function compile(src: string, mode: PineKind): Prog {
           },
           int,
           n: 1,
+          t,
         };
       }
     }
@@ -506,8 +627,10 @@ function compile(src: string, mode: PineKind): Prog {
   function defineFn(s: Extract<Stmt, { k: "fn" }>): void {
     if (local()) fail(s.line, "functions must be declared at the top level");
     const list = fns.get(s.name) ?? [];
-    if (list.some((f) => f.params.length === s.params.length)) fail(s.line, `'${s.name}' is already declared with ${s.params.length} parameters`);
-    const fn: Fn = { params: s.params, d: { slots: 0, sites: 0, persist: [], hist: [] }, body: () => NaN, n: 1, int: false, reads: new Set(), secs: new Set(), defs: [] };
+    const m = !!s.method;
+    if (m && !s.params.length) fail(s.line, `the method '${s.name}' needs a first parameter`);
+    if (list.some((f) => f.params.length === s.params.length && !(m && f.m && f.params[0].type !== s.params[0].type))) fail(s.line, `'${s.name}' is already declared with ${s.params.length} parameters`);
+    const fn: Fn = { params: s.params, d: { slots: 0, sites: 0, persist: [], hist: [] }, body: () => NaN, n: 1, int: false, m, reads: new Set(), secs: new Set(), defs: [] };
     fn.defs = s.params.map((p) => (p.def ? expr(p.def).ev : null));
     list.push(fn);
     fns.set(s.name, list);
@@ -516,11 +639,12 @@ function compile(src: string, mode: PineKind): Prog {
     inFn = fn;
     track = { reads: fn.reads, writes: new Set(), secs: fn.secs };
     scopes = [scopes[0], new Map()];
-    for (const p of s.params) scopes[1].set(p.name, { slot: cur.slots++, g: false, int: p.type === "int" });
+    for (const p of s.params) scopes[1].set(p.name, { slot: cur.slots++, g: false, int: p.type === "int", t: utype(p.type) });
     const b = block(s.body);
     fn.body = b.ev;
     fn.n = b.n;
     fn.int = b.int;
+    fn.t = b.t;
     ({ cur, track, scopes } = save);
     inFn = null;
   }
@@ -562,6 +686,7 @@ function compile(src: string, mode: PineKind): Prog {
       },
       int: fn.int,
       n: fn.n,
+      t: fn.t,
     };
   }
 
@@ -571,8 +696,11 @@ function compile(src: string, mode: PineKind): Prog {
     if (sym) {
       const s = sym.slot;
       if (sym.g && track) track.reads.add(s);
-      return { ev: sym.g ? (x) => x.g.v[s] : (x) => x.f.v[s], int: sym.int, n: 1 };
+      return { ev: sym.g ? (x) => x.g.v[s] : (x) => x.f.v[s], int: sym.int, n: 1, t: sym.t };
     }
+    const dot = name.indexOf(".");
+    const head = dot > 0 ? lookup(name.slice(0, dot)) : null;
+    if (head?.t && types.get(head.t)?.idx.has(name.slice(dot + 1).split(".")[0])) return chain(name, line);
     const field = CANDLE[name];
     if (field) return { ev: (x) => field(x.c[x.bar], x.bar), int: name === "bar_index" || name === "time", n: 1 };
     const b = BVARS.get(name);
@@ -591,6 +719,7 @@ function compile(src: string, mode: PineKind): Prog {
       const v = name.slice(name.lastIndexOf(".") + 1);
       return { ev: () => v, int: false, n: 1 };
     }
+    if (head) return chain(name, line);
     return fail(line, `'${name}' is not defined or not supported`);
   }
 
@@ -669,6 +798,7 @@ function compile(src: string, mode: PineKind): Prog {
     const n = expr(e.n).ev;
     const line = e.line;
     const a = e.a;
+    if (a.k === "fld" || (a.k === "id" && a.name.includes(".") && lookup(a.name.slice(0, a.name.indexOf("."))))) fail(line, "the history operator [] cannot be used on a field of an object; assign the field to a variable first");
     if (a.k === "id") {
       const sym = lookup(a.name);
       if (sym) {
@@ -688,6 +818,7 @@ function compile(src: string, mode: PineKind): Prog {
           },
           int: sym.int,
           n: 1,
+          t: sym.t,
         };
       }
       const field = CANDLE[a.name];
@@ -715,6 +846,7 @@ function compile(src: string, mode: PineKind): Prog {
       },
       int: inner.int,
       n: 1,
+      t: inner.t,
     };
   }
 
@@ -729,6 +861,11 @@ function compile(src: string, mode: PineKind): Prog {
   }
 
   function expr(e: Node): C {
+    const done = pre.get(e);
+    if (done) {
+      pre.delete(e);
+      return done;
+    }
     switch (e.k) {
       case "lit": {
         const v = e.v;
@@ -751,10 +888,12 @@ function compile(src: string, mode: PineKind): Prog {
         const b = expr(e.b);
         const A = a.ev;
         const B = b.ev;
-        return { ev: (x) => (truthy(c(x)) ? A(x) : B(x)), int: a.int && b.int, n: Math.max(a.n, b.n) };
+        return { ev: (x) => (truthy(c(x)) ? A(x) : B(x)), int: a.int && b.int, n: Math.max(a.n, b.n), t: a.t ?? b.t };
       }
       case "idx":
         return history(e);
+      case "fld":
+        return member(expr(e.a), e.name, e.line);
       case "tup": {
         const items = e.items.map((i) => expr(i).ev);
         const k = items.length;
@@ -776,7 +915,7 @@ function compile(src: string, mode: PineKind): Prog {
         const f = block(e.else);
         const T = t.ev;
         const F = f.ev;
-        return { ev: (x) => (truthy(c(x)) ? T(x) : F(x)), int: t.int && f.int, n: Math.max(t.n, e.else.length ? f.n : 1) };
+        return { ev: (x) => (truthy(c(x)) ? T(x) : F(x)), int: t.int && f.int, n: Math.max(t.n, e.else.length ? f.n : 1), t: t.t ?? f.t };
       }
       case "switch": {
         const subj = e.subj ? expr(e.subj).ev : null;
@@ -835,14 +974,15 @@ function compile(src: string, mode: PineKind): Prog {
         };
       }
       case "forin": {
-        const arr = expr(e.arr).ev;
+        const ac = expr(e.arr);
+        const arr = ac.ev;
         let si = -1;
         let sv = 0;
         const body = loop(
           () => block(e.body),
           () => {
             if (e.i) si = declare(e.i, e.line, true).slot;
-            sv = declare(e.v, e.line, false).slot;
+            sv = declare(e.v, e.line, false, elem(ac.t)).slot;
           },
         );
         const B = body.ev;
@@ -903,11 +1043,14 @@ function compile(src: string, mode: PineKind): Prog {
   function builtin(e: Call, b: Builtin): C {
     let callNode = e;
     if (b.src && e.args.length === b.src[0] && !Object.keys(e.named).length) callNode = { ...e, args: [{ k: "id", name: b.src[1], line: e.line }, ...e.args] };
-    let evs: (Ev | null)[];
+    let cs: (C | null)[];
     if (b.p === "*") {
       if (Object.keys(e.named).length) fail(e.line, `named arguments of ${e.name} are not supported`);
-      evs = callNode.args.map((a) => expr(a).ev);
-    } else evs = bindArgs(callNode, b.p ? b.p.split(" ") : []).map((nd) => (nd ? expr(nd).ev : null));
+      cs = callNode.args.map(expr);
+    } else cs = bindArgs(callNode, b.p ? b.p.split(" ") : []).map((nd) => (nd ? expr(nd) : null));
+    const evs = cs.map((c) => (c ? c.ev : null));
+    const at = cs[0]?.t;
+    const t = ELEM.has(e.name) ? elem(at) : e.name === "array.copy" || e.name === "array.slice" ? at : e.name === "array.new" ? utype(`array<${e.targ}>`) : e.name === "array.from" && at && !elem(at) ? `array<${at}>` : undefined;
     const n = typeof b.n === "function" ? b.n(callNode) : (b.n ?? 1);
     const make = b.st;
     const f = b.f;
@@ -930,6 +1073,7 @@ function compile(src: string, mode: PineKind): Prog {
       },
       int: !!b.int,
       n,
+      t,
     };
   }
 
@@ -1265,6 +1409,22 @@ function compile(src: string, mode: PineKind): Prog {
   }
 
   function method(recv: Node, m: string, e: Call): C {
+    const rc = expr(recv);
+    pre.set(recv, rc);
+    const rt = rc.t;
+    const own = fns.get(m)?.filter((f) => f.m && (rt ? f.params[0].type === rt : !LIB[`array.${m}`] && !LIB[`str.${m}`]));
+    if (own?.length) return callUser({ ...e, recv: undefined, args: [recv, ...e.args] }, own);
+    const T = rt && !elem(rt) ? types.get(rt) : undefined;
+    if (T) {
+      if (m !== "copy" || e.args.length) return fail(e.line, `the method '${m}' is not supported on ${rt}`);
+      return construct({ ...e, recv: undefined, name: `${rt}.copy`, args: [recv] }, T, "copy");
+    }
+    if (m === "copy" && !rt && !e.args.length) {
+      pre.delete(recv);
+      const A = rc.ev;
+      const line = e.line;
+      return { ev: (x) => ((v) => (v instanceof Obj ? v.copy() : v instanceof PArr ? new PArr(v.v.slice(), v.t) : isNa(v) ? NaN : fail(line, `a ${describe(v)} cannot be copied`)))(A(x)), int: false, n: 1 };
+    }
     const target = LIB[`array.${m}`] ? `array.${m}` : LIB[`str.${m}`] ? `str.${m}` : null;
     const draw = target ? null : drawMethod(m, Object.keys(e.named).length ? -1 : e.args.length);
     const call: Call = { ...e, recv: undefined, name: target ?? draw ?? m, args: [recv, ...e.args] };
@@ -1307,7 +1467,11 @@ function compile(src: string, mode: PineKind): Prog {
     const name = e.name;
     if (e.recv) return method(e.recv, name, e);
     const dot = name.indexOf(".");
-    if (dot > 0 && name.indexOf(".", dot + 1) < 0 && lookup(name.slice(0, dot))) return method({ k: "id", name: name.slice(0, dot), line: e.line }, name.slice(dot + 1), e);
+    const last = name.lastIndexOf(".");
+    const head = dot > 0 ? lookup(name.slice(0, dot)) : null;
+    if (head && (dot === last || head.t)) return method({ k: "id", name: name.slice(0, last), line: e.line }, name.slice(last + 1), e);
+    const ut = dot > 0 && dot === last ? types.get(name.slice(0, dot)) : undefined;
+    if (ut) return construct(e, ut, name.slice(dot + 1));
     const user = fns.get(name);
     if (user) return callUser(e, user);
     if (DECLS.has(name)) return fail(e.line, `${name}() must be declared once, at the top level`);
@@ -1354,7 +1518,7 @@ function compile(src: string, mode: PineKind): Prog {
     if (s === declStmt) continue;
     track = { reads: new Set(), writes: new Set(), secs: new Set() };
     const c = stmt(s);
-    if (s.k !== "fn") tops.push({ ev: c.ev, ...track });
+    if (s.k !== "fn" && s.k !== "type") tops.push({ ev: c.ev, ...track });
   }
   track = null;
   if (!decl) return fail(1, `the script needs ${mode === "indicator" ? "an indicator" : "a strategy"}(...) declaration`);

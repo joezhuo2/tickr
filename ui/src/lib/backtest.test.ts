@@ -175,6 +175,15 @@ describe("opening range breakout", () => {
     expect(check("or_high(15)", "num")).toBeNull();
   });
 
+  it("keeps the opening range inside the regular session", async () => {
+    const { parse, values } = await import("./strategy");
+    const extended = [at(-330, 1, 200, 0.5, 1), ...day, at(390, 107, 150, 90, 107), at(630, 107, 160, 80, 107)];
+    const or = values(parse("or_high(15)", "num"), extended);
+    expect(or.slice(0, 5).every(Number.isNaN)).toBe(true);
+    expect(or.slice(5, 9)).toEqual([104, 104, 104, 104]);
+    expect(or.slice(9).every(Number.isNaN)).toBe(true);
+  });
+
   it("fills a stop entry where the bar breaks the level", () => {
     const r = backtest(day, { entry: "time >= 945 and time < 1100", entry_stop: "or_high(15)", exit: "time >= 955", stop_pct: null, target_pct: null });
     expect(r.trades).toHaveLength(1);

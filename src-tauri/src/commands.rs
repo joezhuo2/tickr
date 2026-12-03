@@ -45,6 +45,7 @@ pub struct Init {
     stream_ms: u64,
     chart_scale: ChartScale,
     chart_extended_hours: bool,
+    chart_overnight: bool,
     chart_shade_sessions: bool,
     chart_time_zone: ChartTimeZone,
     chart_layout: ChartLayout,
@@ -92,7 +93,8 @@ pub fn init_payload(shared: &Shared) -> Init {
     let chart = lock(&shared.last_chart)
         .clone()
         .filter(|c| c.meta.symbol.eq_ignore_ascii_case(&s.symbol) && c.range == s.range
-            && quote::resolve_interval(&s.range, &s.interval, s.chart_extended_hours).is_some_and(|(i, p)| c.interval == i && c.extended == p));
+            && quote::resolve_interval(&s.range, &s.interval, s.chart_extended_hours).is_some_and(|(i, p)| c.interval == i && c.extended == p)
+            && c.overnight == (s.chart_overnight && crate::provider::overnight_applies(c)));
     let logo = lock(&shared.logo).clone().filter(|(sym, _)| *sym == s.symbol);
     let analyst = shared.analysts.cached(&s.symbol, now_secs());
     Init {
@@ -110,6 +112,7 @@ pub fn init_payload(shared: &Shared) -> Init {
         stream_ms: s.stream_ms,
         chart_scale: s.chart_scale,
         chart_extended_hours: s.chart_extended_hours,
+        chart_overnight: s.chart_overnight,
         chart_shade_sessions: s.chart_shade_sessions,
         chart_time_zone: s.chart_time_zone,
         chart_layout: s.chart_layout,
@@ -148,10 +151,10 @@ pub fn get_init(shared: State<'_, Arc<Shared>>) -> Init {
 }
 
 #[tauri::command]
-pub async fn get_chart(shared: State<'_, Arc<Shared>>, symbol: String, range: String, interval: String, extended: bool, secondary: Option<bool>) -> Result<Chart, String> {
+pub async fn get_chart(shared: State<'_, Arc<Shared>>, symbol: String, range: String, interval: String, extended: bool, overnight: Option<bool>, secondary: Option<bool>) -> Result<Chart, String> {
     if let Some(name) = barimport::csv_name(&symbol) { return crate::csvchart::chart(shared.inner(), &symbol, name, &range, &interval, extended).await; }
     let revision = shared.revision();
-    let chart = match crate::provider::Provider::current(&shared).fetch_chart(&shared.http, &symbol, &range, &interval, extended).await {
+    let mut chart = match crate::provider::Provider::current(&shared).fetch_chart(&shared.http, &symbol, &range, &interval, extended).await {
         Ok(chart) => chart,
         Err(e) => return imported_chart(shared.inner(), &symbol, &range, &interval, extended).await.ok_or(e),
     };
@@ -159,6 +162,7 @@ pub async fn get_chart(shared: State<'_, Arc<Shared>>, symbol: String, range: St
         let _bars = lock(&shared.bar_cache);
         barcache::record(&barcache::dir(&shared.settings_path), &barcache::key(&chart.source, &chart.meta.symbol, &chart.interval, chart.extended), &chart.candles);
     }
+    if overnight == Some(true) { crate::provider::add_overnight(&shared.http, &mut chart).await; }
     let _settings = lock(&shared.settings);
     if shared.revision() != revision { return Err("Market data settings changed; try again".into()); }
     if secondary != Some(true) { *lock(&shared.last_chart) = Some(chart.clone()); }
@@ -279,6 +283,8 @@ async fn imported_chart(shared: &Arc<Shared>, symbol: &str, range: &str, interva
         splits: Vec::new(),
         last_bar_time: Some(last.t),
         delay_secs: None,
+        overnight: false,
+        overnight_note: None,
     })
 }
 
@@ -320,6 +326,8 @@ async fn intraday_history(shared: &Arc<Shared>, symbol: &str, interval: &str, st
         splits: Vec::new(),
         last_bar_time: Some(last.t),
         delay_secs: None,
+        overnight: false,
+        overnight_note: None,
     })
 }
 
@@ -362,7 +370,7 @@ fn history_for(shared: &Shared, symbol: &str, interval: &str) -> Result<Chart, S
 /// same candles the window shows; fetches otherwise.
 #[tauri::command]
 #[allow(clippy::too_many_arguments)]
-pub async fn analyze(shared: State<'_, Arc<Shared>>, symbol: String, range: String, interval: String, extended: bool, until: Option<i64>, candles: Option<Vec<Candle>>, secondary: Option<bool>) -> Result<Analysis, String> {
+pub async fn analyze(shared: State<'_, Arc<Shared>>, symbol: String, range: String, interval: String, extended: bool, overnight: Option<bool>, until: Option<i64>, candles: Option<Vec<Candle>>, secondary: Option<bool>) -> Result<Analysis, String> {
     let revision = shared.revision();
     let cached = if range == quote::PERIOD_RANGE {
         Some(history_for(&shared, &symbol, &interval)?)
@@ -370,12 +378,14 @@ pub async fn analyze(shared: State<'_, Arc<Shared>>, symbol: String, range: Stri
         lock(&shared.last_chart)
             .clone()
             .filter(|c| c.meta.symbol.eq_ignore_ascii_case(symbol.trim()) && c.range == range
-                && quote::resolve_interval(&range, &interval, extended).is_some_and(|(i, p)| c.interval == i && c.extended == p))
+                && quote::resolve_interval(&range, &interval, extended).is_some_and(|(i, p)| c.interval == i && c.extended == p)
+                && c.overnight == (overnight == Some(true) && crate::provider::overnight_applies(c)))
     };
     let chart = match cached {
         Some(c) => c,
         None => {
-            let c = crate::provider::Provider::current(&shared).fetch_chart(&shared.http, &symbol, &range, &interval, extended).await?;
+            let mut c = crate::provider::Provider::current(&shared).fetch_chart(&shared.http, &symbol, &range, &interval, extended).await?;
+            if overnight == Some(true) { crate::provider::add_overnight(&shared.http, &mut c).await; }
             let _settings = lock(&shared.settings);
             if shared.revision() != revision { return Err("Market data settings changed; try again".into()); }
             if secondary != Some(true) { *lock(&shared.last_chart) = Some(c.clone()); }
@@ -548,6 +558,11 @@ pub fn set_chart_scale(shared: State<'_, Arc<Shared>>, scale: ChartScale) {
 #[tauri::command]
 pub fn set_chart_extended_hours(shared: State<'_, Arc<Shared>>, enabled: bool) {
     shared.update_settings(|s| s.chart_extended_hours = enabled);
+}
+
+#[tauri::command]
+pub fn set_chart_overnight(shared: State<'_, Arc<Shared>>, enabled: bool) {
+    shared.update_settings(|s| s.chart_overnight = enabled);
 }
 
 #[tauri::command]

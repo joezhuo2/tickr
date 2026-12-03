@@ -17,7 +17,8 @@ export type RailId =
   | "backtest"
   | "dashboard"
   | "replay"
-  | "practice";
+  | "practice"
+  | "search";
 
 export type RailItem = { id: RailId; label: string; title: string; key: Action | null; icon: string };
 
@@ -47,6 +48,7 @@ export const RAIL_GROUPS: { label: string; items: RailItem[] }[] = [
   {
     label: "Tools",
     items: [
+      { id: "search", label: "Search and commands", title: "Search and commands", key: "search", icon: '<circle cx="11" cy="11" r="6.5" /><path d="M16 16l4.5 4.5" />' },
       { id: "paper", label: "Paper", title: "Simulated paper trading", key: "paper", icon: '<path d="M6 3h12v18l-3-2-3 2-3-2-3 2z" /><path d="M9 8h6M9 12h6M9 16h3" />' },
       { id: "backtest", label: "Backtest", title: "Backtest a rule-based strategy", key: "backtest", icon: '<path d="M8 7l-5 5 5 5M16 7l5 5-5 5M14 4l-4 16" />' },
       { id: "dashboard", label: "Strategy dashboard", title: "Strategy dashboard", key: "dashboard", icon: '<rect x="3" y="3" width="8" height="8" rx="1.5" /><rect x="13" y="3" width="8" height="5" rx="1.5" /><rect x="13" y="10" width="8" height="11" rx="1.5" /><path d="M3 18l3-3 2 2 3-4" />' },
@@ -67,4 +69,16 @@ export function railMove(enabled: boolean[], from: number, key: string): number 
   if (key === "End") return scan(n - 1, -1);
   if (!step || !n) return null;
   return scan((from + step + n) % n, step);
+}
+
+export function railKey(e: KeyboardEvent & { currentTarget: HTMLElement }) {
+  if (e.ctrlKey || e.altKey || e.metaKey || e.shiftKey) return;
+  const buttons = [...e.currentTarget.querySelectorAll<HTMLButtonElement>(".rail-group button:not([tabindex='-1'])")];
+  const from = buttons.indexOf(document.activeElement as HTMLButtonElement);
+  if (from < 0) return;
+  const next = railMove(buttons.map((b) => !b.disabled), from, e.key);
+  if (next == null) return;
+  e.preventDefault();
+  e.stopPropagation();
+  buttons[next].focus();
 }

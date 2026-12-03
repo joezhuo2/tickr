@@ -50,8 +50,6 @@ describe("unsupported constructs name the line and the construct", () => {
     ["x = request.financial(syminfo.tickerid, \"EPS\", \"FQ\")", "Line 3: request.financial() is not supported"],
     ["x = request.dividends(syminfo.tickerid)", "Line 3: request.dividends() is not supported"],
     ["x = ticker.heikinashi(syminfo.tickerid)", "Line 3: ticker.heikinashi() is not supported"],
-    ["type Bar\n    float o", "Line 3: user-defined types ('type') are not supported"],
-    ["method twice(float x) => x * 2", "Line 3: methods ('method') are not supported"],
     ["import user/lib/1 as lib", "Line 3: 'import' is not supported"],
     ["export f(x) => x", "Line 3: 'export' is not supported"],
     ["enum Kind\n    a", "Line 3: enums ('enum') are not supported"],
@@ -60,7 +58,6 @@ describe("unsupported constructs name the line and the construct", () => {
     ["m = map.new<string, float>()", "Line 3: maps (map.new) are not supported"],
     ["k = input.enum(1)", "Line 3: input.enum() is not supported"],
     ["x = close.y", "Line 3: 'close.y' is not defined or not supported"],
-    ["x = (close).y", "Line 3: fields ('.y') are not supported"],
     ["a = array.new_float(1)\nx = a.nope()", "Line 4: the method 'nope' is not supported"],
     ["f(n) => n <= 0 ? 0 : f(n - 1)", "Line 3: recursive functions are not supported"],
     ["if close > 1\n    f(a) => a", "Line 4: functions must be declared at the top level"],
@@ -111,6 +108,7 @@ describe("unsupported constructs name the line and the construct", () => {
     expect(run('x = str.format_time(time, "HH:mm", "Mars/Olympus")')).toThrow("Line 3: unknown time zone 'Mars/Olympus'");
     expect(run('x = time(timeframe.period, "9:30-10")')).toThrow("Line 3: '9:30-10' is not a valid session");
     expect(run('runtime.error("stop here")')).toThrow("Line 3: stop here");
+    expect(run("x = (close).y")).toThrow("Line 3: a number has no field 'y'");
     const sec = (body: string, ctx: PineContext = { symbol: "AAPL", interval: "1d" }) => () => runPine(closes(1, 2, 3), script(body), {}, ctx);
     expect(sec('x = request.security("MSFT", "D", close)')).toThrow("Line 3: request.security for another symbol ('MSFT') is not supported; only the chart's own symbol works");
     expect(sec('x = request.security(syminfo.tickerid, "60", close)')).toThrow("Line 3: request.security on a lower timeframe ('60') than the chart is not supported");
@@ -1394,5 +1392,135 @@ describe("worker transfer", () => {
     expect(pine.count).toBeGreaterThan(0);
     expect(structuredClone(pine)).toEqual(pine);
     expect(structuredClone(rules)).toEqual(rules);
+  });
+});
+
+describe("user-defined types", () => {
+  const PIVOT = 'type Pivot\n    int bar = na\n    float price\n    string kind = "high"\n';
+  const typed = (body: string, name = "x", candles = closes(1, 2, 3)) => value(candles, PIVOT + body, name);
+  const run6 = (body: string, name = "x", candles = closes(1, 2, 3)) => pineValues(candles, `//@version=6\nindicator("t")\n${PIVOT}${body}\n`, name);
+
+  it("builds objects with positional and named arguments and field defaults", () => {
+    const body = 'p = Pivot.new(bar_index, high)\nq = Pivot.new(price = low, kind = "low")\np.price := close * 2\nx = p.price + q.price\nk = q.kind == "low" and p.kind == "high" ? 1 : 0\nd = na(q.bar) ? 1 : 0\nb = p.bar';
+    same(typed(body), [3, 6, 9]);
+    same(typed(body, "k"), [1, 1, 1]);
+    same(typed(body, "d"), [1, 1, 1]);
+    same(typed(body, "b"), [0, 1, 2]);
+    expect(checkPine('//@version=6\nindicator("t")\nexport type P\n    varip float v = 1.5\nx = P.new().v', "indicator")).toBeNull();
+  });
+
+  it("assigns references and copies shallowly", () => {
+    const body = "a = Pivot.new(1, 1)\nb = a\nb.price := 5\nc = Pivot.copy(a)\nc.price := 7\nd = a.copy()\nd.price += 1\nx = a.price\ny = c.price\nz = d.price\ns = a == b ? 1 : 0\nt = a == c ? 1 : 0";
+    same(typed(body, "x"), [5, 5, 5]);
+    same(typed(body, "y"), [7, 7, 7]);
+    same(typed(body, "z"), [6, 6, 6]);
+    same(typed(body, "s"), [1, 1, 1]);
+    same(typed(body, "t"), [0, 0, 0]);
+  });
+
+  it("treats na as a value of any type and fails on reading a field of na", () => {
+    same(typed("var Pivot last = na\nx = na(last) ? -1 : last.price\nlast := Pivot.new(0, close)"), [-1, 1, 2]);
+    expect(() => typed("Pivot p = na\nx = p.price")).toThrow("Line 8: cannot access the field 'price' of an na object");
+    expect(() => typed("p = Pivot.new()\np := na\np.price := 1")).toThrow("Line 9: cannot access the field 'price' of an na object");
+  });
+
+  it("reads fields through chains, arrays and function results", () => {
+    const body = "type Link\n    float v\n    Link next\na = Link.new(1)\nb = Link.new(2, a)\nx = b.next.v\nf() => Link.new(close)\ny = f().v\narr = array.new<Link>()\narr.push(b)\nz = arr.get(0).next.v + arr.get(0).v\narr.get(0).next.v := 9\nw = a.v\nlast = arr.last().next\nu = last.v\nfor l in arr\n    l.v += 1\nm = b.v";
+    same(value(closes(1, 2, 3), body, "x"), [1, 1, 1]);
+    same(value(closes(1, 2, 3), body, "y"), [1, 2, 3]);
+    same(value(closes(1, 2, 3), body, "z"), [3, 3, 3]);
+    same(value(closes(1, 2, 3), body, "w"), [9, 9, 9]);
+    same(value(closes(1, 2, 3), body, "u"), [9, 9, 9]);
+    same(value(closes(1, 2, 3), body, "m"), [3, 3, 3]);
+  });
+
+  it("supports compound field assignment", () => {
+    same(typed("p = Pivot.new(0, 10)\np.price += close\np.price -= 1\np.price *= 2\np.price /= 4\np.bar += 3\nx = p.price + p.bar"), [8, 8.5, 9]);
+  });
+
+  it("keeps var objects across bars without rolling fields back, and [] returns the earlier reference", () => {
+    same(typed("var p = Pivot.new(0, 0)\np.price += close\nx = p.price"), [1, 3, 6]);
+    same(typed("o = Pivot.new(0, close)\nprev = o[1]\nx = na(prev) ? -1 : prev.price"), [-1, 1, 2]);
+    same(typed("varip Pivot v = Pivot.new(0, 0)\nv.bar += 1\nx = v.bar"), [1, 2, 3]);
+  });
+
+  it("passes objects through typed parameters, return values and tuples", () => {
+    const body = "mk(float v) => Pivot.new(bar_index, v)\ntwice(Pivot p) => p.price * 2\npair() => [Pivot.new(1, 10), Pivot.new(2, 20)]\n[a, b] = pair()\nPivot m = mk(close)\nx = twice(m) + a.price + b.price\nset(Pivot p, float v) =>\n    p.price := v\n    p\ny = set(m, 4).price + m.price";
+    same(typed(body), [32, 34, 36]);
+    same(typed(body, "y"), [8, 8, 8]);
+  });
+
+  it("calls methods on objects and arrays of objects, also as plain functions", () => {
+    const body =
+      "method bump(Pivot this, float by = 1) =>\n    this.price += by\n    this.price\ntype Zone\n    float top\nmethod size(Zone this) => this.top * 10\nmethod size(Pivot this) => this.price\nmethod lastPrice(array<Pivot> this) => this.size() > 0 ? this.last().price : na\np = Pivot.new(0, 10)\np.bump()\nx = p.bump(5)\ny = bump(p, 1)\nz = Zone.new(2).size() + p.size()\nps = array.new<Pivot>()\nps.push(p)\nw = ps.lastPrice() + ps.size()";
+    same(typed(body), [16, 16, 16]);
+    same(typed(body, "y"), [17, 17, 17]);
+    same(typed(body, "z"), [37, 37, 37]);
+    same(typed(body, "w"), [18, 18, 18]);
+  });
+
+  it("keeps int fields int for v5 division and divides fractionally in v6", () => {
+    const body = "type T\n    int a\n    float b\nt = T.new(7, 7)\nx = t.a / 2\ny = t.b / 2";
+    same(value(closes(1), body), [3]);
+    same(value(closes(1), body, "y"), [3.5]);
+    same(run6(body), [3.5, 3.5, 3.5]);
+  });
+
+  it("resolves fields before namespaces and leaves builtins and array methods alone", () => {
+    same(typed('position = Pivot.new(0, 5)\nx = position.price + ta.sma(close, 1) + (position.top_right == "top_right" ? 10 : 0)'), [16, 17, 18]);
+    same(typed("arr = array.new<Pivot>(2)\nc = arr.copy()\nx = c.size() + (na(arr.get(0)) ? 10 : 0)"), [12, 12, 12]);
+    same(typed('strategy.entry("L", strategy.long)\nx = strategy.position_size'), [0, 1, 1]);
+  });
+
+  it("rolls var objects back inside request.security like plain var values", () => {
+    const run = (body: string) => runIndicator(BARS, `//@version=6\nindicator("t")\n${PIVOT}${body}\n`, {}, { interval: "1d", symbol: "AAPL" }).plots[0].values;
+    const udt = run('var p = Pivot.new(0, 0)\np.price += close\np.bar += 1\nplot(request.security(syminfo.tickerid, "W", p.price + p.bar))');
+    expect(udt).toEqual(run('var float s = 0\ns += close\nvar int n = 0\nn += 1\nplot(request.security(syminfo.tickerid, "W", s + n))'));
+    expect(udt.filter((v) => v !== null).length).toBeGreaterThan(100);
+  });
+
+  it.each([
+    ['p = Pivot.new(1, 2, "x", 4)', "Line 7: Pivot.new takes at most 3 arguments"],
+    ["p = Pivot.new(foo = 1)", "Line 7: Pivot has no field 'foo'"],
+    ["p = Pivot.new()\nx = p.nope", "Line 8: Pivot has no field 'nope'"],
+    ["p = Pivot.new()\np.nope := 1", "Line 8: Pivot has no field 'nope'"],
+    ["p = Pivot.new()\nx = p.price[1]", "Line 8: the history operator [] cannot be used on a field of an object; assign the field to a variable first"],
+    ["p = Pivot.new()\nx = p.wobble()", "Line 8: the method 'wobble' is not supported on Pivot"],
+    ["p = Pivot.new()\np.price = 1", "Line 8: cannot assign to 'p.price'"],
+    ["arr = array.new<Pivot>()\nx = arr.price", "Line 8: an array has no field 'price'"],
+    ["type Q\n    flot v", "Line 8: unknown type 'flot'"],
+    ["type Q\n    float v = close", "Line 8: the default value of the field 'v' must be a constant"],
+    ["type Q\n    float v\n    int v", "Line 9: the field 'v' is already declared in Q"],
+    ["type Pivot\n    float v", "Line 7: the type 'Pivot' is already declared"],
+    ["if close > 1\n    type Q\n        float v", "Line 8: types must be declared at the top level"],
+    ["type Q\n    map<string, float> m", "Line 8: maps are not supported"],
+  ])("%s", (body, message) => {
+    expect(error(PIVOT + body)).toBe(message);
+  });
+
+  it("tracks the last pivot in an array of objects", () => {
+    const head = '//@version=6\nindicator("Pivots", overlay=true)\nph = ta.pivothigh(close, 1, 1)\npl = ta.pivotlow(close, 1, 1)\n';
+    const src = `${head}type Pivot
+    int bar
+    float price
+    bool isHigh
+var pivots = array.new<Pivot>()
+if not na(ph)
+    pivots.push(Pivot.new(bar_index - 1, ph, true))
+if not na(pl)
+    pivots.push(Pivot.new(bar_index - 1, pl, false))
+if pivots.size() > 3
+    pivots.shift()
+plot(pivots.size() > 0 ? pivots.last().price : na, "Last")
+plot(pivots.size() > 0 ? pivots.last().bar : na, "Bar")
+plot(pivots.size(), "Count")
+`;
+    const out = runIndicator(closes(1, 3, 1, 0, 2, 0, 4, 1), src);
+    expect(out.plots.map((p) => p.title)).toEqual(["Last", "Bar", "Count"]);
+    expect(out.plots[0].values).toEqual([null, null, 3, 3, 0, 2, 0, 4]);
+    expect(out.plots[1].values).toEqual([null, null, 1, 1, 3, 4, 5, 6]);
+    expect(out.plots[2].values).toEqual([0, 0, 1, 1, 2, 3, 3, 3]);
+    const plain = `${head}var float lastp = na\nif not na(ph)\n    lastp := ph\nif not na(pl)\n    lastp := pl\nplot(lastp, "Last")\n`;
+    expect(runIndicator(BARS, src).plots[0].values).toEqual(runIndicator(BARS, plain).plots[0].values);
   });
 });

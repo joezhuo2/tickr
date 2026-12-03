@@ -6,10 +6,11 @@
   import type { Tool } from "./lib/drawTools";
   import type { Keybinds } from "./lib/types";
 
-  let { tool, keybinds, onpick, children }: { tool: Tool; keybinds?: Keybinds; onpick: (tool: Tool) => void; children?: Snippet } = $props();
+  let { tool, keybinds, onpick, docked = false, children }: { tool: Tool; keybinds?: Keybinds; onpick: (tool: Tool) => void; docked?: boolean; children?: Snippet } = $props();
 
   let open = $state<GroupId | null>(null);
   let top = $state(0);
+  let left = $state(0);
   let root: HTMLDivElement | undefined = $state();
   let menu: HTMLDivElement | undefined = $state();
   let press: ReturnType<typeof setTimeout> | undefined;
@@ -29,6 +30,13 @@
     open = id;
     await tick();
     if (!anchor || !root || !menu) return;
+    if (docked) {
+      const a = anchor.getBoundingClientRect();
+      top = Math.max(4, Math.min(a.top, window.innerHeight - menu.offsetHeight - 4));
+      left = a.right + 6;
+      if (focus) menu.querySelector<HTMLButtonElement>("button.pick")?.focus();
+      return;
+    }
     const want = anchor.getBoundingClientRect().top - root.getBoundingClientRect().top;
     top = Math.max(0, Math.min(want, root.clientHeight - menu.offsetHeight));
     if (focus) menu.querySelector<HTMLButtonElement>("button.pick")?.focus();
@@ -87,8 +95,8 @@
 <svelte:window onpointerdown={outside} />
 
 <!-- svelte-ignore a11y_no_static_element_interactions -->
-<div class="drawing-tools strip-wrap" bind:this={root} onkeydown={rootKey}>
-  <div class="strip" role="toolbar" aria-label="Drawing tools" aria-orientation="vertical">
+<div class="drawing-tools" class:float={!docked} class:docked bind:this={root} onkeydown={rootKey}>
+  <div class="strip" class:rail-group={docked} role={docked ? "group" : "toolbar"} aria-label="Drawing tools" aria-orientation={docked ? undefined : "vertical"}>
     <button aria-label="Cursor" aria-pressed={tool === "cursor"} title={toolTitle("cursor", keybinds)} onclick={() => pick("cursor")}><svg viewBox="0 0 24 24" aria-hidden="true"><path d={toolIcon("cursor")} /></svg></button>
     {#each DRAW_GROUPS as g (g.id)}
       {@const t = g.tools.includes(tool) ? tool : shown(g)}
@@ -123,7 +131,7 @@
   </div>
   {#if group}
     <!-- svelte-ignore a11y_no_noninteractive_element_interactions -->
-    <div class="flyout" bind:this={menu} role="group" aria-label={group.label} style:top="{top}px" onkeydown={menuKey}>
+    <div class="flyout" bind:this={menu} role="group" aria-label={group.label} style:top="{top}px" style:left={docked ? `${left}px` : undefined} onkeydown={menuKey}>
       <div class="head">{group.label}</div>
       {#each group.tools as t (t)}
         {@const fav = drawStrip.favorites.includes(t)}
@@ -141,7 +149,7 @@
 </div>
 
 <style>
-  .strip-wrap {
+  .float {
     position: absolute;
     top: 5px;
     left: 3px;
@@ -149,7 +157,7 @@
     pointer-events: none;
     z-index: 3;
   }
-  .strip {
+  .float .strip {
     display: flex;
     flex-direction: column;
     gap: 1px;
@@ -162,7 +170,7 @@
     pointer-events: auto;
     cursor: default;
   }
-  .strip :global(button) {
+  .float .strip :global(button) {
     border: 0;
     border-radius: 4px;
     padding: 3px 5px;
@@ -170,9 +178,9 @@
     background: var(--bg);
     color: var(--muted);
   }
-  .strip :global(button[aria-pressed="true"]) { background: var(--surface); color: var(--text); }
-  .strip :global(button:disabled) { opacity: 0.4; }
-  .strip :global(button svg), .flyout svg {
+  .float .strip :global(button[aria-pressed="true"]) { background: var(--surface); color: var(--text); }
+  .float .strip :global(button:disabled) { opacity: 0.4; }
+  .float .strip :global(button svg), .flyout svg {
     display: block;
     width: 16px;
     height: 16px;
@@ -194,8 +202,10 @@
     background: linear-gradient(135deg, transparent 50%, var(--muted) 50%);
     opacity: 0.6;
   }
-  .strip .more:hover { opacity: 1; }
-  .sep { height: 1px; margin: 2px 3px; background: var(--faint); flex: none; }
+  .strip .more:hover { opacity: 1; background: linear-gradient(135deg, transparent 50%, var(--muted) 50%); }
+  .sep { align-self: stretch; height: 1px; margin: 2px 3px; background: var(--faint); flex: none; }
+  .docked .sep { margin: 4px 8px; }
+  .docked .flyout { position: fixed; z-index: 40; max-height: calc(100vh - 8px); }
   .flyout {
     position: absolute;
     left: calc(100% + 4px);

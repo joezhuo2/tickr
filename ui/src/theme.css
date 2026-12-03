@@ -612,6 +612,79 @@ select:disabled {
   cursor: default;
 }
 
+.rail {
+  flex: none;
+  width: 48px;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 10px 0;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  border-left: 1px solid var(--faint);
+  background: var(--surface);
+}
+.rail.rail-left {
+  border-left: 0;
+  border-right: 1px solid var(--faint);
+}
+.rail > * + * {
+  padding-top: 8px;
+  border-top: 1px solid var(--faint);
+}
+.rail-group {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 2px;
+}
+.rail-label {
+  margin-bottom: 2px;
+  font-size: 9px;
+  font-weight: 700;
+  letter-spacing: 0.02em;
+  text-transform: uppercase;
+  color: var(--muted);
+}
+.rail-group button {
+  flex: none;
+  width: 28px;
+  height: 28px;
+  padding: 6px;
+  border: 0;
+  border-radius: 6px;
+  background: none;
+  color: var(--muted);
+  cursor: pointer;
+  transition:
+    background-color var(--motion-fast) var(--ease-out),
+    color var(--motion-fast) var(--ease-out);
+}
+.rail-group button:hover:not(:disabled) {
+  background: var(--bg);
+  color: var(--text);
+}
+.rail-group button.on,
+.rail-group button[aria-pressed="true"] {
+  background: var(--bg);
+  color: var(--accent);
+  box-shadow: 0 1px 2px rgba(0, 0, 0, 0.15);
+}
+.rail-group button:disabled {
+  opacity: 0.4;
+  cursor: default;
+}
+.rail-group button svg {
+  display: block;
+  width: 100%;
+  height: 100%;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 2;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
 @media (prefers-reduced-motion: reduce) {
   .mi-tip,
   .mi-menu,
