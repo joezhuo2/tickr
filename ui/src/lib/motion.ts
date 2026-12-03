@@ -26,12 +26,19 @@ export function sideIn(node: Element) {
   return slide(node, { axis: "x", duration: duration("base"), easing: cubicOut });
 }
 
+let byKey = false;
+
+export function openedByKey() {
+  byKey = true;
+  setTimeout(() => (byKey = false));
+}
+
 export function backdrop(node: Element) {
-  return fade(node, { duration: duration("base") });
+  return fade(node, { duration: byKey ? 0 : duration("base") });
 }
 
 export function dialog(node: Element) {
-  return scale(node, { start: 0.96, duration: duration("base"), easing: cubicOut });
+  return scale(node, { start: 0.96, duration: byKey ? 0 : duration("base"), easing: cubicOut });
 }
 
 export function fadeOut(node: Element) {
