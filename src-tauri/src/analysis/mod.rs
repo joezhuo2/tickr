@@ -595,7 +595,7 @@ pub fn analyze_with_config(chart: &Chart, config: &crate::settings::IndicatorCon
         vwap: line("vwap", vwap_label.into(), 1, vwap_s, &config.vwap.color, config.vwap.visible),
         opening_range: {
             let or = &config.opening_range;
-            let ranges = if intraday { indicators::opening_range(c, gmt, session_open, or.minutes as i64 * 60) } else { vec![None; n] };
+            let ranges = if intraday { indicators::opening_range(c, gmt, session_open, session_close, or.minutes as i64 * 60) } else { vec![None; n] };
             let ext = or.extension;
             let level = |f: fn(f64, f64, f64) -> f64| ranges.iter().map(|r| r.map(|(h, l)| f(h, l, ext))).collect::<Vec<_>>();
             let mut lines = vec![

@@ -339,7 +339,7 @@ export function sessionTerms(candles: readonly Candle[], clock: SessionClock, na
     }
     const regular = tod >= clock.open && tod < clock.close;
     const inRange = regular && tod < clock.open + minutes * 60;
-    const rangeDone = tod >= clock.open + minutes * 60;
+    const rangeDone = regular && tod >= clock.open + minutes * 60;
     const before = { hi, lo };
     pv += ((c.h + c.l + c.c) / 3) * c.v;
     vol += c.v;

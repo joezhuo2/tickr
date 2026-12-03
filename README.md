@@ -611,7 +611,7 @@ taskbar to keep it visible.
   arithmetic and `and` / `or` / `not`. Session terms cover intraday setups:
   `time` (exchange time as HHMM, so 945 is 9:45), `vwap`, `atr(n)`,
   `or_high(minutes)` and `or_low(minutes)` for the opening range once it is
-  complete, `day_high` and `day_low` for the regular session before the current
+  complete (regular session only), `day_high` and `day_low` for the regular session before the current
   bar, and `prev_high`, `prev_low`, `prev_close` for the prior day on the chart.
   The study functions `macd(fast, slow, signal)`, `macd_signal`, `macd_hist`,
   `bb_upper(n, k)`, `bb_mid`, `bb_lower`, `stoch_k(n, smooth, d)`, `stoch_d`,
@@ -799,7 +799,7 @@ remembers its state.
   **Opening range** (off by default, intraday charts only) draws the high, low
   and midpoint of the first minutes of each regular session, 15 by default and
   1 to 240 in the Indicators overlay. The lines grow while the range forms and then
-  hold for the rest of the day. **Extension** adds target lines that many range
+  hold until the regular close, never across pre-market or after hours. **Extension** adds target lines that many range
   heights above the high and below the low; 0 hides them. The area between
   the high and low is shaded as a box. After a bar closes beyond the high or
   low, the chart marks a **failed breakout** (✕) if a bar closes back inside
