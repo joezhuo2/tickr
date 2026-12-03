@@ -6,6 +6,7 @@
   import type { BackupSchedule, BackupScheduleStatus, TrayMode, TrayOptions } from "./lib/types";
   import { invoke } from "@tauri-apps/api/core";
   import { saveBlob } from "./lib/download";
+  import ThinkingOrb from "./ThinkingOrb.svelte";
   import { ago, isoDay } from "./lib/format";
   import { importText } from "./lib/tickImport";
   import { accelerator, display } from "./lib/hotkey";
@@ -1107,6 +1108,7 @@
       </span>
     </label>
     <button class="link" disabled={aiTesting} onclick={testAi}>{aiTesting ? "Testing…" : "Test connection"}</button>
+    {#if aiTesting}<ThinkingOrb state="connecting" label="Testing the AI connection" />{/if}
     {#each aiResults as result (result.model)}
       <p class="hint" class:error={!result.ok}>{result.model}: {result.ok ? "OK (" + result.ms + " ms)" : result.error}</p>
     {/each}

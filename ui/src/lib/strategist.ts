@@ -13,7 +13,7 @@ export interface StrategyCard extends AiStrategy {
   rationale: string;
 }
 
-export type ChatMsg = { role: "user"; text: string } | { role: "assistant"; text: string; card: StrategyCard | null; error?: string };
+export type ChatMsg = { role: "user"; text: string } | { role: "assistant"; text: string; card: StrategyCard | null; error?: string; thinking?: string };
 
 export function strategistPrompt(): string {
   return `You are a trading strategy assistant in a backtester. Talk with the user and turn their plain-English ideas into strategy cards. Reply with only JSON, no prose outside it:

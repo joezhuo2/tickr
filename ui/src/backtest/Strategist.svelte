@@ -1,6 +1,7 @@
 <script lang="ts">
   import { invoke } from "@tauri-apps/api/core";
-  import { AI_OFF_HINT, aiReady, type AiConfigLike } from "../lib/aiAssist";
+  import ThinkingOrb from "../ThinkingOrb.svelte";
+  import { AI_OFF_HINT, aiReady, type AiConfigLike, type AiReply } from "../lib/aiAssist";
   import { saveStrategy, strategies } from "../lib/strategyLib.svelte";
   import { savedRuns } from "../lib/aiOptimize";
   import { runLog } from "../lib/runLog.svelte";
@@ -16,6 +17,7 @@
   let msgs = $state<ChatMsg[]>([]);
   let text = $state("");
   let asking = $state(false);
+  let step = $state("");
   let error = $state<string | null>(null);
   let ready = $state<boolean | null>(null);
   let editing = $state<number | null>(null);
@@ -46,10 +48,11 @@
     error = null;
     editing = null;
     notes = {};
+    step = `Sent your message${history.length ? " and the chat so far" : ""} with ${symbol || "the chart symbol"}${interval ? ` (${interval})` : ""}; waiting on the model to draft a strategy card…`;
     try {
-      const r = await invoke<{ content: string; model: string }>("ai_ask", { feature: "strategist", system: strategistPrompt(), user: strategistUser(history, q, { symbol, interval }, pastRuns()) });
+      const r = await invoke<AiReply>("ai_ask", { feature: "strategist", system: strategistPrompt(), user: strategistUser(history, q, { symbol, interval }, pastRuns()) });
       const p = parseStrategist(r.content, symbol);
-      const reply: ChatMsg = p.ok ? { role: "assistant", text: p.value.text, card: p.value.card } : { role: "assistant", text: "", card: null, error: p.error };
+      const reply: ChatMsg = p.ok ? { role: "assistant", text: p.value.text, card: p.value.card, thinking: r.thinking } : { role: "assistant", text: "", card: null, error: p.error, thinking: r.thinking };
       msgs = capMessages([...msgs, reply]);
     } catch (err) {
       error = String(err);
@@ -99,6 +102,7 @@
           <p class="bubble user">{m.text}</p>
         {:else}
           <div class="bubble bot">
+            {#if m.thinking}<details class="thinking"><summary>Thinking</summary><p>{m.thinking}</p></details>{/if}
             {#if m.text}<p>{m.text}</p>{/if}
             {#if m.error}<p class="error" role="alert">AI reply rejected: {m.error}. Ask for a fix.</p>{/if}
             {#if m.card}
@@ -147,7 +151,7 @@
           </div>
         {/if}
       {/each}
-      {#if asking}<p class="bubble bot muted" role="status">Thinking…</p>{/if}
+      {#if asking}<p class="bubble bot muted wait"><ThinkingOrb state="composing" size={32} label="Composing a strategy" /> {step}</p>{/if}
     </div>
   {/if}
   <form onsubmit={send} aria-label="Ask the AI Strategist">
@@ -167,6 +171,9 @@
   .bubble p { margin: 2px 0; }
   .user { align-self: flex-end; background: var(--surface); border: 1px solid var(--faint); }
   .bot { align-self: flex-start; border: 1px solid var(--faint); }
+  .wait { display: flex; align-items: center; gap: 8px; white-space: normal; }
+  .thinking { color: var(--muted); white-space: pre-wrap; }
+  .thinking summary { cursor: pointer; }
   .card { display: flex; flex-direction: column; gap: 4px; margin-top: 4px; white-space: normal; }
   dl { display: grid; grid-template-columns: max-content 1fr; gap: 2px 10px; margin: 0; }
   dt { color: var(--muted); }

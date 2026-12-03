@@ -1,5 +1,6 @@
 <script lang="ts">
   import { invoke } from "@tauri-apps/api/core";
+  import ThinkingOrb from "../ThinkingOrb.svelte";
   import { num } from "../lib/format";
   import { toRow, type Report, type SweepRow } from "../lib/backtest";
   import type { Candle } from "../lib/types";
@@ -53,6 +54,7 @@
   let log = $state<OptStep[]>([]);
   let axes = $state<Axis[]>([]);
   let runWeights = $state<Weights>({});
+  let thoughts = $state<Record<number, string>>({});
 
   $effect(() => {
     invoke<AiConfigLike>("get_ai_config").then((c) => (ready = aiReady(c, "optimizer")), () => (ready = false));
@@ -92,6 +94,7 @@
     axes = params.map((a) => ({ ...a }));
     runWeights = g;
     log = [];
+    thoughts = {};
     error = null;
     running = true;
     stopping = false;
@@ -105,7 +108,8 @@
       for (let i = 1; i <= limit && !stopping; i++) {
         status = `Asking the AI for step ${i} of ${limit}…`;
         const { system, user } = optimizePrompt(axes, log, g, feedback, saved);
-        const reply = await invoke<{ content: string; model: string }>("ai_ask", { feature: "optimizer", system, user });
+        const reply = await invoke<{ content: string; model: string; thinking: string }>("ai_ask", { feature: "optimizer", system, user });
+        thoughts[log.length] = reply.thinking;
         if (stopping) break;
         const p = parseStep(reply.content, axes);
         let bad = typeof p === "string" ? `Your last reply was rejected: ${p}. Reply with only the JSON object.` : "";
@@ -167,7 +171,9 @@
       <button type="button" title={ready === false ? AI_OFF_HINT : "Let the AI tune the parameters step by step"} disabled={!ready || !candles.length || !Object.keys(weights).length} onclick={start}>Start</button>
     {/if}
     {#if ready === false}<span class="muted">{AI_OFF_HINT}</span>{/if}
+    {#if running}<ThinkingOrb state="solving" label="Optimizing parameters" />{/if}
     {#if status}<span class="muted" role="status">{status}</span>{/if}
+    {#if running && best}<span class="muted">Best so far: step {best.step}, score {fmtScore(score(best.metrics, runWeights))}</span>{/if}
   </div>
   {#if error}<p class="error" role="alert">{error}</p>{/if}
   {#if log.length}
@@ -181,7 +187,7 @@
             <td>{s.step}</td>
             <td>{changes(s.values)}</td>
             {#each metrics as m (m.key)}<td class={m.key === "total_return" ? (s.metrics.total_return > 0 ? "up" : s.metrics.total_return < 0 ? "down" : "") : ""}>{show(m.key, s.metrics[m.key])}</td>{/each}
-            <td class="reason">{s.reason}</td>
+            <td class="reason">{s.reason}{#if thoughts[s.step]}<details class="thinking"><summary>Thinking</summary>{thoughts[s.step]}</details>{/if}</td>
           </tr>
         {/each}
       </tbody>
@@ -290,5 +296,13 @@
   td.reason {
     white-space: normal;
     min-width: 180px;
+  }
+  .thinking {
+    color: var(--muted);
+    font-weight: normal;
+    white-space: pre-wrap;
+  }
+  .thinking summary {
+    cursor: pointer;
   }
 </style>
