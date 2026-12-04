@@ -56,6 +56,8 @@
   }
   .panel > :global(.backtest) {
     border-top: 0;
+  }
+  .panel > :global(.backtest > .title) {
     padding-right: 28px;
   }
   .close {
