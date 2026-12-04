@@ -13,7 +13,16 @@ export const CHART_MODES: { id: ChartMode; label: string }[] = [
   { id: "linebreak", label: "Line break" },
   { id: "kagi", label: "Kagi" },
   { id: "pointfigure", label: "Point & Figure" },
+  { id: "stepline", label: "Step line" },
+  { id: "markers", label: "Line with markers" },
+  { id: "hlcarea", label: "HLC area" },
+  { id: "highlow", label: "High-low" },
+  { id: "columns", label: "Columns" },
+  { id: "volcandles", label: "Volume candles" },
+  { id: "tpo", label: "TPO" },
 ];
+
+const CLOSE_ONLY: ChartMode[] = ["line", "area", "baseline", "stepline", "markers", "columns"];
 
 export function nextMode(mode: ChartMode): ChartMode {
   const i = CHART_MODES.findIndex((m) => m.id === mode);
@@ -21,7 +30,7 @@ export function nextMode(mode: ChartMode): ChartMode {
 }
 
 export function isOhlc(mode: ChartMode): boolean {
-  return mode !== "line" && mode !== "area" && mode !== "baseline";
+  return !CLOSE_ONLY.includes(mode);
 }
 
 export function heikinAshi(candles: readonly Candle[]): Candle[] {

@@ -14,6 +14,13 @@ describe("chart types", () => {
     expect(isOhlc("baseline")).toBe(false);
   });
 
+  it("knows which new types need high and low", () => {
+    for (const m of ["hlcarea", "highlow", "tpo", "volcandles"] as const) expect(isOhlc(m)).toBe(true);
+    for (const m of ["stepline", "markers", "columns"] as const) expect(isOhlc(m)).toBe(false);
+    expect(CHART_MODES.map((m) => m.id)).toEqual(expect.arrayContaining(["stepline", "markers", "hlcarea", "highlow", "columns", "volcandles", "tpo"]));
+    expect(isReshaped("tpo")).toBe(false);
+  });
+
   it("computes Heikin Ashi from the previous smoothed candle", () => {
     const ha = heikinAshi([k(1, 10, 12, 9, 11), k(2, 11, 14, 10, 13)]);
     expect(ha[0]).toMatchObject({ o: 10.5, c: 10.5, h: 12, l: 9 });
