@@ -63,6 +63,12 @@ export interface Report {
   profit_factor: number | null;
   sharpe: number | null;
   curve: CurvePoint[];
+  intrabar?: IntrabarCover;
+}
+
+export interface IntrabarCover {
+  covered: number;
+  total: number;
 }
 
 export interface CurvePoint {
@@ -90,7 +96,48 @@ export function sharpe(curve: readonly CurvePoint[]): number | null {
   return sd > 1e-12 ? (mean / sd) * Math.sqrt((n / span) * YEAR_SECONDS) : null;
 }
 
-export function backtest(candles: readonly Candle[], rules: Rules, clock: SessionClock = DEFAULT_CLOCK): Report {
+export function barStep(candles: readonly Candle[]): number {
+  let step = Infinity;
+  for (let i = 1; i < candles.length; i++) {
+    const d = candles[i].t - candles[i - 1].t;
+    if (d > 0 && d < step) step = d;
+  }
+  return Number.isFinite(step) ? step : 86_400;
+}
+
+function lowerBound(bars: readonly Candle[], t: number): number {
+  let lo = 0;
+  let hi = bars.length;
+  while (lo < hi) {
+    const mid = (lo + hi) >> 1;
+    if (bars[mid].t < t) lo = mid + 1;
+    else hi = mid;
+  }
+  return lo;
+}
+
+function subRange(lower: readonly Candle[], candles: readonly Candle[], i: number, step: number): [number, number] {
+  const t = candles[i].t;
+  return [lowerBound(lower, t), lowerBound(lower, i + 1 < candles.length ? candles[i + 1].t : t + step)];
+}
+
+export function subBars(lower: readonly Candle[], candles: readonly Candle[], i: number, step: number): readonly Candle[] {
+  const [lo, hi] = subRange(lower, candles, i, step);
+  return lower.slice(lo, hi);
+}
+
+export function intrabarCover(candles: readonly Candle[], lower: readonly Candle[], step: number = barStep(candles)): IntrabarCover {
+  let covered = 0;
+  for (let i = 0; i < candles.length; i++) {
+    const [lo, hi] = subRange(lower, candles, i, step);
+    if (hi > lo) covered++;
+  }
+  return { covered, total: candles.length };
+}
+
+export function backtest(candles: readonly Candle[], rules: Rules, clock: SessionClock = DEFAULT_CLOCK, intrabar?: readonly Candle[]): Report {
+  const lower = intrabar ?? null;
+  const step = lower ? barStep(candles) : 0;
   const signals = (text: string | undefined) => (text?.trim() ? evaluate(parse(text), candles, clock) : candles.map(() => false));
   const both = rules.side === "both";
   const short = rules.side === "short";
@@ -145,12 +192,21 @@ export function backtest(candles: readonly Candle[], rules: Rules, clock: Sessio
 
   for (let i = 0; i < candles.length; i++) {
     const c = candles[i];
+    const sub = lower && (pending || pos) ? subBars(lower, candles, i, step) : [];
+    let from = 0;
     if (pending) {
       if (pending.close && pos) close(c.t, slipped(side(pos.dir, false), c.o, costs.slippage_bps), "signal");
       const dir = pending.open;
       if (dir && !pos) {
         if (!level || dir !== leveled) open(c.t, c.o, dir);
-        else if (dir < 0 ? c.l <= level[i - 1] : c.h >= level[i - 1]) open(c.t, dir < 0 ? Math.min(c.o, level[i - 1]) : Math.max(c.o, level[i - 1]), dir);
+        else if (sub.length) {
+          const lv = level[i - 1];
+          const j = sub.findIndex((b) => (dir < 0 ? b.l <= lv : b.h >= lv));
+          if (j >= 0) {
+            open(c.t, dir < 0 ? Math.min(sub[j].o, lv) : Math.max(sub[j].o, lv), dir);
+            from = j;
+          }
+        } else if (dir < 0 ? c.l <= level[i - 1] : c.h >= level[i - 1]) open(c.t, dir < 0 ? Math.min(c.o, level[i - 1]) : Math.max(c.o, level[i - 1]), dir);
       }
       pending = null;
     }
@@ -158,8 +214,14 @@ export function backtest(candles: readonly Candle[], rules: Rules, clock: Sessio
       const { dir, price } = pos;
       const stop = fut && stopTicks != null ? roundToTick(fut, price - dir * stopTicks * fut.tick) : rules.stop_pct != null ? price * (1 - (dir * rules.stop_pct) / 100) : null;
       const target = fut && targetTicks != null ? roundToTick(fut, price + dir * targetTicks * fut.tick) : rules.target_pct != null ? price * (1 + (dir * rules.target_pct) / 100) : null;
-      if (stop != null && (dir < 0 ? c.h >= stop : c.l <= stop)) close(c.t, slipped(side(dir, false), dir < 0 ? Math.max(c.o, stop) : Math.min(c.o, stop), costs.slippage_bps), "stop");
-      else if (target != null && (dir < 0 ? c.l <= target : c.h >= target)) close(c.t, dir < 0 ? Math.min(c.o, target) : Math.max(c.o, target), "target");
+      const hit = (k: Candle): boolean => {
+        if (stop != null && (dir < 0 ? k.h >= stop : k.l <= stop)) close(c.t, slipped(side(dir, false), dir < 0 ? Math.max(k.o, stop) : Math.min(k.o, stop), costs.slippage_bps), "stop");
+        else if (target != null && (dir < 0 ? k.l <= target : k.h >= target)) close(c.t, dir < 0 ? Math.min(k.o, target) : Math.max(k.o, target), "target");
+        else return false;
+        return true;
+      };
+      if (sub.length) sub.slice(from).some(hit);
+      else hit(c);
     }
     if (i < candles.length - 1) {
       if (pos && enter[-pos.dir][i]) pending = { close: true, open: pos.dir > 0 ? -1 : 1 };
@@ -174,7 +236,9 @@ export function backtest(candles: readonly Candle[], rules: Rules, clock: Sessio
 
   const last = candles[candles.length - 1];
   if (pos) close(last.t, slipped(side(pos.dir, false), last.c, costs.slippage_bps), "end");
-  return summarize(short ? "short" : "long", trades, curve, candles, equity);
+  const report = summarize(short ? "short" : "long", trades, curve, candles, equity);
+  if (lower) report.intrabar = intrabarCover(candles, lower, step);
+  return report;
 }
 
 export function summarize(side: Side, trades: Trade[], curve: CurvePoint[], candles: readonly Candle[], equity: number): Report {
@@ -273,8 +337,8 @@ export function grid(ranges: readonly Range[], max = MAX_RUNS): { points: number
   return { points, total, capped: false };
 }
 
-export function sweepRow(candles: readonly Candle[], rules: Rules, ids: readonly string[], values: number[], clock: SessionClock = DEFAULT_CLOCK): SweepRow {
-  return toRow(backtest(candles, ids.reduce((acc, id, i) => withParam(acc, id, values[i]), rules), clock), values);
+export function sweepRow(candles: readonly Candle[], rules: Rules, ids: readonly string[], values: number[], clock: SessionClock = DEFAULT_CLOCK, intrabar?: readonly Candle[]): SweepRow {
+  return toRow(backtest(candles, ids.reduce((acc, id, i) => withParam(acc, id, values[i]), rules), clock, intrabar), values);
 }
 
 export function toRow(r: Report, values: number[]): SweepRow {

@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { backtest, dateWindow, grid, markers, mergeBars, monthlyReturns, monthScale, monthShade, parameters, parseSymbols, profitFactor, sharpe, slowRun, sizingError, steps, sweepRow, symbolRows, thin, tradesCsv, withParam, type Rules } from "./backtest";
+import { backtest, barStep, dateWindow, intrabarCover, grid, markers, mergeBars, monthlyReturns, monthScale, monthShade, parameters, parseSymbols, profitFactor, sharpe, slowRun, sizingError, steps, sweepRow, symbolRows, thin, tradesCsv, withParam, type Rules } from "./backtest";
 import type { Candle } from "./types";
 
 const bar = (t: number, o: number, h: number, l: number, c: number): Candle => ({ t, o, h, l, c, v: 1 });
@@ -413,5 +413,43 @@ describe("slowRun", () => {
     expect(slowRun(5_000, true)).toBe(true);
     expect(slowRun(5_000, false)).toBe(false);
     expect(slowRun(25_000, false)).toBe(true);
+  });
+});
+
+describe("intrabar fills", () => {
+  const chart = [flat(0, 100), flat(600, 100), bar(1200, 100, 106, 94, 100), flat(1800, 100)];
+  const r = rules({ entry: "close == 100 and high == 100", stop_pct: 5, target_pct: 5 });
+  const up = bar(1200, 100, 106, 100, 105);
+  const down = bar(1500, 105, 105, 94, 100);
+
+  it("lets the lower-timeframe order decide whether the stop or the target fills first", () => {
+    expect(backtest(chart, r).trades[0]).toMatchObject({ exit_price: 95, reason: "stop" });
+    const targetFirst = backtest(chart, r, undefined, [up, down]);
+    expect(targetFirst.trades[0]).toMatchObject({ exit_time: 1200, reason: "target" });
+    expect(targetFirst.trades[0].exit_price).toBeCloseTo(105);
+    const stopFirst = backtest(chart, r, undefined, [bar(1200, 100, 100, 94, 95), bar(1500, 95, 106, 95, 100)]);
+    expect(stopFirst.trades[0]).toMatchObject({ exit_price: 95, reason: "stop" });
+  });
+
+  it("fills at the lower bar's open when it gaps through the level", () => {
+    const gap = backtest(chart, r, undefined, [bar(1200, 100, 101, 99, 100), bar(1500, 90, 91, 89, 90)]);
+    expect(gap.trades[0]).toMatchObject({ exit_price: 90, reason: "stop" });
+  });
+
+  it("walks the lower bars to find the entry stop price crossing", () => {
+    const stopEntry = rules({ entry: "close == 100", entry_stop: "110" });
+    const candles = [flat(0, 100), bar(600, 100, 120, 100, 100), flat(1200, 100)];
+    expect(backtest(candles, stopEntry).trades[0].entry_price).toBe(110);
+    const lower = [bar(600, 100, 105, 100, 105), bar(900, 112, 120, 112, 120)];
+    expect(backtest(candles, stopEntry, undefined, lower).trades[0].entry_price).toBe(112);
+  });
+
+  it("falls back to the chart bar where the lower timeframe has no data and reports coverage", () => {
+    const partial = backtest(chart, r, undefined, [bar(0, 100, 100, 100, 100)]);
+    expect(partial.trades[0]).toMatchObject({ exit_price: 95, reason: "stop" });
+    expect(partial.intrabar).toEqual({ covered: 1, total: 4 });
+    expect(backtest(chart, r).intrabar).toBeUndefined();
+    expect(intrabarCover(chart, [up, down])).toEqual({ covered: 1, total: 4 });
+    expect(barStep(chart)).toBe(600);
   });
 });
