@@ -7,6 +7,7 @@
   import { backtest, DEFAULT_SIZING, grid, MAX_RUNS, MAX_SYMBOLS, monthlyReturns, monthScale, monthShade, parameters, parseSymbols, sizingError, sweepRow, symbolRows, thin, toRow, tradesCsv, withParam, type ExitReason, type Param, type PositionSizing, type Range, type Report, type Rules, type SweepRow } from "./lib/backtest";
   import { cashError, costsError, DEFAULT_COSTS, DEFAULT_STARTING_CASH, LIMITS, type Costs } from "./lib/paper";
   import { checkPine, pineInputs, pineKind, runPine, type PineContext, type PineInputs } from "./lib/pine";
+  import { pineContextFor, pineLibraries } from "./lib/pineData";
   import { record } from "./lib/pineStyle";
   import { axisText, axisValue, defaultRange, pineAxes, ruleAxes, spread, type Axis } from "./lib/sweepTune";
   import { pendingLoad, saveStrategy, strategies } from "./lib/strategyLib.svelte";
@@ -36,6 +37,10 @@
   import Audit from "./backtest/Audit.svelte";
   import Workflow from "./backtest/Workflow.svelte";
   import FoldSection from "./FoldSection.svelte";
+  import { getVersion } from "@tauri-apps/api/app";
+  import { INTRABAR_HINT, INTRABAR_TFS, intrabarLine, intrabarOptions, restoreIntrabar, type IntrabarData, type IntrabarSetting } from "./lib/intrabar";
+  import { multiSheets, reportHtml, reportSheets, settingRows, strategyTitle, type ReportInfo } from "./lib/report";
+  import { xlsx } from "./lib/xlsx";
   import { markOptimized, recordGrade, trackStrategy } from "./lib/workflow.svelte";
 
   let {
@@ -53,6 +58,8 @@
     loadBars,
     onrun,
     unfiltered = null,
+    intrabar = null,
+    loadIntrabar,
   }: {
     report: Report | null;
     candles: readonly Candle[];
@@ -66,8 +73,10 @@
     symbol?: string;
     watchlist?: readonly string[];
     loadBars?: (symbol: string, from: string, to: string) => Promise<Candle[]>;
-    onrun: (run: { rules: Rules | string; inputs: PineInputs; from: string; to: string; base: Rules | null }) => void;
+    onrun: (run: { rules: Rules | string; inputs: PineInputs; from: string; to: string; base: Rules | null; intrabar?: IntrabarSetting }) => void;
     unfiltered?: number | null;
+    intrabar?: IntrabarData | null;
+    loadIntrabar?: (symbol: string, candles: readonly Candle[], setting: IntrabarSetting) => Promise<IntrabarData | null>;
   } = $props();
   const bars = $derived(candles.length);
 
@@ -158,6 +167,21 @@ if ta.crossunder(fast, slow)
   let inputs = $state.raw<PineInputs>(record(saved.inputs) as PineInputs);
   let from = $state(typeof saved.from === "string" ? saved.from : "");
   let to = $state(typeof saved.to === "string" ? saved.to : "");
+  let intrabarSetting = $state<IntrabarSetting>(restoreIntrabar((saved as Record<string, unknown>).intrabar));
+  let ranIntrabar = $state(false);
+  const lowerOptions = $derived(intrabarOptions(ctx?.interval));
+  const lowerBars = $derived(ranIntrabar && intrabar ? intrabar.bars : undefined);
+  let fetched = $state.raw<{ base: PineContext | undefined; ctx: PineContext } | null>(null);
+  $effect(() => {
+    const [src, inp, base, bars] = [script, $state.snapshot(inputs), ctx, candles];
+    if (!pine) return;
+    let live = true;
+    void pineContextFor(src, inp, base ?? {}, bars).then((c) => live && (fetched = { base, ctx: c }));
+    return () => (live = false);
+  });
+  const dataCtx = $derived(fetched && fetched.base === ctx ? fetched.ctx : ctx);
+  const pineCtx = $derived(lowerBars ? { ...dataCtx, intrabar: lowerBars } : dataCtx);
+  const intrabarText = $derived(intrabarLine(report?.intrabar, intrabar?.tf ?? null));
   let settings = $state(false);
   let savedAs = $state("");
   let left = $state<Operand>({ kind: "close", n: 0 });
@@ -172,7 +196,7 @@ if ta.crossunder(fast, slow)
   const shortExitError = $derived(side === "both" && shortExit.trim() ? check(shortExit) : null);
   const condition = $derived(buildCondition(left, op, right));
   const pine = $derived(mode === "pine");
-  const scriptError = $derived(pine ? checkPine(script) : null);
+  const scriptError = $derived(pine ? checkPine(script, "strategy", { libraries: pineLibraries() }) : null);
 
   function load(): Partial<Rules> & { mode?: unknown; pine?: unknown; inputs?: unknown; from?: unknown; to?: unknown; symbols?: unknown; filters?: unknown } {
     try {
@@ -276,14 +300,19 @@ if ta.crossunder(fast, slow)
     };
   }
 
+  let snapshot: { title: string; rules: Rules | null; inputs: PineInputs } | null = null;
+
   function commit(rules: Rules) {
     try {
-      localStorage.setItem(STORAGE_KEY, JSON.stringify({ ...rules, short_entry: shortEntry, short_exit: shortExit, mode, pine: script, inputs, from, to, symbols: symbolText, filters, futures: fut, stop_pct: stop ?? null, target_pct: target ?? null, sizing }));
+      localStorage.setItem(STORAGE_KEY, JSON.stringify({ ...rules, short_entry: shortEntry, short_exit: shortExit, mode, pine: script, inputs, from, to, symbols: symbolText, filters, futures: fut, stop_pct: stop ?? null, target_pct: target ?? null, sizing, intrabar: intrabarSetting }));
     } catch {}
     const applied = applyFilters(rules, filters);
+    const lower: IntrabarSetting = { on: intrabarSetting.on && lowerOptions.length > 0, tf: lowerOptions.some((o) => o.id === intrabarSetting.tf) ? intrabarSetting.tf : "auto" };
+    ranIntrabar = lower.on;
+    snapshot = { title: strategyTitle(pine, script), rules: pine ? null : applied, inputs };
     pendingRun = { mode, params: pine ? pineParams(script, inputs) : rulesParams(applied), prev: report };
     ran = !pine && filtered(rules, filters) ? rules : null;
-    const run = { rules: pine ? script : applied, inputs, from, to, base: ran };
+    const run = { rules: pine ? script : applied, inputs, from, to, base: ran, intrabar: lower };
     tradeRows = TRADE_ROWS;
     painting = true;
     onrun(run);
@@ -345,9 +374,9 @@ if ta.crossunder(fast, slow)
   const monthMax = $derived(monthScale(months));
   const MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
 
-  function download(text: string, name: string) {
+  function download(data: BlobPart, name: string, type = "text/csv") {
     const link = document.createElement("a");
-    link.href = URL.createObjectURL(new Blob([text], { type: "text/csv" }));
+    link.href = URL.createObjectURL(new Blob([data], { type }));
     link.download = name;
     link.click();
     URL.revokeObjectURL(link.href);
@@ -357,9 +386,48 @@ if ta.crossunder(fast, slow)
     if (report) download(tradesCsv([{ symbol: symbol || "symbol", report }]), `tickr-backtest-${symbol || "trades"}-${new Date().toISOString().slice(0, 10)}.csv`);
   }
 
+  const stampDay = () => new Date().toISOString().slice(0, 10);
+
+  async function reportInfo(line: string | null): Promise<ReportInfo> {
+    const version = await getVersion().catch(() => "");
+    const snap = snapshot ?? { title: strategyTitle(pine, script), rules: pine ? null : applyFilters(current(), filters), inputs };
+    return { title: snap.title, symbol: symbol || "symbol", interval: ctx?.interval ?? "", gmtoffset: clock.gmtoffset, currency, version, generated: new Date(), settings: settingRows(snap.rules, snap.inputs, line), intrabar: line };
+  }
+
+  async function exportXlsx() {
+    if (!report) return;
+    try {
+      const info = await reportInfo(intrabarText);
+      download(xlsx(reportSheets(report, info)), `tickr-backtest-${symbol || "report"}-${stampDay()}.xlsx`, "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet");
+    } catch (e) {
+      formError = e instanceof Error ? e.message : String(e);
+    }
+  }
+
+  async function shareReport() {
+    if (!report) return;
+    try {
+      const info = await reportInfo(intrabarText);
+      download(reportHtml(report, info), `tickr-report-${symbol || "report"}-${stampDay()}.html`, "text/html");
+    } catch (e) {
+      formError = e instanceof Error ? e.message : String(e);
+    }
+  }
+
+  async function exportMultiXlsx() {
+    if (!multi || !multiTable) return;
+    try {
+      const info = await reportInfo(multiLine);
+      download(xlsx(multiSheets(multi, multiTable, info)), `tickr-backtest-symbols-${stampDay()}.xlsx`, "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet");
+    } catch (e) {
+      formError = e instanceof Error ? e.message : String(e);
+    }
+  }
+
   type MultiRun = { symbol: string; report: Report | null; error: string | null };
   let multi = $state.raw<MultiRun[] | null>(null);
   let multiBusy = $state(false);
+  let multiLine: string | null = null;
   let multiDone = $state(0);
   const multiSymbols = $derived(parseSymbols(symbolText));
   const multiTable = $derived(multi ? symbolRows(multi) : null);
@@ -374,17 +442,22 @@ if ta.crossunder(fast, slow)
     multiBusy = true;
     multiDone = 0;
     const out: MultiRun[] = [];
+    let tfSeen: string | null = null;
     for (const sym of multiSymbols) {
       try {
         const bars = await loadBars(sym, from, to);
+        const lower = ranIntrabar && bars.length && loadIntrabar ? await loadIntrabar(sym, bars, { on: true, tf: lowerOptions.some((o) => o.id === intrabarSetting.tf) ? intrabarSetting.tf : "auto" }) : null;
+        if (lower && !tfSeen) tfSeen = lower.tf;
         if (!bars.length) out.push({ symbol: sym, report: null, error: "No candles in that range" });
-        else out.push({ symbol: sym, report: pine ? runPine(bars, source, inputs, ctx ? { ...ctx, symbol: sym } : undefined) : backtest(bars, applyFilters(rules, filters), clock), error: null });
+        else out.push({ symbol: sym, report: pine ? runPine(bars, source, inputs, await pineContextFor(source, inputs, { ...ctx, symbol: sym, intrabar: lower?.bars }, bars)) : backtest(bars, applyFilters(rules, filters), clock, lower?.bars), error: null });
       } catch (e) {
         out.push({ symbol: sym, report: null, error: e instanceof Error ? e.message : String(e) });
       }
       multiDone = out.length;
       multi = out.slice();
     }
+    const covers = out.flatMap((r) => (r.report?.intrabar ? [r.report.intrabar] : []));
+    multiLine = intrabarLine(covers.length ? { covered: covers.reduce((n, c) => n + c.covered, 0), total: covers.reduce((n, c) => n + c.total, 0) } : undefined, tfSeen);
     multiBusy = false;
   }
 
@@ -429,7 +502,7 @@ if ta.crossunder(fast, slow)
     const [source, inp, isPine, axes] = [script, inputs, pine, params];
     const tuned = (o: Record<string, number>) => Object.fromEntries(Object.entries(o).map(([id, v]) => [id, axisValue(axes.find((a) => a.id === id) ?? { id, label: id, value: v }, v)]));
     return (bars: readonly Candle[], o: Record<string, number> = {}): Report =>
-      isPine ? runPine(bars, source, { ...inp, ...tuned(o) }, ctx) : backtest(bars, Object.entries(o).reduce((acc, [id, v]) => withParam(acc, id, v), rules), clock);
+      isPine ? runPine(bars, source, { ...inp, ...tuned(o) }, pineCtx) : backtest(bars, Object.entries(o).reduce((acc, [id, v]) => withParam(acc, id, v), rules), clock, lowerBars);
   });
   const aiParams = $derived.by(() => {
     const rules = applyFilters(current(), filters);
@@ -453,7 +526,7 @@ if ta.crossunder(fast, slow)
   ] as const;
   type Metric = (typeof METRICS)[number]["key"];
 
-  const params = $derived(pine ? pineAxes(pineInputs(script), inputs) : ruleAxes(parameters(applyFilters(current(), filters))));
+  const params = $derived(pine ? pineAxes(pineInputs(script, "strategy", { libraries: pineLibraries() }), inputs) : ruleAxes(parameters(applyFilters(current(), filters))));
   let pickA = $state("");
   let pickB = $state("");
   let rangeA = $state<Range>({ from: 0, to: 0, step: 1 });
@@ -496,7 +569,7 @@ if ta.crossunder(fast, slow)
     let paused = performance.now();
     for (const [i, values] of plan.points.entries()) {
       try {
-        rows.push(source == null ? sweepRow(candles, base, ids, values, clock) : toRow(runPine(candles, source, { ...inputs, ...Object.fromEntries(ordered.map((p, k) => [p.id, axisValue(p, values[k])])) }, ctx), values));
+        rows.push(source == null ? sweepRow(candles, base, ids, values, clock, lowerBars) : toRow(runPine(candles, source, { ...inputs, ...Object.fromEntries(ordered.map((p, k) => [p.id, axisValue(p, values[k])])) }, pineCtx), values));
       } catch {
         skipped++;
       }
@@ -597,15 +670,19 @@ if ta.crossunder(fast, slow)
 </script>
 
 <div class="backtest" aria-label="Strategy backtest">
-  <div class="head">
+  <div class="title">
     <h2>Strategy backtest</h2>
-    <label>Written as <select aria-label="Strategy type" bind:value={mode} onchange={() => ((formError = null), (swept = null))}><option value="rules">Rules</option><option value="pine">Pine Script</option></select></label>
-    <SavedVariants onload={loadVariant} />
-    <label title="First day to test, in exchange time. Empty starts at the first candle on the chart.">From <DateInput bind:value={from} max={to || undefined} /></label>
-    <label title="Last day to test, in exchange time. Empty ends at the last candle on the chart.">To <DateInput bind:value={to} min={from || undefined} /></label>
-    {#if from || to}<button type="button" class="link" onclick={() => (from = to = "")}>Use chart candles</button>{/if}
     <span class="muted" role="status">
       {#if running}Running backtest…{:else if busy}Loading candles…{:else if bars}{num(bars, 0)} candles, {when(candles[0].t)} to {when(candles[bars - 1].t)}{:else}No candles in that range{/if}
+    </span>
+  </div>
+  <div class="head">
+    <label>Written as <select aria-label="Strategy type" bind:value={mode} onchange={() => ((formError = null), (swept = null))}><option value="rules">Rules</option><option value="pine">Pine Script</option></select></label>
+    <SavedVariants onload={loadVariant} />
+    <span class="dates">
+      <label title="First day to test, in exchange time. Empty starts at the first candle on the chart.">From <DateInput bind:value={from} max={to || undefined} /></label>
+      <label title="Last day to test, in exchange time. Empty ends at the last candle on the chart.">To <DateInput bind:value={to} min={from || undefined} /></label>
+      {#if from || to}<button type="button" class="link" onclick={() => (from = to = "")}>Use chart candles</button>{/if}
     </span>
   </div>
   <Workflow {report} form={() => ({ symbol, mode, rules: pine ? null : applyFilters(current(), filters), pine: pine ? script : "", inputs: pine ? inputs : {}, from, to })} onbacktest={() => { formError = pine ? scriptError : rulesError(); if (!formError) runNow(); }} onaudit={() => { go("audit"); void tick().then(() => auditor?.run()); }} onsweep={() => go("sweep")} onstage={(st) => go(st === "backtest" ? "report" : st === "ready" ? "audit" : st)} />
@@ -621,6 +698,16 @@ if ta.crossunder(fast, slow)
     {#if from || to}Dates outside the chart load candles at the chart's interval from imported CSVs, cached history and the data provider when you run.{:else}With no dates the test follows the candles on the chart, including history you scroll back to. Pick dates to test any span, such as years of imported CSV candles.{/if}
     {#if pine}Orders fill at the next bar's open; stop and limit orders fill inside the bar, the stop first.{:else}Long, short, or both with separate short rules. Signals fill at the next bar's open, or at the entry stop price when one is set. Slippage moves signal, stop and end fills against you; take-profits fill at their price.{/if}
   </p>
+  <div class="sweep" role="group" aria-label="Intrabar fills">
+    <label title="Decide stop, limit, target and trailing fills inside each bar by walking lower-timeframe candles in time order. Signals and indicators still use the chart bars; bars with no lower-timeframe candles keep the chart-bar rules."><input type="checkbox" bind:checked={intrabarSetting.on} disabled={!lowerOptions.length} /> Intrabar fills</label>
+    <label>Lower timeframe
+      <select aria-label="Lower timeframe" bind:value={intrabarSetting.tf} disabled={!intrabarSetting.on || !lowerOptions.length}>
+        <option value="auto">Auto</option>
+        {#each lowerOptions as o (o.id)}<option value={o.id}>{o.label}</option>{/each}
+      </select>
+    </label>
+    <span class="muted">{lowerOptions.length ? "Auto picks the finest timeframe whose history covers the dates." : `The ${ctx?.interval ?? "chart"} interval has no lower timeframe (${INTRABAR_TFS.map((t) => t.label).join(", ")}).`}</span>
+  </div>
 
   {#if pine}
   <form class="pine" onsubmit={runScript} aria-label="Pine Script strategy">
@@ -701,6 +788,10 @@ if ta.crossunder(fast, slow)
 
   {#if opened.report}
   <div role="tabpanel" aria-label="Report" class="report" hidden={tab !== "report"}>
+  <div class="sweep" role="group" aria-label="Report actions">
+    <button type="button" disabled={!report || skeleton} title={report && !skeleton ? "Save the report as an Excel workbook: summary, trades and equity" : "Run a backtest first"} onclick={exportXlsx}>Export XLSX</button>
+    <button type="button" disabled={!report || skeleton} title={report && !skeleton ? "Save the report as one self-contained HTML file; nothing is uploaded" : "Run a backtest first"} onclick={shareReport}>Share report</button>
+  </div>
   {#if skeleton}
     <div class="skeleton" aria-busy="true" aria-label="Running backtest">
       <p class="muted working" role="status"><progress aria-label="Backtest progress"></progress> {busy && !running ? "Loading candles" : "Running backtest"}… {elapsed}s</p>
@@ -722,6 +813,7 @@ if ta.crossunder(fast, slow)
       <div><span title="Mean over standard deviation of per-bar equity returns, annualized by the chart's bars per calendar year; no risk-free rate">Sharpe (per-bar, annualized)</span><strong>{show("sharpe", report.sharpe)}</strong></div>
     </div>
     <p class="note">{report.side === "short" ? "Short: entries sell and exits buy back, the stop-loss sits above the entry and the take-profit below, and a trade gains when the price falls. " : ""}{pine ? "Returns compound each trade at full size. " : "Trade returns are on each position's cost after commission and slippage; the curve is account equity. "}Buy and hold runs from the first close to the last close. Sharpe uses per-bar returns of the marked-to-market equity curve, annualized from the bars per year on the chart, with no risk-free rate.</p>
+    {#if intrabarText}<p class="note" role="status">{intrabarText}{#if report.intrabar?.covered === 0}. {INTRABAR_HINT}{/if}</p>{/if}
     <MoreMetrics {report} {currency} />
     {#if shape && point}
       <section aria-label="Equity curve">
@@ -889,6 +981,7 @@ if ta.crossunder(fast, slow)
         {#if watchlist.length}<button type="button" onclick={() => (symbolText = watchlist.slice(0, MAX_SYMBOLS).join(", "))}>Use watchlist</button>{/if}
         <button type="button" disabled={multiBusy || busy || !multiSymbols.length} onclick={runMulti}>{multiBusy ? `Running ${multiDone + 1} of ${multiSymbols.length}…` : `Run on ${multiSymbols.length} symbol${multiSymbols.length === 1 ? "" : "s"}`}</button>
         {#if multi?.some((r) => r.report?.trades.length) && !multiBusy}<button type="button" class="link" onclick={exportMulti}>Export trades CSV</button>{/if}
+        {#if multi?.some((r) => r.report) && !multiBusy}<button type="button" class="link" onclick={exportMultiXlsx}>Export XLSX</button>{/if}
       </div>
       <p class="note">Each symbol loads candles at the chart's interval for the same dates (or the chart's span with no dates) and runs the strategy above with its own capital. The total averages the symbols' returns as equal slices and pools their trades; its drawdown is the worst symbol's. Up to {MAX_SYMBOLS} symbols.</p>
       {#if multiTable}
@@ -967,11 +1060,38 @@ if ta.crossunder(fast, slow)
     font-variant-numeric: tabular-nums;
     container-type: inline-size;
   }
+  .title {
+    display: flex;
+    align-items: baseline;
+    gap: 12px;
+    margin-bottom: 8px;
+  }
+  .title .muted {
+    margin-left: auto;
+  }
   .head {
     display: flex;
     align-items: center;
     flex-wrap: wrap;
-    gap: 8px;
+    gap: 6px 12px;
+    padding: 5px 10px;
+    border: 1px solid var(--faint);
+    border-radius: 9px;
+    background: var(--surface);
+  }
+  .head > :global(* + *) {
+    padding-left: 12px;
+    border-left: 1px solid var(--faint);
+  }
+  .head :global(select),
+  .head :global(input) {
+    background-color: var(--bg);
+  }
+  .dates {
+    display: flex;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 6px 10px;
   }
   h2 {
     margin: 0;
