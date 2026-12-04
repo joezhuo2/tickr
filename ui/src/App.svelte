@@ -108,6 +108,7 @@
     type RatingChange,
     type StatSection,
     type WatchDates,
+    type WatchQuote,
   } from "./lib/types";
   import { actionFor, bindKey, isChartHotkey, keyLabel, moreToolFor, nextGroupTab, overlayFor, practiceAllows, replayAllows, typesToSearch } from "./lib/keybinds";
   import { storeView, storedView, type SymbolView } from "./lib/symbolMemory";
@@ -121,13 +122,16 @@
   import PaperView from "./Paper.svelte";
   import PortfolioView from "./Portfolio.svelte";
   import * as Paper from "./lib/paper";
+  import { liveRate } from "./lib/paperFx";
   import { brokerAvailable } from "./lib/broker";
   import BacktestOverlay from "./BacktestOverlay.svelte";
   import StrategyDashboard from "./backtest/Dashboard.svelte";
   import { clockFor } from "./lib/strategy";
   import * as Backtest from "./lib/backtest";
   import type { BacktestDone, BacktestJob } from "./lib/backtestWorker";
-  import type { PineInputs } from "./lib/pine";
+  import { intrabarKey, loadIntrabar, type IntrabarData, type IntrabarSetting } from "./lib/intrabar";
+  import type { PineContext, PineInputs } from "./lib/pine";
+  import { pineContextFor } from "./lib/pineData";
   import { fullTime } from "./lib/format";
   import { collectLocal } from "./lib/backupLocal";
   import { shouldPoll } from "./lib/ticker";
@@ -145,7 +149,7 @@
   import { DEFAULT_WATCHLIST_COLUMNS, DEFAULT_WATCHLIST_SORT } from "./lib/watchlistSort";
   import type { TimeWindow } from "./lib/chartsync";
   import { chartCacheKey, fetchChart, fetchOlder as olderBars } from "./lib/chartFetch";
-  import { comboQuote, isCombo, parseCombo } from "./lib/combo";
+  import { comboQuote, isCombo, parseFormula } from "./lib/combo";
   import { GRIDS, chartCount, extraPanes, fromLayout, gridOf, loadGrid, orientationOf, storeGrid, withPane, type ExtraPane, type GridState } from "./lib/chartgrid";
 
   // Injected before load, so the first frame already has real content.
@@ -316,8 +320,12 @@
   let recentIntervals = $state<string[]>([]);
   let history = $state<History>(emptyHistory());
   let paper = $state.raw<Paper.Account>(Paper.newAccount());
-  type BacktestRun = { rules: Backtest.Rules | string; inputs: PineInputs; from: string; to: string; base?: Backtest.Rules | null };
+  type BacktestRun = { rules: Backtest.Rules | string; inputs: PineInputs; from: string; to: string; base?: Backtest.Rules | null; intrabar?: IntrabarSetting };
   let backtestRun = $state.raw<BacktestRun | null>(null);
+  let backtestLower = $state.raw<{ key: string; data: IntrabarData | null } | null>(null);
+  let backtestLowerBusy = $state(false);
+  let backtestSentLower: IntrabarData | null = null;
+  let backtestLowerSeq = 0;
   let backtestBars = $state.raw<{ key: string; candles: Candle[] } | null>(null);
   let backtestBusy = $state(false);
   let backtestNote = $state<string | null>(null);
@@ -341,6 +349,8 @@
   }
   let paperBook = $state.raw<Paper.Book | null>(null);
   let paperAlpaca = $state(false);
+  let paperList = $state<Paper.AccountList>({ active: 1, accounts: [] });
+  let paperFx = $state<{ key: string; rate: number | null }>({ key: "", rate: null });
   let navigating = false;
   let picking = 0;
   let now = $state(Date.now() / 1000);
@@ -1194,7 +1204,7 @@
     if (replayAnalyzeOn || indicators?.keep_analysis) void runReplayAnalysis(true);
   }
 
-  function openPaperBook(account = Paper.newAccount(paper.starting_cash, paper.costs)) {
+  function openPaperBook(account = Paper.blank(paper)) {
     paperBook = replay ? Paper.openBook(account, Replay.settled(replay)) : null;
     paperError = null;
     paperNotice = null;
@@ -1205,7 +1215,7 @@
     if (cursor < 0) return;
     untrack(() => {
       if (!paperBook || !replay) return;
-      const r = Paper.seekBook(paperBook, replayBars, cursor, symbol);
+      const r = Paper.seekBook(paperBook, replayBars, cursor, symbol, paperInstr);
       paperBook = r.book;
       if (r.events.length) paperNotice = paperEventText(r.events);
     });
@@ -1217,15 +1227,45 @@
   const paperMarketBlock = $derived(replay ? (Replay.isAtEnd(replay) ? "End of replay data, no next bar to fill at" : null) : liveBlock);
   const paperFills = $derived((paperAccount?.fills ?? []).filter((f) => f.symbol === symbol).map((f) => ({ t: f.time, side: f.side, price: f.price })));
 
+  const paperAcctCcy = $derived(paperAccount ? Paper.currencyOf(paperAccount) : "USD");
+  const paperInstCcy = $derived((replay ? replayChart : chart)?.meta.currency ?? quote?.currency ?? "USD");
+  const paperRate = $derived(paperRateFor(paperInstCcy));
+  const paperInstr = $derived({ currency: paperInstCcy, fx: paperRate });
+  const paperCtx = $derived<Paper.Ctx>({ ...paperInstr, marks: paperMark != null ? { [symbol]: paperMark } : {}, rates: paperRate != null ? { [symbol]: paperRate } : {} });
+
+  function paperRateFor(ccy: string): number | undefined {
+    if (ccy === paperAcctCcy) return 1;
+    return paperFx.key === `${ccy}>${paperAcctCcy}` ? (paperFx.rate ?? undefined) : undefined;
+  }
+
+  async function fetchFxPairs(pairs: string[]): Promise<Record<string, number>> {
+    const got = await invoke<WatchQuote[]>("get_watch_quotes", { symbols: pairs });
+    return Object.fromEntries(got.flatMap((w) => (w.quote ? [[w.symbol, w.quote.price]] : [])));
+  }
+
+  $effect(() => {
+    const from = paperInstCcy;
+    const to = paperAcctCcy;
+    void quote?.price;
+    if (!paperLoaded || from === to) return;
+    let live = true;
+    const key = `${from}>${to}`;
+    liveRate(from, to, fetchFxPairs).then((rate) => {
+      if (live && untrack(() => paperFx.key !== key || paperFx.rate !== rate)) paperFx = { key, rate };
+    });
+    return () => (live = false);
+  });
+
   function paperEventText(events: Paper.BarEvent[]): string {
     return events
-      .map((e) => (e.kind === "fill" ? `Simulated ${e.order.side} ${e.fill.qty} ${e.fill.symbol} filled at ${e.fill.price.toFixed(2)}` : `Simulated ${e.order.side} ${e.order.qty} ${e.order.symbol} rejected: ${e.error}`))
+      .map((e) => (e.kind === "margin_call" ? `Margin call: closed ${e.fills.map((f) => `${f.qty} ${f.symbol} at ${f.price.toFixed(2)}`).join(", ")}` : e.kind === "fill" ? `Simulated ${e.order.side} ${e.fill.qty} ${e.fill.symbol} filled at ${e.fill.price.toFixed(2)}` : `Simulated ${e.order.side} ${e.order.qty} ${e.order.symbol} rejected: ${e.error}`))
       .join(". ");
   }
 
   async function loadPaper() {
     try {
       paper = await invoke<Paper.Account>("get_paper");
+      paperList = await invoke<Paper.AccountList>("paper_accounts");
       paperLoaded = true;
     } catch (e) {
       paperError = `Could not load the simulated account: ${e}`;
@@ -1269,15 +1309,15 @@
         return false;
       }
       const bar = replayBars[replay.cursor];
-      r = Paper.placeOrder(account, req, bar.t, paperMark ?? bar.c);
+      r = Paper.placeOrder(account, req, bar.t, paperMark ?? bar.c, paperCtx);
     } else if (req.kind === "market") {
       if (liveBlock || !quote) {
         paperError = liveBlock ?? "No live quote yet";
         return false;
       }
-      r = Paper.marketOrder(account, req.symbol, req.side, req.qty, quote.price, quoteTime(quote) ?? quote.market_time, req.bracket ?? null);
+      r = Paper.marketOrder(account, req.symbol, req.side, req.qty, quote.price, quoteTime(quote) ?? quote.market_time, req.bracket ?? null, paperCtx);
     } else {
-      r = Paper.placeOrder(account, req, quote ? (quoteTime(quote) ?? quote.market_time) : 0, quote?.price ?? null);
+      r = Paper.placeOrder(account, req, quote ? (quoteTime(quote) ?? quote.market_time) : 0, quote?.price ?? null, paperCtx);
     }
     if (!r.ok) {
       paperError = r.error;
@@ -1312,13 +1352,27 @@
     if (paperAccount) setPaperAccount(Paper.cancelOrder(paperAccount, id));
   }
 
-  function paperCosts(costs: Paper.Costs) {
+  function paperCosts(costs: Paper.Costs, margin: { leverage: number; maintenance_pct: number }) {
     if (!paperAccount) return;
     const r = Paper.setCosts(paperAccount, costs);
-    if (!r.ok) paperError = r.error;
+    const m = r.ok ? Paper.setMargin(r.account, margin.leverage, margin.maintenance_pct) : r;
+    if (!m.ok) paperError = m.error;
     else {
-      setPaperAccount(r.account);
-      paperNotice = "Simulation costs saved";
+      paperError = null;
+      setPaperAccount(m.account);
+      paperNotice = "Simulation settings saved";
+    }
+  }
+
+  async function paperAccountOp(command: string, args: Record<string, unknown>, notice: string) {
+    paperError = null;
+    try {
+      await paperWrite;
+      paperList = await invoke<Paper.AccountList>(command, args);
+      paper = await invoke<Paper.Account>("get_paper");
+      paperNotice = notice;
+    } catch (e) {
+      paperError = `${e}`;
     }
   }
 
@@ -1347,12 +1401,14 @@
 
   $effect(() => {
     const q = quote;
+    void paperFx;
     if (!q || liveBlock) return;
     untrack(() => {
-      if (!paperLoaded || !paper.orders.some((o) => o.symbol === q.symbol)) return;
+      if (!paperLoaded || !(paper.positions.length || paper.orders.some((o) => o.symbol === q.symbol))) return;
       const t = quoteTime(q);
-      if (t == null) return;
-      const r = Paper.processPrice(paper, q.symbol, q.price, t);
+      const rate = paperRateFor(q.currency);
+      if (t == null || rate == null) return;
+      const r = Paper.processPrice(paper, q.symbol, q.price, t, { currency: q.currency, fx: rate });
       if (r.account === paper) return;
       savePaper(r.account);
       if (!replay && r.events.length) paperNotice = paperEventText(r.events);
@@ -1478,9 +1534,12 @@
   let backtestWorker: Worker | undefined;
   let backtestSent: readonly Candle[] | null = null;
   let backtestJob = 0;
+  const backtestLowerKey = $derived(backtestRun?.intrabar?.on && backtestCandles.length && mainChart ? intrabarKey(backtestRun.intrabar, mainChart.meta.symbol, interval, !!mainChart.extended, backtestCandles) : null);
   $effect(() => {
     const run = backtestRun;
     const candles = backtestCandles;
+    const lowerKey = backtestLowerKey;
+    const held = backtestLower;
     untrack(() => {
       const id = ++backtestJob;
       if (backtestRunning) {
@@ -1489,9 +1548,12 @@
         backtestRunning = false;
       }
       if (!run || !mainChart || !candles.length) return void (backtestOut = { report: null, unfiltered: null, error: null });
+      if (lowerKey && held?.key !== lowerKey) return;
+      const lower = lowerKey ? held!.data : null;
       if (!backtestWorker) {
         backtestWorker = new Worker(new URL("./lib/backtestWorker.ts", import.meta.url), { type: "module" });
         backtestSent = null;
+        backtestSentLower = null;
       }
       backtestWorker.onmessage = (e: MessageEvent<BacktestDone>) => {
         if (e.data.id !== backtestJob) return;
@@ -1501,13 +1563,25 @@
       backtestWorker.onerror = (e) => {
         backtestRunning = false;
         backtestSent = null;
+        backtestSentLower = null;
         backtestOut = { report: null, unfiltered: null, error: e.message || "Backtest failed" };
       };
       backtestRunning = true;
-      const job: BacktestJob = { id, ...$state.snapshot({ rules: run.rules, inputs: run.inputs, base: run.base ?? null, ctx: pineContext, clock: clockFor(mainChart.meta) }) };
-      if (candles !== backtestSent) job.candles = candles as Candle[];
-      backtestWorker.postMessage(job);
-      backtestSent = candles;
+      const meta = mainChart.meta;
+      const post = (ctx: PineContext | undefined) => {
+        if (id !== backtestJob || !backtestWorker) return;
+        const job: BacktestJob = { id, ...$state.snapshot({ rules: run.rules, inputs: run.inputs, base: run.base ?? null, ctx, clock: clockFor(meta) }) };
+        if (candles !== backtestSent) job.candles = candles as Candle[];
+        if (lower) {
+          job.useIntrabar = true;
+          if (lower !== backtestSentLower) job.intrabar = lower.bars;
+          backtestSentLower = lower;
+        }
+        backtestWorker.postMessage(job);
+        backtestSent = candles;
+      };
+      if (typeof run.rules === "string") void pineContextFor(run.rules, run.inputs, pineContext ?? {}, candles, mainChart.extended).then(post);
+      else post(pineContext);
     });
   });
   const backtestReport = $derived(backtestOut.report);
@@ -1532,6 +1606,34 @@
     backtestBars = { key, candles: aggregateChart({ ...base, candles }, interval).candles };
     backtestBusy = false;
   }
+
+  async function intrabarFor(sym: string, candles: readonly Candle[], setting: IntrabarSetting): Promise<IntrabarData | null> {
+    const base = cache.get(cacheKey())?.chart ?? mainChart;
+    if (!base) return null;
+    const extended = (base.extended ?? false) && !/(d|wk|mo)$/.test(interval);
+    return loadIntrabar((tf, start, end) => invoke<Candle[]>("get_bars", { symbol: sym, interval: tf, start, end, extended }), candles, interval, setting);
+  }
+
+  $effect(() => {
+    const key = backtestLowerKey;
+    untrack(() => {
+      if (!key) {
+        backtestLowerSeq++;
+        backtestLowerBusy = false;
+        return;
+      }
+      if (backtestLower?.key === key || !mainChart) return;
+      const mine = ++backtestLowerSeq;
+      backtestLowerBusy = true;
+      void intrabarFor(mainChart.meta.symbol, backtestCandles, backtestRun!.intrabar!)
+        .catch(() => null)
+        .then((data) => {
+          if (mine !== backtestLowerSeq) return;
+          backtestLower = { key, data };
+          backtestLowerBusy = false;
+        });
+    });
+  });
 
   async function backtestBarsFor(sym: string, from: string, to: string): Promise<Candle[]> {
     const base = cache.get(cacheKey())?.chart;
@@ -1664,9 +1766,9 @@
 
   async function switchSymbol(next: string): Promise<string | null> {
     try {
-      const combo = parseCombo(next);
+      const combo = parseFormula(next);
       const text = next.trim().toUpperCase().replace(/\s+/g, "");
-      let both = combo?.op === "/";
+      let both = isCombo(text);
       const offline = isCsvSymbol(next);
       if (offline) qs = { quote: null, error: null, updated_at: Date.now() / 1000 };
       else if (!both) {
@@ -2178,7 +2280,7 @@
   function measureBar() {
     if (!barWrap) return;
     for (const el of barWrap.querySelectorAll<HTMLElement>(".bar-items > [data-bar]")) barWidths[el.dataset.bar!] = el.offsetWidth;
-    barFit = fitCount(BAR_ITEMS.map((id) => barWidths[id] ?? 0), barWrap.clientWidth, 30, 6);
+    barFit = fitCount(BAR_ITEMS.map((id) => barWidths[id] ?? 0), barWrap.clientWidth, 30, 9);
   }
 
   $effect(() => {
@@ -3289,6 +3391,12 @@
                   oncancel={paperCancel}
                   oncosts={paperCosts}
                   onreset={paperReset}
+                  accounts={paperList}
+                  fxRate={paperRate ?? null}
+                  oncreate={(name, currency, startingCash, leverage) => paperAccountOp("create_paper_account", { name, currency, startingCash, leverage }, `Created paper account ${name}`)}
+                  onrename={(id, name) => paperAccountOp("rename_paper_account", { id, name }, "Paper account renamed")}
+                  onswitch={(id) => paperAccountOp("switch_paper_account", { id }, "Switched paper account")}
+                  ondelete={(id) => paperAccountOp("delete_paper_account", { id }, "Paper account deleted")}
                   brokerAvailable={brokerAvailable(dataProvider.has_keys, !!replay, !!practice)}
                   brokerOn={paperAlpaca}
                   onbroker={(on) => { paperAlpaca = on; invoke("set_paper_alpaca", { enabled: on }).catch(console.warn); }}
@@ -3347,7 +3455,7 @@
     {#if alertsOpen}
       <AlertsOverlay {symbol} {quote} {alerts} {groups} closeTitle={keyTip("Close alerts", keybinds.alerts)} onclose={() => (alertsOpen = false)} blocked={csv ? `Price alerts need live data; ${symbol} is an imported CSV.` : pair ? `Price alerts need one real symbol; ${symbol} is a spread or ratio.` : null} onchange={(next) => (alerts = next)} onopen={(s) => { alertsOpen = false; openWatched(s); }} interval={chart?.interval ?? ""} drawings={drawings[symbol.toUpperCase()] ?? []} onnote={(id) => { alertsOpen = false; view = "chart"; void tick().then(() => chartView?.showNote(id)); }} />
     {/if}
-    <BacktestOverlay open={backtestOpen} closeTitle={keyTip("Close backtest", keybinds.backtest)} onclose={() => (backtestOpen = false)} report={backtestReport} candles={backtestCandles} busy={backtestBusy || backtestRunning} running={backtestRunning} error={backtestOut.error ?? backtestNote} unfiltered={backtestOut.unfiltered} ctx={pineContext} clock={mainChart ? clockFor(mainChart.meta) : undefined} currency={mainChart?.meta.currency ?? "USD"} when={chartWhen} symbol={mainChart?.meta.symbol ?? symbol} {watchlist} loadBars={backtestBarsFor} onrun={(run) => (backtestRun = run)} />
+    <BacktestOverlay open={backtestOpen} closeTitle={keyTip("Close backtest", keybinds.backtest)} onclose={() => (backtestOpen = false)} report={backtestReport} candles={backtestCandles} busy={backtestBusy || backtestRunning || backtestLowerBusy} running={backtestRunning} error={backtestOut.error ?? backtestNote} intrabar={backtestLower?.key === backtestLowerKey ? backtestLower?.data : null} loadIntrabar={intrabarFor} unfiltered={backtestOut.unfiltered} ctx={pineContext} clock={mainChart ? clockFor(mainChart.meta) : undefined} currency={mainChart?.meta.currency ?? "USD"} when={chartWhen} symbol={mainChart?.meta.symbol ?? symbol} {watchlist} loadBars={backtestBarsFor} onrun={(run) => (backtestRun = run)} />
     {#if indicatorsPanel.open}
       <Indicators config={indicators ?? null} presets={indicatorPresets} onsave={saveIndicators} onsavepreset={savePreset} ondeletepreset={deletePreset} onrenamepreset={renamePreset} onclose={() => (indicatorsPanel.open = false)} />
     {/if}
@@ -3580,8 +3688,71 @@
   .toolbar {
     display: flex;
     align-items: center;
-    gap: 12px;
+    gap: 8px;
     margin-bottom: 8px;
+    padding: 3px 5px;
+    border: 1px solid var(--faint);
+    border-radius: 9px;
+    background: var(--surface);
+  }
+  .toolbar .seg {
+    border: 0;
+    background: none;
+    padding: 0;
+    gap: 1px;
+    align-items: center;
+  }
+  .toolbar :global(select:not([multiple])) {
+    height: 26px;
+    field-sizing: content;
+    border-color: transparent;
+    background-color: transparent;
+    font-size: 12px;
+    transition: background-color var(--motion-fast) var(--ease-out);
+  }
+  .toolbar :global(select:not([multiple]):hover:not(:disabled)),
+  .toolbar :global(select[data-open]) {
+    background-color: var(--bg);
+  }
+  .toolbar .seg button {
+    height: 26px;
+    padding: 0 9px;
+    font-size: 12px;
+  }
+  .toolbar .seg button.icon {
+    padding: 0 6px;
+  }
+  .toolbar .seg button:hover:not(:disabled):not(.on) {
+    color: var(--text);
+  }
+  .toolbar .nav button,
+  .toolbar .more-btn {
+    width: 26px;
+    height: 26px;
+    padding: 5px;
+    border: 0;
+    background: none;
+  }
+  .toolbar .nav button:hover:not(:disabled),
+  .toolbar .more-btn:hover,
+  .toolbar .more-btn.on,
+  .toolbar .foot-btn:hover:not(:disabled),
+  .toolbar .foot-btn.on {
+    background: var(--bg);
+    color: var(--text);
+  }
+  .toolbar .type-num {
+    height: 22px;
+    margin-left: 2px;
+  }
+  .toolbar .bar-items > .bar-item + .bar-item::before {
+    content: "";
+    position: absolute;
+    left: -5px;
+    top: 6px;
+    bottom: 6px;
+    width: 1px;
+    background: var(--faint);
   }
   .bar-fit {
     flex: 1;
@@ -3594,10 +3765,11 @@
   .bar-group {
     display: flex;
     align-items: center;
-    gap: 6px;
+    gap: 9px;
     min-width: 0;
   }
   .bar-item {
+    position: relative;
     flex: none;
     display: flex;
   }
