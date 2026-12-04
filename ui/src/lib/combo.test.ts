@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { combineCandles, combineChart, comboQuote, isCombo, markCombo, parseCombo } from "./combo";
+import { combineCandles, combineChart, combineFormula, combineLegs, comboQuote, isCombo, markCombo, parseCombo, parseFormula } from "./combo";
 import type { Candle, Chart } from "./types";
 
 const DAY = 86400;
@@ -42,6 +42,47 @@ describe("parseCombo", () => {
     expect(isCombo("AAPL-MSFT")).toBe(true);
     markCombo("AAPL-MSFT", false);
     expect(isCombo("AAPL-MSFT")).toBe(false);
+  });
+});
+
+describe("formulas", () => {
+  it("parses math across several symbols", () => {
+    expect(parseFormula("(AAPL+MSFT)/2")?.legs).toEqual(["AAPL", "MSFT"]);
+    expect(parseFormula("nvda/amd/intc")?.legs).toEqual(["NVDA", "AMD", "INTC"]);
+    expect(parseFormula("GLD-2*SLV")?.name).toBe("GLD - 2 * SLV");
+    expect(parseFormula("1/EURUSD=X")?.legs).toEqual(["EURUSD=X"]);
+    expect(parseFormula("(XOM+CVX+COP)/3-USO*1.5")?.legs).toEqual(["XOM", "CVX", "COP", "USO"]);
+    expect(parseFormula("-AAPL*2")?.legs).toEqual(["AAPL"]);
+    expect(parseFormula("0700.HK/2")?.legs).toEqual(["0700.HK"]);
+  });
+  it("rejects numbers, single symbols and malformed text", () => {
+    for (const s of ["5", "1+2", "AAPL", "(AAPL)", "-AAPL", "(AAPL+MSFT", "AAPL+", "AAPL**2", "A+B+C+D+E+F+G+H+I"]) expect(parseFormula(s)).toBeNull();
+  });
+  it("treats formulas as spreads for isCombo", () => {
+    expect(isCombo("GLD-2*SLV")).toBe(true);
+    expect(isCombo("(AAPL+MSFT)/2")).toBe(true);
+    expect(isCombo("1/EURUSD=X")).toBe(true);
+    expect(isCombo("EURUSD=X")).toBe(false);
+  });
+  it("evaluates bar by bar and drops bars with a missing leg or a zero divisor", () => {
+    const a = [bar(MON, 10, 12), bar(MON + DAY, 12, 14), bar(MON + 2 * DAY, 10, 10)];
+    const b = [bar(MON, 2, 4), bar(MON + DAY, 2, 2), bar(MON + 2 * DAY, 0, 0)];
+    const c = [bar(MON, 1, 2), bar(MON + DAY, 1, 1), bar(MON + 2 * DAY, 1, 1)];
+    expect(combineLegs(parseFormula("(A+B)/C")!, [a, b, c])).toEqual([
+      { t: MON, o: 12, h: 12, l: 8, c: 8, v: 0 },
+      { t: MON + DAY, o: 14, h: 16, l: 14, c: 16, v: 0 },
+      { t: MON + 2 * DAY, o: 10, h: 10, l: 10, c: 10, v: 0 },
+    ]);
+    expect(combineLegs(parseFormula("A+B")!, [a, []])).toEqual([]);
+    expect(combineLegs(parseFormula("A/B")!, [a, b]).map((x) => x.t)).toEqual([MON, MON + DAY]);
+  });
+  it("builds a chart named after the formula", () => {
+    const f = parseFormula("A+2*B")!;
+    const c = combineFormula("a+2*b", f, [chart("A", [bar(MON, 1, 2)], 3), chart("B", [bar(MON, 3, 4)], 5)]);
+    expect(c.meta.name).toBe("A + 2 * B");
+    expect(c.meta.prev_close).toBe(13);
+    expect(c.candles[0]).toMatchObject({ o: 7, c: 10 });
+    expect(combineFormula("A+B", parseFormula("A+B")!, [chart("A", [], 1), chart("B", [], null)]).meta.prev_close).toBeNull();
   });
 });
 

@@ -51,6 +51,12 @@ describe("fetchChart", () => {
     await expect(fetchChart("AAPL/ZZZZ", args)).rejects.toBe("No data for ZZZZ");
     await expect(fetchChart("ZZZZ", args)).rejects.toBe("No data for ZZZZ");
   });
+  it("fetches every leg of a formula and names the failing one", async () => {
+    const c = await fetchChart("(AAPL+MSFT)/2", args);
+    expect(calls).toEqual(["get_chart AAPL", "get_chart MSFT"]);
+    expect(c.candles[0]).toMatchObject({ o: 7, c: 12.5 });
+    await expect(fetchChart("AAPL*ZZZZ+MSFT", args)).rejects.toBe("No data for ZZZZ");
+  });
 });
 
 describe("fetchOlder", () => {
