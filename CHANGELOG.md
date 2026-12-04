@@ -6,6 +6,43 @@ All notable changes to tickr are listed here. The format follows
 
 ## [Unreleased]
 
+## [0.12.16] - 2026-12-04
+
+### Added
+- **Chart types:** step line, line with markers, HLC area, high-low, columns,
+  volume candles and TPO (market profile per session with the point of control
+  and 70% value area). Volume footprint is not included: it needs tick data.
+- **Spread formulas:** `+ - * /`, parentheses and numbers across up to eight
+  symbols, such as `(AAPL+MSFT)/2` or `GLD-2*SLV`, in search and the command
+  bar. A symbol that fails to load is named in the error.
+- **Pine Script:** enums and `input.enum`, matrices, maps, tables drawn on the
+  chart, recursive functions, `library()` scripts with `import`, and
+  `request.security` on other symbols.
+- **Pine editor:** autocomplete, function signature hints, version history
+  with diff and restore, a Logs tab for `log.*` output and a per-line Profiler.
+- **Pine screener:** the watchlist's Screen view has a Pine mode that scans a
+  watchlist, group or index with a saved indicator script, with sortable
+  columns and filters.
+- **Intrabar fills:** backtests can use 1m, 5m, 15m or 1h candles to decide
+  which stop, limit or target filled first; the report shows the coverage.
+  Tick-level fills are not included: there is no tick data.
+- **Reports:** Export XLSX (Summary, Trades and Equity sheets) and Share
+  report, a self-contained HTML file. Nothing is uploaded.
+- **Paper trading:** several accounts, an account currency with live FX
+  conversion, leverage from 1x to 100x with a maintenance margin, and margin
+  calls that close the biggest losers. Backups carry every account.
+
+### Changed
+- **Chart toolbar:** interval, chart type, scale, layout and date ranges sit in
+  one grouped bar with matching heights instead of separate boxes.
+- **Chart:** no empty gutter beside the left rail when the left price axis is
+  off.
+- **Backtest header:** a title row with the candle count, one setup strip, and
+  the workflow stages as a connected stepper.
+- **README:** long bullets are split into headed sections with short bullets.
+- **Paper trading:** with a short position open, buying power is valued at
+  current prices, and a 1x short can be margin-called.
+
 ## [0.12.15] - 2026-12-03
 
 ### Changed
