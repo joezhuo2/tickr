@@ -1,5 +1,5 @@
 import { CHART_MODES } from "./charttypes";
-import { parseCombo } from "./combo";
+import { parseFormula } from "./combo";
 import { MORE_TOOLS, TOOLS, type Tool } from "./drawTools";
 import { OVERLAY_TOGGLES } from "./indicators";
 import { siteLinks, type LinkSite } from "./links";
@@ -531,7 +531,7 @@ export function parse(input: string, ctx: CommandContext): CommandRow[] {
       const r = rangeInterval(more);
       if (r) out.push(openRow(w0, r));
     }
-  } else if (w0.includes("/") && parseCombo(w0)) {
+  } else if (/[/+*()]/.test(w0) && parseFormula(w0)) {
     const r = more.length ? rangeInterval(more) : {};
     if (r) out.push(openRow(w0, r));
   }

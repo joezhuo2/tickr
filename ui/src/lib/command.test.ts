@@ -16,7 +16,9 @@ describe("symbols and chart", () => {
     expect(cmd("nvda/spy")).toEqual({ kind: "open", symbol: "NVDA/SPY" });
     expect(cmd("nvda/spy 1y")).toEqual({ kind: "open", symbol: "NVDA/SPY", range: "1y" });
     expect(cmd("aapl-msft")).toEqual({ kind: "open", symbol: "AAPL-MSFT" });
-    expect(cmd("a/b/c")).toBeNull();
+    expect(cmd("a/b/c")).toEqual({ kind: "open", symbol: "A/B/C" });
+    expect(cmd("(aapl+msft)/2")).toEqual({ kind: "open", symbol: "(AAPL+MSFT)/2" });
+    expect(cmd("a/")).toBeNull();
   });
 
   it("opens a ticker with an interval and/or range", () => {
