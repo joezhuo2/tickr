@@ -10,6 +10,7 @@
   import { PREF_OPTIONS } from "./lib/prefs";
   import { prefs, setPref } from "./lib/prefsStore.svelte";
   import { addPineScript, openPineEditor, pineScripts, updatePineScript } from "./lib/pineStore.svelte";
+  import { pineLibraryName } from "./lib/pine";
   import type { StudyId } from "./lib/studies";
   import { addInstance, chainTargets, changeSettings, removeInstance, setSource, setStudies, studies, studySettings, toggleStudy } from "./lib/studyStore.svelte";
   import { MAX_EXTRAS, NO_TIMEFRAME, PIVOT_TYPES, SETTING_FIELDS, SETTING_LABELS, STUDY_TIMEFRAMES, type PivotType, type SettingGroup } from "./lib/studySettings";
@@ -166,7 +167,7 @@
           {#each shown as x (x.id)}
             {@const fav = indicatorPrefs.favorites.includes(x.id)}
             <li class:on={x.id === selected}>
-              <input type="checkbox" role="switch" aria-label={`Show ${x.label}`} checked={isOn(x)} disabled={x.kind !== "study" && x.kind !== "pine" && (!config || busy)} onchange={(e) => turn(x, e.currentTarget.checked)} />
+              {#if x.kind === "pine" && pineLibraryName(pineScripts.list.find((s) => String(s.id) === ref(x))?.source ?? "")}<small class="muted" title="Libraries are imported by other scripts, not drawn">Library</small>{:else}<input type="checkbox" role="switch" aria-label={`Show ${x.label}`} checked={isOn(x)} disabled={x.kind !== "study" && x.kind !== "pine" && (!config || busy)} onchange={(e) => turn(x, e.currentTarget.checked)} />{/if}
               <button type="button" class="pick" aria-current={x.id === selected} onclick={() => (selected = x.id)}>{x.label}{#if indicatorPrefs.hidden.includes(hiddenKey(x))}<small> hidden</small>{/if}</button>
               <button type="button" class="star" class:fav aria-label={fav ? `Remove ${x.label} from favorites` : `Add ${x.label} to favorites`} aria-pressed={fav} onclick={() => toggleFavorite(x.id)}>{fav ? "★" : "☆"}</button>
             </li>
@@ -191,7 +192,7 @@
           {#if current.kind === "pine"}
             {@const script = pineScripts.list.find((s) => String(s.id) === id)}
             {#if script}
-              <label><input type="checkbox" role="switch" checked={script.on} onchange={(e) => turn(current, e.currentTarget.checked)} /> Draw on the chart</label>
+              {#if pineLibraryName(script.source)}<p class="muted">Library: import it from another script.</p>{:else}<label><input type="checkbox" role="switch" checked={script.on} onchange={(e) => turn(current, e.currentTarget.checked)} /> Draw on the chart</label>{/if}
               <p><button type="button" class="btn" onclick={() => editScript(script.id)}>Edit…</button></p>
               <StudyIntervals key={current.id} />
             {/if}
