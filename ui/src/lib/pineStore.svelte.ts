@@ -1,4 +1,5 @@
 import { setPineSource } from "./chartAlerts";
+import { dropHistory } from "./pineHistory";
 import { addScript, cleanScripts, duplicateScript, migrateScripts, type PineScript } from "./pineScripts";
 
 export const SCRIPTS_KEY = "tickr.pineScripts";
@@ -40,6 +41,7 @@ export function duplicatePineScript(id: number): number {
 
 export function removePineScript(id: number) {
   setPineScripts(pineScripts.list.filter((s) => s.id !== id));
+  try { dropHistory(localStorage, id); } catch { /* storage unavailable */ }
 }
 
 export function openPineEditor(id?: number) {

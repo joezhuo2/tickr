@@ -1,10 +1,13 @@
 <script lang="ts">
   import { backdrop, dialog, fadeOut } from "./lib/motion";
-  import { checkPine, runIndicator } from "./lib/pine";
+  import { checkPine, pineLibraryName, runIndicator } from "./lib/pine";
+  import { pineLibraries } from "./lib/pineData";
   import { SAMPLE } from "./lib/pineStyle";
   import { addPineScript, duplicatePineScript, pineEditor, pineScripts, removePineScript, updatePineScript } from "./lib/pineStore.svelte";
   import { addChartAlert, chartAlerts, setChartAlerts } from "./lib/chartAlertStore.svelte";
   import { ALERT_CALLS } from "./lib/chartAlerts";
+  import { completionAt, hintAt, type Hint, type Item } from "./lib/pineComplete";
+  import { diffLines, lineCount, loadHistory, relTime, removeVersion, setLabel, snapshot, writeVersions, type Version } from "./lib/pineHistory";
   import PineSettings from "./PineSettings.svelte";
 
   let { symbol = "", interval = "", onclose }: { symbol?: string; interval?: string; onclose: () => void } = $props();
@@ -14,18 +17,64 @@
   let settings = $state(false);
   let alertError = $state("");
 
+  type Panel = "code" | "history";
+  const PANELS: { id: Panel; label: string }[] = [
+    { id: "code", label: "Code" },
+    { id: "history", label: "History" },
+  ];
+  const ROW = 20;
+  const ROWS = 12;
+  const TIP = 22;
+  let panel = $state<Panel>("code");
+
+  let box = $state<HTMLDivElement>();
+  let ta = $state<HTMLTextAreaElement>();
+  let optionList = $state<HTMLUListElement>();
+  let popup = $state<{ items: Item[]; index: number; from: number; to: number } | null>(null);
+  let tip = $state<{ hint: Hint; pos: number } | null>(null);
+  let tick = $state(0);
+  let suppress = false;
+
+  let versions = $state<Version[]>([]);
+  let picked = $state<number | null>(null);
+  let removing = $state<number | null>(null);
+  let restoring = $state(false);
+  let now = $state(Date.now());
+
   const current = $derived(pineScripts.list.find((s) => s.id === pineEditor.id) ?? pineScripts.list[0] ?? null);
-  const error = $derived(current ? checkPine(current.source, "indicator") : null);
+  const error = $derived(current ? checkPine(current.source, "indicator", { libraries: pineLibraries() }) : null);
   const changed = $derived(current ? Object.keys(current.inputs).length + Object.keys(current.styles).length : 0);
   const conditions = $derived.by((): string[] => {
     if (!current || error) return [];
     let titles: string[] = [];
-    try { titles = runIndicator(SAMPLE, current.source, current.inputs).alerts.map((a) => a.title); } catch { /* shown as the script error */ }
+    try { titles = runIndicator(SAMPLE, current.source, current.inputs, { libraries: pineLibraries() }).alerts.map((a) => a.title); } catch { /* shown as the script error */ }
     return [...new Set(titles), ...(/\balert\s*\(/.test(current.source) ? [ALERT_CALLS] : [])];
   });
   const sym = $derived(symbol.toUpperCase());
+  const unsaved = $derived(current ? current.source !== versions[0]?.source : false);
+  const sel = $derived(versions.find((v) => v.id === picked) ?? null);
+  const diff = $derived(panel === "history" && sel && current ? diffLines(sel.source, current.source) : []);
+  const popupAt = $derived(popup && ta && box ? place(popup.from, Math.min(popup.items.length, ROWS) * ROW + 6, false, tick) : null);
+  const tipAt = $derived(tip && ta && box ? place(tip.pos, TIP, true, tick) : null);
+
+  $effect(() => {
+    const id = current?.id;
+    versions = id == null ? [] : (loadHistory(localStorage)[String(id)] ?? []);
+    picked = null;
+    removing = null;
+    restoring = false;
+    popup = null;
+    tip = null;
+  });
+
+  $effect(() => {
+    panel;
+    versions;
+    now = Date.now();
+  });
 
   function select(id: number) {
+    panel = "code";
     pineEditor.id = id;
     deleting = null;
     alertError = "";
@@ -55,7 +104,125 @@
     pineEditor.id = pineScripts.list[Math.min(at, pineScripts.list.length - 1)]?.id ?? null;
   }
 
+  function xy(el: HTMLTextAreaElement, pos: number) {
+    const cs = getComputedStyle(el);
+    const m = document.createElement("div");
+    for (const p of ["font-family", "font-size", "font-weight", "line-height", "letter-spacing", "tab-size", "padding-top", "padding-left", "padding-right", "border-top-width", "border-left-width", "border-right-width"]) m.style.setProperty(p, cs.getPropertyValue(p));
+    Object.assign(m.style, { position: "absolute", visibility: "hidden", whiteSpace: "pre", overflow: "hidden", boxSizing: "border-box", top: "0", left: "0", width: `${el.offsetWidth}px` });
+    m.textContent = el.value.slice(0, pos);
+    const mark = document.createElement("span");
+    mark.textContent = "\u200b";
+    m.appendChild(mark);
+    box!.appendChild(m);
+    const r = { x: mark.offsetLeft - el.scrollLeft + el.offsetLeft, y: mark.offsetTop - el.scrollTop + el.offsetTop, lh: mark.offsetHeight };
+    m.remove();
+    return r;
+  }
+
+  function place(pos: number, h: number, above: boolean, _scroll: number) {
+    const p = xy(ta!, pos);
+    const w = box!.clientWidth;
+    const hh = box!.clientHeight;
+    const flip = p.y - h - 2;
+    if (above) return { left: 0, top: flip < 0 ? p.y + p.lh + 2 : flip };
+    const down = p.y + p.lh + 2;
+    return { left: Math.max(0, Math.min(p.x, w - Math.min(320, w))), top: down + h > hh ? Math.max(0, flip) : down };
+  }
+
+  function sync(list: boolean) {
+    if (!ta || !current) return;
+    const pos = ta.selectionStart;
+    const point = pos === ta.selectionEnd;
+    const hint = point ? hintAt(ta.value, pos) : null;
+    tip = hint ? { hint, pos } : null;
+    if (!point) popup = null;
+    else if (list) {
+      const c = completionAt(ta.value, pos);
+      popup = c ? { items: c.items, index: 0, from: c.from, to: c.to } : null;
+    } else if (popup && (pos < popup.from || pos > popup.to)) popup = null;
+  }
+
+  function accept(it: Item) {
+    if (!ta || !popup) return;
+    const { from, to } = popup;
+    popup = null;
+    ta.focus();
+    ta.setSelectionRange(from, to);
+    suppress = !it.insert.endsWith(".");
+    if (!document.execCommand("insertText", false, it.insert)) {
+      ta.setRangeText(it.insert, from, to, "end");
+      ta.dispatchEvent(new Event("input", { bubbles: true }));
+    }
+    suppress = false;
+  }
+
+  function move(step: number) {
+    if (!popup) return;
+    const index = (popup.index + step + popup.items.length) % popup.items.length;
+    popup = { ...popup, index };
+    optionList?.children[index]?.scrollIntoView({ block: "nearest" });
+  }
+
+  function editKey(e: KeyboardEvent) {
+    if (e.isComposing) return;
+    if ((e.ctrlKey || e.metaKey) && e.key === " ") {
+      e.preventDefault();
+      sync(true);
+      return;
+    }
+    if (!popup || e.shiftKey || e.altKey || e.ctrlKey || e.metaKey) return;
+    if (e.key === "ArrowDown" || e.key === "ArrowUp") {
+      e.preventDefault();
+      move(e.key === "ArrowDown" ? 1 : -1);
+    } else if (e.key === "Enter" || e.key === "Tab") {
+      e.preventDefault();
+      accept(popup.items[popup.index]);
+    } else if (e.key === "Escape") {
+      e.preventDefault();
+      e.stopPropagation();
+      popup = null;
+    }
+  }
+
+  function commit(list: Version[]) {
+    versions = list;
+    if (current) writeVersions(localStorage, current.id, list);
+  }
+
+  function saveVersion() {
+    if (current) commit(snapshot(versions, current.source, Date.now()));
+  }
+
+  function restore(v: Version) {
+    if (!current) return;
+    if (unsaved && versions.length && !restoring) return void (restoring = true);
+    const list = snapshot(snapshot(versions, current.source, Date.now()), v.source, Date.now());
+    commit(list);
+    updatePineScript(current.id, { source: v.source });
+    picked = list[0].id;
+    restoring = false;
+    panel = "code";
+  }
+
+  function dropVersion(v: Version) {
+    if (removing !== v.id) return void (removing = v.id);
+    commit(removeVersion(versions, v.id));
+    removing = null;
+    if (picked === v.id) picked = null;
+  }
+
+  function pickVersion(id: number) {
+    picked = id;
+    removing = null;
+    restoring = false;
+  }
+
   function key(e: KeyboardEvent) {
+    if ((e.ctrlKey || e.metaKey) && !e.shiftKey && !e.altKey && e.key.toLowerCase() === "s" && current) {
+      e.preventDefault();
+      saveVersion();
+      return;
+    }
     if (e.key !== "Escape" || renaming != null) return;
     e.preventDefault();
     onclose();
@@ -83,7 +250,7 @@
         <ul>
           {#each pineScripts.list as s (s.id)}
             <li class:on={s.id === current?.id}>
-              <input type="checkbox" aria-label={`Draw ${s.name} on the chart`} title="Draw on the chart" checked={s.on} onchange={(e) => updatePineScript(s.id, { on: e.currentTarget.checked })} />
+              {#if pineLibraryName(s.source)}<small class="muted" title="Libraries are imported by other scripts, not drawn">Library</small>{:else}<input type="checkbox" aria-label={`Draw ${s.name} on the chart`} title="Draw on the chart" checked={s.on} onchange={(e) => updatePineScript(s.id, { on: e.currentTarget.checked })} />{/if}
               {#if renaming === s.id}
                 <!-- svelte-ignore a11y_autofocus -->
                 <input class="name" aria-label="Script name" maxlength="60" autofocus value={s.name} onkeydown={(e) => { if (e.key === "Enter" || e.key === "Escape") { e.preventDefault(); e.stopPropagation(); if (e.key === "Enter") e.currentTarget.blur(); else renaming = null; } }} onblur={(e) => { const name = e.currentTarget.value.trim(); if (renaming === s.id && name) updatePineScript(s.id, { name }); renaming = null; }} />
@@ -99,21 +266,78 @@
       {#if current}
         <section aria-label={current.name}>
           <div class="tools">
-            <label><input type="checkbox" checked={current.on} onchange={(e) => updatePineScript(current.id, { on: e.currentTarget.checked })} /> Draw on the chart</label>
+            {#if pineLibraryName(current.source)}<span class="muted">Library: import it from another script</span>{:else}<label><input type="checkbox" checked={current.on} onchange={(e) => updatePineScript(current.id, { on: e.currentTarget.checked })} /> Draw on the chart</label>{/if}
             <button type="button" class="btn" disabled={!!error} title="Inputs and style of this script, as toggles and fields" onclick={() => (settings = true)}>Settings…{changed ? ` (${changed} changed)` : ""}</button>
+            <button type="button" class="btn" disabled={!unsaved} title="Save version (Ctrl+S)" onclick={saveVersion}>Save version</button>
           </div>
-          <textarea aria-label="Pine Script" spellcheck="false" autocapitalize="off" autocomplete="off" aria-invalid={!!error} aria-describedby="pine-editor-error" value={current.source} oninput={(e) => updatePineScript(current.id, { source: e.currentTarget.value })}></textarea>
-          <p id="pine-editor-error" class="error" role="status">{error ?? ""}</p>
-          {#if conditions.length}
-            <fieldset>
-              <legend>Alerts on {sym || "this chart"} {interval}</legend>
-              {#each conditions as cond (cond)}
-                <label><input type="checkbox" disabled={!interval} checked={!!armed(cond)} onchange={(e) => arm(cond, e.currentTarget.checked)} /> {cond}</label>
-              {/each}
-              <p class="muted">{alertError || (current.on ? "An armed condition fires once when it turns true on the latest bar, then disarms like other chart alerts. It is checked while tickr is running: on screen for this chart, and in the background when background chart alerts are on in Settings." : "Turn on Draw on the chart; armed conditions are only checked for scripts that are on.")}</p>
-            </fieldset>
-          {/if}
-          <p class="muted">Pine v5 and v6 indicators and strategies. Each script that is on draws on the chart in its own pane, or on the price with overlay=true. Draws plot, hline, fill, plotshape, plotchar, plotarrow, bgcolor, barcolor, label.new, line.new and box.new (the newest 50 of each unless max_labels_count, max_lines_count or max_boxes_count say otherwise). Tables draw nothing.</p>
+          <div class="tabs" role="tablist" aria-label="Editor panels">
+            {#each PANELS as p (p.id)}
+              <button type="button" role="tab" id={`pine-tab-${p.id}`} aria-selected={panel === p.id} aria-controls="pine-panel" class:on={panel === p.id} onclick={() => (panel = p.id)}>{p.label}</button>
+            {/each}
+          </div>
+          <div id="pine-panel" class="panelbody" role="tabpanel" aria-labelledby={`pine-tab-${panel}`}>
+            {#if panel === "code"}
+              <div class="edit" bind:this={box}>
+                <textarea bind:this={ta} role="combobox" aria-autocomplete="list" aria-controls="pine-complete" aria-expanded={!!popup} aria-activedescendant={popup ? `pine-opt-${popup.index}` : undefined} aria-label="Pine Script" spellcheck="false" autocapitalize="off" autocomplete="off" aria-invalid={!!error} aria-describedby="pine-editor-error pine-editor-hint" value={current.source} oninput={(e) => { updatePineScript(current.id, { source: e.currentTarget.value }); sync(!suppress); }} onkeydown={editKey} onkeyup={() => sync(false)} onclick={() => { popup = null; sync(false); }} onblur={() => { popup = null; tip = null; }} onscroll={() => tick++}></textarea>
+                {#if tip && tipAt}
+                  <div class="tip" id="pine-editor-hint" style:left={`${tipAt.left + 4}px`} style:top={`${tipAt.top}px`}>{tip.hint.name}({#if tip.hint.before}…, {/if}{#each tip.hint.params as p, i (i)}{i ? ", " : ""}{#if i === tip.hint.active}<b>{p}</b>{:else}{p}{/if}{/each}{#if tip.hint.after}, …{/if}){tip.hint.ret ? ` → ${tip.hint.ret}` : ""}</div>
+                {/if}
+                {#if popup && popupAt}
+                  <ul class="pop" id="pine-complete" role="listbox" aria-label="Suggestions" bind:this={optionList} style:left={`${popupAt.left}px`} style:top={`${popupAt.top}px`} style:max-height={`${ROWS * ROW + 6}px`}>
+                    {#each popup.items as it, i (it.label)}
+                      <!-- svelte-ignore a11y_click_events_have_key_events -->
+                      <li id={`pine-opt-${i}`} role="option" aria-selected={i === popup.index} class:cur={i === popup.index} onmousedown={(e) => { e.preventDefault(); accept(it); }}>
+                        <span class="lab">{it.label}</span>
+                        <span class="det">{it.detail}</span>
+                      </li>
+                    {/each}
+                  </ul>
+                {/if}
+              </div>
+              <p id="pine-editor-error" class="error" role="status">{error ?? ""}</p>
+            {#if conditions.length}
+              <fieldset>
+                <legend>Alerts on {sym || "this chart"} {interval}</legend>
+                {#each conditions as cond (cond)}
+                  <label><input type="checkbox" disabled={!interval} checked={!!armed(cond)} onchange={(e) => arm(cond, e.currentTarget.checked)} /> {cond}</label>
+                {/each}
+                <p class="muted">{alertError || (current.on ? "An armed condition fires once when it turns true on the latest bar, then disarms like other chart alerts. It is checked while tickr is running: on screen for this chart, and in the background when background chart alerts are on in Settings." : "Turn on Draw on the chart; armed conditions are only checked for scripts that are on.")}</p>
+              </fieldset>
+            {/if}
+            <p class="muted">Pine v5 and v6 indicators and strategies. Each script that is on draws on the chart in its own pane, or on the price with overlay=true. Draws plot, hline, fill, plotshape, plotchar, plotarrow, bgcolor, barcolor, label.new, line.new and box.new (the newest 50 of each unless max_labels_count, max_lines_count or max_boxes_count say otherwise). Tables draw nothing.</p>
+            {:else if panel === "history"}
+              <div class="history">
+                <ul class="versions" aria-label="Saved versions">
+                  {#each versions as v (v.id)}
+                    <li class:on={v.id === picked}>
+                      <button type="button" class="pick" aria-current={v.id === picked} onclick={() => pickVersion(v.id)}>
+                        <span>{relTime(v.t, now)} · {lineCount(v.source)} lines</span>
+                        {#if v.label}<span class="muted">{v.label}</span>{/if}
+                      </button>
+                    </li>
+                  {:else}
+                    <li class="muted">No versions yet. Press Save version.</li>
+                  {/each}
+                </ul>
+                <div class="detail">
+                  {#if sel}
+                    <div class="tools">
+                      {#key sel.id}
+                        <input class="name" aria-label="Version label" placeholder="Label" maxlength="60" value={sel.label} onchange={(e) => commit(setLabel(versions, sel.id, e.currentTarget.value))} />
+                      {/key}
+                      <button type="button" class="btn" class:danger={restoring} onclick={() => restore(sel)}>{restoring ? "Discard edits and restore?" : "Restore"}</button>
+                      <button type="button" class="btn" class:danger={removing === sel.id} onclick={() => dropVersion(sel)}>{removing === sel.id ? "Delete?" : "Delete"}</button>
+                    </div>
+                    <p class="muted">{unsaved ? "Changes since this version, including edits not saved as a version." : "Changes since this version."}</p>
+                    <pre class="diff" aria-label="Changes since this version">{#each diff as d, i (i)}<span class={d.k === "+" ? "add" : d.k === "-" ? "del" : ""}>{d.k} {d.text}
+</span>{/each}</pre>
+                  {:else}
+                    <p class="muted">Select a version to compare it with the current text.</p>
+                  {/if}
+                </div>
+              </div>
+            {/if}
+          </div>
         </section>
       {/if}
     </div>
@@ -274,10 +498,153 @@
     margin: 0;
     color: var(--muted);
   }
+  .tabs {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    border-bottom: 1px solid var(--faint);
+  }
+  .tabs button {
+    border: 0;
+    border-bottom: 2px solid transparent;
+    border-radius: 0;
+    background: none;
+    color: var(--muted);
+    padding: 4px 6px;
+  }
+  .tabs .on {
+    color: var(--text);
+    border-bottom-color: var(--accent);
+  }
+  .panelbody {
+    flex: 1;
+    min-height: 0;
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+  }
+  .edit {
+    position: relative;
+    flex: 1;
+    min-height: 120px;
+    display: flex;
+  }
+  .edit textarea {
+    flex: 1;
+    min-width: 0;
+  }
+  .pop,
+  .tip {
+    position: absolute;
+    z-index: 2;
+    box-sizing: border-box;
+    border: 1px solid var(--faint);
+    border-radius: 6px;
+    background: var(--bg);
+    box-shadow: var(--shadow);
+    font: 12px ui-monospace, monospace;
+  }
+  .pop {
+    width: min(320px, 100%);
+    margin: 0;
+    padding: 2px;
+    overflow: auto;
+    list-style: none;
+  }
+  .pop li {
+    height: 20px;
+    box-sizing: border-box;
+    gap: 10px;
+    padding: 0 6px;
+    border-radius: 4px;
+    cursor: pointer;
+  }
+  .pop li.cur {
+    background: color-mix(in srgb, var(--accent) 25%, transparent);
+  }
+  .lab {
+    flex: none;
+  }
+  .det {
+    flex: 1;
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    text-align: right;
+    color: var(--muted);
+  }
+  .tip {
+    right: 4px;
+    height: 22px;
+    padding: 0 8px;
+    line-height: 20px;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: pre;
+    pointer-events: none;
+  }
+  .tip b {
+    color: var(--accent);
+    text-decoration: underline;
+  }
+  .history {
+    flex: 1;
+    min-height: 0;
+    display: grid;
+    grid-template-columns: 200px 1fr;
+    gap: 10px;
+  }
+  .versions {
+    border: 1px solid var(--faint);
+    border-radius: 6px;
+    padding: 2px;
+  }
+  .versions .pick {
+    display: flex;
+    flex-direction: column;
+    gap: 0;
+    padding: 2px 4px;
+  }
+  .detail {
+    min-height: 0;
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+  }
+  .diff {
+    flex: 1;
+    min-height: 0;
+    margin: 0;
+    overflow: auto;
+    border: 1px solid var(--faint);
+    border-radius: 6px;
+    padding: 4px 0;
+    font: 12px ui-monospace, monospace;
+    tab-size: 4;
+  }
+  .diff span {
+    display: block;
+    padding: 0 7px;
+    white-space: pre;
+    color: var(--muted);
+  }
+  .diff .add {
+    color: var(--text);
+    background: color-mix(in srgb, var(--up) 22%, transparent);
+  }
+  .diff .del {
+    color: var(--text);
+    background: color-mix(in srgb, var(--down) 22%, transparent);
+  }
   @media (max-width: 560px) {
     .body {
       grid-template-columns: 1fr;
       grid-template-rows: 140px 1fr;
+    }
+    .history {
+      grid-template-columns: 1fr;
+      grid-template-rows: 100px 1fr;
     }
   }
 </style>
