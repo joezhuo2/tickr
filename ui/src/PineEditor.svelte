@@ -1,7 +1,11 @@
 <script lang="ts">
+  import { tick as flush, untrack } from "svelte";
   import { backdrop, dialog, fadeOut } from "./lib/motion";
-  import { checkPine, pineLibraryName, runIndicator } from "./lib/pine";
-  import { pineLibraries } from "./lib/pineData";
+  import { checkPine, pineKind, pineLibraryName, runIndicator, runPine, type PineLog } from "./lib/pine";
+  import { pineContextFor, pineLibraries } from "./lib/pineData";
+  import { errorLine, filterLogs, lineStart, profileRows, type Level, type ProfileRow } from "./lib/pineConsole";
+  import { stamp } from "./lib/format";
+  import type { Chart } from "./lib/types";
   import { SAMPLE } from "./lib/pineStyle";
   import { addPineScript, duplicatePineScript, pineEditor, pineScripts, removePineScript, updatePineScript } from "./lib/pineStore.svelte";
   import { addChartAlert, chartAlerts, setChartAlerts } from "./lib/chartAlertStore.svelte";
@@ -10,17 +14,19 @@
   import { diffLines, lineCount, loadHistory, relTime, removeVersion, setLabel, snapshot, writeVersions, type Version } from "./lib/pineHistory";
   import PineSettings from "./PineSettings.svelte";
 
-  let { symbol = "", interval = "", onclose }: { symbol?: string; interval?: string; onclose: () => void } = $props();
+  let { symbol = "", interval = "", chart = null, onclose }: { symbol?: string; interval?: string; chart?: Chart | null; onclose: () => void } = $props();
 
   let renaming = $state<number | null>(null);
   let deleting = $state<number | null>(null);
   let settings = $state(false);
   let alertError = $state("");
 
-  type Panel = "code" | "history";
+  type Panel = "code" | "history" | "logs" | "profile";
   const PANELS: { id: Panel; label: string }[] = [
     { id: "code", label: "Code" },
     { id: "history", label: "History" },
+    { id: "logs", label: "Logs" },
+    { id: "profile", label: "Profiler" },
   ];
   const ROW = 20;
   const ROWS = 12;
@@ -41,6 +47,17 @@
   let restoring = $state(false);
   let now = $state(Date.now());
 
+  const LEVELS: Level[] = ["info", "warning", "error"];
+  let logs = $state<PineLog[]>([]);
+  let logError = $state<string | null>(null);
+  let levels = $state<Level[]>([...LEVELS]);
+  let logQuery = $state("");
+  let profiled = $state<{ total: number; rows: ProfileRow[] } | null>(null);
+  let profileError = $state<string | null>(null);
+  let busy = $state(false);
+  const candles = $derived(chart?.candles ?? []);
+  const shownLogs = $derived(filterLogs(logs, new Set(levels), logQuery));
+
   const current = $derived(pineScripts.list.find((s) => s.id === pineEditor.id) ?? pineScripts.list[0] ?? null);
   const error = $derived(current ? checkPine(current.source, "indicator", { libraries: pineLibraries() }) : null);
   const changed = $derived(current ? Object.keys(current.inputs).length + Object.keys(current.styles).length : 0);
@@ -57,8 +74,9 @@
   const popupAt = $derived(popup && ta && box ? place(popup.from, Math.min(popup.items.length, ROWS) * ROW + 6, false, tick) : null);
   const tipAt = $derived(tip && ta && box ? place(tip.pos, TIP, true, tick) : null);
 
+  const currentId = $derived(current?.id);
   $effect(() => {
-    const id = current?.id;
+    const id = currentId;
     versions = id == null ? [] : (loadHistory(localStorage)[String(id)] ?? []);
     picked = null;
     removing = null;
@@ -184,6 +202,71 @@
     }
   }
 
+  async function execute(profile: boolean): Promise<{ logs: PineLog[]; profile: { line: number; ms: number; calls: number }[] } | { error: string }> {
+    const src = current!.source;
+    const inputs = current!.inputs;
+    const kind = pineKind(src);
+    if (kind === "library") return { error: "A library is not run on its own. Import it from another script." };
+    try {
+      const base = { symbol: chart!.meta.symbol, interval: chart!.interval, timezone: chart!.meta.timezone, profile };
+      const ctx = await pineContextFor(src, inputs, base, candles, chart!.extended);
+      const out = kind === "strategy" ? runPine(candles, src, inputs, ctx) : runIndicator(candles, src, inputs, ctx);
+      return { logs: out.logs ?? [], profile: out.profile ?? [] };
+    } catch (e) {
+      return { error: e instanceof Error ? e.message : String(e) };
+    }
+  }
+
+  async function runLogs() {
+    if (!current || !candles.length || busy) return;
+    busy = true;
+    const r = await execute(false);
+    busy = false;
+    logError = "error" in r ? r.error : null;
+    logs = "error" in r ? [] : r.logs;
+  }
+
+  async function runProfile() {
+    if (!current || !candles.length || busy) return;
+    busy = true;
+    const src = current.source;
+    const r = await execute(true);
+    busy = false;
+    profileError = "error" in r ? r.error : null;
+    profiled = "error" in r ? null : profileRows(r.profile, src);
+  }
+
+  async function goTo(line: number) {
+    panel = "code";
+    await flush();
+    if (!ta || !box) return;
+    const pos = lineStart(ta.value, line);
+    ta.focus();
+    ta.setSelectionRange(pos, pos);
+    ta.scrollTop += xy(ta, pos).y - ta.clientHeight / 2;
+    sync(false);
+  }
+
+  function toggleLevel(l: Level) {
+    levels = levels.includes(l) ? levels.filter((x) => x !== l) : [...levels, l];
+  }
+
+  const when = (ms: number) => (Number.isFinite(ms) ? stamp(ms, { year: "numeric", month: "short", day: "numeric", hour: "2-digit", minute: "2-digit", timeZone: chart?.meta.timezone }) : "");
+
+  $effect(() => {
+    if (panel !== "logs") return;
+    void current?.id;
+    untrack(runLogs);
+  });
+
+  $effect(() => {
+    void current?.id;
+    profiled = null;
+    profileError = null;
+    logs = [];
+    logError = null;
+  });
+
   function commit(list: Version[]) {
     versions = list;
     if (current) writeVersions(localStorage, current.id, list);
@@ -304,7 +387,7 @@
                 <p class="muted">{alertError || (current.on ? "An armed condition fires once when it turns true on the latest bar, then disarms like other chart alerts. It is checked while tickr is running: on screen for this chart, and in the background when background chart alerts are on in Settings." : "Turn on Draw on the chart; armed conditions are only checked for scripts that are on.")}</p>
               </fieldset>
             {/if}
-            <p class="muted">Pine v5 and v6 indicators and strategies. Each script that is on draws on the chart in its own pane, or on the price with overlay=true. Draws plot, hline, fill, plotshape, plotchar, plotarrow, bgcolor, barcolor, label.new, line.new and box.new (the newest 50 of each unless max_labels_count, max_lines_count or max_boxes_count say otherwise). Tables draw nothing.</p>
+            <p class="muted">Pine v5 and v6 indicators and strategies. Each script that is on draws on the chart in its own pane, or on the price with overlay=true. Draws plot, hline, fill, plotshape, plotchar, plotarrow, bgcolor, barcolor, label.new, line.new and box.new (the newest 50 of each unless max_labels_count, max_lines_count or max_boxes_count say otherwise). Tables draw in their corner of the chart.</p>
             {:else if panel === "history"}
               <div class="history">
                 <ul class="versions" aria-label="Saved versions">
@@ -336,6 +419,69 @@
                   {/if}
                 </div>
               </div>
+            {:else if panel === "logs"}
+              <div class="tools">
+                <button type="button" class="btn" disabled={busy || !candles.length} title="Run the script on the chart candles" onclick={runLogs}>Run</button>
+                {#each LEVELS as l (l)}
+                  <button type="button" class="btn lvl {l}" aria-pressed={levels.includes(l)} class:off={!levels.includes(l)} onclick={() => toggleLevel(l)}>{l}</button>
+                {/each}
+                <input class="name" type="search" aria-label="Filter log messages" placeholder="Filter" bind:value={logQuery} />
+                <button type="button" class="btn" disabled={!logs.length && !logError} onclick={() => { logs = []; logError = null; }}>Clear</button>
+                <span class="muted" role="status">{shownLogs.length} of {logs.length}</span>
+              </div>
+              {#if !candles.length}
+                <p class="muted">No chart candles to run on. Open a chart first.</p>
+              {:else}
+                <ul class="logs" aria-label="Pine logs">
+                  {#if logError}
+                    <li class="error">
+                      <span class="lv">error</span>
+                      <span class="at">{errorLine(logError) ? `line ${errorLine(logError)}` : ""}</span>
+                      <span class="msg">{logError}</span>
+                    </li>
+                  {/if}
+                  {#each shownLogs as l, i (i)}
+                    <li class={l.level}>
+                      <span class="lv">{l.level}</span>
+                      <span class="at">{when(l.time)}</span>
+                      <span class="msg">{l.message}</span>
+                    </li>
+                  {:else}
+                    {#if !logError}<li class="muted">{logs.length ? "No messages match the filter." : busy ? "Running…" : "No log output. Use log.info(), log.warning() or log.error() in the script."}</li>{/if}
+                  {/each}
+                </ul>
+              {/if}
+            {:else if panel === "profile"}
+              <div class="tools">
+                <button type="button" class="btn" disabled={busy || !candles.length} title="Run the script once and time each line" onclick={runProfile}>Run</button>
+                {#if profiled}<span class="muted" role="status">Total {profiled.total.toFixed(1)} ms</span>{/if}
+              </div>
+              {#if !candles.length}
+                <p class="muted">No chart candles to run on. Open a chart first.</p>
+              {:else if profileError}
+                <p class="error" role="status">{profileError}</p>
+              {:else if !profiled}
+                <p class="muted">{busy ? "Running…" : "Press Run to time the script on the chart candles."}</p>
+              {:else}
+                <div class="scroll">
+                  <table class="prof">
+                    <thead><tr><th>Line</th><th>Share</th><th>ms</th><th>Calls</th><th>Source</th></tr></thead>
+                    <tbody>
+                      {#each profiled.rows as r (r.line)}
+                        <tr>
+                          <td><button type="button" class="link" title="Go to line {r.line}" onclick={() => goTo(r.line)}>{r.line}</button></td>
+                          <td><span class="bar" style:width={`${Math.max(1, Math.round(r.share * 100))}%`}></span><span class="pct">{Math.round(r.share * 100)}%</span></td>
+                          <td>{r.ms.toFixed(2)}</td>
+                          <td>{r.calls}</td>
+                          <td class="src">{r.text}</td>
+                        </tr>
+                      {:else}
+                        <tr><td colspan="5" class="muted">No timed lines.</td></tr>
+                      {/each}
+                    </tbody>
+                  </table>
+                </div>
+              {/if}
             {/if}
           </div>
         </section>
@@ -636,6 +782,97 @@
   .diff .del {
     color: var(--text);
     background: color-mix(in srgb, var(--down) 22%, transparent);
+  }
+  .lvl {
+    text-transform: capitalize;
+  }
+  .lvl.warning {
+    color: var(--accent);
+  }
+  .lvl.error {
+    color: var(--down);
+  }
+  .lvl.off {
+    opacity: 0.5;
+  }
+  .logs {
+    flex: 1;
+    min-height: 0;
+    overflow: auto;
+    border: 1px solid var(--faint);
+    border-radius: 6px;
+    padding: 2px;
+    font: 12px ui-monospace, monospace;
+  }
+  .logs li {
+    display: grid;
+    grid-template-columns: 56px 130px 1fr;
+    gap: 8px;
+    align-items: baseline;
+  }
+  .logs li.muted {
+    display: block;
+  }
+  .logs li.warning {
+    background: color-mix(in srgb, var(--accent) 14%, transparent);
+  }
+  .logs li.error {
+    background: color-mix(in srgb, var(--down) 16%, transparent);
+  }
+  .lv {
+    text-transform: uppercase;
+    color: var(--muted);
+  }
+  .msg {
+    white-space: pre-wrap;
+    overflow-wrap: anywhere;
+  }
+  .scroll {
+    flex: 1;
+    min-height: 0;
+    overflow: auto;
+  }
+  .prof {
+    width: 100%;
+    border-collapse: collapse;
+  }
+  .prof th {
+    position: sticky;
+    top: 0;
+    text-align: left;
+    color: var(--muted);
+    font-weight: normal;
+    background: var(--bg);
+  }
+  .prof th,
+  .prof td {
+    padding: 2px 8px 2px 0;
+  }
+  .prof td:nth-child(2) {
+    min-width: 90px;
+  }
+  .bar {
+    display: inline-block;
+    max-width: 60px;
+    height: 6px;
+    margin-right: 6px;
+    border-radius: 3px;
+    background: var(--accent);
+    vertical-align: middle;
+  }
+  .pct {
+    color: var(--muted);
+  }
+  .src {
+    font: 12px ui-monospace, monospace;
+    white-space: pre;
+  }
+  .link {
+    border: 0;
+    background: none;
+    color: var(--accent);
+    text-decoration: underline;
+    padding: 0;
   }
   @media (max-width: 560px) {
     .body {
