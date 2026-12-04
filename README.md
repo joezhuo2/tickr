@@ -167,6 +167,10 @@ taskbar to keep it visible.
 - Type two symbols joined by `/` for a ratio (`NVDA/SPY`) or `-` for a spread (`AAPL-MSFT`) to chart the pair as candles.
 - Open and close come from the two symbols' opens and closes; high and low are the larger and smaller of those, since the real intrabar extremes are unknown; there is no volume.
 - Text with a dash is tried as one symbol first, so BRK-B and BTC-USD open normally.
+- Formulas take `+ - * /`, parentheses and numbers across up to eight symbols, such as `(AAPL+MSFT)/2`, `NVDA/AMD/INTC` or `GLD-2*SLV`.
+- They work in search and the command bar; in the command bar, write them without spaces.
+- Inside a longer formula a dash is always a minus, so a dashed ticker such as BTC-USD only works in the two-symbol form.
+- If one symbol fails to load, the error names it.
 - A spread or ratio is not saved as the app's symbol and cannot be used for news, analysts, earnings, stats, options, ownership, alerts, paper trading or the watchlist.
 
 #### Search and commands
@@ -229,7 +233,12 @@ taskbar to keep it visible.
 
 #### Chart types
 
-- Line, Area, Baseline, Candles, Hollow candles, Bars (OHLC), Heikin Ashi, Renko, Range bars, Line break, Kagi and Point & Figure, from the **Chart type** menu next to the price scale or by pressing C to cycle.
+- Line, Area, Baseline, Candles, Hollow candles, Bars (OHLC), Heikin Ashi, Renko, Range bars, Line break, Kagi, Point & Figure, Step line, Line with markers, HLC area, High-low, Columns, Volume candles and TPO, from the **Chart type** menu next to the price scale or by pressing C to cycle.
+- HLC area draws the high, low and close lines and fills the bands between them.
+- Volume candles are as wide as their volume relative to the bars on screen.
+- TPO draws a market profile per session with the point of control and the 70% value area highlighted.
+- A TPO session is one day on intraday charts (30-minute periods), one month on daily bars and one year on weekly or longer.
+- Volume footprint is not offered: it needs tick data with bid and ask volume.
 - Baseline colors the line green above and red below the previous close on 1D, or the first bar on screen otherwise.
 - Heikin Ashi and Renko show smoothed prices, so the tooltip values are not traded prices.
 - Renko bricks are one 14-bar average true range tall, are built from closes, and are not evenly spaced in time.
@@ -446,6 +455,11 @@ taskbar to keep it visible.
 - If Alpaca keys are saved (Settings > Market data), choose **Alpaca paper account** in the Paper view's account menu to send the ticket's market, limit, stop, stop-limit and trailing-stop orders (day or good-till-canceled) to your Alpaca paper trading account.
 - Equity, positions and open orders then come from Alpaca, refreshed every 15 seconds and after each order, and Alpaca's rejections appear under the ticket. tickr only uses Alpaca's paper host, `https://paper-api.alpaca.markets`, and never the live trading API; live-account keys are rejected.
 - Brackets, costs, performance stats, chart order lines, replay and practice stay with the local simulation.
+- The **Account** menu at the top of the Paper view creates, renames, switches and deletes paper accounts, each with its own cash, positions, orders, history and journal.
+- Your existing account becomes **Main**, and backups carry every account.
+- Each account has a currency (USD, CAD, EUR, GBP, JPY, AUD, CHF or HKD); trades in another currency convert at the live rate, and an order is refused when no rate is available.
+- Leverage runs from 1x to 100x with a maintenance margin, and the view shows used margin, free margin, margin level and buying power.
+- When equity falls below maintenance, a margin call closes positions at market, largest loser first, until the account is back above it.
 - Orders are only sent when you press the ticket's button.
 - Symbols are limited to plain 1-5 letter tickers.
 
@@ -480,8 +494,16 @@ taskbar to keep it visible.
 - In the Scripts category of the Indicators overlay, **New script…** and **Edit…** open the Pine editor, which keeps several scripts in a list where you can switch each on or off and edit them; every script that is on draws in its own pane, or on the price with `overlay=true`. tickr runs Pine v5 and v6 with loops, `switch`, your own functions, tuples, arrays, strings, user-defined types (`type`, `Name.new()`, `Name.copy()`, fields, arrays of objects), `method` declarations, every `input.*` type, `request.security` on the same symbol at a higher timeframe and most of `ta.*`, `math.*`, `str.*` and `array.*`; strategies can use stop, limit and trailing orders, quantities, commission and slippage.
 - As on TradingView, a v6 script divides whole numbers fractionally (`7 / 2` is 3.5), so wrap clock or date math in `int()`; v5 scripts truncate.
 - **Settings…** beside a script opens its inputs as fields and toggles, and for the indicator a Style tab to hide or recolor what it draws.
-- `label.new`, `line.new` and `box.new` draw on the chart (the newest 50 of each by default); tables draw nothing.
-- Enums, libraries and `import`, matrices, maps, recursive functions and other symbols are reported with their line.
+- `label.new`, `line.new` and `box.new` draw on the chart (the newest 50 of each by default), and `table.*` tables draw at all nine positions.
+- Enums with `input.enum`, matrices (`matrix.*`, except eigenvalues, eigenvectors and pinv) and maps run.
+- Functions can call themselves or each other, up to 500 levels deep.
+- A script that starts with `library("Name")` is saved with your other scripts and never runs by itself.
+- `import User/Name/1 as alias` finds a library by name among your saved scripts, since TradingView's published libraries cannot be downloaded.
+- `request.security` reads other symbols at the chart's timeframe or higher; the symbol must be a literal, `syminfo.tickerid` or an `input.symbol`.
+- Lower timeframes in `request.security` are reported with their line.
+- The Pine editor suggests keywords, built-ins and your own names as you type (Ctrl+Space opens the list) and shows a function's signature with the current argument.
+- It keeps a version history per script: Ctrl+S or **Save version** adds one, and the History tab shows a diff and restores a version.
+- `log.info`, `log.warning` and `log.error` show in the editor's Logs tab, and the Profiler tab times each line of the script.
 - As on TradingView, a field cannot take the history operator (`p.price[1]`); `p[1]` gives the object the variable held on the previous bar.
 - In the Strategy panel, **Load saved script…** picks a strategy from your saved Pine scripts, and **Save to list** adds the current one.
 - Pine `alertcondition()` and `alert()` calls can be armed in the Pine editor for the current symbol and interval.
@@ -515,6 +537,11 @@ taskbar to keep it visible.
 - Set a starting capital, a position size (percent of equity, cash per trade or shares per trade), and commission and slippage like the paper account.
 - Choose **Long and short** to give shorts their own entry and exit rules.
 - Results include a monthly returns table and an **Export CSV** button for the trade list.
+- **Export XLSX** saves a workbook with Summary, Trades and Equity sheets that hold real numbers and dates; multi-symbol runs add a per-symbol sheet.
+- **Share report** saves one self-contained HTML file with the stats, equity curve and trades; nothing is uploaded.
+- **Intrabar fills** (off by default) loads 1m, 5m, 15m or 1h candles under the tested interval and walks them in time order to decide whether a stop, limit or target filled first.
+- Bars without lower-timeframe data keep the usual rule, and the report says how many bars were covered.
+- Tick-level fills are not offered: tickr has no tick data.
 - Under **Run on several symbols**, type symbols or use your watchlist to run the same strategy on each, loading candles for the same dates; the table shows each symbol and a total that averages their returns.
 - Every run shows placeholder stats, an equity curve and rows with a progress bar and the seconds elapsed until the report is ready; the run happens in the background, so the window keeps scrolling and responding.
 - The **Trades** list is collapsed until you expand it and shows 200 trades at a time.
@@ -811,6 +838,8 @@ are colored by day change and sized by the magnitude of the move.
 #### Screen
 
 - **Screen** filters the watchlist into a table.
+- Its **Pine** segment scans a watchlist, group or index with a saved indicator script.
+- Each plot's latest value and each alert condition become columns you can sort and filter (above, below, equals, crossed above or below, true or false).
 - A **Describe it in plain English** box turns text such as "large caps down 3% on high volume" into filter rules; each reply is strictly checked and only fills the form for you to review.
 - Add any number of conditions with **Add filter…**; a stock must match all of them.
 - Each picks a field, a condition (above, below or between a range) and a value; **Sector** uses **is** or **is any of**.
