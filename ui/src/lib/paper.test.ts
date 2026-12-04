@@ -12,7 +12,15 @@ import {
   commissionFor,
   costsError,
   equity,
+  accountNameError,
+  blank,
+  freeMargin,
+  leverageError,
   liveBlock,
+  marginCall,
+  marginLevel,
+  setMargin,
+  usedMargin,
   marketOrder,
   moveOrder,
   orderLines,
@@ -672,5 +680,179 @@ describe("trailing-stop orders", () => {
     expect(trailFrom({ side: "buy", trail_amount: 3 }, 50)).toBe(53);
     const o: Order = { id: 1, symbol: "A", side: "buy", qty: 1, kind: "limit", price: 1, created: 0 };
     expect(advanceOrder(o, bar(1, 1, 2, 0.5, 1))).toBe(o);
+  });
+});
+
+describe("leverage and margin", () => {
+  const levered = (leverage: number, cash = 10_000): Account => ({ ...newAccount(cash), leverage });
+
+  it("keeps 1x numbers identical to an account without margin settings", () => {
+    const plain = ok(marketOrder(newAccount(10_000), "AAPL", "buy", 50, 100, T));
+    const one = ok(marketOrder({ ...newAccount(10_000), leverage: 1, maintenance_pct: 50, currency: "USD", id: 1, name: "Main" }, "AAPL", "buy", 50, 100, T));
+    expect({ ...one, leverage: undefined, maintenance_pct: undefined, currency: undefined, id: undefined, name: undefined }).toEqual({ ...plain, leverage: undefined, maintenance_pct: undefined, currency: undefined, id: undefined, name: undefined });
+    expect(buyingPower(one)).toBe(buyingPower(plain));
+    expect(err(marketOrder(newAccount(10_000), "AAPL", "buy", 101, 100, T))).toBe("Insufficient buying power");
+    expect(err(marketOrder(levered(1), "AAPL", "buy", 101, 100, T))).toBe("Insufficient buying power");
+  });
+
+  it("never margin-calls an unleveraged long account", () => {
+    const a = ok(marketOrder(newAccount(10_000), "AAPL", "buy", 100, 100, T));
+    const r = processPrice(a, "AAPL", 0.01, T + 1);
+    expect(r.events).toEqual([]);
+    expect(r.account).toBe(a);
+  });
+
+  it("sizes buying power as free margin times leverage", () => {
+    const a = levered(5);
+    expect(buyingPower(a)).toBe(50_000);
+    expect(err(marketOrder(a, "AAPL", "buy", 126, 400, T))).toMatch(/^Insufficient margin: this order needs 10,080.00 USD of margin but only 10,000.00 USD is free$/);
+    const b = ok(marketOrder(a, "AAPL", "buy", 100, 400, T));
+    expect(b.cash).toBe(-30_000);
+    expect(usedMargin(b)).toBe(8_000);
+    expect(freeMargin(b)).toBe(2_000);
+    expect(buyingPower(b)).toBe(10_000);
+    expect(marginLevel(b)).toBe(1.25);
+    expect(ok(marketOrder(b, "AAPL", "buy", 25, 400, T)).cash).toBe(-40_000);
+    expect(err(marketOrder(b, "AAPL", "buy", 26, 400, T))).toContain("Insufficient margin");
+  });
+
+  it("charges margin on shorts and uses marks for equity", () => {
+    const b = ok(marketOrder(levered(2), "AAPL", "sell", 10, 100, T));
+    expect(usedMargin(b)).toBe(500);
+    expect(freeMargin(b, { AAPL: 120 })).toBe(10_000 - 200 - 600);
+    expect(marginLevel(b, { AAPL: 120 })).toBeCloseTo(9_800 / 600, 9);
+    expect(marginLevel(newAccount())).toBeNull();
+  });
+
+  it("allows closing even when margin is exhausted", () => {
+    const b = ok(marketOrder(levered(5), "AAPL", "buy", 125, 400, T));
+    expect(freeMargin(b)).toBe(0);
+    expect(ok(marketOrder(b, "AAPL", "sell", 125, 300, T)).positions).toEqual([]);
+  });
+
+  it("validates leverage, maintenance and account names", () => {
+    expect(leverageError(0.5)).not.toBeNull();
+    expect(leverageError(101)).not.toBeNull();
+    expect(leverageError(20)).toBeNull();
+    expect(err(setMargin(newAccount(), 5, 0))).toContain("Maintenance");
+    expect(err(setMargin(newAccount(), 500, 50))).toContain("Leverage");
+    expect(ok(setMargin(newAccount(), 10, 25))).toMatchObject({ leverage: 10, maintenance_pct: 25 });
+    expect(accountNameError("  ", [])).not.toBeNull();
+    expect(accountNameError("Swing", ["swing "])).toContain("already");
+    expect(accountNameError("Swing", ["Main"])).toBeNull();
+  });
+
+  it("keeps account settings through blank and reset", () => {
+    const a = { ...newAccount(5_000), id: 3, name: "Swing", currency: "CAD", leverage: 5, maintenance_pct: 30 };
+    expect(blank(a, 7_000)).toMatchObject({ id: 3, name: "Swing", currency: "CAD", leverage: 5, maintenance_pct: 30, cash: 7_000, starting_cash: 7_000 });
+    expect(ok(reset(a, 8_000))).toMatchObject({ id: 3, leverage: 5, cash: 8_000 });
+    expect(blank(newAccount())).toEqual(newAccount());
+  });
+});
+
+describe("margin call", () => {
+  const two = (): Account => {
+    let a: Account = { ...newAccount(10_000), leverage: 10 };
+    a = ok(marketOrder(a, "A", "buy", 500, 100, T));
+    a = ok(marketOrder(a, "B", "buy", 400, 100, T));
+    a = ok(placeOrder(a, { symbol: "A", side: "sell", qty: 10, kind: "limit", price: 200 }, T));
+    return ok(placeOrder(a, { symbol: "B", side: "sell", qty: 10, kind: "limit", price: 200 }, T));
+  };
+
+  it("does nothing while equity is above maintenance", () => {
+    const r = marginCall(two(), { A: 90, B: 99 }, {}, T + 1);
+    expect(r.fills).toEqual([]);
+  });
+
+  it("closes the biggest unrealized loser first and stops once equity recovers", () => {
+    const a = two();
+    const r = marginCall(a, { A: 88, B: 99 }, {}, T + 1);
+    expect(r.fills).toHaveLength(1);
+    expect(r.fills[0]).toMatchObject({ symbol: "A", side: "sell", qty: 500, price: 88, reason: "margin call" });
+    expect(r.account.positions.map((p) => p.symbol)).toEqual(["B"]);
+    expect(r.account.orders.map((o) => o.symbol)).toEqual(["B"]);
+    expect(r.account.trades[0]).toMatchObject({ symbol: "A", pnl: -6_000, reason: "margin call" });
+    expect(r.account.fills[r.account.fills.length - 1].reason).toBe("margin call");
+    expect(r.account.cash).toBe(-36_000);
+  });
+
+  it("keeps liquidating until equity clears maintenance", () => {
+    const r = marginCall(two(), { A: 70, B: 60 }, {}, T + 1);
+    expect(r.fills.map((f) => f.symbol)).toEqual(["B", "A"]);
+    expect(r.account.positions).toEqual([]);
+    expect(r.account.orders).toEqual([]);
+  });
+
+  it("runs from processPrice and reports an event", () => {
+    const a = ok(marketOrder({ ...newAccount(10_000), leverage: 10 }, "A", "buy", 500, 100, T));
+    const r = processPrice(a, "A", 60, T + 1);
+    expect(r.events).toHaveLength(1);
+    expect(r.events[0]).toMatchObject({ kind: "margin_call" });
+    expect(r.account.positions).toEqual([]);
+    expect(processPrice(a, "A", 99, T + 1).events).toEqual([]);
+  });
+
+  it("honors a custom maintenance percentage", () => {
+    const a = { ...two(), maintenance_pct: 100 };
+    expect(marginCall(a, { A: 95, B: 100 }, {}, T + 1).fills.length).toBeGreaterThan(0);
+    expect(marginCall(two(), { A: 95, B: 100 }, {}, T + 1).fills).toEqual([]);
+  });
+});
+
+describe("account currency", () => {
+  const cad = { currency: "CAD", fx: 0.75 };
+
+  it("converts cash, cost basis and realized P&L, including the FX move", () => {
+    const bought = ok(marketOrder(newAccount(10_000), "X.TO", "buy", 100, 20, T, null, cad));
+    expect(bought.cash).toBe(8_500);
+    expect(bought.positions[0]).toMatchObject({ qty: 100, avg_price: 20, fx: 0.75, currency: "CAD" });
+    expect(bought.fills[0]).toMatchObject({ price: 20, fx: 0.75, currency: "CAD" });
+    const sold = ok(marketOrder(bought, "X.TO", "sell", 100, 20, T + 1, null, { currency: "CAD", fx: 0.8 }));
+    expect(sold.cash).toBeCloseTo(10_100, 9);
+    expect(sold.realized).toBeCloseTo(100, 9);
+    expect(sold.trades[0]).toMatchObject({ entry_price: 20, exit_price: 20, currency: "CAD" });
+    expect(sold.trades[0].pnl).toBeCloseTo(100, 9);
+    expect(sold.positions).toEqual([]);
+  });
+
+  it("rejects instead of assuming 1.0 when no rate is available", () => {
+    expect(err(marketOrder(newAccount(), "X.TO", "buy", 1, 20, T, null, { currency: "CAD" }))).toBe("No CAD to USD exchange rate is available, so the order was rejected");
+    expect(err(marketOrder({ ...newAccount(), currency: "EUR" }, "AAPL", "buy", 1, 20, T, null, { currency: "USD", fx: Number.NaN }))).toContain("No USD to EUR");
+    expect(err(placeOrder(newAccount(), { symbol: "X.TO", side: "buy", qty: 1, kind: "limit", price: 20 }, T, null, { currency: "CAD" }))).toContain("No CAD to USD");
+  });
+
+  it("treats same-currency trades exactly as before", () => {
+    const plain = ok(marketOrder(newAccount(10_000), "AAPL", "buy", 10, 100, T));
+    const tagged = ok(marketOrder(newAccount(10_000), "AAPL", "buy", 10, 100, T, null, { currency: "USD", fx: 0.5 }));
+    expect(tagged).toEqual(plain);
+    expect(plain.positions[0].fx).toBeUndefined();
+  });
+
+  it("converts the commission and marks positions at the current rate", () => {
+    const a = newAccount(10_000, { commission: 1, commission_bps: 100, slippage_bps: 0 });
+    const b = ok(marketOrder(a, "X.TO", "buy", 100, 20, T, null, cad));
+    expect(b.fills[0].commission).toBeCloseTo(1 + 15, 9);
+    expect(equity(b, { "X.TO": 22 }, { "X.TO": 0.8 })).toBeCloseTo(b.cash + 100 * 22 * 0.8, 9);
+    expect(summary(b, { "X.TO": 22 }, { "X.TO": 0.8 }).unrealized).toBeCloseTo(100 * (22 * 0.8 - 20 * 0.75) - 16, 9);
+    expect(equity(b)).toBeCloseTo(b.cash + 100 * 20 * 0.75, 9);
+  });
+
+  it("applies margin to the converted value", () => {
+    const a = { ...newAccount(10_000), leverage: 2 };
+    expect(err(marketOrder(a, "X.TO", "buy", 1_500, 20, T, null, cad))).toContain("Insufficient margin");
+    const b = ok(marketOrder(a, "X.TO", "buy", 1_000, 20, T, null, { currency: "CAD", fx: 1 }));
+    expect(usedMargin(b)).toBe(10_000);
+    const c = ok(marketOrder(a, "X.TO", "buy", 1_000, 20, T, null, { currency: "CAD", fx: 0.5 }));
+    expect(usedMargin(c)).toBe(5_000);
+    expect(usedMargin(c, {}, { "X.TO": 1 })).toBe(10_000);
+  });
+
+  it("fills resting orders through processBar with the instrument rate", () => {
+    const placed = ok(placeOrder(newAccount(10_000), { symbol: "X.TO", side: "buy", qty: 100, kind: "limit", price: 20 }, T, null, cad));
+    const r = processBar(placed, "X.TO", bar(T + 1, 20, 21, 19, 20), cad);
+    expect(r.events[0]).toMatchObject({ kind: "fill" });
+    expect(r.account.cash).toBe(8_500);
+    const none = processBar(placed, "X.TO", bar(T + 1, 20, 21, 19, 20), { currency: "CAD" });
+    expect(none.events[0]).toMatchObject({ kind: "rejected" });
   });
 });

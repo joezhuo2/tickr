@@ -17,6 +17,8 @@ export interface Position {
   avg_price: number;
   entry_costs: number;
   opened: number;
+  fx?: number;
+  currency?: string;
 }
 
 export interface Order {
@@ -51,6 +53,9 @@ export interface Fill {
   price: number;
   commission: number;
   time: number;
+  fx?: number;
+  currency?: string;
+  reason?: string;
 }
 
 export interface ClosedTrade {
@@ -64,9 +69,16 @@ export interface ClosedTrade {
   costs: number;
   opened: number;
   closed: number;
+  currency?: string;
+  reason?: string;
 }
 
 export interface Account {
+  id?: number;
+  name?: string;
+  currency?: string;
+  leverage?: number;
+  maintenance_pct?: number;
   starting_cash: number;
   cash: number;
   realized: number;
@@ -100,7 +112,34 @@ export interface OrderRequest {
 
 export type Outcome = { ok: true; account: Account; fill?: Fill; order?: Order } | { ok: false; error: string };
 
-export type BarEvent = { kind: "fill"; order: Order; fill: Fill } | { kind: "rejected"; order: Order; error: string };
+export type BarEvent = { kind: "fill"; order: Order; fill: Fill } | { kind: "rejected"; order: Order; error: string } | { kind: "margin_call"; fills: Fill[] };
+
+export interface AccountInfo {
+  id: number;
+  name: string;
+  currency: string;
+  leverage: number;
+}
+
+export interface AccountList {
+  active: number;
+  accounts: AccountInfo[];
+}
+
+export interface Ctx {
+  currency?: string;
+  fx?: number;
+  marks?: Record<string, number>;
+  rates?: Record<string, number>;
+  reason?: string;
+}
+
+export const CURRENCIES = ["USD", "CAD", "EUR", "GBP", "JPY", "AUD", "CHF", "HKD"];
+export const LEVERAGES = [1, 2, 4, 5, 10, 20, 50, 100];
+export const DEFAULT_MAINTENANCE = 50;
+export const MARGIN_CALL = "margin call";
+export const MAX_ACCOUNTS = 20;
+export const MAX_NAME = 40;
 
 export const DEFAULT_STARTING_CASH = 100_000;
 export const DEFAULT_COSTS: Costs = { commission: 0, commission_bps: 0, slippage_bps: 0 };
@@ -142,9 +181,44 @@ function priceError(price: unknown, label = "Price"): string | null {
   return typeof price === "number" && Number.isFinite(price) && price > 0 ? null : `${label} must be a positive number`;
 }
 
+export const currencyOf = (a: Account): string => a.currency ?? "USD";
+export const leverageOf = (a: Account): number => a.leverage ?? 1;
+const maintenanceOf = (a: Account): number => a.maintenance_pct ?? DEFAULT_MAINTENANCE;
+
+export function blank(a: Account, startingCash = a.starting_cash): Account {
+  const { id, name, currency, leverage, maintenance_pct } = a;
+  return {
+    ...newAccount(startingCash, a.costs),
+    ...(id !== undefined && { id }),
+    ...(name !== undefined && { name }),
+    ...(currency !== undefined && { currency }),
+    ...(leverage !== undefined && { leverage }),
+    ...(maintenance_pct !== undefined && { maintenance_pct }),
+  };
+}
+
 export function reset(a: Account, startingCash = a.starting_cash): Outcome {
   const error = cashError(startingCash);
-  return error ? { ok: false, error } : { ok: true, account: newAccount(startingCash, a.costs) };
+  return error ? { ok: false, error } : { ok: true, account: blank(a, startingCash) };
+}
+
+export function leverageError(leverage: number): string | null {
+  return Number.isFinite(leverage) && leverage >= 1 && leverage <= LEVERAGES[LEVERAGES.length - 1] ? null : `Leverage must be from 1x to ${LEVERAGES[LEVERAGES.length - 1]}x`;
+}
+
+export function maintenanceError(pct: number): string | null {
+  return Number.isFinite(pct) && pct >= 1 && pct <= 100 ? null : "Maintenance margin must be from 1 to 100 percent of the initial requirement";
+}
+
+export function accountNameError(name: string, others: readonly string[]): string | null {
+  const n = name.trim();
+  if (!n || n.length > MAX_NAME) return `Account names must be 1 to ${MAX_NAME} characters`;
+  return others.some((o) => o.trim().toLowerCase() === n.toLowerCase()) ? `Another account is already named ${n}` : null;
+}
+
+export function setMargin(a: Account, leverage: number, maintenance_pct: number): Outcome {
+  const error = leverageError(leverage) ?? maintenanceError(maintenance_pct);
+  return error ? { ok: false, error } : { ok: true, account: { ...a, leverage, maintenance_pct } };
 }
 
 export function setCosts(a: Account, costs: Costs): Outcome {
@@ -187,16 +261,40 @@ export function shortExposure(a: Account): number {
   return a.positions.reduce((sum, p) => (p.qty < 0 ? sum - p.qty * p.avg_price : sum), 0);
 }
 
-export function buyingPower(a: Account): number {
-  return a.cash - 2 * shortExposure(a);
+type Rates = Record<string, number>;
+
+function rateOf(p: Position, rates: Rates): number {
+  const r = rates[p.symbol];
+  return typeof r === "number" && Number.isFinite(r) && r > 0 ? r : (p.fx ?? 1);
 }
 
-export function unrealized(p: Position, mark: number): number {
-  return p.qty * (mark - p.avg_price) - p.entry_costs;
+export function unrealized(p: Position, mark: number, rate = p.fx ?? 1): number {
+  return p.qty * (mark * rate - p.avg_price * (p.fx ?? 1)) - p.entry_costs;
 }
 
-export function equity(a: Account, marks: Record<string, number> = {}): number {
-  return a.positions.reduce((sum, p) => sum + p.qty * markFor(p, marks), a.cash);
+export function equity(a: Account, marks: Record<string, number> = {}, rates: Rates = {}): number {
+  return a.positions.reduce((sum, p) => sum + p.qty * markFor(p, marks) * rateOf(p, rates), a.cash);
+}
+
+export function usedMargin(a: Account, marks: Record<string, number> = {}, rates: Rates = {}): number {
+  return a.positions.reduce((sum, p) => sum + Math.abs(p.qty) * markFor(p, marks) * rateOf(p, rates), 0) / leverageOf(a);
+}
+
+export function freeMargin(a: Account, marks: Record<string, number> = {}, rates: Rates = {}): number {
+  return equity(a, marks, rates) - usedMargin(a, marks, rates);
+}
+
+export function buyingPower(a: Account, marks: Record<string, number> = {}, rates: Rates = {}): number {
+  return freeMargin(a, marks, rates) * leverageOf(a);
+}
+
+export function marginLevel(a: Account, marks: Record<string, number> = {}, rates: Rates = {}): number | null {
+  const used = usedMargin(a, marks, rates);
+  return used > 0 ? equity(a, marks, rates) / used : null;
+}
+
+export function maintenanceMargin(a: Account, marks: Record<string, number> = {}, rates: Rates = {}): number {
+  return (usedMargin(a, marks, rates) * maintenanceOf(a)) / 100;
 }
 
 function hasMark(marks: Record<string, number>, symbol: string): boolean {
@@ -212,20 +310,26 @@ export interface Summary {
   cash: number;
   equity: number;
   buying_power: number;
+  used_margin: number;
+  free_margin: number;
+  margin_level: number | null;
   realized: number;
   unrealized: number;
   return_pct: number;
   unmarked: string[];
 }
 
-export function summary(a: Account, marks: Record<string, number> = {}): Summary {
-  const eq = equity(a, marks);
+export function summary(a: Account, marks: Record<string, number> = {}, rates: Rates = {}): Summary {
+  const eq = equity(a, marks, rates);
   return {
     cash: a.cash,
     equity: eq,
-    buying_power: buyingPower(a),
+    buying_power: buyingPower(a, marks, rates),
+    used_margin: usedMargin(a, marks, rates),
+    free_margin: freeMargin(a, marks, rates),
+    margin_level: marginLevel(a, marks, rates),
     realized: a.realized,
-    unrealized: a.positions.reduce((sum, p) => sum + unrealized(p, markFor(p, marks)), 0),
+    unrealized: a.positions.reduce((sum, p) => sum + unrealized(p, markFor(p, marks), rateOf(p, rates)), 0),
     return_pct: ((eq - a.starting_cash) / a.starting_cash) * 100,
     unmarked: a.positions.filter((p) => !hasMark(marks, p.symbol)).map((p) => p.symbol),
   };
@@ -235,28 +339,40 @@ function capped<T>(list: T[]): T[] {
   return list.length > LIMITS.maxHistory ? list.slice(list.length - LIMITS.maxHistory) : list;
 }
 
-export function applyFill(a: Account, symbol: string, side: Side, qty: number, price: number, time: number, orderId: number | null = null): Outcome {
+const money2 = (v: number): string => v.toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+
+export function applyFill(a: Account, symbol: string, side: Side, qty: number, price: number, time: number, orderId: number | null = null, ctx: Ctx = {}): Outcome {
   const qErr = qtyError(qty);
   if (qErr) return { ok: false, error: qErr };
   const pErr = priceError(price, "Fill price");
   if (pErr) return { ok: false, error: pErr };
-  const commission = commissionFor(a.costs, qty, price);
+  const acct = currencyOf(a);
+  const foreign = ctx.currency && ctx.currency !== acct ? ctx.currency : undefined;
+  const fx = foreign ? ctx.fx : 1;
+  if (fx == null || !Number.isFinite(fx) || fx <= 0) return { ok: false, error: `No ${foreign} to ${acct} exchange rate is available, so the order was rejected` };
+  const commission = commissionFor(a.costs, qty, price * fx);
   const delta = side === "buy" ? qty : -qty;
   const old = positionOf(a, symbol);
   const held = old?.qty ?? 0;
+  const oldFx = old?.fx ?? 1;
   let nextId = a.next_id;
-  const fill: Fill = { id: nextId++, order_id: orderId, symbol, side, qty, price, commission, time };
+  const fill: Fill = { id: nextId++, order_id: orderId, symbol, side, qty, price, commission, time, ...(fx !== 1 && { fx }), ...(foreign && { currency: foreign }), ...(ctx.reason && { reason: ctx.reason }) };
   let pos: Position | null;
   let realized = 0;
   const closed: ClosedTrade[] = [];
   if (!old || held === 0 || Math.sign(held) === Math.sign(delta)) {
     const total = held + delta;
+    const avg = old ? (Math.abs(held) * old.avg_price + qty * price) / Math.abs(total) : price;
+    const blended = oldFx !== 1 || fx !== 1 ? ((old ? Math.abs(held) * old.avg_price * oldFx : 0) + qty * price * fx) / (Math.abs(total) * avg) : 1;
+    const tag = old?.currency ?? foreign;
     pos = {
       symbol,
       qty: total,
-      avg_price: old ? (Math.abs(held) * old.avg_price + qty * price) / Math.abs(total) : price,
+      avg_price: avg,
       entry_costs: (old?.entry_costs ?? 0) + commission,
       opened: old?.opened ?? time,
+      ...(blended !== 1 && { fx: blended }),
+      ...(tag && { currency: tag }),
     };
   } else {
     const size = Math.abs(held);
@@ -264,8 +380,9 @@ export function applyFill(a: Account, symbol: string, side: Side, qty: number, p
     const openQty = qty - closeQty;
     const exitCost = (commission * closeQty) / qty;
     const entryCost = (old.entry_costs * closeQty) / size;
-    const gross = closeQty * (price - old.avg_price) * Math.sign(held);
+    const gross = closeQty * (price * fx - old.avg_price * oldFx) * Math.sign(held);
     realized = gross - entryCost - exitCost;
+    const tradeCurrency = old.currency ?? foreign;
     closed.push({
       id: nextId++,
       symbol,
@@ -277,10 +394,12 @@ export function applyFill(a: Account, symbol: string, side: Side, qty: number, p
       costs: entryCost + exitCost,
       opened: old.opened,
       closed: time,
+      ...(tradeCurrency && { currency: tradeCurrency }),
+      ...(ctx.reason && { reason: ctx.reason }),
     });
     const rest = size - closeQty;
     if (rest > 0) pos = { ...old, qty: Math.sign(held) * rest, entry_costs: Math.max(0, old.entry_costs - entryCost) };
-    else if (openQty > 0) pos = { symbol, qty: Math.sign(delta) * openQty, avg_price: price, entry_costs: Math.max(0, commission - exitCost), opened: time };
+    else if (openQty > 0) pos = { symbol, qty: Math.sign(delta) * openQty, avg_price: price, entry_costs: Math.max(0, commission - exitCost), opened: time, ...(fx !== 1 && { fx }), ...(foreign && { currency: foreign }) };
     else pos = null;
   }
   const positions = a.positions.filter((p) => p.symbol !== symbol);
@@ -290,7 +409,7 @@ export function applyFill(a: Account, symbol: string, side: Side, qty: number, p
   }
   const next: Account = {
     ...a,
-    cash: a.cash - delta * price - commission,
+    cash: a.cash - delta * price * fx - commission,
     realized: a.realized + realized,
     positions,
     fills: capped([...a.fills, fill]),
@@ -299,8 +418,31 @@ export function applyFill(a: Account, symbol: string, side: Side, qty: number, p
   };
   const now = pos?.qty ?? 0;
   const opens = Math.abs(now) > Math.abs(held) || (now !== 0 && held !== 0 && Math.sign(now) !== Math.sign(held));
-  if (opens && buyingPower(next) < -EPS) return { ok: false, error: "Insufficient buying power" };
+  if (opens) {
+    const marks = ctx.marks ?? {};
+    const rates = { ...ctx.rates, [symbol]: fx };
+    if (freeMargin(next, marks, rates) < -EPS) {
+      if (leverageOf(a) === 1) return { ok: false, error: "Insufficient buying power" };
+      const need = usedMargin(next, marks, rates) - usedMargin(a, marks, rates);
+      return { ok: false, error: `Insufficient margin: this order needs ${money2(need)} ${acct} of margin but only ${money2(Math.max(0, freeMargin(a, marks, rates)))} ${acct} is free` };
+    }
+  }
   return { ok: true, account: next, fill };
+}
+
+export function marginCall(a: Account, marks: Record<string, number>, rates: Rates, time: number): { account: Account; fills: Fill[] } {
+  let account = a;
+  const fills: Fill[] = [];
+  while (account.positions.length && equity(account, marks, rates) < maintenanceMargin(account, marks, rates) - EPS) {
+    const loss = (p: Position) => unrealized(p, markFor(p, marks), rateOf(p, rates));
+    const worst = account.positions.reduce((w, p) => (loss(p) < loss(w) ? p : w));
+    const rest = { ...account, orders: account.orders.filter((o) => o.symbol !== worst.symbol) };
+    const r = applyFill(rest, worst.symbol, worst.qty > 0 ? "sell" : "buy", Math.abs(worst.qty), markFor(worst, marks), time, null, { currency: worst.currency, fx: rateOf(worst, rates), marks, rates, reason: MARGIN_CALL });
+    if (!r.ok) break;
+    account = r.account;
+    fills.push(r.fill!);
+  }
+  return { account, fills };
 }
 
 export function marketFillPrice(side: Side, reference: number, costs: Costs): number {
@@ -335,11 +477,11 @@ function afterFill(a: Account, order: Pick<Order, "symbol" | "side" | "qty" | "o
   return { ...next, orders: [...next.orders, ...exits], next_id: id };
 }
 
-export function marketOrder(a: Account, symbol: string, side: Side, qty: number, reference: number, time: number, bracket: Bracket | null = null): Outcome {
+export function marketOrder(a: Account, symbol: string, side: Side, qty: number, reference: number, time: number, bracket: Bracket | null = null, ctx: Ctx = {}): Outcome {
   const error = priceError(reference, "Reference price") ?? bracketError(side, bracket, reference);
   if (error) return { ok: false, error };
   if (bracket && a.orders.length + 2 > LIMITS.maxOrders) return { ok: false, error: `At most ${LIMITS.maxOrders} open orders are allowed` };
-  const r = applyFill(a, symbol, side, qty, marketFillPrice(side, reference, a.costs), time);
+  const r = applyFill(a, symbol, side, qty, marketFillPrice(side, reference, a.costs), time, null, ctx);
   return r.ok && bracket ? { ...r, account: afterFill(r.account, { symbol, side, qty, bracket }, time) } : r;
 }
 
@@ -360,7 +502,7 @@ function trailOf(req: OrderRequest): { trail_amount: number } | { trail_pct: num
   return Number.isFinite(pct) && pct! > 0 && pct! < 100 ? { trail_pct: pct! } : "Trail percent must be between 0 and 100";
 }
 
-export function placeOrder(a: Account, req: OrderRequest, time: number, estimate: number | null = null): Outcome {
+export function placeOrder(a: Account, req: OrderRequest, time: number, estimate: number | null = null, ctx: Ctx = {}): Outcome {
   if (!req.symbol) return { ok: false, error: "No symbol" };
   if (req.side !== "buy" && req.side !== "sell") return { ok: false, error: "Unknown side" };
   if (!(req.kind in KIND_LABEL)) return { ok: false, error: "Unknown order type" };
@@ -387,7 +529,7 @@ export function placeOrder(a: Account, req: OrderRequest, time: number, estimate
   if (a.orders.length + (bracket ? 3 : 1) > LIMITS.maxOrders) return { ok: false, error: `At most ${LIMITS.maxOrders} open orders are allowed` };
   const check = req.kind === "limit" ? price! : req.kind === "stop_limit" ? extra.limit! : req.kind !== "market" ? slipped(req.side, price!, a.costs.slippage_bps) : estimate != null ? marketFillPrice(req.side, estimate, a.costs) : null;
   if (check != null) {
-    const trial = applyFill(a, req.symbol, req.side, req.qty, check, time);
+    const trial = applyFill(a, req.symbol, req.side, req.qty, check, time, null, ctx);
     if (!trial.ok) return trial;
   }
   const order: Order = { id: a.next_id, symbol: req.symbol, side: req.side, qty: req.qty, kind: req.kind, price, created: time, ...extra, ...(bracket ? { bracket } : {}) };
@@ -417,15 +559,16 @@ export function triggerPrice(order: Order, bar: Bar, costs: Costs): number | nul
   return bar.l <= p ? slipped("sell", Math.min(bar.o, p), costs.slippage_bps) : null;
 }
 
-export function processBar(a: Account, symbol: string, bar: Bar): { account: Account; events: BarEvent[] } {
+export function processBar(a: Account, symbol: string, bar: Bar, instr: Pick<Ctx, "currency" | "fx"> = {}): { account: Account; events: BarEvent[] } {
   let account = a;
   const events: BarEvent[] = [];
+  const ctx: Ctx = { ...instr, marks: { [symbol]: bar.c }, rates: instr.fx != null ? { [symbol]: instr.fx } : {} };
   for (const order of a.orders) {
     if (order.symbol !== symbol || !(bar.t > order.created) || !account.orders.some((o) => o.id === order.id)) continue;
     const price = triggerPrice(order, bar, account.costs);
     if (price == null) continue;
     const rest = cancelOrder(account, order.id);
-    const result = applyFill(rest, symbol, order.side, order.qty, price, bar.t, order.id);
+    const result = applyFill(rest, symbol, order.side, order.qty, price, bar.t, order.id, ctx);
     if (result.ok) {
       account = afterFill(result.account, order, bar.t);
       events.push({ kind: "fill", order, fill: result.fill! });
@@ -436,6 +579,13 @@ export function processBar(a: Account, symbol: string, bar: Bar): { account: Acc
   }
   const orders = account.orders.map((o) => (o.symbol === symbol && bar.t > o.created ? advanceOrder(o, bar) : o));
   if (orders.some((o, i) => o !== account.orders[i])) account = { ...account, orders };
+  if (account.positions.length) {
+    const call = marginCall(account, ctx.marks!, ctx.rates!, bar.t);
+    if (call.fills.length) {
+      account = call.account;
+      events.push({ kind: "margin_call", fills: call.fills });
+    }
+  }
   return { account, events };
 }
 
@@ -448,9 +598,9 @@ export function advanceOrder(o: Order, bar: Bar): Order {
   return o;
 }
 
-export function processPrice(a: Account, symbol: string, price: number, time: number): { account: Account; events: BarEvent[] } {
+export function processPrice(a: Account, symbol: string, price: number, time: number, instr: Pick<Ctx, "currency" | "fx"> = {}): { account: Account; events: BarEvent[] } {
   if (!(price > 0) || !Number.isFinite(price)) return { account: a, events: [] };
-  return processBar(a, symbol, { t: time, o: price, h: price, l: price, c: price });
+  return processBar(a, symbol, { t: time, o: price, h: price, l: price, c: price }, instr);
 }
 
 export function liveBlock(session: Session | null, state: FreshnessState | null, price: number | null): string | null {
@@ -483,14 +633,14 @@ export function updateBook(book: Book, account: Account): Book {
   return { ...book, states: [...book.states.slice(0, -1), account] };
 }
 
-export function seekBook(book: Book, bars: readonly Bar[], cursor: number, symbol: string): { book: Book; events: BarEvent[] } {
+export function seekBook(book: Book, bars: readonly Bar[], cursor: number, symbol: string, instr: Pick<Ctx, "currency" | "fx"> = {}): { book: Book; events: BarEvent[] } {
   const target = Math.max(book.start, Math.min(cursor, bars.length - 1));
   const k = target - book.start;
   if (k < book.states.length) return { book: k === book.states.length - 1 ? book : { ...book, states: book.states.slice(0, k + 1) }, events: [] };
   const states = [...book.states];
   const events: BarEvent[] = [];
   for (let i = bookCursor(book) + 1; i <= target; i++) {
-    const r = processBar(states[states.length - 1], symbol, bars[i]);
+    const r = processBar(states[states.length - 1], symbol, bars[i], instr);
     states.push(r.account);
     events.push(...r.events);
   }

@@ -3,7 +3,7 @@
   import { invoke } from "@tauri-apps/api/core";
   import { num, signed } from "./lib/format";
   import { parseTags } from "./lib/practiceStats";
-  import { allTags, filterByTag, journalKey, journalRows, newPositionKeys, tagStats, type Journal, type JournalRow } from "./lib/paperJournal";
+  import { allTags, filterByTag, journalKey, journalPrefix, journalRows, newPositionKeys, tagStats, type Journal, type JournalRow } from "./lib/paperJournal";
   import type { Account } from "./lib/paper";
 
   let { account, symbol, when, snapshot }: {
@@ -24,6 +24,7 @@
   let busy = $state(false);
   let images = $state<Record<string, string>>({});
   let known: string[] | null = null;
+  let knownId: number | undefined;
 
   const rows = $derived(journalRows(account, journal));
   const shown = $derived(filterByTag(rows, tag));
@@ -35,11 +36,14 @@
   });
 
   $effect(() => {
+    const id = account.id ?? 1;
+    if (knownId !== id) known = null;
+    knownId = id;
     const fresh = newPositionKeys(known, account);
-    known = account.positions.map((p) => journalKey(p.symbol, p.opened));
-    const sym = symbol;
+    known = account.positions.map((p) => journalKey(p.symbol, p.opened, id));
+    const prefix = journalPrefix(symbol, id);
     untrack(() => {
-      for (const key of fresh) if (key.startsWith(`${sym}:`)) void capture(key, "entry");
+      for (const key of fresh) if (key.startsWith(prefix)) void capture(key, "entry");
     });
   });
 
@@ -147,7 +151,7 @@
             {@const what = `${r.symbol} ${r.open ? "position" : "trade"} opened ${when(r.opened)}`}
             <tr>
               <td>{r.symbol}</td>
-              <td>{r.open ? "Open" : "Closed"}</td>
+              <td>{r.open ? "Open" : r.reason ? `Closed · ${r.reason}` : "Closed"}</td>
               <td>{r.direction === "long" ? "Long" : "Short"}</td>
               <td>{num(r.qty, 0)}</td>
               <td>{num(r.entry)}</td>

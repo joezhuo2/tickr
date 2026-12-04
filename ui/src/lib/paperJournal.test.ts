@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { newAccount, type Account } from "./paper";
-import { allTags, filterByTag, journalKey, journalRows, newPositionKeys, tagStats, type Journal } from "./paperJournal";
+import { allTags, filterByTag, journalKey, journalPrefix, journalRows, newPositionKeys, tagStats, type Journal } from "./paperJournal";
 
 function account(): Account {
   return {
@@ -48,5 +48,14 @@ describe("paper journal", () => {
     expect(newPositionKeys(null, a)).toEqual([]);
     expect(newPositionKeys([], a)).toEqual(["MSFT:300"]);
     expect(newPositionKeys([journalKey("MSFT", 300)], a)).toEqual([]);
+  });
+});
+
+describe("account scoped keys", () => {
+  it("keeps the first account's keys and prefixes the others", () => {
+    expect(journalKey("AAPL", 5)).toBe("AAPL:5");
+    expect(journalKey("AAPL", 5, 1)).toBe("AAPL:5");
+    expect(journalKey("AAPL", 5, 3)).toBe("a3/AAPL:5");
+    expect(journalPrefix("AAPL", 3)).toBe("a3/AAPL:");
   });
 });
