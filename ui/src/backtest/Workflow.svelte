@@ -88,7 +88,7 @@
   <ol class="steps">
     {#each STAGES as st, i (st)}
       {@const done = i < at || s?.stage === "ready"}
-      <li><button type="button" class:done class:current={i === at && st !== "ready"} aria-current={i === at ? "step" : undefined} aria-label={done ? `${STAGE_LABEL[st]}, done` : STAGE_LABEL[st]} title={STAGE_LABEL[st]} onclick={() => onstage?.(st)}><svg viewBox="0 0 24 24" aria-hidden="true"><path d={ICONS[st]} /></svg></button></li>
+      <li><button type="button" class:done class:current={i === at && st !== "ready"} aria-current={i === at ? "step" : undefined} aria-label={done ? `${STAGE_LABEL[st]}, done` : STAGE_LABEL[st]} title={STAGE_LABEL[st]} onclick={() => onstage?.(st)}><svg viewBox="0 0 24 24" aria-hidden="true"><path d={ICONS[st]} /></svg>{#if i === at && st !== "ready"}<span aria-hidden="true">{STAGE_LABEL[st]}</span>{/if}</button></li>
     {/each}
   </ol>
   {#if s}
@@ -122,23 +122,43 @@
 
 <style>
   .workflow {
-    margin: 6px 0 2px;
+    display: grid;
+    grid-template-columns: auto minmax(0, 1fr);
+    align-items: center;
+    gap: 4px 14px;
+    margin: 8px 0 2px;
   }
   p {
-    margin: 2px 0;
+    grid-column: 1 / -1;
+    margin: 0;
   }
   .steps {
     display: flex;
-    flex-wrap: wrap;
-    gap: 4px;
+    align-items: center;
     list-style: none;
-    margin: 0 0 4px;
+    margin: 0;
     padding: 0;
   }
+  .steps li {
+    display: flex;
+    align-items: center;
+  }
+  .steps li + li::before {
+    content: "";
+    width: 12px;
+    height: 1px;
+    background: var(--faint);
+  }
   .steps button {
-    display: grid;
+    display: flex;
+    align-items: center;
+    gap: 5px;
+    height: 26px;
+    min-width: 26px;
+    justify-content: center;
     color: var(--muted);
-    padding: 3px 6px;
+    padding: 0 6px;
+    border-radius: 13px;
   }
   .steps svg {
     width: 14px;
