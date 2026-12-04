@@ -3460,7 +3460,7 @@
       <Indicators config={indicators ?? null} presets={indicatorPresets} onsave={saveIndicators} onsavepreset={savePreset} ondeletepreset={deletePreset} onrenamepreset={renamePreset} onclose={() => (indicatorsPanel.open = false)} />
     {/if}
     {#if pineEditor.open}
-      <PineEditor {symbol} interval={chart?.interval ?? ""} onclose={() => (pineEditor.open = false)} />
+      <PineEditor {symbol} interval={chart?.interval ?? ""} {chart} onclose={() => (pineEditor.open = false)} />
     {/if}
     {#if tourOpen}
       <Tour {hotkey} onclose={() => { tourOpen = false; invoke("set_tour_seen").catch(console.warn); }} />
