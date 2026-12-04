@@ -5,7 +5,7 @@
   import Broker from "./Broker.svelte";
   import PaperJournal from "./PaperJournal.svelte";
   import { toBrokerRequest, type Tif } from "./lib/broker";
-  import { KIND_LABEL, LIMITS, cashError, costsError, positionOf, positionSize, qtyError, summary, unrealized, type Account, type Costs, type OrderKind, type OrderRequest, type Side } from "./lib/paper";
+  import { CURRENCIES, DEFAULT_MAINTENANCE, DEFAULT_STARTING_CASH, KIND_LABEL, LEVERAGES, LIMITS, MAX_NAME, accountNameError, cashError, costsError, currencyOf, leverageError, leverageOf, maintenanceError, positionOf, positionSize, qtyError, summary, unrealized, type Account, type AccountList, type Costs, type OrderKind, type OrderRequest, type Side } from "./lib/paper";
 
   let {
     account,
@@ -23,6 +23,12 @@
     oncancel,
     oncosts,
     onreset,
+    accounts,
+    fxRate = null,
+    oncreate,
+    onrename,
+    onswitch,
+    ondelete,
     brokerAvailable = false,
     brokerOn = false,
     onbroker,
@@ -42,8 +48,14 @@
     when: (t: number) => string;
     onorder: (req: OrderRequest) => void;
     oncancel: (id: number) => void;
-    oncosts: (costs: Costs) => void;
+    oncosts: (costs: Costs, margin: { leverage: number; maintenance_pct: number }) => void;
     onreset: (startingCash: number) => void;
+    accounts: AccountList;
+    fxRate?: number | null;
+    oncreate: (name: string, currency: string, startingCash: number, leverage: number) => void;
+    onrename: (id: number, name: string) => void;
+    onswitch: (id: number) => void;
+    ondelete: (id: number) => void;
     brokerAvailable?: boolean;
     brokerOn?: boolean;
     onbroker?: (on: boolean) => void;
@@ -66,6 +78,14 @@
   let commission = $state<number | undefined>(undefined);
   let commissionBps = $state<number | undefined>(undefined);
   let slippageBps = $state<number | undefined>(undefined);
+  let leverage = $state(1);
+  let maintenance = $state<number | undefined>(DEFAULT_MAINTENANCE);
+  let acctMode = $state<"new" | "rename" | "delete" | null>(null);
+  let acctName = $state("");
+  let acctCcy = $state("USD");
+  let acctCash = $state<number | undefined>(DEFAULT_STARTING_CASH);
+  let acctLev = $state(1);
+  let acctError = $state<string | null>(null);
   let formError = $state<string | null>(null);
   let sizeAccount = $state<number | undefined>(undefined);
   let riskPct = $state<number | undefined>(1);
@@ -85,7 +105,11 @@
   });
 
   const marks = $derived<Record<string, number>>(mark != null ? { [symbol]: mark } : {});
-  const sum = $derived(summary(account, marks));
+  const acct = $derived(currencyOf(account));
+  const rate = $derived(fxRate ?? 1);
+  const rates = $derived<Record<string, number>>(fxRate != null ? { [symbol]: fxRate } : {});
+  const tag = $derived(currency !== acct ? ` ${currency}` : "");
+  const sum = $derived(summary(account, marks, rates));
   const pos = $derived(positionOf(account, symbol));
   const orders = $derived(account.orders.filter((o) => o.symbol === symbol));
   const otherOrders = $derived(account.orders.length - orders.length);
@@ -100,7 +124,7 @@
     const hi = Math.max(...c.map((p) => p.equity));
     return c.map((p, i) => `${i ? "L" : "M"}${((i / (c.length - 1)) * 600).toFixed(1)} ${(4 + (1 - (p.equity - lo) / (hi - lo || 1)) * 52).toFixed(1)}`).join("");
   });
-  const sizing = $derived(positionSize(Number(sizeAccount ?? sum.equity), Number(riskPct), Number(sizeEntry ?? mark), Number(sizeStop)));
+  const sizing = $derived(positionSize(Number(sizeAccount ?? sum.equity) / rate, Number(riskPct), Number(sizeEntry ?? mark), Number(sizeStop)));
 
   function useSizing() {
     if (!sizing || sizing.shares < 1) return;
@@ -111,7 +135,38 @@
   }
 
   function money(v: number): string {
-    return `${v < 0 ? "−" : ""}${price(Math.abs(v), "USD")}`;
+    return `${v < 0 ? "−" : ""}${price(Math.abs(v), acct)}`;
+  }
+
+  function pnl(v: number): string {
+    return v > 0 ? `+${money(v)}` : money(v);
+  }
+
+  function openAcct(mode: "new" | "rename" | "delete") {
+    acctMode = acctMode === mode ? null : mode;
+    acctError = null;
+    if (mode === "new") {
+      acctName = "";
+      acctCcy = "USD";
+      acctCash = DEFAULT_STARTING_CASH;
+      acctLev = 1;
+    } else if (mode === "rename") acctName = account.name ?? "";
+  }
+
+  function submitAcct(e: SubmitEvent) {
+    e.preventDefault();
+    const creating = acctMode === "new";
+    const others = accounts.accounts.filter((a) => creating || a.id !== accounts.active).map((a) => a.name);
+    acctError = accountNameError(acctName, others) ?? (creating ? cashError(Number(acctCash)) : null);
+    if (acctError) return;
+    if (creating) oncreate(acctName.trim(), acctCcy, Number(acctCash), acctLev);
+    else onrename(accounts.active, acctName.trim());
+    acctMode = null;
+  }
+
+  function confirmDelete() {
+    acctMode = null;
+    ondelete(accounts.active);
   }
 
   function tone(v: number): string {
@@ -125,6 +180,8 @@
       commission = account.costs.commission;
       commissionBps = account.costs.commission_bps;
       slippageBps = account.costs.slippage_bps;
+      leverage = leverageOf(account);
+      maintenance = account.maintenance_pct ?? DEFAULT_MAINTENANCE;
       formError = null;
     }
   }
@@ -167,8 +224,8 @@
   function saveCosts(e: SubmitEvent) {
     e.preventDefault();
     const costs = { commission: Number(commission ?? 0), commission_bps: Number(commissionBps ?? 0), slippage_bps: Number(slippageBps ?? 0) };
-    formError = costsError(costs);
-    if (!formError) oncosts(costs);
+    formError = costsError(costs) ?? leverageError(leverage) ?? maintenanceError(Number(maintenance));
+    if (!formError) oncosts(costs, { leverage, maintenance_pct: Number(maintenance) });
   }
 
   function askReset() {
@@ -184,6 +241,40 @@
 </script>
 
 <div class="paper" aria-label={viaAlpaca ? "Alpaca paper trading" : "Simulated paper trading"}>
+  {#if !viaAlpaca}
+    <div class="accounts" role="group" aria-label="Paper accounts">
+      <label>
+        Account
+        <select aria-label="Active paper account" title={replay ? "Accounts cannot be switched during replay" : "Switch paper account"} disabled={replay} value={accounts.active} onchange={(e) => onswitch(Number(e.currentTarget.value))}>
+          {#each accounts.accounts as a (a.id)}
+            <option value={a.id}>{a.name} · {a.currency}{a.leverage > 1 ? ` · ${a.leverage}x` : ""}</option>
+          {/each}
+        </select>
+      </label>
+      <button type="button" class="ghost" disabled={replay} aria-expanded={acctMode === "new"} onclick={() => openAcct("new")}>New…</button>
+      <button type="button" class="ghost" disabled={replay} aria-expanded={acctMode === "rename"} onclick={() => openAcct("rename")}>Rename…</button>
+      <button type="button" class="ghost" disabled={replay || accounts.accounts.length < 2} aria-expanded={acctMode === "delete"} title={accounts.accounts.length < 2 ? "The last account cannot be deleted" : undefined} onclick={() => openAcct("delete")}>Delete…</button>
+    </div>
+    {#if acctMode === "new" || acctMode === "rename"}
+      <form class="settings" transition:expand onsubmit={submitAcct} aria-label={acctMode === "new" ? "New paper account" : "Rename paper account"}>
+        <label>Name <input class="name" type="text" maxlength={MAX_NAME} required bind:value={acctName} /></label>
+        {#if acctMode === "new"}
+          <label>Currency <select bind:value={acctCcy}>{#each CURRENCIES as c (c)}<option value={c}>{c}</option>{/each}</select></label>
+          <label>Starting cash <input type="number" min={LIMITS.minCash} max={LIMITS.maxCash} step="any" bind:value={acctCash} /></label>
+          <label>Leverage <select bind:value={acctLev}>{#each LEVERAGES as l (l)}<option value={l}>{l}x</option>{/each}</select></label>
+        {/if}
+        <button type="submit">{acctMode === "new" ? "Create account" : "Rename"}</button>
+        <button type="button" onclick={() => (acctMode = null)}>Cancel</button>
+        {#if acctError}<span class="error" role="alert">{acctError}</span>{/if}
+      </form>
+    {:else if acctMode === "delete"}
+      <span class="confirm" role="alert">
+        Delete {account.name ?? "this account"} with all its positions, orders and history?
+        <button type="button" class="danger" onclick={confirmDelete}>Confirm delete</button>
+        <button type="button" onclick={() => (acctMode = null)}>Cancel</button>
+      </span>
+    {/if}
+  {/if}
   <div class="head">
     <span class="sim" class:alpaca={viaAlpaca}>{viaAlpaca ? "Alpaca paper" : "Simulated"}</span>
     <h2>Paper trading</h2>
@@ -204,9 +295,12 @@
   <div class="stats" role="group" aria-label="Simulated account">
     <div><span>Equity</span><strong>{money(sum.equity)}</strong><em class={tone(sum.return_pct)}>{signed(sum.return_pct)}%</em></div>
     <div><span>Cash</span><strong>{money(sum.cash)}</strong></div>
-    <div><span>Buying power</span><strong>{money(sum.buying_power)}</strong></div>
-    <div><span>Realized P&amp;L</span><strong class={tone(sum.realized)}>{signed(sum.realized)}</strong></div>
-    <div><span>Unrealized P&amp;L</span><strong class={tone(sum.unrealized)}>{signed(sum.unrealized)}</strong></div>
+    <div><span>Used margin</span><strong>{money(sum.used_margin)}</strong></div>
+    <div><span>Free margin</span><strong class={tone(Math.min(0, sum.free_margin))}>{money(sum.free_margin)}</strong></div>
+    <div><span title="Equity divided by used margin. Below the maintenance margin of {account.maintenance_pct ?? DEFAULT_MAINTENANCE}% of the initial requirement, positions are closed (margin call).">Margin level</span><strong>{sum.margin_level != null ? `${num(sum.margin_level * 100, 0)}%` : "—"}</strong></div>
+    <div><span title="Free margin times leverage ({leverageOf(account)}x)">Buying power</span><strong>{money(sum.buying_power)}</strong></div>
+    <div><span>Realized P&amp;L</span><strong class={tone(sum.realized)}>{pnl(sum.realized)}</strong></div>
+    <div><span>Unrealized P&amp;L</span><strong class={tone(sum.unrealized)}>{pnl(sum.unrealized)}</strong></div>
   </div>
   {#if sum.unmarked.length}
     <p class="note">Valued at cost (no current price): {sum.unmarked.join(", ")}</p>
@@ -217,7 +311,9 @@
       <label>Commission per trade <input type="number" min="0" max={LIMITS.maxCommission} step="any" bind:value={commission} /></label>
       <label>Commission (bps of notional) <input type="number" min="0" max={LIMITS.maxBps} step="any" bind:value={commissionBps} /></label>
       <label>Slippage (bps) <input type="number" min="0" max={LIMITS.maxBps} step="any" bind:value={slippageBps} /></label>
-      <button type="submit">Save costs</button>
+      <label>Leverage <select bind:value={leverage}>{#each LEVERAGES as l (l)}<option value={l}>{l}x</option>{/each}</select></label>
+      <label title="A margin call closes positions when equity falls below this share of the used margin">Maintenance margin (%) <input type="number" min="1" max="100" step="any" bind:value={maintenance} /></label>
+      <button type="submit">Save settings</button>
       <label>Starting cash <input type="number" min={LIMITS.minCash} max={LIMITS.maxCash} step="any" bind:value={startCash} /></label>
       {#if confirming}
         <span class="confirm" role="alert">
@@ -242,7 +338,7 @@
     {#if sizing}
       <span role="status">
         <strong class={sizing.side === "buy" ? "up" : "down"}>{sizing.side === "buy" ? "Buy" : "Short"} {num(sizing.shares, 0)} shares</strong>
-        · risk {money(sizing.risk)} ({price(sizing.per_share, currency)} a share) · cost {money(sizing.cost)} · 2R target {price(sizing.target, currency)}
+        · risk {money(sizing.risk * rate)} ({price(sizing.per_share, currency)}{tag} a share) · cost {money(sizing.cost * rate)} · 2R target {price(sizing.target, currency)}{tag}
       </span>
       <button type="button" disabled={sizing.shares < 1} onclick={useSizing}>Use in ticket</button>
     {:else}
@@ -258,13 +354,13 @@
       {#if pos}
         <p>
           <strong class={pos.qty > 0 ? "up" : "down"}>{pos.qty > 0 ? "Long" : "Short"} {num(Math.abs(pos.qty), 0)}</strong>
-          @ {price(pos.avg_price, currency)}
-          {#if mark != null}· <span class={tone(unrealized(pos, mark))}>{signed(unrealized(pos, mark))}</span> unrealized{/if}
+          @ {price(pos.avg_price, currency)}{tag}
+          {#if mark != null}· <span class={tone(unrealized(pos, mark, fxRate ?? pos.fx ?? 1))}>{pnl(unrealized(pos, mark, fxRate ?? pos.fx ?? 1))}</span> unrealized{/if}
         </p>
       {:else}
         <p class="muted">Flat</p>
       {/if}
-      <p class="muted">{markLabel}: {mark != null ? price(mark, currency) : "—"}</p>
+      <p class="muted">{markLabel}: {mark != null ? `${price(mark, currency)}${tag}` : "—"}</p>
     </section>
     {/if}
 
@@ -327,7 +423,7 @@
               <td class={o.side === "buy" ? "up" : "down"}>{o.side === "buy" ? "Buy" : "Sell"}</td>
               <td>{num(o.qty, 0)}</td>
               <td>{o.kind === "market" ? "Market (next open)" : KIND_LABEL[o.kind]}{o.kind === "stop_limit" && o.limit != null ? ` · limit ${price(o.limit, currency)}${o.triggered ? " · triggered" : ""}` : ""}{o.kind === "trailing_stop" ? ` · trail ${o.trail_pct != null ? `${num(o.trail_pct, 2)}%` : price(o.trail_amount ?? 0, currency)}` : ""}{o.oco != null ? " · OCO" : ""}{o.bracket ? ` · bracket ${[o.bracket.stop, o.bracket.target].map((p) => (p != null ? price(p, currency) : "—")).join(" / ")}` : ""}</td>
-              <td>{o.price != null ? price(o.price, currency) : "—"}</td>
+              <td>{o.price != null ? `${price(o.price, currency)}${tag}` : "—"}</td>
               <td><button class="ghost" aria-label={`Cancel ${o.side} ${o.qty} ${o.kind} order`} onclick={() => oncancel(o.id)}>Cancel</button></td>
             </tr>
           {/each}
@@ -346,8 +442,8 @@
         <div><span>Win rate</span><strong>{perf.win_rate != null ? `${num(perf.win_rate, 1)}%` : "—"}</strong></div>
         <div><span>Profit factor</span><strong>{perf.profit_factor == null ? "—" : perf.profit_factor === Infinity ? "∞" : num(perf.profit_factor, 2)}</strong></div>
         <div><span>Max drawdown</span><strong class={perf.max_drawdown > 0 ? "down" : ""}>{perf.max_drawdown > 0 ? "−" : ""}{num(perf.max_drawdown, 2)}%</strong></div>
-        <div><span>Average win</span><strong class="up">{perf.avg_win != null ? signed(perf.avg_win) : "—"}</strong></div>
-        <div><span>Average loss</span><strong class="down">{perf.avg_loss != null ? signed(perf.avg_loss) : "—"}</strong></div>
+        <div><span>Average win</span><strong class="up">{perf.avg_win != null ? pnl(perf.avg_win) : "—"}</strong></div>
+        <div><span>Average loss</span><strong class="down">{perf.avg_loss != null ? pnl(perf.avg_loss) : "—"}</strong></div>
         <div><span title="Mean over standard deviation of the equity change per closed trade, annualized by trades per calendar year; no risk-free rate">Sharpe (per trade)</span><strong>{perf.sharpe != null ? num(perf.sharpe, 2) : "—"}</strong></div>
       </div>
       {#if perfLine}
@@ -365,12 +461,12 @@
         <tbody>
           {#each trades as t (t.id)}
             <tr>
-              <td>{t.symbol}</td>
+              <td>{t.symbol}{t.reason ? ` · ${t.reason}` : ""}</td>
               <td>{t.direction === "long" ? "Long" : "Short"}</td>
               <td>{num(t.qty, 0)}</td>
-              <td>{num(t.entry_price)}</td>
-              <td>{num(t.exit_price)}</td>
-              <td class={tone(t.pnl)}>{signed(t.pnl)}</td>
+              <td>{num(t.entry_price)}{t.currency ? ` ${t.currency}` : ""}</td>
+              <td>{num(t.exit_price)}{t.currency ? ` ${t.currency}` : ""}</td>
+              <td class={tone(t.pnl)}>{pnl(t.pnl)}</td>
               <td>{num(t.costs, 2)}</td>
               <td>{when(t.opened)}</td>
               <td>{when(t.closed)}</td>
@@ -436,6 +532,16 @@
   .note,
   .stats span {
     color: var(--muted);
+  }
+  .accounts {
+    display: flex;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 6px 8px;
+    margin-bottom: 8px;
+  }
+  .name {
+    width: 150px;
   }
   .head .ghost {
     margin-left: auto;

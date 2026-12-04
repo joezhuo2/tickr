@@ -32,6 +32,7 @@ export interface JournalRow {
   note: string;
   tags: string[];
   snapshots: JournalSnapshot[];
+  reason?: string;
 }
 
 export interface TagStat {
@@ -41,9 +42,11 @@ export interface TagStat {
   pnl: number;
 }
 
-export const journalKey = (symbol: string, opened: number) => `${symbol}:${opened}`;
+export const journalPrefix = (symbol: string, accountId = 1) => `${accountId === 1 ? "" : `a${accountId}/`}${symbol}:`;
+export const journalKey = (symbol: string, opened: number, accountId = 1) => `${journalPrefix(symbol, accountId)}${opened}`;
 
 export function journalRows(account: Account, journal: Journal): JournalRow[] {
+  const id = account.id ?? 1;
   const byKey = new Map(journal.entries.map((e) => [e.key, e]));
   const extra = (key: string) => {
     const e = byKey.get(key);
@@ -51,7 +54,7 @@ export function journalRows(account: Account, journal: Journal): JournalRow[] {
   };
   const open = account.positions.map((p): JournalRow => ({
     id: `open:${p.symbol}`,
-    ...extra(journalKey(p.symbol, p.opened)),
+    ...extra(journalKey(p.symbol, p.opened, id)),
     symbol: p.symbol,
     open: true,
     direction: p.qty > 0 ? "long" : "short",
@@ -64,7 +67,7 @@ export function journalRows(account: Account, journal: Journal): JournalRow[] {
   }));
   const closed = account.trades.map((t): JournalRow => ({
     id: `trade:${t.id}`,
-    ...extra(journalKey(t.symbol, t.opened)),
+    ...extra(journalKey(t.symbol, t.opened, id)),
     symbol: t.symbol,
     open: false,
     direction: t.direction,
@@ -74,6 +77,7 @@ export function journalRows(account: Account, journal: Journal): JournalRow[] {
     pnl: t.pnl,
     opened: t.opened,
     closed: t.closed,
+    ...(t.reason && { reason: t.reason }),
   }));
   return [...open, ...closed.reverse()];
 }
@@ -97,5 +101,5 @@ export function allTags(rows: readonly JournalRow[]): string[] {
 export function newPositionKeys(before: readonly string[] | null, account: Account): string[] {
   if (!before) return [];
   const seen = new Set(before);
-  return account.positions.map((p) => journalKey(p.symbol, p.opened)).filter((k) => !seen.has(k));
+  return account.positions.map((p) => journalKey(p.symbol, p.opened, account.id ?? 1)).filter((k) => !seen.has(k));
 }
