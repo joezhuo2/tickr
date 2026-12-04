@@ -7,6 +7,7 @@
   import { paneIn } from "./lib/motion";
   import type { Group, RefreshMode, SavedScreen, ScreenRule, WatchQuote, WatchlistColumns, WatchlistSort, WatchlistView } from "./lib/types";
   import Screener from "./Screener.svelte";
+  import PineScreener from "./PineScreener.svelte";
   import WatchTable from "./WatchTable.svelte";
   import AnimatedNumber from "./AnimatedNumber.svelte";
   import { keyTip } from "./lib/keybinds";
@@ -68,6 +69,7 @@
   } = $props();
 
   let screening = $state(false);
+  let screenMode = $state<"rules" | "pine">("rules");
 
   const REFRESH_MS = 60_000;
 
@@ -391,7 +393,17 @@
       <WatchIO symbols={filtered} {meta} label={group?.name ?? "Watchlist"} onimport={importList} />
     {/if}
     {#if screening && !editing}
-      <Screener symbols={order} {screens} columns={screenColumns} starred={symbols} {onopen} {onstar} onsave={onsavescreen} ondelete={ondeletescreen} oncolumns={onscreencolumns} />
+      <div class="screenbox">
+        <div class="smode" role="group" aria-label="Screener type">
+          <button class:on={screenMode === "rules"} aria-pressed={screenMode === "rules"} onclick={() => (screenMode = "rules")}>Rules</button>
+          <button class:on={screenMode === "pine"} aria-pressed={screenMode === "pine"} title="Scan a list with a Pine indicator script" onclick={() => (screenMode = "pine")}>Pine</button>
+        </div>
+        {#if screenMode === "pine"}
+          <div class="pinebox"><PineScreener {symbols} {groups} {onopen} /></div>
+        {:else}
+          <Screener symbols={order} {screens} columns={screenColumns} starred={symbols} {onopen} {onstar} onsave={onsavescreen} ondelete={ondeletescreen} oncolumns={onscreencolumns} />
+        {/if}
+      </div>
     {:else if tableOn}
       <WatchTable
         symbols={order}
@@ -601,6 +613,45 @@
   }
   .tools {
     margin-left: auto;
+  }
+  .screenbox {
+    flex: 1;
+    min-height: 0;
+    margin-top: 6px;
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+  }
+  .screenbox :global(.screener) {
+    margin-top: 0;
+  }
+  .smode {
+    display: flex;
+    gap: 4px;
+  }
+  .smode button {
+    border: 1px solid var(--faint);
+    border-radius: 6px;
+    background: var(--surface);
+    padding: 2px 8px;
+    color: var(--muted);
+    cursor: pointer;
+    font: inherit;
+    font-size: 11px;
+    font-weight: 600;
+  }
+  .smode button.on {
+    border-color: var(--accent);
+    color: var(--text);
+  }
+  .smode button:hover {
+    color: var(--text);
+  }
+  .pinebox {
+    flex: 1;
+    min-height: 0;
+    overflow-y: auto;
+    overscroll-behavior: contain;
   }
   .map {
     flex: 1;
