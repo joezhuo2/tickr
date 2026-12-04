@@ -1,18 +1,19 @@
 import type { Param, Report } from "./backtest";
 import { autoContract } from "./futures";
 import { Broker, type BrokerOpts } from "./pineBroker";
-import { Buf, color, describe, Draw, fail, frame, isNa, num, Obj, PArr, PineError, Ref, text, truthy, UType, type Args, type FDef, type Frame, type Group, type Out, type Run, type SecRt, type Value } from "./pineBase";
+import { Buf, color, describe, Draw, EnumT, EnumV, fail, frame, isNa, num, Obj, PArr, PineError, PMap, PMat, Ref, Table, text, truthy, UType, type Args, type FDef, type Frame, type Group, type Out, type Run, type SecRt, type Value } from "./pineBase";
 import { DEFAULT_DRAWS, DRAW, drawMethod, liveDraws, MAX_DRAWS } from "./pineDraw";
 import { COLORS, isColor, LIB, MATH } from "./pineLib";
-import { parse, TYPE_WORDS, type Call, type FnParam, type Node, type Stmt } from "./pineParse";
+import { MAP, MAT, targs } from "./pineMatrix";
+import { parse, prefixed, TYPE_WORDS, type Call, type FnParam, type Node, type Stmt } from "./pineParse";
 import { newDay, TA, TA_VARS, type Builtin } from "./pineTa";
 import { bucket, inSession, isoWeek, offset, parseTf, parts, period, sameTf, session, tfFromInterval, type Tf } from "./pineTime";
 import type { Candle } from "./types";
 
 export { PineError };
 
-export type PineKind = "strategy" | "indicator";
-export type PineInputType = "int" | "float" | "bool" | "string" | "source" | "color" | "time" | "session" | "timeframe" | "symbol" | "text_area" | "price";
+export type PineKind = "strategy" | "indicator" | "library";
+export type PineInputType = "int" | "float" | "bool" | "string" | "source" | "color" | "time" | "session" | "timeframe" | "symbol" | "text_area" | "price" | "enum";
 export interface PineInput {
   id: string;
   title: string;
@@ -27,7 +28,12 @@ export interface PineInput {
   inline?: string;
 }
 export type PineInputs = Record<string, number | boolean | string>;
-export interface PineContext { symbol?: string; interval?: string; timezone?: string; mintick?: number }
+export interface PineContext { symbol?: string; interval?: string; timezone?: string; mintick?: number; intrabar?: readonly Candle[]; libraries?: Record<string, string>; security?: Record<string, readonly Candle[]>; profile?: boolean }
+export interface PineLog { level: "info" | "warning" | "error"; bar: number; time: number; message: string }
+export interface PineProfileLine { line: number; ms: number; calls: number }
+export interface PineSecurityRequest { symbol: string; timeframe: string }
+export interface PineTableCell { column: number; row: number; colspan: number; rowspan: number; text: string; bgcolor: string | null; textcolor: string | null; size: string; halign: "left" | "center" | "right"; valign: "top" | "center" | "bottom"; width: number; height: number; tooltip: string }
+export interface PineTable { position: string; columns: number; rows: number; bgcolor: string | null; bordercolor: string | null; borderwidth: number; framecolor: string | null; framewidth: number; cells: PineTableCell[] }
 export type PineStyle = "line" | "stepline" | "histogram" | "columns" | "area" | "circles" | "cross";
 export interface PinePlot { title: string; color: string | null; bars: boolean; values: (number | null)[]; style: PineStyle; linewidth: number; histbase: number; colors?: (string | null)[] }
 export interface PineLine { price: number; color: string | null; title: string; style: "solid" | "dotted" | "dashed" }
@@ -35,21 +41,27 @@ export interface PineMark { title: string; kind: "shape" | "char" | "arrow"; sha
 export interface PineFill { from: { plot: number } | { line: number }; to: { plot: number } | { line: number }; color: string | null; colors?: (string | null)[] }
 export interface PineDrawing { kind: "label" | "line" | "box"; x1: number; y1: number; x2: number; y2: number; yloc: string; text: string; color: string | null; textcolor: string | null; bgcolor: string | null; style: string; size: string; width: number; extend: string }
 export interface PineAlert { title: string; message: string; prev: boolean; last: boolean }
-export interface PineIndicator { title: string; overlay: boolean; plots: PinePlot[]; lines: PineLine[]; marks: PineMark[]; fills: PineFill[]; bg: (string | null)[] | null; barcolors: (string | null)[] | null; drawings: PineDrawing[]; alerts: PineAlert[]; calls: string[] }
+export interface PineIndicator { title: string; overlay: boolean; plots: PinePlot[]; lines: PineLine[]; marks: PineMark[]; fills: PineFill[]; bg: (string | null)[] | null; barcolors: (string | null)[] | null; drawings: PineDrawing[]; tables: PineTable[]; alerts: PineAlert[]; calls: string[]; logs: PineLog[]; profile?: PineProfileLine[] }
 
 type Ev = (x: Run) => Value;
 type C = { ev: Ev; int: boolean; n: number; t?: string };
 type Sym = { slot: number; g: boolean; int: boolean; t?: string };
-type Fn = { params: FnParam[]; d: FDef; body: Ev; n: number; int: boolean; t?: string; m: boolean; reads: Set<number>; secs: Set<number>; defs: (Ev | null)[] };
+type Fn = { params: FnParam[]; d: FDef; body: Ev; n: number; int: boolean; t?: string; m: boolean; reads: Set<number>; secs: Set<number>; defs: (Ev | null)[]; done: boolean };
 type Track = { reads: Set<number>; writes: Set<number>; secs: Set<number> };
 type Top = Track & { ev: Ev };
-type Input = PineInput & { name: string | null; lit: Node | null; call: string; top: boolean; titleArg: string };
+type Input = PineInput & { name: string | null; lit: Node | null; call: string; top: boolean; titleArg: string; vals?: Map<string, Value> };
 type SecSpec = { line: number; sym: Ev; tf: Ev; gaps: Ev | null; la: Ev | null; lower: boolean };
 type MarkSpec = { kind: "shape" | "char" | "arrow" };
-interface Prog { globals: Map<string, number>; v6: boolean; kind: PineKind; decl: Record<string, Ev>; tops: Top[]; g: FDef; inputs: Input[]; inputSlots: [number, number][]; secs: SecSpec[]; plots: number; lines: number; marks: MarkSpec[]; fills: number; bg: boolean; bars: boolean; alerts: number }
+interface Prog { globals: Map<string, number>; v6: boolean; kind: PineKind; decl: Record<string, Ev>; tops: Top[]; g: FDef; inputs: Input[]; inputSlots: [number, number][]; secs: SecSpec[]; plots: number; lines: number; marks: MarkSpec[]; fills: number; bg: boolean; bars: boolean; alerts: number; size: number; profile: boolean }
 
 const NONE: C = { ev: () => NaN, int: false, n: 1 };
 const LOOP_LIMIT = 1_000_000;
+const MAX_DEPTH = 500;
+const COLL: Record<string, Builtin> = { ...MAT, ...MAP };
+const NS = ["array", "str", "matrix", "map", "table"];
+const builtinOf = (name: string): Builtin | undefined => LIB[name] ?? COLL[name] ?? DRAW[name];
+const nsOf = (v: Value | undefined) => (v instanceof PMat ? "matrix" : v instanceof PMap ? "map" : v instanceof Table ? "table" : v instanceof Draw ? "draw" : v instanceof PArr ? "array" : typeof v === "string" ? "str" : "");
+const keepType = (t: string) => /^(matrix|map)</.test(t) || t === "table";
 const SOURCES = ["open", "high", "low", "close", "volume", "hl2", "hlc3", "ohlc4", "hlcc4"];
 const CANDLE: Record<string, (c: Candle, i: number) => number> = {
   open: (c) => c.o,
@@ -91,12 +103,13 @@ const CONSTS = new Map<string, Value>([
   ["math.rphi", (Math.sqrt(5) - 1) / 2],
 ]);
 const ENUM = /^(label|line|box|table|xloc|yloc|extend|position|text|font|alert|scale|currency|adjustment|splits|dividends|earnings|backadjustment|settlement_as_close)\.\w+$/;
-const IGNORED = /^(max_bars_back|(label|line|box|table|linefill|polyline|log|chart\.point)\.\w+)$/;
+const IGNORED = /^(max_bars_back|(label|line|box|table|linefill|polyline|chart\.point)\.\w+)$/;
 const DECLS = new Set(["strategy", "indicator", "study", "library"]);
 const DECL_PARAMS: Record<string, string> = {
   strategy:
     "?title ?shorttitle ?overlay ?format ?precision ?scale ?pyramiding ?calc_on_order_fills ?calc_on_every_tick ?max_bars_back ?backtest_fill_limits_assumption ?default_qty_type ?default_qty_value ?initial_capital ?currency ?slippage ?commission_type ?commission_value ?process_orders_on_close ?close_entries_rule ?margin_long ?margin_short ?explicit_plot_zorder ?max_lines_count ?max_labels_count ?max_boxes_count ?calc_bars_count ?risk_free_rate ?use_bar_magnifier ?fill_orders_on_standard_ohlc ?max_polylines_count ?dynamic_requests ?behind_chart",
   indicator: "?title ?shorttitle ?overlay ?format ?precision ?scale ?max_bars_back ?timeframe ?timeframe_gaps ?explicit_plot_zorder ?max_lines_count ?max_labels_count ?max_boxes_count ?calc_bars_count ?max_polylines_count ?dynamic_requests ?behind_chart",
+  library: "title ?overlay ?dynamic_requests",
 };
 const COMMON = "?tooltip ?inline ?group ?confirm ?display ?active";
 const INPUTS: Record<string, string> = {
@@ -113,6 +126,7 @@ const INPUTS: Record<string, string> = {
   "input.symbol": `defval ?title ${COMMON}`,
   "input.text_area": `defval ?title ${COMMON}`,
   "input.price": `defval ?title ${COMMON}`,
+  "input.enum": `defval ?title ?options ${COMMON}`,
 };
 const OPTIONS_FORM = `defval ?title ?options ${COMMON}`;
 const OUTPUTS: Record<string, string> = {
@@ -290,7 +304,7 @@ function enter(x: Run, f: Frame): void {
   f.pass = x.pass;
   const p = f.d.persist;
   if (!p.length) return;
-  const copy = (v: Value) => (v instanceof PArr ? new PArr(v.v.slice(), v.t) : v instanceof Obj ? v.copy() : v);
+  const copy = (v: Value) => (v instanceof PArr ? new PArr(v.v.slice(), v.t) : v instanceof Obj || v instanceof PMat || v instanceof PMap ? v.copy() : v);
   if (f.bar === x.bar && f.snap) for (let i = 0; i < p.length; i++) f.v[p[i]] = copy(f.snap[i]);
   else {
     f.bar = x.bar;
@@ -315,11 +329,51 @@ const hoff = (v: Value, line: number): number => {
   return Math.floor(k);
 };
 
-function compile(src: string, mode: PineKind): Prog {
+const isDecl = (s: Stmt): s is Extract<Stmt, { k: "expr" }> & { e: Call } => s.k === "expr" && s.e.k === "call" && DECLS.has(s.e.name);
+
+function expand(stmts: Stmt[], libs: Record<string, string> | undefined, stack: string[], foreign: Map<Stmt, { line: number; name: string }>): Stmt[] {
+  const out: Stmt[] = [];
+  for (const s of stmts) {
+    if (s.k !== "import") {
+      out.push(s);
+      continue;
+    }
+    const src = libs?.[s.name] ?? Object.entries(libs ?? {}).find(([k]) => k.toLowerCase() === s.name.toLowerCase())?.[1];
+    if (src === undefined) fail(s.line, `the library '${s.name}' was not found; save a script that declares library("${s.name}") in tickr`);
+    if (stack.includes(s.name)) fail(s.line, `the library imports form a cycle: ${[...stack, s.name].join(" -> ")}`);
+    let inner: Stmt[] = [];
+    try {
+      const parsed = parse(src!);
+      const d = parsed.find(isDecl);
+      if (d?.e.name !== "library") fail(1, `'${s.name}' is not a library; it must declare library("${s.name}")`);
+      inner = expand(
+        prefixed(
+          parsed.filter((x) => x !== d),
+          `${s.alias}.`,
+        ),
+        libs,
+        [...stack, s.name],
+        foreign,
+      );
+    } catch (err) {
+      if (!(err instanceof PineError) || stack.length) throw err;
+      fail(s.line, `in the library '${s.name}': ${err.message}`);
+    }
+    if (!stack.length) for (const x of inner) foreign.set(x, { line: s.line, name: s.name });
+    out.push(...inner);
+  }
+  return out;
+}
+
+function compile(src: string, mode: PineKind, libs: Record<string, string> | undefined, profile: boolean): Prog {
   const version = /^\s*\/\/\s*@version\s*=\s*(\d+)/m.exec(src)?.[1];
   if (version !== "5" && version !== "6") fail(1, version ? `Pine version ${version} is not supported; use //@version=5 or //@version=6` : "add a //@version=5 or //@version=6 line");
   const v6 = version === "6";
-  const stmts = parse(src);
+  const foreign = new Map<Stmt, { line: number; name: string }>();
+  const stmts = expand(parse(src), libs, [], foreign);
+  const size = src.split("\n").length + 1;
+  let timed = profile;
+  const enums = new Map<string, EnumT>();
   const g: FDef = { slots: 0, sites: 0, persist: [], hist: [] };
   let cur = g;
   let scopes: Map<string, Sym>[] = [new Map()];
@@ -348,9 +402,20 @@ function compile(src: string, mode: PineKind): Prog {
       declStmt = s;
     }
   const decl = declStmt && declStmt.k === "expr" && declStmt.e.k === "call" ? declStmt.e : null;
-  if (decl?.name === "library") fail(decl.line, mode === "strategy" ? "library() scripts cannot be backtested; declare the script with strategy()" : "library scripts are not supported");
   if (decl && mode === "strategy" && decl.name !== "strategy") fail(decl.line, `${decl.name}() scripts cannot be backtested; declare the script with strategy()`);
   const isStrategy = decl?.name === "strategy";
+  const preFns = new Map<Stmt, Fn>();
+  for (const s of stmts) {
+    if (s.k !== "fn") continue;
+    const list = fns.get(s.name) ?? [];
+    const m = !!s.method;
+    if (m && !s.params.length) fail(s.line, `the method '${s.name}' needs a first parameter`);
+    if (list.some((f) => f.params.length === s.params.length && !(m && f.m && f.params[0].type !== s.params[0].type))) fail(s.line, `'${s.name}' is already declared with ${s.params.length} parameters`);
+    const fn: Fn = { params: s.params, d: { slots: 0, sites: 0, persist: [], hist: [] }, body: () => NaN, n: 1, int: false, m, reads: new Set(), secs: new Set(), defs: [], done: false };
+    list.push(fn);
+    fns.set(s.name, list);
+    preFns.set(s, fn);
+  }
 
   const lookup = (name: string): Sym | null => {
     for (let i = scopes.length - 1; i >= 0; i--) {
@@ -361,7 +426,7 @@ function compile(src: string, mode: PineKind): Prog {
   };
   const local = () => !!inFn || scopes.length > 1;
   const elem = (t: string | undefined) => (t?.startsWith("array<") ? t.slice(6, -1) : undefined);
-  const utype = (t: string | null | undefined): string | undefined => (t && types.has(elem(t) ?? t) ? t : undefined);
+  const utype = (t: string | null | undefined): string | undefined => (t && (types.has(elem(t) ?? t) || enums.has(t) || keepType(t)) ? t : undefined);
 
   function declare(name: string, line: number, int: boolean, t?: string): Sym {
     if (CANDLE[name] || name === "na") fail(line, `cannot redefine the built-in '${name}'`);
@@ -438,10 +503,10 @@ function compile(src: string, mode: PineKind): Prog {
     types.set(s.name, T);
     for (const f of s.fields) {
       const base = elem(f.type) ?? f.type;
-      if (!TYPE_WORDS.has(base) && !types.has(base)) fail(f.line, `unknown type '${base}'`);
+      if (!TYPE_WORDS.has(base.replace(/<.*$/, "")) && !types.has(base) && !enums.has(base)) fail(f.line, `unknown type '${base}'`);
       if (T.idx.has(f.name)) fail(f.line, `the field '${f.name}' is already declared in ${s.name}`);
       const def = f.def ? constant(f.def, `default value of the field '${f.name}'`, f.line) : f.type === "bool" && v6 ? false : NaN;
-      if (typeof def === "object") fail(f.line, `the default value of the field '${f.name}' must be a constant`);
+      if (typeof def === "object" && !(def instanceof EnumV)) fail(f.line, `the default value of the field '${f.name}' must be a constant`);
       T.idx.set(f.name, T.names.length);
       T.names.push(f.name);
       T.types.push(f.type);
@@ -506,7 +571,41 @@ function compile(src: string, mode: PineKind): Prog {
     };
   }
 
+  function defineEnum(s: Extract<Stmt, { k: "enum" }>): C {
+    if (local()) fail(s.line, "enums must be declared at the top level");
+    if (enums.has(s.name) || types.has(s.name) || TYPE_WORDS.has(s.name)) fail(s.line, `the type '${s.name}' is already declared`);
+    const E = new EnumT(s.name);
+    for (const f of s.fields) {
+      if (E.vals.has(f.name)) fail(f.line, `the field '${f.name}' is already declared in ${s.name}`);
+      const title = f.title ? constant(f.title, `title of the field '${f.name}'`, f.line) : f.name;
+      if (typeof title !== "string") fail(f.line, `the title of the field '${f.name}' must be a string`);
+      E.vals.set(f.name, new EnumV(E, f.name, title as string));
+    }
+    enums.set(s.name, E);
+    return NONE;
+  }
+
   function stmt(s: Stmt): C {
+    const c = stmt0(s);
+    if (!timed || c === NONE) return c;
+    const ev = c.ev;
+    const at = s.line * 2;
+    return {
+      ...c,
+      ev: (x) => {
+        const p = x.prof!;
+        const t0 = performance.now();
+        try {
+          return ev(x);
+        } finally {
+          p[at] += performance.now() - t0;
+          p[at + 1]++;
+        }
+      },
+    };
+  }
+
+  function stmt0(s: Stmt): C {
     const line = s.line;
     switch (s.k) {
       case "fn":
@@ -514,6 +613,10 @@ function compile(src: string, mode: PineKind): Prog {
         return NONE;
       case "type":
         return defineType(s);
+      case "enum":
+        return defineEnum(s);
+      case "import":
+        return fail(line, "import must be used at the top level of the script");
       case "break":
       case "continue": {
         if (!loops) fail(line, `'${s.k}' can only be used inside a loop`);
@@ -626,14 +729,8 @@ function compile(src: string, mode: PineKind): Prog {
 
   function defineFn(s: Extract<Stmt, { k: "fn" }>): void {
     if (local()) fail(s.line, "functions must be declared at the top level");
-    const list = fns.get(s.name) ?? [];
-    const m = !!s.method;
-    if (m && !s.params.length) fail(s.line, `the method '${s.name}' needs a first parameter`);
-    if (list.some((f) => f.params.length === s.params.length && !(m && f.m && f.params[0].type !== s.params[0].type))) fail(s.line, `'${s.name}' is already declared with ${s.params.length} parameters`);
-    const fn: Fn = { params: s.params, d: { slots: 0, sites: 0, persist: [], hist: [] }, body: () => NaN, n: 1, int: false, m, reads: new Set(), secs: new Set(), defs: [] };
+    const fn = preFns.get(s)!;
     fn.defs = s.params.map((p) => (p.def ? expr(p.def).ev : null));
-    list.push(fn);
-    fns.set(s.name, list);
     const save = { cur, track, scopes };
     cur = fn.d;
     inFn = fn;
@@ -645,13 +742,14 @@ function compile(src: string, mode: PineKind): Prog {
     fn.n = b.n;
     fn.int = b.int;
     fn.t = b.t;
+    fn.done = true;
     ({ cur, track, scopes } = save);
     inFn = null;
   }
 
   function callUser(e: Call, list: Fn[]): C {
     const fn = list.find((f) => f.params.length >= e.args.length && f.params.every((p, i) => p.def || i < e.args.length || e.named[p.name])) ?? list.find((f) => f.params.length >= e.args.length) ?? list[0];
-    if (fn === inFn) fail(e.line, "recursive functions are not supported");
+    const rec = !fn.done;
     const names = fn.params.map((p) => p.name);
     if (e.args.length > names.length) fail(e.line, `${e.name} takes at most ${names.length} arguments`);
     const nodes: (Node | undefined)[] = names.map((_, i) => e.args[i]);
@@ -661,7 +759,8 @@ function compile(src: string, mode: PineKind): Prog {
       if (nodes[i]) fail(e.line, `argument '${k}' of ${e.name} is given twice`);
       nodes[i] = v;
     }
-    const args = nodes.map((nd, i) => (nd ? expr(nd).ev : (fn.defs[i] ?? fail(e.line, `${e.name} needs the '${names[i]}' argument`))));
+    const def = (i: number) => fn.defs[i] ?? (fn.params[i].def ? expr(fn.params[i].def!).ev : null);
+    const args = nodes.map((nd, i) => (nd ? expr(nd).ev : (def(i) ?? fail(e.line, `${e.name} needs the '${names[i]}' argument`))));
     if (track) {
       for (const r of fn.reads) track.reads.add(r);
       for (const r of fn.secs) track.secs.add(r);
@@ -670,6 +769,29 @@ function compile(src: string, mode: PineKind): Prog {
     const np = args.length;
     const { d, body } = fn;
     const tmp = new Array<Value>(np);
+    if (rec) {
+      const line = e.line;
+      return {
+        ev: (x) => {
+          const vals = new Array<Value>(np);
+          for (let i = 0; i < np; i++) vals[i] = args[i](x);
+          if (++x.depth > MAX_DEPTH) fail(line, `${e.name} called itself more than ${MAX_DEPTH} levels deep`);
+          const caller = x.f;
+          let f: Frame = caller.s[site];
+          if (!f) caller.s[site] = f = frame(d, `${caller.key}/${site}`);
+          if (x.re) enter(x, f);
+          for (let i = 0; i < np; i++) f.v[i] = vals[i];
+          x.f = f;
+          const r = fn.body(x);
+          commit(x, f);
+          x.f = caller;
+          x.depth--;
+          return r;
+        },
+        int: false,
+        n: 1,
+      };
+    }
     return {
       ev: (x) => {
         for (let i = 0; i < np; i++) tmp[i] = args[i](x);
@@ -701,6 +823,12 @@ function compile(src: string, mode: PineKind): Prog {
     const dot = name.indexOf(".");
     const head = dot > 0 ? lookup(name.slice(0, dot)) : null;
     if (head?.t && types.get(head.t)?.idx.has(name.slice(dot + 1).split(".")[0])) return chain(name, line);
+    const last = name.lastIndexOf(".");
+    const E = last > 0 && !head ? enums.get(name.slice(0, last)) : undefined;
+    if (E) {
+      const v = E.vals.get(name.slice(last + 1)) ?? fail(line, `${E.name} has no field '${name.slice(last + 1)}'`);
+      return { ev: () => v, int: false, n: 1, t: E.name };
+    }
     const field = CANDLE[name];
     if (field) return { ev: (x) => field(x.c[x.bar], x.bar), int: name === "bar_index" || name === "time", n: 1 };
     const b = BVARS.get(name);
@@ -711,6 +839,7 @@ function compile(src: string, mode: PineKind): Prog {
       const v = CONSTS.get(name)!;
       return { ev: () => v, int: typeof v === "number" && Number.isInteger(v), n: 1 };
     }
+    if (name === "table.all") return { ev: (x) => new PArr(x.out ? x.out.tables.slice() : [], "table"), int: false, n: 1 };
     if (/^(label|line|box)\.all$/.test(name)) {
       const kind = name.slice(0, name.indexOf("."));
       return { ev: (x) => liveDraws(x, kind), int: false, n: 1 };
@@ -978,23 +1107,29 @@ function compile(src: string, mode: PineKind): Prog {
         const arr = ac.ev;
         let si = -1;
         let sv = 0;
+        const kv = ac.t?.startsWith("map<") ? targs(ac.t) : null;
         const body = loop(
           () => block(e.body),
           () => {
-            if (e.i) si = declare(e.i, e.line, true).slot;
-            sv = declare(e.v, e.line, false, elem(ac.t)).slot;
+            if (e.i) si = declare(e.i, e.line, !kv, kv ? utype(kv[0]) : undefined).slot;
+            sv = declare(e.v, e.line, false, kv ? utype(kv[1]) : ac.t?.startsWith("matrix<") ? `array<${targs(ac.t)[0]}>` : utype(elem(ac.t))).slot;
           },
         );
         const B = body.ev;
         const line = e.line;
         return {
           ev: (x) => {
-            const a = arr(x);
-            if (!(a instanceof PArr)) return isNa(a) ? NaN : fail(line, "for...in needs an array");
+            let a = arr(x);
+            let keys: Value[] | null = null;
+            if (a instanceof PMap) {
+              keys = [...a.m.keys()];
+              a = new PArr([...a.m.values()], "");
+            } else if (a instanceof PMat) a = new PArr(a.m.map((row) => new PArr(row.slice(), targs((a as PMat).t)[0])), "");
+            if (!(a instanceof PArr)) return isNa(a) ? NaN : fail(line, "for...in needs an array, a matrix or a map");
             const f = x.f;
             let r: Value = NaN;
             for (let k = 0; k < a.v.length; k++) {
-              if (si >= 0) f.v[si] = k;
+              if (si >= 0) f.v[si] = keys ? keys[k] : k;
               f.v[sv] = a.v[k];
               r = B(x);
               if (x.jump) {
@@ -1040,6 +1175,16 @@ function compile(src: string, mode: PineKind): Prog {
     }
   }
 
+  function collType(name: string, at: string | undefined, targ: string | undefined): string | undefined {
+    if (name === "matrix.new") return `matrix<${targ ?? "float"}>`;
+    if (name === "map.new") return `map<${targ ?? "string,float"}>`;
+    if (name === "table.new") return "table";
+    if (!at || !/^(matrix|map)</.test(at)) return undefined;
+    const [k, v] = targs(at);
+    if (at.startsWith("matrix<")) return /^matrix\.(copy|submatrix|transpose|sum|diff|pow|inv|kron|concat)$/.test(name) ? at : /^matrix\.(row|col|remove_row|remove_col)$/.test(name) ? `array<${k}>` : name === "matrix.get" ? utype(k) : undefined;
+    return name === "map.copy" ? at : name === "map.keys" ? `array<${k}>` : name === "map.values" ? `array<${v}>` : /^map\.(get|put|remove)$/.test(name) ? utype(v) : undefined;
+  }
+
   function builtin(e: Call, b: Builtin): C {
     let callNode = e;
     if (b.src && e.args.length === b.src[0] && !Object.keys(e.named).length) callNode = { ...e, args: [{ k: "id", name: b.src[1], line: e.line }, ...e.args] };
@@ -1050,7 +1195,7 @@ function compile(src: string, mode: PineKind): Prog {
     } else cs = bindArgs(callNode, b.p ? b.p.split(" ") : []).map((nd) => (nd ? expr(nd) : null));
     const evs = cs.map((c) => (c ? c.ev : null));
     const at = cs[0]?.t;
-    const t = ELEM.has(e.name) ? elem(at) : e.name === "array.copy" || e.name === "array.slice" ? at : e.name === "array.new" ? utype(`array<${e.targ}>`) : e.name === "array.from" && at && !elem(at) ? `array<${at}>` : undefined;
+    const t = ELEM.has(e.name) ? utype(elem(at)) : e.name === "array.copy" || e.name === "array.slice" ? at : e.name === "array.new" ? utype(`array<${e.targ}>`) : e.name === "array.from" && at && !elem(at) ? `array<${at}>` : collType(e.name, at, e.targ);
     const n = typeof b.n === "function" ? b.n(callNode) : (b.n ?? 1);
     const make = b.st;
     const f = b.f;
@@ -1108,7 +1253,6 @@ function compile(src: string, mode: PineKind): Prog {
   }
 
   function input(e: Call, name: string | null): C {
-    if (e.name === "input.enum") fail(e.line, "input.enum() is not supported");
     if (local()) fail(e.line, `${e.name}() must be called at the top level of the script`);
     const spec = (e.name === "input.int" || e.name === "input.float") && e.args[2]?.k === "tup" ? OPTIONS_FORM : INPUTS[e.name];
     const params = spec.split(" ");
@@ -1122,8 +1266,22 @@ function compile(src: string, mode: PineKind): Prog {
     const def = node("defval")!;
     let type: PineInputType;
     let defval: number | boolean | string;
+    let vals: Map<string, Value> | undefined;
+    let enumName: string | undefined;
     const isSource = def.k === "id" && SOURCES.includes(def.name);
-    if (e.name === "input.source" || (e.name === "input" && isSource)) {
+    if (e.name === "input.enum") {
+      const v = constant(def, `default value of ${e.name}`, e.line);
+      if (!(v instanceof EnumV)) return fail(e.line, "the default value of input.enum must be an enum field such as Kind.a");
+      const opts = node("options");
+      if (opts && opts.k !== "tup") fail(e.line, "the options of input.enum must be a list like [Kind.a, Kind.b]");
+      const allowed = opts ? (opts as { items: Node[] }).items.map((it) => constant(it, "options of input.enum", e.line)) : [...v.e.vals.values()];
+      for (const a of allowed) if (!(a instanceof EnumV) || a.e !== v.e) fail(e.line, `the options of input.enum must be fields of ${v.e.name}`);
+      vals = new Map((allowed as EnumV[]).map((a) => [a.title, a]));
+      vals.set(v.title, v);
+      enumName = v.e.name;
+      type = "enum";
+      defval = v.title;
+    } else if (e.name === "input.source" || (e.name === "input" && isSource)) {
       if (!isSource) fail(e.line, `the default value of ${e.name} must be a price series such as close`);
       type = "source";
       defval = (def as { name: string }).name;
@@ -1148,19 +1306,20 @@ function compile(src: string, mode: PineKind): Prog {
       if (typeof v === "string") meta[key] = v;
     }
     const opts = node("options");
-    if (opts) {
+    if (vals) meta.options = [...vals.keys()];
+    else if (opts) {
       if (opts.k !== "tup") fail(e.line, `the options of ${e.name} must be a list like [1, 2, 3]`);
       meta.options = (opts as { items: Node[] }).items.map((it) => constant(it, `options of ${e.name}`, e.line)).filter((v): v is number | string => typeof v === "number" || typeof v === "string");
     }
     const title = typeof titleArg === "string" && titleArg ? titleArg : (name ?? id);
-    inputs.push({ id, title, type, defval, ...meta, name, lit: def.k === "lit" ? def : null, call: e.name, top: !local(), titleArg: typeof titleArg === "string" ? titleArg : "" });
+    inputs.push({ id, title, type, defval, ...meta, name, lit: def.k === "lit" ? def : null, call: e.name, top: !local(), titleArg: typeof titleArg === "string" ? titleArg : "", vals });
     if (type === "source")
       return {
         ev: (x) => CANDLE[x.inp[k] as string](x.c[x.bar], x.bar),
         int: false,
         n: 1,
       };
-    return { ev: (x) => x.inp[k], int: type === "int", n: 1 };
+    return { ev: (x) => x.inp[k], int: type === "int", n: 1, t: enumName };
   }
 
   function security(e: Call): C {
@@ -1194,6 +1353,10 @@ function compile(src: string, mode: PineKind): Prog {
           return v;
         }
         const vals = r.vals!.get(`${x.f.key}#${id}`);
+        if (r.at) {
+          const j = r.at[x.bar];
+          return j < 0 || !vals ? nan() : (vals[j] ?? nan());
+        }
         const grp = r.grp!;
         if (!vals || (r.gaps && !(r.la ? grp.first[x.bar] : grp.last[x.bar]))) return nan();
         return vals[r.la ? grp.lastOf[grp.idx[x.bar]] : x.bar] ?? nan();
@@ -1419,19 +1582,37 @@ function compile(src: string, mode: PineKind): Prog {
       if (m !== "copy" || e.args.length) return fail(e.line, `the method '${m}' is not supported on ${rt}`);
       return construct({ ...e, recv: undefined, name: `${rt}.copy`, args: [recv] }, T, "copy");
     }
-    if (m === "copy" && !rt && !e.args.length) {
+    const call: Call = { ...e, recv: undefined, name: m, args: [recv, ...e.args] };
+    const ns = rt?.startsWith("matrix<") ? "matrix" : rt?.startsWith("map<") ? "map" : rt === "table" ? "table" : rt?.startsWith("array<") ? "array" : null;
+    if (ns) {
+      const b = builtinOf(`${ns}.${m}`);
+      return b ? builtin({ ...call, name: `${ns}.${m}` }, b) : ns === "table" ? ignored(call) : fail(e.line, `${ns}.${m}() is not supported`);
+    }
+    if (m === "copy" && !e.args.length) {
       pre.delete(recv);
       const A = rc.ev;
       const line = e.line;
-      return { ev: (x) => ((v) => (v instanceof Obj ? v.copy() : v instanceof PArr ? new PArr(v.v.slice(), v.t) : isNa(v) ? NaN : fail(line, `a ${describe(v)} cannot be copied`)))(A(x)), int: false, n: 1 };
+      return { ev: (x) => ((v) => (v instanceof Obj || v instanceof PMat || v instanceof PMap ? v.copy() : v instanceof PArr ? new PArr(v.v.slice(), v.t) : isNa(v) ? NaN : fail(line, `a ${describe(v)} cannot be copied`)))(A(x)), int: false, n: 1 };
     }
-    const target = LIB[`array.${m}`] ? `array.${m}` : LIB[`str.${m}`] ? `str.${m}` : null;
-    const draw = target ? null : drawMethod(m, Object.keys(e.named).length ? -1 : e.args.length);
-    const call: Call = { ...e, recv: undefined, name: target ?? draw ?? m, args: [recv, ...e.args] };
-    if (draw) return builtin(call, DRAW[draw]);
-    if (!target && /^set_/.test(m)) return ignored(call);
-    if (!target) return fail(e.line, `the method '${m}' is not supported`);
-    return builtin(call, LIB[target]);
+    const named = Object.keys(e.named).length > 0;
+    const opts = NS.map((n) => `${n}.${m}`).filter((n) => builtinOf(n));
+    const draw = drawMethod(m, named ? -1 : e.args.length);
+    if (draw) opts.push(draw);
+    if (!opts.length) return /^set_/.test(m) ? ignored(call) : fail(e.line, `the method '${m}' is not supported`);
+    if (opts.length === 1 || named) return builtin({ ...call, name: opts[0] }, builtinOf(opts[0])!);
+    const bs = opts.map((n) => ({ ns: DRAW[n] && !n.startsWith("table.") ? "draw" : n.slice(0, n.indexOf(".")), b: builtinOf(n)!, c: { ...call, name: n } }));
+    return builtin(
+      { ...call, name: opts[0] },
+      {
+        p: "*",
+        int: bs.every((o) => o.b.int),
+        f: (a, x, s, _c) => {
+          const k = nsOf(a[0]);
+          const o = bs.find((q) => q.ns === k) ?? bs[0];
+          return o.b.f(a, x, s, o.c);
+        },
+      },
+    );
   }
 
   function alertCall(e: Call): C {
@@ -1470,8 +1651,8 @@ function compile(src: string, mode: PineKind): Prog {
     const last = name.lastIndexOf(".");
     const head = dot > 0 ? lookup(name.slice(0, dot)) : null;
     if (head && (dot === last || head.t)) return method({ k: "id", name: name.slice(0, last), line: e.line }, name.slice(last + 1), e);
-    const ut = dot > 0 && dot === last ? types.get(name.slice(0, dot)) : undefined;
-    if (ut) return construct(e, ut, name.slice(dot + 1));
+    const ut = last > 0 ? types.get(name.slice(0, last)) : undefined;
+    if (ut) return construct(e, ut, name.slice(last + 1));
     const user = fns.get(name);
     if (user) return callUser(e, user);
     if (DECLS.has(name)) return fail(e.line, `${name}() must be declared once, at the top level`);
@@ -1507,9 +1688,8 @@ function compile(src: string, mode: PineKind): Prog {
     if (name === "alertcondition" || name === "alert") return alertCall(e);
     if (DRAW[name]) return builtin(e, DRAW[name]);
     if (IGNORED.test(name)) return ignored(e);
-    const b = EXTRA[name] ?? LIB[name] ?? TA[name];
+    const b = EXTRA[name] ?? LIB[name] ?? TA[name] ?? COLL[name];
     if (b) return builtin(e, b);
-    if (/^(matrix|map)\./.test(name)) return fail(e.line, `${name.startsWith("map") ? "maps" : "matrices"} (${name}) are not supported`);
     return fail(e.line, `${name}() is not supported`);
   }
 
@@ -1517,11 +1697,20 @@ function compile(src: string, mode: PineKind): Prog {
   for (const s of stmts) {
     if (s === declStmt) continue;
     track = { reads: new Set(), writes: new Set(), secs: new Set() };
-    const c = stmt(s);
-    if (s.k !== "fn" && s.k !== "type") tops.push({ ev: c.ev, ...track });
+    const from = foreign.get(s);
+    timed = profile && !from;
+    let c: C = NONE;
+    try {
+      c = stmt(s);
+    } catch (err) {
+      if (!from || !(err instanceof PineError)) throw err;
+      fail(from.line, `in the library '${from.name}': ${err.message}`);
+    }
+    if (s.k !== "fn" && s.k !== "type" && s.k !== "enum") tops.push({ ev: c.ev, ...track });
   }
   track = null;
-  if (!decl) return fail(1, `the script needs ${mode === "indicator" ? "an indicator" : "a strategy"}(...) declaration`);
+  timed = false;
+  if (!decl) return fail(1, `the script needs ${mode === "strategy" ? "a strategy" : mode === "library" ? "a library" : "an indicator"}(...) declaration`);
   const declNodes = bindArgs(decl, DECL_PARAMS[decl.name === "study" ? "indicator" : decl.name].split(" "));
   const declNames = DECL_PARAMS[decl.name === "study" ? "indicator" : decl.name].split(" ").map(strip);
   const declEv: Record<string, Ev> = {};
@@ -1530,19 +1719,20 @@ function compile(src: string, mode: PineKind): Prog {
     if (declNames[i] === "timeframe" && !(nd.k === "lit" && nd.v === "")) fail(decl.line, "the timeframe argument of indicator() is not supported");
     declEv[declNames[i]] = expr(nd).ev;
   });
-  return { globals, v6, kind: isStrategy ? "strategy" : "indicator", decl: declEv, tops, g, inputs, inputSlots, secs, plots, lines, marks, fills, bg, bars, alerts };
+  return { globals, v6, kind: isStrategy ? "strategy" : decl.name === "library" ? "library" : "indicator", decl: declEv, tops, g, inputs, inputSlots, secs, plots, lines, marks, fills, bg, bars, alerts, size, profile };
 }
 
 function dummy(g: Frame, v6: boolean): Run {
-  return { c: [], bar: 0, pass: 0, re: false, htf: "", g, f: g, jump: 0, line: 0, tz: "America/New_York", tf: tfFromInterval("1d"), v6, mintick: 0.01, symbol: "", last: 0, conf: true, broker: null, out: null, inp: [], cap: null, secs: [], lt: null, ltBar: -1 };
+  return { c: [], bar: 0, pass: 0, re: false, htf: "", g, f: g, jump: 0, line: 0, tz: "America/New_York", tf: tfFromInterval("1d"), v6, mintick: 0.01, symbol: "", last: 0, conf: true, broker: null, out: null, inp: [], cap: null, secs: [], lt: null, ltBar: -1, depth: 0, logs: [], prof: null };
 }
 
 const programs = new Map<string, Prog>();
-function program(src: string, mode: PineKind): Prog {
-  const key = `${mode}\u0000${src}`;
+function program(src: string, mode: PineKind, libs?: Record<string, string>, profile = false): Prog {
+  const imports = libs && /^\s*import\s/m.test(src);
+  const key = `${mode}\u0000${profile ? 1 : 0}\u0000${src}${imports ? `\u0000${JSON.stringify(libs)}` : ""}`;
   let p = programs.get(key);
   if (!p) {
-    p = compile(src, mode);
+    p = compile(src, mode, imports ? libs : undefined, profile);
     if (programs.size > 16) programs.delete(programs.keys().next().value!);
     programs.set(key, p);
   }
@@ -1552,6 +1742,7 @@ function program(src: string, mode: PineKind): Prog {
 function resolveInputs(prog: Prog, overrides: PineInputs): Value[] {
   return prog.inputs.map((i) => {
     const v = Object.hasOwn(overrides, i.id) ? overrides[i.id] : undefined;
+    if (i.vals) return i.vals.get(typeof v === "string" ? v : "") ?? i.vals.get(i.defval as string)!;
     if (v === undefined) return i.defval;
     const ok =
       i.type === "int"
@@ -1614,7 +1805,7 @@ function execute(candles: readonly Candle[], prog: Prog, overrides: PineInputs, 
   const inp = resolveInputs(prog, overrides);
   const g = frame(prog.g, "");
   const c = candles as Candle[];
-  const x: Run = { c, bar: 0, pass: 0, re: false, htf: "", g, f: g, jump: 0, line: 1, tz, tf: chart, v6: prog.v6, mintick, symbol: ctx.symbol || "SYMBOL", last: n - 1, conf: true, broker: null, out: null, inp, cap: null, secs: [], lt: null, ltBar: -1 };
+  const x: Run = { c, bar: 0, pass: 0, re: false, htf: "", g, f: g, jump: 0, line: 1, tz, tf: chart, v6: prog.v6, mintick, symbol: ctx.symbol || "SYMBOL", last: n - 1, conf: true, broker: null, out: null, inp, cap: null, secs: [], lt: null, ltBar: -1, depth: 0, logs: [], prof: prog.profile ? new Float64Array(prog.size * 2) : null };
   const out: Out | null = wantOut
     ? {
         plots: Array.from({ length: prog.plots }, () => ({ title: "", style: "line", linewidth: 1, histbase: 0, offset: 0, display: 15, vals: new Array(n).fill(null), cols: new Array(n).fill(null), init: false })),
@@ -1624,6 +1815,7 @@ function execute(candles: readonly Candle[], prog: Prog, overrides: PineInputs, 
         bg: prog.bg ? new Array(n).fill(null) : null,
         bars: prog.bars ? new Array(n).fill(null) : null,
         draws: [],
+        tables: [],
         max: { label: DEFAULT_DRAWS, line: DEFAULT_DRAWS, box: DEFAULT_DRAWS },
         alerts: Array.from({ length: prog.alerts }, () => ({ title: "", message: "", prev: false, last: false })),
         fired: [],
@@ -1654,23 +1846,25 @@ function execute(candles: readonly Candle[], prog: Prog, overrides: PineInputs, 
         mintick,
         onClose: d("process_orders_on_close") === true,
       };
-      x.broker = new Broker(opts, candles);
+      x.broker = new Broker(opts, candles, ctx.intrabar);
     }
-    x.secs = prog.secs.map((s) => resolveSec(s, x, chart));
-    const keys = new Map<string, { tf: Tf; ids: Set<number> }>();
+    x.secs = prog.secs.map((s) => resolveSec(s, x, chart, ctx));
+    const keys = new Map<string, { tf: Tf; ids: Set<number>; r: SecRt }>();
     x.secs.forEach((r, id) => {
       if (r.inline) return;
-      const k = keys.get(r.key) ?? { tf: parseTf(r.key)!, ids: new Set<number>() };
+      const k = keys.get(r.key) ?? { tf: parseTf(r.key.slice(r.key.indexOf("|") + 1))!, ids: new Set<number>(), r };
       k.ids.add(id);
       keys.set(r.key, k);
     });
-    for (const [key, { tf, ids }] of keys) {
-      const grp = grouping(candles, tf, tz);
-      const vals = prepass(candles, prog, x, key, tf, grp, ids);
+    for (const [key, { tf, ids, r: first }] of keys) {
+      const src = first.data ?? candles;
+      const grp = grouping(src, tf, tz);
+      const vals = prepass(src, prog, first.data ? { ...x, symbol: first.sym } : x, key, tf, grp, ids);
       x.secs.forEach((r) => {
         if (r.key === key && !r.inline) {
           r.vals = vals;
           r.grp = grp;
+          if (r.data) r.at = align(candles, r.data, tf, tz, r.la, r.gaps);
         }
       });
     }
@@ -1697,20 +1891,77 @@ function execute(candles: readonly Candle[], prog: Prog, overrides: PineInputs, 
   return { x, out, watched };
 }
 
-function resolveSec(s: SecSpec, x: Run, chart: Tf): SecRt {
-  const sym = s.sym(x);
-  const tfv = s.tf(x);
-  if (typeof sym !== "string") fail(s.line, "the symbol of request.security must be a constant string such as syminfo.tickerid");
+const short = (v: string) => v.slice(v.indexOf(":") + 1).toUpperCase();
+
+function secTarget(s: SecSpec, x: Run, chart: Tf): { sym: string; tf: Tf; tfv: string; other: boolean } {
+  let sym: Value | undefined;
+  let tfv: Value | undefined;
+  try {
+    sym = s.sym(x);
+    tfv = s.tf(x);
+  } catch (err) {
+    if (err instanceof PineError) throw err;
+  }
+  if (typeof sym !== "string") fail(s.line, "the symbol of request.security must be a string such as \"AAPL\", syminfo.tickerid or an input.symbol() value");
   if (typeof tfv !== "string") fail(s.line, "the timeframe of request.security must be a constant string such as \"D\"");
-  const short = (v: string) => v.slice(v.indexOf(":") + 1).toUpperCase();
-  if (short(sym as string) !== short(x.symbol)) fail(s.line, `request.security for another symbol ('${sym}') is not supported; only the chart's own symbol works`);
   const tf = (tfv as string) ? parseTf(tfv as string) : chart;
   if (!tf) return fail(s.line, `'${tfv}' is not a valid timeframe`);
-  const base: SecRt = { inline: true, key: "", la: false, gaps: false, lower: s.lower, n: 1, vals: null, grp: null };
+  return { sym: sym as string, tf, tfv: tfv as string, other: short(sym as string) !== short(x.symbol) };
+}
+
+function resolveSec(s: SecSpec, x: Run, chart: Tf, ctx: PineContext): SecRt {
+  const { sym, tf, tfv, other } = secTarget(s, x, chart);
+  const base: SecRt = { inline: true, key: "", la: false, gaps: false, lower: s.lower, n: 1, vals: null, grp: null, sym: short(sym), data: null, at: null };
+  const opts = { la: s.la ? s.la(x) === true : false, gaps: s.gaps ? s.gaps(x) === true : false };
+  if (other) {
+    if (s.lower) return fail(s.line, "request.security_lower_tf only supports the chart's own symbol");
+    if (tf.secs < chart.secs) return fail(s.line, `request.security on a lower timeframe ('${tfv}') than the chart is not supported`);
+    const key = `${short(sym)}|${period(tf, true)}`;
+    const data = ctx.security?.[key];
+    if (!data?.length) return fail(s.line, `request.security has no candles for '${sym}' on the ${period(tf, true)} timeframe; tickr could not load that symbol`);
+    return { ...base, ...opts, inline: false, key, data };
+  }
   if (sameTf(tf, chart)) return base;
   if (s.lower) return fail(s.line, "request.security_lower_tf only supports the chart's own timeframe");
   if (tf.secs < chart.secs) return fail(s.line, `request.security on a lower timeframe ('${tfv}') than the chart is not supported`);
-  return { ...base, inline: false, key: period(tf, true), la: s.la ? s.la(x) === true : false, gaps: s.gaps ? s.gaps(x) === true : false };
+  return { ...base, ...opts, inline: false, key: period(tf, true) };
+}
+
+function align(c: readonly Candle[], data: readonly Candle[], tf: Tf, tz: string, la: boolean, gaps: boolean): Int32Array {
+  const n = c.length;
+  const at = new Int32Array(n);
+  const b = (t: number) => bucket(tf, t * 1000, offset(tz, t * 1000));
+  const db = data.map((d) => b(d.t));
+  let j = -1;
+  let prev = -2;
+  for (let i = 0; i < n; i++) {
+    const cb = b(c[i].t);
+    while (j + 1 < db.length && db[j + 1] <= cb) j++;
+    let k = j;
+    if (!la && k >= 0 && db[k] === cb && i + 1 < n && b(c[i + 1].t) === cb) k--;
+    at[i] = gaps && k === prev ? -1 : k;
+    prev = k;
+  }
+  return at;
+}
+
+export function pineSecurityRequests(src: string, inputs: PineInputs = {}, ctx: PineContext = {}): PineSecurityRequest[] {
+  const kind = pineKind(src);
+  if (kind === "library") return [];
+  const prog = program(src, kind === "strategy" ? "strategy" : "indicator", ctx.libraries);
+  if (!prog.secs.length) return [];
+  const chart = tfFromInterval(ctx.interval ?? "1d");
+  const x = dummy(frame(prog.g, ""), prog.v6);
+  x.inp = resolveInputs(prog, inputs);
+  x.symbol = ctx.symbol || "SYMBOL";
+  x.tf = chart;
+  for (const [slot, k] of prog.inputSlots) x.g.v[slot] = prog.inputs[k].type === "source" ? NaN : x.inp[k];
+  const out = new Map<string, PineSecurityRequest>();
+  for (const s of prog.secs) {
+    const { sym, tf, other } = secTarget(s, x, chart);
+    if (other && !s.lower && tf.secs >= chart.secs) out.set(`${short(sym)}|${period(tf, true)}`, { symbol: short(sym), timeframe: period(tf, true) });
+  }
+  return [...out.values()];
 }
 
 function prepass(candles: readonly Candle[], prog: Prog, main: Run, key: string, tf: Tf, grp: Group, ids: Set<number>): Map<string, Value[]> {
@@ -1805,34 +2056,66 @@ function assemble(prog: Prog, out: Out, x: Run, n: number): PineIndicator {
     return { kind: d.kind, x1, y1, x2: d.kind === "label" ? x1 : bar(d, d.x2), y2: d.kind === "label" ? y1 : d.y2, yloc: d.yloc, text: d.text, color: d.color, textcolor: d.textcolor, bgcolor: d.bgcolor, style: d.style, size: d.size, width: d.width, extend: d.extend };
   });
   const title = prog.decl.title ? prog.decl.title(x) : "";
-  return { title: typeof title === "string" && title ? title : "Pine", overlay: !!prog.decl.overlay && prog.decl.overlay(x) === true, plots, lines, marks, fills, bg: out.bg, barcolors: out.bars, drawings, alerts: out.alerts.map((a, k) => ({ ...a, title: a.title || `Alert ${k + 1}` })), calls: out.fired };
+  const res: PineIndicator = { title: typeof title === "string" && title ? title : "Pine", overlay: !!prog.decl.overlay && prog.decl.overlay(x) === true, plots, lines, marks, fills, bg: out.bg, barcolors: out.bars, drawings, tables: out.tables.map(tableOut), alerts: out.alerts.map((a, k) => ({ ...a, title: a.title || `Alert ${k + 1}` })), calls: out.fired, logs: x.logs.slice(-1000) };
+  if (x.prof) res.profile = profileOut(x.prof);
+  return res;
 }
 
-export function checkPine(src: string, kind: PineKind = "strategy"): string | null {
+const side = <T extends string>(v: string, all: readonly T[], d: T): T => ((s) => (all.includes(s as T) ? (s as T) : d))(v.replace(/^align_/, ""));
+
+function tableOut(t: Table): PineTable {
+  const covered = new Set<number>();
+  const spans = new Map<number, [number, number]>();
+  for (const [c0, r0, c1, r1] of t.merges) {
+    spans.set(r0 * t.cols + c0, [c1 - c0 + 1, r1 - r0 + 1]);
+    for (let r = r0; r <= r1; r++) for (let c = c0; c <= c1; c++) if (r !== r0 || c !== c0) covered.add(r * t.cols + c);
+  }
+  const cells: PineTableCell[] = [];
+  for (const [k, x] of [...t.cells].sort((p, q) => p[0] - q[0])) {
+    if (covered.has(k)) continue;
+    const [colspan, rowspan] = spans.get(k) ?? [1, 1];
+    cells.push({ column: k % t.cols, row: Math.floor(k / t.cols), colspan, rowspan, text: x.text, bgcolor: x.bgcolor, textcolor: x.textcolor, size: x.size, halign: side(x.halign, ["left", "center", "right"], "center"), valign: side(x.valign, ["top", "center", "bottom"], "center"), width: x.width, height: x.height, tooltip: x.tooltip });
+  }
+  return { position: t.position, columns: t.cols, rows: t.rows, bgcolor: t.bgcolor, bordercolor: t.bordercolor, borderwidth: t.borderwidth, framecolor: t.framecolor, framewidth: t.framewidth, cells };
+}
+
+function profileOut(p: Float64Array): PineProfileLine[] {
+  const out: PineProfileLine[] = [];
+  for (let line = 1; line * 2 < p.length; line++) if (p[line * 2 + 1]) out.push({ line, ms: p[line * 2], calls: p[line * 2 + 1] });
+  return out;
+}
+
+export function checkPine(src: string, kind: PineKind = "strategy", ctx: PineContext = {}): string | null {
   try {
-    program(src, kind);
+    program(src, kind, ctx.libraries);
     return null;
   } catch (e) {
     return e instanceof Error ? e.message : String(e);
   }
 }
 
-export function pineInputs(src: string, kind: PineKind = "strategy"): PineInput[] {
+export function pineInputs(src: string, kind: PineKind = "strategy", ctx: PineContext = {}): PineInput[] {
   try {
-    return program(src, kind).inputs.map(({ name: _n, lit: _l, call: _c, top: _t, titleArg: _a, ...rest }) => rest);
+    return program(src, kind, ctx.libraries).inputs.map(({ name: _n, lit: _l, call: _c, top: _t, titleArg: _a, vals: _v, ...rest }) => rest);
   } catch {
     return [];
   }
 }
 
+const kindOf = (name: string): PineKind => (name === "strategy" ? "strategy" : name === "library" ? "library" : "indicator");
+
 export function pineKind(src: string): PineKind | null {
   try {
-    for (const s of parse(src)) if (s.k === "expr" && s.e.k === "call" && DECLS.has(s.e.name)) return s.e.name === "strategy" ? "strategy" : "indicator";
+    for (const s of parse(src)) if (isDecl(s)) return kindOf(s.e.name);
     return null;
   } catch {
-    const m = /^\s*(strategy|indicator|study)\s*\(/m.exec(src);
-    return m ? (m[1] === "strategy" ? "strategy" : "indicator") : null;
+    const m = /^\s*(strategy|indicator|study|library)\s*\(/m.exec(src);
+    return m ? kindOf(m[1]) : null;
   }
+}
+
+export function pineLibraryName(src: string): string | null {
+  return /^\s*library\s*\(/m.test(src) && pineKind(src) === "library" ? (/^\s*library\s*\(\s*(?:title\s*=\s*)?"([^"\n]+)"/m.exec(src)?.[1] ?? null) : null;
 }
 
 const legacy = (src: string) =>
@@ -1852,16 +2135,20 @@ export function withInput(src: string, id: string, value: number): string {
 }
 
 export function runPine(candles: readonly Candle[], src: string, inputs: PineInputs = {}, ctx: PineContext = {}): Report {
-  const { x } = execute(candles, program(src, "strategy"), inputs, ctx, false);
-  return x.broker ? x.broker.finish() : new Broker({ capital: 1, qtyType: "units", qtyValue: 1, pyramiding: 1, commType: "percent", commValue: 0, slippage: 0, mintick: 0.01, onClose: false }, candles).finish();
+  const { x } = execute(candles, program(src, "strategy", ctx.libraries, ctx.profile === true), inputs, ctx, false);
+  const report = x.broker ? x.broker.finish() : new Broker({ capital: 1, qtyType: "units", qtyValue: 1, pyramiding: 1, commType: "percent", commValue: 0, slippage: 0, mintick: 0.01, onClose: false }, candles).finish();
+  if (x.logs.length) report.logs = x.logs.slice(-1000);
+  if (x.prof) report.profile = profileOut(x.prof);
+  return report;
 }
 
 export function runIndicator(candles: readonly Candle[], src: string, inputs: PineInputs = {}, ctx: PineContext = {}): PineIndicator {
-  const prog = program(src, "indicator");
+  const prog = program(src, "indicator", ctx.libraries, ctx.profile === true);
+  if (prog.kind === "library") fail(1, "a library cannot run on its own; import it from another script");
   const { x, out } = execute(candles, prog, inputs, ctx, true);
   return assemble(prog, out!, x, candles.length);
 }
 
-export function pineValues(candles: readonly Candle[], src: string, name: string): (number | boolean | string)[] {
-  return execute(candles, program(src, "indicator"), {}, {}, false, name).watched as (number | boolean | string)[];
+export function pineValues(candles: readonly Candle[], src: string, name: string, ctx: PineContext = {}): (number | boolean | string)[] {
+  return execute(candles, program(src, "indicator", ctx.libraries), {}, ctx, false, name).watched as (number | boolean | string)[];
 }

@@ -50,16 +50,19 @@ describe("unsupported constructs name the line and the construct", () => {
     ["x = request.financial(syminfo.tickerid, \"EPS\", \"FQ\")", "Line 3: request.financial() is not supported"],
     ["x = request.dividends(syminfo.tickerid)", "Line 3: request.dividends() is not supported"],
     ["x = ticker.heikinashi(syminfo.tickerid)", "Line 3: ticker.heikinashi() is not supported"],
-    ["import user/lib/1 as lib", "Line 3: 'import' is not supported"],
-    ["export f(x) => x", "Line 3: 'export' is not supported"],
-    ["enum Kind\n    a", "Line 3: enums ('enum') are not supported"],
-    ["m = matrix.new<float>(2, 2, 0)", "Line 3: matrices (matrix.new) are not supported"],
-    ["matrix<float> m = na", "Line 3: matrices are not supported"],
-    ["m = map.new<string, float>()", "Line 3: maps (map.new) are not supported"],
-    ["k = input.enum(1)", "Line 3: input.enum() is not supported"],
+    ["import user/lib/1 as lib", "Line 3: the library 'lib' was not found; save a script that declares library(\"lib\") in tickr"],
+    ["export 1", "Line 3: expected a declaration after 'export'"],
+    ["enum Kind\n    a\n    a", "Line 5: the field 'a' is already declared in Kind"],
+    ["enum Kind\n    a\nx = Kind.b", "Line 5: Kind has no field 'b'"],
+    ["enum Kind\n    a = 1", "Line 4: the title of the field 'a' must be a string"],
+    ["if close > 1\n    enum Kind\n        a", "Line 4: enums must be declared at the top level"],
+    ["m = matrix.new<float>(2, 2, 0)\nx = matrix.eigenvalues(m)", "Line 4: matrix.eigenvalues() is not supported"],
+    ["matrix<float> m = matrix.new<float>(2, 2, 0)\nx = m.eigenvectors()", "Line 4: matrix.eigenvectors() is not supported"],
+    ["m = map.new<string, float>()\nx = m.nope()", "Line 4: map.nope() is not supported"],
+    ["k = input.enum(1)", "Line 3: the default value of input.enum must be an enum field such as Kind.a"],
+    ["enum A\n    a\nenum B\n    b\nk = input.enum(A.a, options = [B.b])", "Line 7: the options of input.enum must be fields of A"],
     ["x = close.y", "Line 3: 'close.y' is not defined or not supported"],
     ["a = array.new_float(1)\nx = a.nope()", "Line 4: the method 'nope' is not supported"],
-    ["f(n) => n <= 0 ? 0 : f(n - 1)", "Line 3: recursive functions are not supported"],
     ["if close > 1\n    f(a) => a", "Line 4: functions must be declared at the top level"],
     ["break", "Line 3: 'break' can only be used inside a loop"],
     ["if close > 1\n    plot(close)", "Line 4: plot() cannot be called inside a function or a local block"],
@@ -110,7 +113,7 @@ describe("unsupported constructs name the line and the construct", () => {
     expect(run('runtime.error("stop here")')).toThrow("Line 3: stop here");
     expect(run("x = (close).y")).toThrow("Line 3: a number has no field 'y'");
     const sec = (body: string, ctx: PineContext = { symbol: "AAPL", interval: "1d" }) => () => runPine(closes(1, 2, 3), script(body), {}, ctx);
-    expect(sec('x = request.security("MSFT", "D", close)')).toThrow("Line 3: request.security for another symbol ('MSFT') is not supported; only the chart's own symbol works");
+    expect(sec('x = request.security("MSFT", "D", close)')).toThrow("Line 3: request.security has no candles for 'MSFT' on the 1D timeframe; tickr could not load that symbol");
     expect(sec('x = request.security(syminfo.tickerid, "60", close)')).toThrow("Line 3: request.security on a lower timeframe ('60') than the chart is not supported");
     expect(sec('x = request.security(syminfo.tickerid, "nope", close)')).toThrow("Line 3: 'nope' is not a valid timeframe");
     expect(sec('x = request.security_lower_tf(syminfo.tickerid, "W", close)')).toThrow("Line 3: request.security_lower_tf only supports the chart's own timeframe");
@@ -525,7 +528,8 @@ describe("indicator scripts", () => {
     expect(checkPine(ind('strategy.entry("L", strategy.long)'), "indicator")).toBe("Line 3: strategy.entry() can only be used in a strategy() script");
     expect(checkPine(ind("plot(nope)"), "indicator")).toMatch(/'nope' is not defined/);
     expect(error("plot(nope)")).toBe("Line 3: 'nope' is not defined or not supported");
-    expect(checkPine('//@version=6\nlibrary("l")', "indicator")).toBe("Line 2: library scripts are not supported");
+    expect(checkPine('//@version=6\nlibrary("l")', "indicator")).toBeNull();
+    expect(checkPine('//@version=6\nlibrary("l")')).toBe("Line 2: library() scripts cannot be backtested; declare the script with strategy()");
     expect(pineKind(ind("plot(close)"))).toBe("indicator");
     expect(pineKind(script("plot(close)"))).toBe("strategy");
     expect(pineKind("//@version=6\nx = (")).toBeNull();
@@ -1493,7 +1497,6 @@ describe("user-defined types", () => {
     ["type Q\n    float v\n    int v", "Line 9: the field 'v' is already declared in Q"],
     ["type Pivot\n    float v", "Line 7: the type 'Pivot' is already declared"],
     ["if close > 1\n    type Q\n        float v", "Line 8: types must be declared at the top level"],
-    ["type Q\n    map<string, float> m", "Line 8: maps are not supported"],
   ])("%s", (body, message) => {
     expect(error(PIVOT + body)).toBe(message);
   });

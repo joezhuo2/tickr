@@ -1,4 +1,4 @@
-import { color, Draw, isNa, num, PArr, text, type Args, type Run, type Value } from "./pineBase";
+import { color, Draw, fail, isNa, num, PArr, Table, text, type Args, type Cell, type Run, type Value } from "./pineBase";
 import type { Call } from "./pineParse";
 import type { Builtin } from "./pineTa";
 
@@ -70,8 +70,130 @@ const del: Builtin = {
   f: (a, x) => {
     const d = obj(a[0]);
     if (d) remove(x, d);
+    const t = tab(a[0]);
+    if (t) {
+      t.dead = true;
+      const k = x.out ? x.out.tables.indexOf(t) : -1;
+      if (k >= 0) x.out!.tables.splice(k, 1);
+    }
     return NaN;
   },
+};
+
+const tab = (v: Value | undefined): Table | null => (v instanceof Table && !v.dead ? v : null);
+type CellField = keyof Cell;
+const CELL_NUMS = new Set<CellField>(["width", "height"]);
+const CELL_COLS = new Set<CellField>(["bgcolor", "textcolor"]);
+
+function cell(t: Table, c: Value | undefined, r: Value | undefined, e: Call): Cell {
+  const col = num(c, e.line);
+  const row = num(r, e.line);
+  if (!Number.isInteger(col) || col < 0 || col >= t.cols) fail(e.line, `${e.name}: column ${col} is out of bounds (the table has ${t.cols} columns)`);
+  if (!Number.isInteger(row) || row < 0 || row >= t.rows) fail(e.line, `${e.name}: row ${row} is out of bounds (the table has ${t.rows} rows)`);
+  const k = row * t.cols + col;
+  let x = t.cells.get(k);
+  if (!x) t.cells.set(k, (x = { text: "", bgcolor: null, textcolor: null, size: "normal", halign: "center", valign: "center", width: 0, height: 0, tooltip: "" }));
+  return x;
+}
+
+function setCell(x: Cell, f: CellField, v: Value | undefined, e: Call): void {
+  if (v === undefined) return;
+  if (CELL_NUMS.has(f)) (x[f] as number) = num(v, e.line) || 0;
+  else if (CELL_COLS.has(f)) (x[f] as string | null) = color(v);
+  else (x[f] as string) = isNa(v) ? "" : String(v);
+}
+
+const CELL_ARGS: [string, CellField][] = [
+  ["text", "text"],
+  ["width", "width"],
+  ["height", "height"],
+  ["text_color", "textcolor"],
+  ["text_halign", "halign"],
+  ["text_valign", "valign"],
+  ["text_size", "size"],
+  ["bgcolor", "bgcolor"],
+  ["tooltip", "tooltip"],
+];
+
+const cellSetter = (f: CellField): Builtin => ({
+  p: "table_id column row value",
+  f: (a, _x, _s, e) => {
+    const t = tab(a[0]);
+    if (t) setCell(cell(t, a[1], a[2], e), f, a[3], e);
+    return NaN;
+  },
+});
+
+const tableSetter = (f: "position" | "bgcolor" | "bordercolor" | "borderwidth" | "framecolor" | "framewidth"): Builtin => ({
+  p: "table_id value",
+  f: (a, _x, _s, e) => {
+    const t = tab(a[0]);
+    if (!t || a[1] === undefined) return NaN;
+    if (f === "position") t.position = String(a[1]);
+    else if (f === "borderwidth" || f === "framewidth") t[f] = num(a[1], e.line) || 0;
+    else t[f] = color(a[1]);
+    return NaN;
+  },
+});
+
+const TABLE: Record<string, Builtin> = {
+  "table.new": {
+    p: "position columns rows ?bgcolor ?frame_color ?frame_width ?border_color ?border_width ?force_overlay",
+    f: (a, x, _s, e) => {
+      const size = (v: Value | undefined, what: string) => {
+        const k = num(v, e.line);
+        return Number.isInteger(k) && k > 0 ? k : fail(e.line, `table.new: the number of ${what} must be a whole number of at least 1`);
+      };
+      const t = new Table(opt(a[0], "top_right"), size(a[1], "columns"), size(a[2], "rows"), col(a[3]), col(a[4]), n(a[5], e, 0), col(a[6]), n(a[7], e, 0));
+      if (x.out && !x.htf) x.out.tables.push(t);
+      return t;
+    },
+  },
+  "table.cell": {
+    p: `table_id column row ${CELL_ARGS.map(([k]) => `?${k}`).join(" ")} ?text_font_family ?text_formatting`,
+    f: (a, _x, _s, e) => {
+      const t = tab(a[0]);
+      if (!t) return NaN;
+      const x = cell(t, a[1], a[2], e);
+      CELL_ARGS.forEach(([, f], k) => setCell(x, f, a[k + 3], e));
+      return NaN;
+    },
+  },
+  ...Object.fromEntries(CELL_ARGS.map(([k, f]) => [`table.cell_set_${k}`, cellSetter(f)])),
+  "table.set_position": tableSetter("position"),
+  "table.set_bgcolor": tableSetter("bgcolor"),
+  "table.set_border_color": tableSetter("bordercolor"),
+  "table.set_border_width": tableSetter("borderwidth"),
+  "table.set_frame_color": tableSetter("framecolor"),
+  "table.set_frame_width": tableSetter("framewidth"),
+  "table.merge_cells": {
+    p: "table_id start_column start_row end_column end_row",
+    f: (a, _x, _s, e) => {
+      const t = tab(a[0]);
+      if (!t) return NaN;
+      const [c0, r0, c1, r1] = [1, 2, 3, 4].map((k) => num(a[k], e.line));
+      cell(t, c0, r0, e);
+      cell(t, c1, r1, e);
+      t.merges.push([Math.min(c0, c1), Math.min(r0, r1), Math.max(c0, c1), Math.max(r0, r1)]);
+      return NaN;
+    },
+  },
+  "table.clear": {
+    p: "table_id start_column start_row ?end_column ?end_row",
+    f: (a, _x, _s, e) => {
+      const t = tab(a[0]);
+      if (!t) return NaN;
+      const c0 = num(a[1], e.line);
+      const r0 = num(a[2], e.line);
+      const c1 = a[3] === undefined ? c0 : num(a[3], e.line);
+      const r1 = a[4] === undefined ? r0 : num(a[4], e.line);
+      const inside = (c: number, r: number) => c >= Math.min(c0, c1) && c <= Math.max(c0, c1) && r >= Math.min(r0, r1) && r <= Math.max(r0, r1);
+      for (const k of [...t.cells.keys()]) if (inside(k % t.cols, Math.floor(k / t.cols))) t.cells.delete(k);
+      t.merges = t.merges.filter(([mc, mr]) => !inside(mc, mr));
+      return NaN;
+    },
+  },
+  "table.delete": del,
 };
 
 export const DRAW: Record<string, Builtin> = {
@@ -142,6 +264,7 @@ export const DRAW: Record<string, Builtin> = {
   "box.get_right": getter("x2"),
   "box.get_bottom": getter("y2"),
   ...Object.fromEntries(KINDS.flatMap((k) => [[`${k}.delete`, del], [`${k}.copy`, copy]])),
+  ...TABLE,
 };
 
 export function liveDraws(x: Run, kind: string): PArr {

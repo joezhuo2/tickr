@@ -25,6 +25,8 @@ export type Stmt =
   | { k: "expr"; e: Node; line: number }
   | { k: "fn"; name: string; params: FnParam[]; body: Stmt[]; line: number; method?: boolean }
   | { k: "type"; name: string; fields: Field[]; line: number }
+  | { k: "enum"; name: string; fields: { name: string; title: Node | null; line: number }[]; line: number }
+  | { k: "import"; name: string; alias: string; line: number }
   | { k: "break" | "continue"; line: number };
 
 type Tok = { t: "num" | "str" | "id" | "op" | "nl" | "in" | "de" | "end"; v: string; line: number; pos: number };
@@ -95,6 +97,19 @@ export function parse(src: string): Stmt[] {
   const name = (): string => (toks[p].t === "id" && !KEYWORDS.has(toks[p].v) && !toks[p].v.includes(".") ? toks[p++].v : fail(toks[p].line, `expected a name but found ${show(toks[p])}`));
   const opens = () => toks[p].t === "nl" && toks[p + 1].t === "in";
   const utypes = new Set<string>();
+
+  function generic(line: number): string {
+    const parts: string[] = [];
+    let d = 1;
+    for (;;) {
+      const t = toks[p];
+      if (t.t !== "id" && t.t !== "op") fail(line, `expected '>' but found ${show(t)}`);
+      p++;
+      if (t.v === "<") d++;
+      else if (t.v === ">" && --d === 0) return parts.join("");
+      parts.push(t.v);
+    }
+  }
 
   function expr(): Node {
     const tok = toks[p];
@@ -177,12 +192,7 @@ export function parse(src: string): Stmt[] {
     let targ: string | undefined;
     if (/\.new$/.test(tok.v) && is("<")) {
       p++;
-      const parts: string[] = [];
-      while (!eat(">")) {
-        if (toks[p].t === "nl" || toks[p].t === "end") fail(tok.line, `expected '>' but found ${show(toks[p])}`);
-        parts.push(toks[p++].v);
-      }
-      targ = parts.join("");
+      targ = generic(tok.line);
     }
     if (!eat("(")) return targ ? fail(tok.line, `expected '(' but found ${show(toks[p])}`) : { k: "id", name: tok.v, line: tok.line };
     return { ...args(tok.v, tok.line), targ };
@@ -287,11 +297,7 @@ export function parse(src: string): Stmt[] {
       const words: string[] = [];
       while (toks[p].t === "id") {
         let w = toks[p++].v;
-        if (eat("<")) {
-          const parts: string[] = [];
-          while (!eat(">") && toks[p].t !== "end") parts.push(toks[p++].v);
-          w = `${w}<${parts.join("")}>`;
-        }
+        if (eat("<")) w = `${w}<${generic(line)}>`;
         if (is("[") && toks[p + 1].t === "op" && toks[p + 1].v === "]") {
           p += 2;
           w = `array<${w}>`;
@@ -347,21 +353,45 @@ export function parse(src: string): Stmt[] {
   function isType(): boolean {
     const t = toks[p];
     const n = toks[p + 1];
-    if (t.t !== "id" || !(TYPE_WORDS.has(t.v) || utypes.has(t.v))) return false;
+    if (t.t !== "id" || !(TYPE_WORDS.has(t.v) || utypes.has(t.v) || (t.v.includes(".") && n.t === "id" && !KEYWORDS.has(n.v)))) return false;
     return n.t === "id" || (n.t === "op" && (n.v === "<" || (n.v === "[" && toks[p + 2].v === "]")));
+  }
+
+  function enumDecl(): Stmt {
+    const line = toks[p++].line;
+    const id = name();
+    utypes.add(id);
+    if (!opens()) fail(toks[p].line, `expected an indented list of fields but found ${show(toks[p])}`);
+    p += 2;
+    const fields: { name: string; title: Node | null; line: number }[] = [];
+    while (toks[p].t !== "de") {
+      if (toks[p].t === "nl") {
+        p++;
+        continue;
+      }
+      const at = toks[p].line;
+      fields.push({ name: name(), title: eat("=") ? expr() : null, line: at });
+      end();
+    }
+    p++;
+    return { k: "enum", name: id, fields, line };
+  }
+
+  function importDecl(): Stmt {
+    const line = toks[p++].line;
+    const parts: string[] = [];
+    while (toks[p].t !== "nl" && toks[p].t !== "end" && !is("as", "id")) parts.push(toks[p++].v);
+    const segs = parts.join("").split("/").filter(Boolean);
+    if (segs.length > 1 && /^\d+$/.test(segs[segs.length - 1])) segs.pop();
+    const lib = segs[segs.length - 1] ?? fail(line, "expected a library name after 'import'");
+    const alias = eat("as", "id") ? name() : lib;
+    end();
+    return { k: "import", name: lib, alias, line };
   }
 
   function typeName(line: number): string {
     const t = toks[p++].v;
-    if (t === "matrix" || t === "map") fail(line, `${t === "map" ? "maps" : "matrices"} are not supported`);
-    if (eat("<")) {
-      const parts: string[] = [];
-      while (!eat(">")) {
-        if (toks[p].t !== "id" && !is(",")) fail(line, `expected '>' but found ${show(toks[p])}`);
-        parts.push(toks[p++].v);
-      }
-      return `${t}<${parts.join("")}>`;
-    }
+    if (eat("<")) return `${t}<${generic(line)}>`;
     if (eat("[")) {
       want("]");
       return `array<${t}>`;
@@ -380,7 +410,7 @@ export function parse(src: string): Stmt[] {
         end();
         return [{ k: first.v, line }];
       }
-      if (first.v === "export" && next.t === "id" && (next.v === "type" || next.v === "method")) {
+      if (first.v === "export" && next.t === "id") {
         p++;
         return statement();
       }
@@ -390,8 +420,9 @@ export function parse(src: string): Stmt[] {
         return [fn(true)];
       }
       if (first.v === "type" && next.t === "id") return [typeDecl()];
-      if (first.v === "enum" && next.t === "id") fail(line, "enums ('enum') are not supported");
-      if (first.v === "import" || first.v === "export") fail(line, `'${first.v}' is not supported`);
+      if (first.v === "enum" && next.t === "id") return [enumDecl()];
+      if (first.v === "import") return [importDecl()];
+      if (first.v === "export") fail(line, "expected a declaration after 'export'");
       if (next.t === "op" && next.v === "(" && arrowAfter(p + 1)) return [fn()];
     }
     if (is("[") && tupleDecl()) {
@@ -437,4 +468,76 @@ export function parse(src: string): Stmt[] {
     else out.push(...statement());
   }
   return out;
+}
+
+function locals(o: any, out: Set<string>): Set<string> {
+  if (o && typeof o === "object") {
+    if (o.k === "decl") for (const n of o.names) out.add(n);
+    if (o.k === "for" || o.k === "forin") {
+      out.add(o.v);
+      if (o.i) out.add(o.i);
+    }
+    for (const key in o) locals(o[key], out);
+  }
+  return out;
+}
+
+export function prefixed(stmts: Stmt[], prefix: string): Stmt[] {
+  const top = new Set<string>();
+  for (const s of stmts) {
+    if ((s.k === "fn" && !s.method) || s.k === "type" || s.k === "enum") top.add(s.name);
+    else if (s.k === "decl") s.names.forEach((n) => top.add(n));
+    else if (s.k === "import") top.add(s.alias);
+  }
+  const rename = (heads: Set<string>, n: string) => (heads.has(n.split(".")[0]) ? prefix + n : n);
+  const retype = (heads: Set<string>, t: string | null) => t && t.replace(/[A-Za-z_][\w.]*/g, (w) => rename(heads, w));
+  const visit = (o: any, heads: Set<string>): void => {
+    if (!o || typeof o !== "object") return;
+    if (Array.isArray(o)) {
+      for (const v of o) visit(v, heads);
+      return;
+    }
+    switch (o.k) {
+      case "id":
+        o.name = rename(heads, o.name);
+        return;
+      case "call":
+        if (!o.recv) o.name = rename(heads, o.name);
+        if (o.targ) o.targ = retype(heads, o.targ);
+        break;
+      case "decl":
+        o.names = o.names.map((n: string) => rename(heads, n));
+        o.type = retype(heads, o.type);
+        break;
+      case "set":
+        if (!o.obj) o.name = rename(heads, o.name);
+        break;
+      case "type":
+        o.name = rename(heads, o.name);
+        for (const f of o.fields) f.type = retype(heads, f.type);
+        break;
+      case "enum":
+        o.name = rename(heads, o.name);
+        break;
+      case "import":
+        o.alias = prefix + o.alias;
+        return;
+      case "fn": {
+        if (!o.method) o.name = rename(heads, o.name);
+        const shadow = locals(o.body, new Set(o.params.map((q: FnParam) => q.name)));
+        for (const q of o.params) {
+          q.type = retype(heads, q.type);
+          visit(q.def, heads);
+        }
+        visit(
+          o.body,
+          new Set([...heads].filter((h) => !shadow.has(h))),
+        );
+        return;
+      }
+    }
+    for (const key in o) visit(o[key], heads);
+  };
+  visit(stmts, top);
+  return stmts;
 }

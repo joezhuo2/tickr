@@ -13,7 +13,7 @@ hline(0)
 `;
 
 export function scriptName(source: string, fallback = "Untitled script"): string {
-  return /^\s*(?:indicator|strategy|study)\s*\(\s*(?:title\s*=\s*)?"([^"\n]+)"/m.exec(source)?.[1].trim().slice(0, 60) || fallback;
+  return /^\s*(?:indicator|strategy|study|library)\s*\(\s*(?:title\s*=\s*)?"([^"\n]+)"/m.exec(source)?.[1].trim().slice(0, 60) || fallback;
 }
 
 export function paneOf(id: number): "pine" | `pine-${number}` {

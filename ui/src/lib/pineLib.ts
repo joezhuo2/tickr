@@ -1,4 +1,4 @@
-import { describe, fail, isNa, num, PArr, text, truthy, type Args, type Run, type Value } from "./pineBase";
+import { describe, EnumV, fail, isNa, num, PArr, PMap, PMat, text, truthy, type Args, type LogRec, type Run, type Value } from "./pineBase";
 import type { Call } from "./pineParse";
 import { modeOf, type Builtin } from "./pineTa";
 import { formatTime, isoWeek, parseDate, parts, toUtc } from "./pineTime";
@@ -68,6 +68,9 @@ export function tostr(v: Value | undefined, fmt?: string | null, mintick = 0.01)
   if (typeof v === "boolean") return String(v);
   if (v instanceof PArr) return `[${v.v.map((y) => tostr(y, fmt, mintick)).join(", ")}]`;
   if (Array.isArray(v)) return `[${v.map((y) => tostr(y, fmt, mintick)).join(", ")}]`;
+  if (v instanceof EnumV) return v.title;
+  if (v instanceof PMat) return v.m.map((r) => `[${r.map((y) => tostr(y, fmt, mintick)).join(", ")}]`).join("\n");
+  if (v instanceof PMap) return `{${[...v.m].map(([k, y]) => `${tostr(k, fmt, mintick)}: ${tostr(y, fmt, mintick)}`).join(", ")}}`;
   if (typeof v !== "number") return "";
   if (v !== v) return "NaN";
   if (!fmt || fmt === "inherit" || fmt === "price") return pretty(v);
@@ -225,6 +228,22 @@ export const LIB: Record<string, Builtin> = {
     }),
   },
   "str.format": { p: "*", f: (a, x, _s, e) => messageFormat(str(a[0], e) ?? "", a.slice(1), x.mintick) },
+  ...Object.fromEntries(
+    (["info", "warning", "error"] as const).map((level): [string, Builtin] => [
+      `log.${level}`,
+      {
+        p: "*",
+        f: (a, x, _s, e) => {
+          if (x.htf) return NaN;
+          const message = a.length > 1 || typeof a[0] === "string" || isNa(a[0]) ? messageFormat(str(a[0], e) ?? "", a.slice(1), x.mintick) : tostr(a[0], null, x.mintick);
+          const logs = x.logs;
+          logs.push({ level, bar: x.bar, time: (x.c[x.bar]?.t ?? NaN) * 1000, message } satisfies LogRec);
+          if (logs.length > 2000) logs.splice(0, logs.length - 1000);
+          return NaN;
+        },
+      },
+    ]),
+  ),
   "str.format_time": { p: "time ?format ?timezone", f: (a, x, _s, e) => (isNa(a[0]) ? NaN : formatTime(num(a[0], e.line), str(a[1], e) ?? "yyyy-MM-dd'T'HH:mm:ssZ", str(a[2], e) ?? x.tz)) },
   year: timePart((p) => p.y),
   month: timePart((p) => p.mo),

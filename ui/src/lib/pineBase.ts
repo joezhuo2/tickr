@@ -69,7 +69,64 @@ export class Obj {
   }
 }
 
-export type Value = number | boolean | string | PArr | Ref | Draw | Obj | Value[];
+export class EnumT {
+  vals = new Map<string, EnumV>();
+  constructor(public name: string) {}
+}
+
+export class EnumV {
+  constructor(
+    public e: EnumT,
+    public name: string,
+    public title: string,
+  ) {}
+}
+
+export class PMat {
+  constructor(
+    public m: Value[][],
+    public cols: number,
+    public t: string,
+  ) {}
+  copy(): PMat {
+    return new PMat(
+      this.m.map((r) => r.slice()),
+      this.cols,
+      this.t,
+    );
+  }
+}
+
+export class PMap {
+  constructor(
+    public m: Map<Value, Value>,
+    public t: string,
+  ) {}
+  copy(): PMap {
+    return new PMap(new Map(this.m), this.t);
+  }
+}
+
+export type Cell = { text: string; bgcolor: string | null; textcolor: string | null; size: string; halign: string; valign: string; width: number; height: number; tooltip: string };
+
+export class Table {
+  dead = false;
+  cells = new Map<number, Cell>();
+  merges: [number, number, number, number][] = [];
+  constructor(
+    public position: string,
+    public cols: number,
+    public rows: number,
+    public bgcolor: string | null,
+    public framecolor: string | null,
+    public framewidth: number,
+    public bordercolor: string | null,
+    public borderwidth: number,
+  ) {}
+}
+
+export type Value = number | boolean | string | PArr | Ref | Draw | Obj | EnumV | PMat | PMap | Table | Value[];
+export type LogRec = { level: "info" | "warning" | "error"; bar: number; time: number; message: string };
 export type Args = (Value | undefined)[];
 
 export class Buf<T = Value> {
@@ -100,10 +157,10 @@ export type LineRec = { price: number; color: string | null; title: string; styl
 export type MarkRec = { title: string; kind: "shape" | "char" | "arrow"; shape: string; location: string; text: string; size: string; offset: number; display: number; points: { i: number; price: number | null; color: string | null; up?: boolean }[]; init: boolean };
 export type FillRec = { a: Ref | null; b: Ref | null; display: number; cols: (string | null)[]; init: boolean };
 export type AlertRec = { title: string; message: string; prev: boolean; last: boolean };
-export interface Out { plots: PlotRec[]; lines: LineRec[]; marks: MarkRec[]; fills: FillRec[]; bg: (string | null)[] | null; bars: (string | null)[] | null; draws: Draw[]; max: Record<Draw["kind"], number>; alerts: AlertRec[]; fired: string[] }
+export interface Out { plots: PlotRec[]; lines: LineRec[]; marks: MarkRec[]; fills: FillRec[]; bg: (string | null)[] | null; bars: (string | null)[] | null; draws: Draw[]; tables: Table[]; max: Record<Draw["kind"], number>; alerts: AlertRec[]; fired: string[] }
 
 export interface Group { idx: Int32Array; first: Uint8Array; last: Uint8Array; lastOf: number[]; firstOf: number[] }
-export interface SecRt { inline: boolean; key: string; la: boolean; gaps: boolean; lower: boolean; n: number; vals: Map<string, Value[]> | null; grp: Group | null }
+export interface SecRt { inline: boolean; key: string; la: boolean; gaps: boolean; lower: boolean; n: number; vals: Map<string, Value[]> | null; grp: Group | null; sym: string; data: readonly Candle[] | null; at: Int32Array | null }
 
 export interface Run {
   c: Candle[];
@@ -129,13 +186,16 @@ export interface Run {
   secs: SecRt[];
   lt: Parts | null;
   ltBar: number;
+  depth: number;
+  logs: LogRec[];
+  prof: Float64Array | null;
 }
 
 export const truthy = (v: Value | undefined): boolean => v === true || (typeof v === "number" && v !== 0 && v === v);
 export const isNa = (v: Value | undefined): boolean => v === undefined || (typeof v === "number" && v !== v);
 
 export const describe = (v: Value | undefined): string =>
-  typeof v === "number" ? "number" : typeof v === "boolean" ? "true/false value" : typeof v === "string" ? "string" : v instanceof PArr ? "array" : v instanceof Ref ? "plot" : v instanceof Draw ? v.kind : v instanceof Obj ? v.t.name : Array.isArray(v) ? "tuple" : "missing value";
+  typeof v === "number" ? "number" : typeof v === "boolean" ? "true/false value" : typeof v === "string" ? "string" : v instanceof PArr ? "array" : v instanceof Ref ? "plot" : v instanceof Draw ? v.kind : v instanceof Obj ? v.t.name : v instanceof EnumV ? v.e.name : v instanceof PMat ? "matrix" : v instanceof PMap ? "map" : v instanceof Table ? "table" : Array.isArray(v) ? "tuple" : "missing value";
 
 export function num(v: Value | undefined, line: number): number {
   if (typeof v === "number") return v;

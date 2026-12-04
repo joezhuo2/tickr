@@ -2,6 +2,7 @@ import { commissionFor, DEFAULT_COSTS, DEFAULT_STARTING_CASH, slipped, type Cost
 import { DEFAULT_CLOCK, evaluate, parse, values, type SessionClock } from "./strategy";
 import type { Candle } from "./types";
 import { roundToTick, type Spec } from "./futures";
+import type { PineLog, PineProfileLine } from "./pine";
 
 export interface Rules {
   entry: string;
@@ -64,6 +65,8 @@ export interface Report {
   sharpe: number | null;
   curve: CurvePoint[];
   intrabar?: IntrabarCover;
+  logs?: PineLog[];
+  profile?: PineProfileLine[];
 }
 
 export interface IntrabarCover {
