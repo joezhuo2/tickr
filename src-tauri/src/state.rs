@@ -55,7 +55,7 @@ pub struct Shared {
     pub alert_prices: Mutex<HashMap<u32, f64>>,
     /// Logo PNG for the current symbol: (symbol, bytes). None bytes = no logo.
     pub logo: Mutex<Option<(String, Option<Vec<u8>>)>>,
-    pub paper: Mutex<crate::paper::PaperAccount>,
+    pub paper: Mutex<crate::paper::PaperStore>,
     pub paper_path: PathBuf,
     pub practice: Mutex<crate::practice::PracticeRuns>,
     pub practice_path: PathBuf,
@@ -89,7 +89,7 @@ impl Shared {
         let paper_path = crate::paper::paper_path(&settings_path);
         let practice_path = crate::practice::practice_path(&settings_path);
         Self {
-            paper: Mutex::new(crate::paper::PaperAccount::load(&paper_path)),
+            paper: Mutex::new(crate::paper::PaperStore::load(&paper_path)),
             paper_path,
             practice: Mutex::new(crate::practice::PracticeRuns::load(&practice_path)),
             practice_path,
