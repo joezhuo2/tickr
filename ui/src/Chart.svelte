@@ -33,12 +33,15 @@
   import { AUTOSCALE_STUDIES, CENTERED_STUDIES, PANE_STUDIES, instanceOutputs, obv, pivotPeriod, pivots, studyTimeframe, type Series } from "./lib/studies";
   import { removeInstance, studies, studySettings as ss } from "./lib/studyStore.svelte";
   import { runIndicator, type PineFill, type PineIndicator } from "./lib/pine";
+  import { onPineData, pineContextNow } from "./lib/pineData";
+  import { drawPineTables } from "./lib/pineTable";
   import { shown, tint as pineTint, type PineStyles } from "./lib/pineStyle";
   import { openPineEditor, pineScripts, updatePineScript } from "./lib/pineStore.svelte";
   import { isHidden, openIndicators, setHidden } from "./lib/indicatorStore.svelte";
   import { paneOf } from "./lib/pineScripts";
   import { SETTING_LABELS, paramText, studyInstances, type StudyInstance } from "./lib/studySettings";
   import { displayCandles, isOhlc, isReshaped, type Brick } from "./lib/charttypes";
+  import { tpoProfiles, tpoTick } from "./lib/tpo";
   import { typeSettings } from "./lib/typeStore.svelte";
   import { duration, fadeIn } from "./lib/motion";
   import { cubicOut } from "svelte/easing";
@@ -152,7 +155,7 @@
   let axisY: number | null = null;
   let manual = $state<{ lo: number; hi: number } | null>(null);
 
-  const PAD = $derived.by(() => ({ l: (leftAxis ? 62 : 6) + 32, r: 62, t: 38, b: 22 }));
+  const PAD = $derived.by(() => ({ l: (leftAxis ? 62 : 6) + (barControls ? 0 : 32), r: 62, t: 38, b: 22 }));
 
   let nowSec = $state(Date.now() / 1000);
   const countdown = $derived(chart && !replay ? candleCountdown(chart.interval, chart.candles[chart.candles.length - 1]?.t, nowSec) : null);
@@ -180,11 +183,14 @@
   const computed = $derived.by(() => instanceOutputs(studyInstances(active, ss).filter((x) => studyShown(x.key, ss, intervalCls)), candles, chart?.interval, frame, compareAligned.map((x) => x.aligned)).map((x) => ({ ...x, htf: !x.parent && !!studyTimeframe(x.inst.tf, chart?.interval) })));
   const byKey = $derived(new Map(computed.filter((x) => !x.parent && PANE_STUDIES.includes(x.inst.study)).map((x) => [x.inst.key, x])));
   const overlayStudies = $derived(computed.filter((x) => !PANE_STUDIES.includes(x.parent?.study ?? x.inst.study)));
+  let pineData = $state(0);
+  $effect(() => onPineData(() => pineData++));
   const pineOuts = $derived.by(() => {
     if (!candles.length) return [];
+    void pineData;
     const ctx = { symbol: chart?.meta.symbol, interval: chart?.interval, timezone: chart?.meta.timezone };
     return pineScripts.list.filter((s) => s.on && studyShown(`pine:${s.id}`, ss, intervalCls)).flatMap((s) => {
-      try { return [{ id: s.id, pane: paneOf(s.id) as PaneId, name: s.name, styles: s.styles, out: runIndicator(candles, s.source, s.inputs, ctx) }]; } catch { return []; }
+      try { return [{ id: s.id, pane: paneOf(s.id) as PaneId, name: s.name, styles: s.styles, out: runIndicator(candles, s.source, s.inputs, pineContextNow(s.source, s.inputs, ctx, candles, chart?.extended)) }]; } catch { return []; }
     });
   });
   const pineIn = (id: PaneId) => pineOuts.find((p) => p.pane === id && !p.out.overlay);
@@ -770,7 +776,7 @@
       ctx.setLineDash([]);
     }
 
-    if (ohlc && cols) {
+    if (ohlc && cols && mode !== "tpo" && mode !== "hlcarea") {
       ctx.lineWidth = 1 / dpr;
       for (const rising of [true, false]) {
         ctx.beginPath();
@@ -838,18 +844,97 @@
         ctx.stroke();
       }
       ctx.lineWidth = 1;
+    } else if (mode === "hlcarea") {
+      const trace = (pick: (c: Candle) => number) => {
+        for (let i = g.from; i <= g.to; i++) ctx.lineTo(g.x(i), g.y(pick(candles[i])));
+      };
+      const back = (pick: (c: Candle) => number) => {
+        for (let i = g.to; i >= g.from; i--) ctx.lineTo(g.x(i), g.y(pick(candles[i])));
+      };
+      const band = (top: (c: Candle) => number, bottom: (c: Candle) => number, col: string) => {
+        ctx.beginPath();
+        trace(top);
+        back(bottom);
+        ctx.closePath();
+        ctx.fillStyle = col;
+        ctx.globalAlpha = 0.18;
+        ctx.fill();
+        ctx.globalAlpha = 1;
+      };
+      const edge = (pick: (c: Candle) => number, col: string) => {
+        ctx.beginPath();
+        trace(pick);
+        ctx.strokeStyle = col;
+        ctx.lineWidth = 1.4;
+        ctx.lineJoin = "round";
+        ctx.stroke();
+      };
+      band((c) => c.h, (c) => c.c, up);
+      band((c) => c.c, (c) => c.l, down);
+      edge((c) => c.h, up);
+      edge((c) => c.l, down);
+      edge((c) => c.c, v("--accent"));
+      ctx.lineWidth = 1;
+    } else if (mode === "tpo") {
+      let lo = Infinity;
+      let hi = -Infinity;
+      for (let i = g.i0; i <= g.i1; i++) {
+        lo = Math.min(lo, candles[i].l);
+        hi = Math.max(hi, candles[i].h);
+      }
+      const profiles = tpoProfiles(candles, g.i0, g.i1, chart?.interval ?? "", chart?.meta.gmtoffset ?? 0, tpoTick(lo, hi));
+      const glyphs = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz";
+      ctx.textAlign = "center";
+      ctx.textBaseline = "middle";
+      for (const p of profiles) {
+        const x0 = g.x(p.from) - g.step / 2;
+        const x1 = g.x(p.to) + g.step / 2;
+        const widest = Math.max(...p.rows.map((r) => r.length));
+        const rowH = Math.abs(g.y(p.low * p.tick) - g.y((p.low + 1) * p.tick));
+        const colW = Math.min(Math.max(rowH * 0.8, 4), (x1 - x0) / widest);
+        const letters = rowH >= 8 && colW >= 6;
+        ctx.font = `${Math.floor(Math.min(rowH, colW * 1.4) - 1)}px ${v("--font")}`;
+        const yTop = g.y((p.low + p.vaHigh + 1) * p.tick);
+        ctx.fillStyle = v("--accent");
+        ctx.globalAlpha = 0.08;
+        ctx.fillRect(x0, yTop, x1 - x0, g.y((p.low + p.vaLow) * p.tick) - yTop);
+        ctx.globalAlpha = 1;
+        p.rows.forEach((periods, r) => {
+          const y = g.y((p.low + r + 1) * p.tick);
+          if (y > PAD.t + g.mainH || y + rowH < PAD.t) return;
+          const inVa = r >= p.vaLow && r <= p.vaHigh;
+          if (r === p.poc) {
+            ctx.fillStyle = v("--accent");
+            ctx.globalAlpha = 0.28;
+            ctx.fillRect(x0, y, x1 - x0, rowH);
+            ctx.globalAlpha = 1;
+          }
+          ctx.fillStyle = r === p.poc ? v("--accent") : inVa ? v("--text") : v("--muted");
+          periods.forEach((n, k) => {
+            const cx = x0 + colW * (k + 0.5);
+            if (letters) ctx.fillText(glyphs[n % glyphs.length], cx, y + rowH / 2);
+            else ctx.fillRect(x0 + colW * k, y + 0.5, Math.max(1, colW - 1), Math.max(1, rowH - 1));
+          });
+        });
+      }
+      ctx.textAlign = "left";
+      ctx.textBaseline = "alphabetic";
     } else if (ohlc) {
+      let volMax = 0;
+      if (mode === "volcandles") for (let i = g.from; i <= g.to; i++) volMax = Math.max(volMax, candles[i].v);
       for (let i = g.from; i <= g.to; i++) {
         const c = candles[i];
         const x = Math.round(g.x(i)) + 0.5;
         const col = c.c >= c.o ? up : down;
         ctx.strokeStyle = col;
         ctx.fillStyle = col;
-        ctx.lineWidth = 1;
+        ctx.lineWidth = mode === "highlow" ? Math.max(1, Math.min(3, bw / 2)) : 1;
         ctx.beginPath();
         ctx.moveTo(x, g.y(c.h));
         ctx.lineTo(x, g.y(c.l));
         ctx.stroke();
+        if (mode === "highlow") continue;
+        const w = mode === "volcandles" && c.v > 0 ? Math.max(1, (g.step * 0.95 * c.v) / volMax) : bw;
         const top = g.y(Math.max(c.o, c.c));
         const h = Math.max(1, g.y(Math.min(c.o, c.c)) - top);
         if (mode === "bars") {
@@ -862,7 +947,15 @@
         } else if (mode === "hollow" && c.c >= c.o && bw >= 3) {
           ctx.clearRect(x - bw / 2, top, bw, h);
           ctx.strokeRect(Math.round(x - bw / 2) + 0.5, Math.round(top) + 0.5, Math.max(1, Math.round(bw) - 1), Math.max(1, Math.round(h) - 1));
-        } else ctx.fillRect(x - bw / 2, top, bw, h);
+        } else ctx.fillRect(x - w / 2, top, w, h);
+      }
+    } else if (mode === "columns") {
+      const priceBottom = PAD.t + g.priceH;
+      for (let i = g.from; i <= g.to; i++) {
+        const c = candles[i];
+        ctx.fillStyle = c.c >= (candles[i - 1]?.c ?? c.o) ? up : down;
+        const y = g.y(c.c);
+        ctx.fillRect(g.x(i) - bw / 2, y, bw, Math.max(1, priceBottom - y));
       }
     } else if (g.n > 0) {
       const priceBottom = PAD.t + g.priceH;
@@ -877,7 +970,10 @@
         }
         ctx.beginPath();
         const pen = columnPen(ctx, dpr);
-        for (let i = g.from; i <= g.to; i++) pen.to(g.x(i), g.y(candles[i].c));
+        for (let i = g.from; i <= g.to; i++) {
+          if (mode === "stepline" && i > g.from) pen.to(g.x(i), g.y(candles[i - 1].c));
+          pen.to(g.x(i), g.y(candles[i].c));
+        }
         pen.lift();
         ctx.strokeStyle = col;
         ctx.lineWidth = 1.6;
@@ -886,7 +982,7 @@
         ctx.lineTo(g.x(g.to), baseY);
         ctx.lineTo(g.x(g.from), baseY);
         ctx.closePath();
-        if (mode === "line") {
+        if (mode === "line" || mode === "stepline" || mode === "markers") {
           const grad = ctx.createLinearGradient(0, PAD.t, 0, priceBottom);
           grad.addColorStop(0, col);
           grad.addColorStop(1, "transparent");
@@ -896,6 +992,16 @@
         ctx.fill();
         ctx.globalAlpha = 1;
         ctx.restore();
+      }
+      if (mode === "markers" && g.step >= 3) {
+        ctx.fillStyle = trendUp ? up : down;
+        ctx.beginPath();
+        for (let i = g.from; i <= g.to; i++) {
+          const x = g.x(i);
+          ctx.moveTo(x + 2.5, g.y(candles[i].c));
+          ctx.arc(x, g.y(candles[i].c), 2.5, 0, Math.PI * 2);
+        }
+        ctx.fill();
       }
       if (mode === "baseline") {
         ctx.strokeStyle = v("--muted");
@@ -1902,6 +2008,7 @@
       }
     });
     if (out.drawings.length) pineDrawings(ctx, g, v, out, y, top, h, st);
+    if (out.tables.length) drawPineTables(ctx, out.tables, { l: PAD.l, t: top, r: width - PAD.r, b: top + h }, v("--font"), v("--text"));
     ctx.restore();
     return first ?? v("--ma-1");
   }
