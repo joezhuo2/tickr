@@ -4,6 +4,7 @@
   import { backtest, thin, type CurvePoint } from "../lib/backtest";
   import { DEFAULT_CLOCK, type SessionClock } from "../lib/strategy";
   import { runPine, type PineContext } from "../lib/pine";
+  import { pineContextFor } from "../lib/pineData";
   import { capitalOf, portfolio, strategyPnl, type StrategyPnl } from "../lib/dashboard";
   import { deleteStrategy, patchStrategy, pendingLoad, strategies } from "../lib/strategyLib.svelte";
   import type { SavedStrategy } from "../lib/strategyLib";
@@ -49,7 +50,7 @@
       const bars = await loadBars(sym, s.from, s.to);
       if (!bars.length) return { error: "No candles in that range" };
       if (s.mode === "rules" && !s.rules) return { error: "No rules saved" };
-      const report = s.mode === "pine" ? runPine(bars, s.pine, s.inputs, ctx ? { ...ctx, symbol: sym } : undefined) : backtest(bars, s.rules!, clock);
+      const report = s.mode === "pine" ? runPine(bars, s.pine, s.inputs, await pineContextFor(s.pine, s.inputs, { ...ctx, symbol: sym }, bars)) : backtest(bars, s.rules!, clock);
       const capital = capitalOf(s);
       return { pnl: strategyPnl(report, capital), curve: report.curve, capital };
     } catch (e) {

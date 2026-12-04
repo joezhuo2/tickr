@@ -1,5 +1,5 @@
 import { timeToIndex } from "./drawing";
-import { runIndicator, type PineIndicator, type PineInputs } from "./pine";
+import { runIndicator, type PineContext, type PineIndicator, type PineInputs } from "./pine";
 import { futureTimes, type Clock } from "./session";
 import { check, evaluate, parse, type SessionClock } from "./strategy";
 import { MAX_FUTURE } from "./viewport";
@@ -36,10 +36,16 @@ export interface ChartAlert {
 export interface PineCondition { script: number; cond: string }
 export const ALERT_CALLS = "alert()";
 type PineSource = (id: number) => { source: string; inputs: PineInputs } | null;
+type PineCtx = (src: string, inputs: PineInputs, base: PineContext, candles: readonly Candle[]) => PineContext;
 let pineSource: PineSource = () => null;
+let pineCtx: PineCtx = (_src, _inputs, base) => base;
 
 export function setPineSource(f: PineSource) {
   pineSource = f;
+}
+
+export function setPineContext(f: PineCtx) {
+  pineCtx = f;
 }
 
 export function pineFires(out: Pick<PineIndicator, "alerts" | "calls">, cond: string): boolean {
@@ -51,7 +57,7 @@ export function pineFires(out: Pick<PineIndicator, "alerts" | "calls">, cond: st
 function pineHolds(p: PineCondition, candles: readonly Candle[], interval: string): boolean {
   const s = pineSource(p.script);
   if (!s || candles.length < 2) return false;
-  try { return pineFires(runIndicator(candles, s.source, s.inputs, { interval }), p.cond); } catch { return false; }
+  try { return pineFires(runIndicator(candles, s.source, s.inputs, pineCtx(s.source, s.inputs, { interval }, candles)), p.cond); } catch { return false; }
 }
 
 export const MAX_CHART_ALERTS = 50;
