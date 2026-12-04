@@ -83,6 +83,17 @@ pub fn with_local(text: &str, local: Option<&str>) -> Result<String, String> {
     serde_json::to_string_pretty(&root).map_err(|e| e.to_string())
 }
 
+pub fn with_paper(text: &str, paper: &crate::paper::PaperStore) -> Result<String, String> {
+    let mut root: Value = serde_json::from_str(text).map_err(|e| e.to_string())?;
+    root["paper"] = serde_json::to_value(paper).map_err(|e| e.to_string())?;
+    serde_json::to_string_pretty(&root).map_err(|e| e.to_string())
+}
+
+pub fn parse_paper(text: &str) -> Result<Option<crate::paper::PaperStore>, String> {
+    let root: Value = serde_json::from_str(text).map_err(|e| format!("Not a valid tickr backup: {e}"))?;
+    root.get("paper").cloned().map(|v| crate::paper::PaperStore::from_value(v).map_err(|e| format!("Invalid paper accounts in the backup: {e}"))).transpose()
+}
+
 fn local_path(settings_path: &Path) -> PathBuf {
     settings_path.with_file_name("backup-local.json")
 }
@@ -115,7 +126,8 @@ pub fn run(shared: &Shared) -> Result<PathBuf, String> {
     let schedule = &settings.backup_schedule;
     check_folder(&schedule.folder)?;
     let local = std::fs::read_to_string(local_path(&shared.settings_path)).ok();
-    let text = with_local(&export(&settings, env!("CARGO_PKG_VERSION"), now_secs())?, local.as_deref())?;
+    let exported = with_paper(&export(&settings, env!("CARGO_PKG_VERSION"), now_secs())?, &lock(&shared.paper))?;
+    let text = with_local(&exported, local.as_deref())?;
     let folder = Path::new(&schedule.folder);
     let path = folder.join(file_name(now_secs(), settings.quiet.utc_offset_mins));
     std::fs::write(&path, text).map_err(|e| format!("Could not write the backup: {e}"))?;
@@ -359,6 +371,19 @@ mod tests {
         assert_eq!(parse(&merged.to_string()).unwrap(), sample());
         assert_eq!(with_local(&text, None).unwrap(), text);
         assert_eq!(with_local(&text, Some("garbage")).unwrap(), text);
+    }
+
+    #[test]
+    fn carries_every_paper_account_through_a_backup() {
+        let mut paper = crate::paper::PaperStore::default();
+        paper.create("Swing", "CAD", 50_000.0, 5.0).unwrap();
+        let text = with_paper(&export(&sample(), "1", 0).unwrap(), &paper).unwrap();
+        assert_eq!(parse_paper(&text).unwrap(), Some(paper));
+        assert_eq!(parse(&text).unwrap(), sample());
+        assert_eq!(parse_paper(&export(&sample(), "1", 0).unwrap()).unwrap(), None);
+        let mut root: Value = serde_json::from_str(&text).unwrap();
+        root["paper"]["accounts"][0]["leverage"] = json!(0.0);
+        assert!(parse_paper(&root.to_string()).is_err());
     }
 
     #[test]

@@ -598,12 +598,14 @@ pub fn set_hotkey(app: AppHandle, shared: State<'_, Arc<Shared>>, hotkey: String
 
 #[tauri::command]
 pub fn export_settings(shared: State<'_, Arc<Shared>>) -> Result<String, String> {
-    crate::backup::export(&lock(&shared.settings), env!("CARGO_PKG_VERSION"), now_secs())
+    let text = crate::backup::export(&lock(&shared.settings), env!("CARGO_PKG_VERSION"), now_secs())?;
+    crate::backup::with_paper(&text, &lock(&shared.paper))
 }
 
 #[tauri::command]
 pub fn import_settings(app: AppHandle, shared: State<'_, Arc<Shared>>, text: String) -> Result<(), String> {
     let mut next = crate::backup::parse(&text)?;
+    let paper = crate::backup::parse_paper(&text)?;
     let mut settings = lock(&shared.settings);
     next.data_provider = settings.data_provider.clone();
     next.alpaca_feed = settings.alpaca_feed.clone();
@@ -626,6 +628,9 @@ pub fn import_settings(app: AppHandle, shared: State<'_, Arc<Shared>>, text: Str
         return Err(format!("Could not save imported settings: {e}"));
     }
     *settings = next;
+    if let Some(paper) = paper {
+        crate::paper::replace(&shared, paper)?;
+    }
     let (theme, text_size) = (settings.theme, settings.text_size);
     drop(settings);
     lock(&shared.alert_prices).clear();
@@ -1327,16 +1332,12 @@ pub fn delete_indicator_preset(shared: State<'_, Arc<Shared>>, name: String) -> 
 }
 
 fn store_paper(shared: &Shared, account: PaperAccount) -> Result<PaperAccount, String> {
-    account.validate()?;
-    let mut current = lock(&shared.paper);
-    account.save(&shared.paper_path).map_err(|e| format!("Could not save paper account: {e}"))?;
-    *current = account.clone();
-    Ok(account)
+    crate::paper::update(shared, |s| s.save_account(account))
 }
 
 #[tauri::command]
 pub fn get_paper(shared: State<'_, Arc<Shared>>) -> PaperAccount {
-    lock(&shared.paper).clone()
+    lock(&shared.paper).active_account().clone()
 }
 
 #[tauri::command]
@@ -1346,8 +1347,7 @@ pub fn save_paper(shared: State<'_, Arc<Shared>>, account: PaperAccount) -> Resu
 
 #[tauri::command]
 pub fn reset_paper(shared: State<'_, Arc<Shared>>, starting_cash: f64, costs: Option<PaperCosts>) -> Result<PaperAccount, String> {
-    let costs = costs.unwrap_or(lock(&shared.paper).costs);
-    store_paper(&shared, PaperAccount::new(starting_cash, costs))
+    crate::paper::update(&shared, |s| s.reset_active(starting_cash, costs))
 }
 
 fn store_practice(shared: &Shared, edit: impl FnOnce(&PracticeRuns) -> Result<PracticeRuns, String>) -> Result<Vec<PracticeRun>, String> {
@@ -1381,29 +1381,29 @@ mod tests {
     fn paper_account_saves_to_its_own_file_and_rejections_change_nothing() {
         let dir = tempfile::tempdir().unwrap();
         let shared = Shared::new(dir.path().join("settings.json"), Default::default());
-        assert_eq!(*lock(&shared.paper), PaperAccount::default());
+        assert_eq!(*lock(&shared.paper), crate::paper::PaperStore::default());
         let mut account = PaperAccount::new(25_000.0, PaperCosts { commission: 1.0, commission_bps: 0.0, slippage_bps: 5.0 });
         account.cash = 24_000.0;
         let saved = store_paper(&shared, account.clone()).unwrap();
         assert_eq!(saved, account);
-        assert_eq!(PaperAccount::load(&dir.path().join("paper.json")), account);
+        assert_eq!(crate::paper::PaperStore::load(&dir.path().join("paper.json")).accounts, vec![account.clone()]);
         let mut bad = account.clone();
         bad.cash = f64::NAN;
         assert!(store_paper(&shared, bad).is_err());
-        assert_eq!(*lock(&shared.paper), account);
-        assert_eq!(PaperAccount::load(&shared.paper_path), account);
+        assert_eq!(lock(&shared.paper).active_account(), &account);
+        assert_eq!(crate::paper::PaperStore::load(&shared.paper_path).active_account(), &account);
         assert!(store_paper(&shared, PaperAccount::new(1.0, account.costs)).is_err());
-        let costs = lock(&shared.paper).costs;
-        let reset = store_paper(&shared, PaperAccount::new(50_000.0, costs)).unwrap();
+        let costs = lock(&shared.paper).active_account().costs;
+        let reset = crate::paper::update(&shared, |s| s.reset_active(50_000.0, None)).unwrap();
         assert_eq!(reset.cash, 50_000.0);
-        assert_eq!(reset.costs, account.costs);
+        assert_eq!(reset.costs, costs);
         let reloaded = Shared::new(dir.path().join("settings.json"), Default::default());
-        assert_eq!(lock(&reloaded.paper).cash, 50_000.0);
+        assert_eq!(lock(&reloaded.paper).active_account().cash, 50_000.0);
         let blocker = dir.path().join("file");
         std::fs::write(&blocker, "not a directory").unwrap();
         let shared = Shared::new(blocker.join("settings.json"), Default::default());
         assert!(store_paper(&shared, account).is_err());
-        assert_eq!(*lock(&shared.paper), PaperAccount::default());
+        assert_eq!(*lock(&shared.paper), crate::paper::PaperStore::default());
     }
 
     #[test]

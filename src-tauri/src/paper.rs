@@ -1,7 +1,11 @@
 use std::collections::HashSet;
 use std::path::{Path, PathBuf};
+use std::sync::Arc;
 
 use serde::{Deserialize, Serialize};
+use tauri::State;
+
+use crate::state::{lock, Shared};
 
 pub const DEFAULT_STARTING_CASH: f64 = 100_000.0;
 pub const MIN_CASH: f64 = 100.0;
@@ -12,6 +16,12 @@ pub const MAX_BPS: f64 = 1000.0;
 pub const MAX_ORDERS: usize = 100;
 pub const MAX_HISTORY: usize = 2000;
 pub const MAX_POSITIONS: usize = 500;
+pub const MAX_ACCOUNTS: usize = 20;
+pub const MAX_NAME: usize = 40;
+pub const MAX_LEVERAGE: f64 = 100.0;
+pub const DEFAULT_MAINTENANCE_PCT: f64 = 50.0;
+pub const CURRENCIES: [&str; 8] = ["USD", "CAD", "EUR", "GBP", "JPY", "AUD", "CHF", "HKD"];
+pub const STORE_VERSION: u32 = 2;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "lowercase")]
@@ -54,6 +64,10 @@ pub struct Position {
     pub entry_costs: f64,
     #[serde(default)]
     pub opened: i64,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub fx: Option<f64>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub currency: Option<String>,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -100,6 +114,12 @@ pub struct Fill {
     #[serde(default)]
     pub commission: f64,
     pub time: i64,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub fx: Option<f64>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub currency: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub reason: Option<String>,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -115,11 +135,20 @@ pub struct ClosedTrade {
     pub costs: f64,
     pub opened: i64,
     pub closed: i64,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub currency: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub reason: Option<String>,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(default)]
 pub struct PaperAccount {
+    pub id: u64,
+    pub name: String,
+    pub currency: String,
+    pub leverage: f64,
+    pub maintenance_pct: f64,
     pub starting_cash: f64,
     pub cash: f64,
     pub realized: f64,
@@ -157,6 +186,26 @@ fn valid_qty(q: i64) -> bool {
     (1..=MAX_QTY).contains(&q)
 }
 
+fn valid_currency_code(c: &Option<String>) -> bool {
+    c.as_ref().is_none_or(|c| (3..=4).contains(&c.len()) && c.chars().all(|ch| ch.is_ascii_alphabetic()))
+}
+
+fn valid_rate(r: Option<f64>) -> bool {
+    r.is_none_or(positive)
+}
+
+fn valid_reason(r: &Option<String>) -> bool {
+    r.as_ref().is_none_or(|r| r.chars().count() <= 64 && !r.chars().any(char::is_control))
+}
+
+pub fn validate_name(name: &str) -> Result<(), String> {
+    let n = name.chars().count();
+    if name.trim() != name || !(1..=MAX_NAME).contains(&n) || name.chars().any(char::is_control) {
+        return Err(format!("Account names must be 1 to {MAX_NAME} characters"));
+    }
+    Ok(())
+}
+
 pub fn validate_cash(cash: f64) -> Result<(), String> {
     if !cash.is_finite() || !(MIN_CASH..=MAX_CASH).contains(&cash) {
         return Err(format!("Starting cash must be from {MIN_CASH} to {MAX_CASH}"));
@@ -181,12 +230,44 @@ impl Costs {
 
 impl PaperAccount {
     pub fn new(starting_cash: f64, costs: Costs) -> Self {
-        Self { starting_cash, cash: starting_cash, realized: 0.0, positions: Vec::new(), orders: Vec::new(), fills: Vec::new(), trades: Vec::new(), costs, next_id: 1 }
+        Self {
+            id: 1,
+            name: "Main".into(),
+            currency: "USD".into(),
+            leverage: 1.0,
+            maintenance_pct: DEFAULT_MAINTENANCE_PCT,
+            starting_cash,
+            cash: starting_cash,
+            realized: 0.0,
+            positions: Vec::new(),
+            orders: Vec::new(),
+            fills: Vec::new(),
+            trades: Vec::new(),
+            costs,
+            next_id: 1,
+        }
+    }
+
+    pub fn blank(&self, starting_cash: f64, costs: Costs) -> Self {
+        Self { id: self.id, name: self.name.clone(), currency: self.currency.clone(), leverage: self.leverage, maintenance_pct: self.maintenance_pct, ..Self::new(starting_cash, costs) }
     }
 
     pub fn validate(&self) -> Result<(), String> {
         validate_cash(self.starting_cash)?;
         self.costs.validate()?;
+        if self.id == 0 {
+            return Err("Invalid paper account ID".into());
+        }
+        validate_name(&self.name)?;
+        if !CURRENCIES.contains(&self.currency.as_str()) {
+            return Err(format!("Account currency must be one of {}", CURRENCIES.join(", ")));
+        }
+        if !finite(self.leverage) || !(1.0..=MAX_LEVERAGE).contains(&self.leverage) {
+            return Err(format!("Leverage must be from 1 to {MAX_LEVERAGE}"));
+        }
+        if !finite(self.maintenance_pct) || !(1.0..=100.0).contains(&self.maintenance_pct) {
+            return Err("Maintenance margin must be from 1 to 100 percent of the initial requirement".into());
+        }
         if !finite(self.cash) || !finite(self.realized) {
             return Err("Cash and realized P&L must be finite".into());
         }
@@ -204,7 +285,7 @@ impl PaperAccount {
             if !valid_symbol(&p.symbol) || !symbols.insert(p.symbol.as_str()) {
                 return Err(format!("Invalid or duplicate position symbol {}", p.symbol));
             }
-            if p.qty == 0 || !positive(p.avg_price) || !finite(p.entry_costs) || p.entry_costs < 0.0 {
+            if p.qty == 0 || !positive(p.avg_price) || !finite(p.entry_costs) || p.entry_costs < 0.0 || !valid_rate(p.fx) || !valid_currency_code(&p.currency) {
                 return Err(format!("Invalid position for {}", p.symbol));
             }
         }
@@ -239,26 +320,92 @@ impl PaperAccount {
             }
         }
         for f in &self.fills {
-            if f.id >= self.next_id || !valid_symbol(&f.symbol) || !valid_qty(f.qty) || !positive(f.price) || !finite(f.commission) || f.commission < 0.0 {
+            if f.id >= self.next_id || !valid_symbol(&f.symbol) || !valid_qty(f.qty) || !positive(f.price) || !finite(f.commission) || f.commission < 0.0 || !valid_rate(f.fx) || !valid_currency_code(&f.currency) || !valid_reason(&f.reason) {
                 return Err("Invalid fill".into());
             }
         }
         for t in &self.trades {
-            if t.id >= self.next_id || !valid_symbol(&t.symbol) || !valid_qty(t.qty) || !positive(t.entry_price) || !positive(t.exit_price) || !finite(t.pnl) || !finite(t.costs) || t.costs < 0.0 {
+            if t.id >= self.next_id || !valid_symbol(&t.symbol) || !valid_qty(t.qty) || !positive(t.entry_price) || !positive(t.exit_price) || !finite(t.pnl) || !finite(t.costs) || t.costs < 0.0 || !valid_currency_code(&t.currency) || !valid_reason(&t.reason) {
                 return Err("Invalid closed trade".into());
             }
         }
         Ok(())
     }
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct PaperStore {
+    pub version: u32,
+    pub active: u64,
+    pub next_account: u64,
+    pub accounts: Vec<PaperAccount>,
+}
+
+impl Default for PaperStore {
+    fn default() -> Self {
+        Self { version: STORE_VERSION, active: 1, next_account: 2, accounts: vec![PaperAccount::default()] }
+    }
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize)]
+pub struct AccountInfo {
+    pub id: u64,
+    pub name: String,
+    pub currency: String,
+    pub leverage: f64,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize)]
+pub struct AccountList {
+    pub active: u64,
+    pub accounts: Vec<AccountInfo>,
+}
+
+impl PaperStore {
+    pub fn validate(&self) -> Result<(), String> {
+        if self.version > STORE_VERSION {
+            return Err("The paper accounts file was saved by a newer version".into());
+        }
+        if self.accounts.is_empty() || self.accounts.len() > MAX_ACCOUNTS {
+            return Err(format!("Between 1 and {MAX_ACCOUNTS} paper accounts are allowed"));
+        }
+        let mut ids = HashSet::new();
+        let mut names = HashSet::new();
+        for a in &self.accounts {
+            a.validate()?;
+            if !ids.insert(a.id) {
+                return Err("Duplicate paper account ID".into());
+            }
+            if !names.insert(a.name.to_lowercase()) {
+                return Err(format!("Another paper account is already named {}", a.name));
+            }
+        }
+        if !ids.contains(&self.active) {
+            return Err("The active paper account does not exist".into());
+        }
+        Ok(())
+    }
+
+    pub fn from_value(value: serde_json::Value) -> Result<Self, String> {
+        let store = if value.get("accounts").is_some() {
+            serde_json::from_value::<Self>(value)
+        } else {
+            serde_json::from_value::<PaperAccount>(value).map(|a| Self { active: a.id, next_account: a.id + 1, accounts: vec![a], ..Self::default() })
+        }
+        .map_err(|e| e.to_string())?;
+        store.validate()?;
+        Ok(store)
+    }
 
     pub fn load(path: &Path) -> Self {
         let Ok(bytes) = std::fs::read(path) else { return Self::default() };
-        match serde_json::from_slice::<Self>(&bytes).map_err(|e| e.to_string()).and_then(|a| a.validate().map(|_| a)) {
-            Ok(a) => a,
+        match serde_json::from_slice(&bytes).map_err(|e: serde_json::Error| e.to_string()).and_then(Self::from_value) {
+            Ok(s) => s,
             Err(e) => {
-                log::warn!("paper account {}: {e}", path.display());
+                log::warn!("paper accounts {}: {e}", path.display());
                 if let Err(e) = std::fs::copy(path, path.with_extension("invalid.json")) {
-                    log::warn!("back up paper account: {e}");
+                    log::warn!("back up paper accounts: {e}");
                 }
                 Self::default()
             }
@@ -273,6 +420,125 @@ impl PaperAccount {
         std::fs::write(&tmp, serde_json::to_vec_pretty(self)?)?;
         std::fs::rename(tmp, path)
     }
+
+    pub fn active_account(&self) -> &PaperAccount {
+        self.accounts.iter().find(|a| a.id == self.active).unwrap_or(&self.accounts[0])
+    }
+
+    pub fn list(&self) -> AccountList {
+        AccountList {
+            active: self.active,
+            accounts: self.accounts.iter().map(|a| AccountInfo { id: a.id, name: a.name.clone(), currency: a.currency.clone(), leverage: a.leverage }).collect(),
+        }
+    }
+
+    fn slot(&mut self, id: u64) -> Result<&mut PaperAccount, String> {
+        self.accounts.iter_mut().find(|a| a.id == id).ok_or_else(|| "That paper account no longer exists".to_string())
+    }
+
+    pub fn save_account(&mut self, mut account: PaperAccount) -> Result<PaperAccount, String> {
+        let slot = self.slot(account.id)?;
+        account.name = slot.name.clone();
+        account.currency = slot.currency.clone();
+        account.validate()?;
+        *slot = account.clone();
+        Ok(account)
+    }
+
+    pub fn reset_active(&mut self, starting_cash: f64, costs: Option<Costs>) -> Result<PaperAccount, String> {
+        let active = self.active;
+        let slot = self.slot(active)?;
+        *slot = slot.blank(starting_cash, costs.unwrap_or(slot.costs));
+        Ok(slot.clone())
+    }
+
+    pub fn create(&mut self, name: &str, currency: &str, starting_cash: f64, leverage: f64) -> Result<(), String> {
+        if self.accounts.len() >= MAX_ACCOUNTS {
+            return Err(format!("At most {MAX_ACCOUNTS} paper accounts are allowed"));
+        }
+        let id = self.next_account.max(self.accounts.iter().map(|a| a.id).max().unwrap_or(0) + 1);
+        self.next_account = id + 1;
+        self.accounts.push(PaperAccount { id, name: name.trim().to_string(), currency: currency.to_string(), leverage, ..PaperAccount::new(starting_cash, Costs::default()) });
+        self.active = id;
+        Ok(())
+    }
+
+    pub fn rename(&mut self, id: u64, name: &str) -> Result<(), String> {
+        self.slot(id)?.name = name.trim().to_string();
+        Ok(())
+    }
+
+    pub fn switch(&mut self, id: u64) -> Result<(), String> {
+        self.slot(id)?;
+        self.active = id;
+        Ok(())
+    }
+
+    pub fn delete(&mut self, id: u64) -> Result<(), String> {
+        self.slot(id)?;
+        if self.accounts.len() == 1 {
+            return Err("The last paper account cannot be deleted".into());
+        }
+        self.accounts.retain(|a| a.id != id);
+        if self.active == id {
+            self.active = self.accounts[0].id;
+        }
+        Ok(())
+    }
+}
+
+pub fn update<T>(shared: &Shared, edit: impl FnOnce(&mut PaperStore) -> Result<T, String>) -> Result<T, String> {
+    let mut current = lock(&shared.paper);
+    let mut next = current.clone();
+    let out = edit(&mut next)?;
+    next.validate()?;
+    next.save(&shared.paper_path).map_err(|e| format!("Could not save paper accounts: {e}"))?;
+    *current = next;
+    Ok(out)
+}
+
+pub fn replace(shared: &Shared, store: PaperStore) -> Result<(), String> {
+    update(shared, |s| {
+        *s = store;
+        Ok(())
+    })
+}
+
+#[tauri::command]
+pub fn paper_accounts(shared: State<'_, Arc<Shared>>) -> AccountList {
+    lock(&shared.paper).list()
+}
+
+#[tauri::command]
+pub fn create_paper_account(shared: State<'_, Arc<Shared>>, name: String, currency: String, starting_cash: f64, leverage: f64) -> Result<AccountList, String> {
+    update(&shared, |s| {
+        s.create(&name, &currency, starting_cash, leverage)?;
+        Ok(s.list())
+    })
+}
+
+#[tauri::command]
+pub fn rename_paper_account(shared: State<'_, Arc<Shared>>, id: u64, name: String) -> Result<AccountList, String> {
+    update(&shared, |s| {
+        s.rename(id, &name)?;
+        Ok(s.list())
+    })
+}
+
+#[tauri::command]
+pub fn switch_paper_account(shared: State<'_, Arc<Shared>>, id: u64) -> Result<AccountList, String> {
+    update(&shared, |s| {
+        s.switch(id)?;
+        Ok(s.list())
+    })
+}
+
+#[tauri::command]
+pub fn delete_paper_account(shared: State<'_, Arc<Shared>>, id: u64) -> Result<AccountList, String> {
+    update(&shared, |s| {
+        s.delete(id)?;
+        Ok(s.list())
+    })
 }
 
 #[cfg(test)]
@@ -281,19 +547,28 @@ mod tests {
 
     fn sample() -> PaperAccount {
         PaperAccount {
+            id: 1,
+            name: "Main".into(),
+            currency: "USD".into(),
+            leverage: 1.0,
+            maintenance_pct: DEFAULT_MAINTENANCE_PCT,
             starting_cash: 10_000.0,
             cash: 9_000.5,
             realized: 12.5,
             positions: vec![
-                Position { symbol: "AAPL".into(), qty: 10, avg_price: 100.0, entry_costs: 1.0, opened: 1_700_000_000 },
-                Position { symbol: "BRK-B".into(), qty: -3, avg_price: 400.0, entry_costs: 0.0, opened: 1_700_000_100 },
+                Position { symbol: "AAPL".into(), qty: 10, avg_price: 100.0, entry_costs: 1.0, opened: 1_700_000_000, fx: None, currency: None },
+                Position { symbol: "BRK-B".into(), qty: -3, avg_price: 400.0, entry_costs: 0.0, opened: 1_700_000_100, fx: Some(0.75), currency: Some("CAD".into()) },
             ],
             orders: vec![Order { id: 5, symbol: "AAPL".into(), side: Side::Sell, qty: 5, kind: OrderKind::Limit, price: Some(120.0), created: 1_700_000_200, oco: Some(4), bracket: Some(Bracket { stop: Some(110.0), target: None }), limit: None, triggered: false, trail_amount: None, trail_pct: None }],
-            fills: vec![Fill { id: 1, order_id: None, symbol: "AAPL".into(), side: Side::Buy, qty: 10, price: 100.0, commission: 1.0, time: 1_700_000_000 }],
-            trades: vec![ClosedTrade { id: 3, symbol: "MSFT".into(), direction: Direction::Short, qty: 2, entry_price: 300.0, exit_price: 293.75, pnl: 12.5, costs: 0.0, opened: 1, closed: 2 }],
+            fills: vec![Fill { id: 1, order_id: None, symbol: "AAPL".into(), side: Side::Buy, qty: 10, price: 100.0, commission: 1.0, time: 1_700_000_000, fx: None, currency: None, reason: None }],
+            trades: vec![ClosedTrade { id: 3, symbol: "MSFT".into(), direction: Direction::Short, qty: 2, entry_price: 300.0, exit_price: 293.75, pnl: 12.5, costs: 0.0, opened: 1, closed: 2, currency: None, reason: Some("margin call".into()) }],
             costs: Costs { commission: 1.0, commission_bps: 0.5, slippage_bps: 2.0 },
             next_id: 6,
         }
+    }
+
+    fn store_of(a: PaperAccount) -> PaperStore {
+        PaperStore { active: a.id, next_account: a.id + 1, accounts: vec![a], ..PaperStore::default() }
     }
 
     #[test]
@@ -311,7 +586,7 @@ mod tests {
         assert_eq!(partial.costs.slippage_bps, 5.0);
         assert_eq!(partial.costs.commission, 0.0);
         let dir = tempfile::tempdir().unwrap();
-        assert_eq!(PaperAccount::load(&dir.path().join("paper.json")), PaperAccount::default());
+        assert_eq!(PaperStore::load(&dir.path().join("paper.json")), PaperStore::default());
     }
 
     #[test]
@@ -326,8 +601,8 @@ mod tests {
         let dir = tempfile::tempdir().unwrap();
         let p = paper_path(&dir.path().join("settings.json"));
         assert_eq!(p.file_name().unwrap(), "paper.json");
-        a.save(&p).unwrap();
-        assert_eq!(PaperAccount::load(&p), a);
+        store_of(a.clone()).save(&p).unwrap();
+        assert_eq!(PaperStore::load(&p).accounts, vec![a]);
     }
 
     #[test]
@@ -357,6 +632,18 @@ mod tests {
             |a| a.fills = vec![a.fills[0].clone(); MAX_HISTORY + 1],
             |a| a.trades[0].pnl = f64::INFINITY,
             |a| a.trades[0].exit_price = 0.0,
+            |a| a.id = 0,
+            |a| a.name = " x".into(),
+            |a| a.name = String::new(),
+            |a| a.currency = "XXX".into(),
+            |a| a.leverage = 0.5,
+            |a| a.leverage = 101.0,
+            |a| a.leverage = f64::NAN,
+            |a| a.maintenance_pct = 0.0,
+            |a| a.maintenance_pct = 101.0,
+            |a| a.positions[1].fx = Some(0.0),
+            |a| a.positions[1].currency = Some("c d".into()),
+            |a| a.fills[0].fx = Some(f64::NAN),
         ];
         for edit in invalid {
             let mut a = sample();
@@ -383,8 +670,8 @@ mod tests {
         assert!(v["orders"][1].get("triggered").is_none() && v["orders"][1].get("limit").is_none());
         let dir = tempfile::tempdir().unwrap();
         let p = dir.path().join("paper.json");
-        a.save(&p).unwrap();
-        assert_eq!(PaperAccount::load(&p), a);
+        store_of(a.clone()).save(&p).unwrap();
+        assert_eq!(PaperStore::load(&p).accounts, vec![a.clone()]);
         let invalid: Vec<fn(&mut PaperAccount)> = vec![
             |a| a.orders[0].limit = None,
             |a| a.orders[0].limit = Some(0.0),
@@ -405,9 +692,78 @@ mod tests {
         let dir = tempfile::tempdir().unwrap();
         let p = dir.path().join("paper.json");
         std::fs::write(&p, r#"{"starting_cash":1}"#).unwrap();
-        assert_eq!(PaperAccount::load(&p), PaperAccount::default());
+        assert_eq!(PaperStore::load(&p), PaperStore::default());
         assert!(dir.path().join("paper.invalid.json").exists());
         std::fs::write(&p, "not json").unwrap();
-        assert_eq!(PaperAccount::load(&p), PaperAccount::default());
+        assert_eq!(PaperStore::load(&p), PaperStore::default());
+    }
+
+    #[test]
+    fn old_single_account_file_becomes_the_main_account() {
+        let dir = tempfile::tempdir().unwrap();
+        let p = dir.path().join("paper.json");
+        let old = r#"{"starting_cash":25000,"cash":24000.5,"realized":3,"positions":[{"symbol":"AAPL","qty":10,"avg_price":100,"entry_costs":1,"opened":5}],"orders":[],"fills":[{"id":1,"order_id":null,"symbol":"AAPL","side":"buy","qty":10,"price":100,"commission":1,"time":5}],"trades":[],"costs":{"commission":1,"commission_bps":0,"slippage_bps":5},"next_id":2}"#;
+        std::fs::write(&p, old).unwrap();
+        let s = PaperStore::load(&p);
+        assert_eq!(s.version, STORE_VERSION);
+        assert_eq!((s.active, s.accounts.len()), (1, 1));
+        let a = s.active_account();
+        assert_eq!((a.id, a.name.as_str(), a.currency.as_str(), a.leverage, a.maintenance_pct), (1, "Main", "USD", 1.0, DEFAULT_MAINTENANCE_PCT));
+        assert_eq!((a.starting_cash, a.cash, a.realized, a.next_id), (25_000.0, 24_000.5, 3.0, 2));
+        assert_eq!((a.positions.len(), a.fills.len(), a.costs.slippage_bps), (1, 1, 5.0));
+        assert!(a.positions[0].fx.is_none() && a.fills[0].reason.is_none());
+        assert!(!dir.path().join("paper.invalid.json").exists());
+        s.save(&p).unwrap();
+        assert_eq!(PaperStore::load(&p), s);
+    }
+
+    #[test]
+    fn accounts_are_created_renamed_switched_and_deleted() {
+        let mut s = PaperStore::default();
+        s.create(" Swing ", "CAD", 50_000.0, 5.0).unwrap();
+        assert_eq!(s.active, 2);
+        let b = s.active_account().clone();
+        assert_eq!((b.name.as_str(), b.currency.as_str(), b.leverage, b.cash), ("Swing", "CAD", 5.0, 50_000.0));
+        assert!(s.validate().is_ok());
+        s.create("Third", "EUR", 1_000.0, 1.0).unwrap();
+        s.delete(3).unwrap();
+        assert_eq!(s.active, 1);
+        s.create("Again", "EUR", 1_000.0, 1.0).unwrap();
+        assert_eq!(s.active, 4);
+        s.switch(2).unwrap();
+        s.rename(2, "Swing 2").unwrap();
+        assert_eq!(s.list().accounts[1].name, "Swing 2");
+        assert!(s.switch(9).is_err() && s.rename(9, "x").is_err() && s.delete(9).is_err());
+        s.rename(1, "swing 2").unwrap();
+        assert!(s.validate().is_err());
+        s.rename(1, "Main").unwrap();
+        s.delete(2).unwrap();
+        assert_eq!(s.active, 1);
+        s.delete(4).unwrap();
+        assert!(s.delete(1).is_err());
+        assert_eq!(s.accounts.len(), 1);
+        s.create("Bad", "ZZZ", 1_000.0, 1.0).unwrap();
+        assert!(s.validate().is_err());
+    }
+
+    #[test]
+    fn saving_an_account_keeps_its_name_and_currency_and_other_accounts() {
+        let mut s = PaperStore::default();
+        s.create("Other", "JPY", 1_000_000.0, 10.0).unwrap();
+        let mut edited = s.accounts[0].clone();
+        edited.name = "Hijack".into();
+        edited.currency = "EUR".into();
+        edited.cash = 1.0;
+        edited.leverage = 4.0;
+        let saved = s.save_account(edited).unwrap();
+        assert_eq!((saved.name.as_str(), saved.currency.as_str(), saved.cash, saved.leverage), ("Main", "USD", 1.0, 4.0));
+        assert_eq!(s.accounts[1].currency, "JPY");
+        assert_eq!(s.active, 2);
+        let mut ghost = s.accounts[0].clone();
+        ghost.id = 77;
+        assert!(s.save_account(ghost).is_err());
+        let reset = s.reset_active(5_000.0, None).unwrap();
+        assert_eq!((reset.id, reset.name.as_str(), reset.currency.as_str(), reset.leverage, reset.cash), (2, "Other", "JPY", 10.0, 5_000.0));
+        assert_eq!(s.accounts[0].cash, 1.0);
     }
 }
