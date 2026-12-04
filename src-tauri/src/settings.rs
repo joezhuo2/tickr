@@ -27,6 +27,13 @@ pub enum ChartMode {
     Linebreak,
     Kagi,
     Pointfigure,
+    Stepline,
+    Markers,
+    Hlcarea,
+    Highlow,
+    Columns,
+    Volcandles,
+    Tpo,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, Default)]
