@@ -1,4 +1,4 @@
-import { summarize, type CurvePoint, type ExitReason, type Report, type Side, type Trade } from "./backtest";
+import { barStep, intrabarCover, subBars, summarize, type CurvePoint, type ExitReason, type Report, type Side, type Trade } from "./backtest";
 import type { Candle } from "./types";
 
 export interface BrokerOpts {
@@ -36,10 +36,22 @@ export class Broker {
   runup = 0;
   gross = [0, 0];
   wins = [0, 0, 0];
+  step = 0;
   constructor(
     public o: BrokerOpts,
     public c: readonly Candle[],
-  ) {}
+    public lower?: readonly Candle[],
+  ) {
+    if (lower) this.step = barStep(c);
+  }
+
+  sub(bar: number): readonly Candle[] {
+    if (this.lower) {
+      const s = subBars(this.lower, this.c, bar, this.step);
+      if (s.length) return s;
+    }
+    return [this.c[bar]];
+  }
 
   dir(): number {
     return this.lots.length ? this.lots[0].dir : 0;
@@ -88,7 +100,9 @@ export class Broker {
     if (n && this.lots.length) for (const l of this.lots.slice()) this.closeLot(l, l.qty, this.c[n - 1].c, n - 1, "end", "", "");
     const mixed = new Set(this.sides).size > 1;
     if (mixed) this.trades.forEach((t, k) => (t.side = this.sides[k]));
-    return summarize(!mixed && this.sides[0] === "short" ? "short" : "long", this.trades, this.curve, this.c, this.E);
+    const report = summarize(!mixed && this.sides[0] === "short" ? "short" : "long", this.trades, this.curve, this.c, this.E);
+    if (this.lower) report.intrabar = intrabarCover(this.c, this.lower, this.step);
+    return report;
   }
 
   slip(price: number, dir: number): number {
@@ -209,65 +223,70 @@ export class Broker {
 
   brackets(held: Lot[], bar: number): void {
     if (!this.exits.size) return;
-    const k = this.c[bar];
+    const subs = this.sub(bar);
     const tick = this.o.mintick;
     for (const l of held) {
       for (const x of [...this.exits.values()]) {
         if (!this.lots.includes(l)) break;
         if ((x.from && x.from !== l.id) || l.used?.has(x.id)) continue;
         const d = l.dir;
-        let stop = fin(x.stop) ? x.stop : fin(x.loss) ? l.price - d * x.loss * tick : NaN;
         const limit = fin(x.limit) ? x.limit : fin(x.profit) ? l.price + d * x.profit * tick : NaN;
         const act = fin(x.tprice) ? x.tprice : fin(x.tpoints) ? l.price + d * x.tpoints * tick : NaN;
-        let tr: { on: boolean; best: number } | null = null;
-        if (fin(act) && fin(x.toff)) {
-          const map = (l.trail ??= new Map());
-          const t = map.get(x.id) ?? { on: false, best: NaN };
-          map.set(x.id, t);
-          tr = t;
-          if (t.on) {
-            const ts = t.best - d * x.toff * tick;
-            stop = fin(stop) ? (d > 0 ? Math.max(stop, ts) : Math.min(stop, ts)) : ts;
-          }
-        }
-        let price = NaN;
-        let reason: ExitReason = "stop";
-        if (fin(stop) && (d > 0 ? k.l <= stop : k.h >= stop)) price = this.slip(d > 0 ? Math.min(k.o, stop) : Math.max(k.o, stop), -d);
-        else if (fin(limit) && (d > 0 ? k.h >= limit : k.l <= limit)) {
-          price = d > 0 ? Math.max(k.o, limit) : Math.min(k.o, limit);
-          reason = "target";
-        }
-        if (fin(price)) {
-          const q = fin(x.qty) ? Math.min(x.qty, l.qty) : fin(x.pct) ? (l.qty * x.pct) / 100 : l.qty;
-          (l.used ??= new Set()).add(x.id);
-          this.closeLot(l, q, price, bar, reason, x.id, x.comment);
-          continue;
-        }
-        if (tr) {
-          if (!tr.on) {
-            if (d > 0 ? k.h >= act : k.l <= act) {
-              tr.on = true;
-              tr.best = d > 0 ? k.h : k.l;
+        for (const k of subs) {
+          let stop = fin(x.stop) ? x.stop : fin(x.loss) ? l.price - d * x.loss * tick : NaN;
+          let tr: { on: boolean; best: number } | null = null;
+          if (fin(act) && fin(x.toff)) {
+            const map = (l.trail ??= new Map());
+            const t = map.get(x.id) ?? { on: false, best: NaN };
+            map.set(x.id, t);
+            tr = t;
+            if (t.on) {
+              const ts = t.best - d * x.toff * tick;
+              stop = fin(stop) ? (d > 0 ? Math.max(stop, ts) : Math.min(stop, ts)) : ts;
             }
-          } else tr.best = d > 0 ? Math.max(tr.best, k.h) : Math.min(tr.best, k.l);
+          }
+          let price = NaN;
+          let reason: ExitReason = "stop";
+          if (fin(stop) && (d > 0 ? k.l <= stop : k.h >= stop)) price = this.slip(d > 0 ? Math.min(k.o, stop) : Math.max(k.o, stop), -d);
+          else if (fin(limit) && (d > 0 ? k.h >= limit : k.l <= limit)) {
+            price = d > 0 ? Math.max(k.o, limit) : Math.min(k.o, limit);
+            reason = "target";
+          }
+          if (fin(price)) {
+            const q = fin(x.qty) ? Math.min(x.qty, l.qty) : fin(x.pct) ? (l.qty * x.pct) / 100 : l.qty;
+            (l.used ??= new Set()).add(x.id);
+            this.closeLot(l, q, price, bar, reason, x.id, x.comment);
+            break;
+          }
+          if (tr) {
+            if (!tr.on) {
+              if (d > 0 ? k.h >= act : k.l <= act) {
+                tr.on = true;
+                tr.best = d > 0 ? k.h : k.l;
+              }
+            } else tr.best = d > 0 ? Math.max(tr.best, k.h) : Math.min(tr.best, k.l);
+          }
         }
       }
     }
   }
 
   fillResting(bar: number): void {
-    const k = this.c[bar];
+    const subs = this.sub(bar);
     for (const o of this.resting.slice()) {
       const buy = o.dir > 0;
       let px = NaN;
-      if (fin(o.stop) && fin(o.limit)) {
-        if (buy ? k.h >= o.stop : k.l <= o.stop) {
-          const start = buy ? Math.max(k.o, o.stop) : Math.min(k.o, o.stop);
-          if (buy ? k.l <= o.limit : k.h >= o.limit) px = buy ? Math.min(start, o.limit) : Math.max(start, o.limit);
-        }
-      } else if (fin(o.stop)) {
-        if (buy ? k.h >= o.stop : k.l <= o.stop) px = this.slip(buy ? Math.max(k.o, o.stop) : Math.min(k.o, o.stop), o.dir);
-      } else if (buy ? k.l <= o.limit : k.h >= o.limit) px = buy ? Math.min(k.o, o.limit) : Math.max(k.o, o.limit);
+      for (const k of subs) {
+        if (fin(o.stop) && fin(o.limit)) {
+          if (buy ? k.h >= o.stop : k.l <= o.stop) {
+            const start = buy ? Math.max(k.o, o.stop) : Math.min(k.o, o.stop);
+            if (buy ? k.l <= o.limit : k.h >= o.limit) px = buy ? Math.min(start, o.limit) : Math.max(start, o.limit);
+          }
+        } else if (fin(o.stop)) {
+          if (buy ? k.h >= o.stop : k.l <= o.stop) px = this.slip(buy ? Math.max(k.o, o.stop) : Math.min(k.o, o.stop), o.dir);
+        } else if (buy ? k.l <= o.limit : k.h >= o.limit) px = buy ? Math.min(k.o, o.limit) : Math.max(k.o, o.limit);
+        if (fin(px)) break;
+      }
       if (!fin(px) || !this.resting.includes(o)) continue;
       this.resting.splice(this.resting.indexOf(o), 1);
       this.fill(o, px, bar);
