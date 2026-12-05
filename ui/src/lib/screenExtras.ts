@@ -1,6 +1,7 @@
 import { detectChartPatterns } from "./chartPatterns";
+import { isMarketUniverse, type MarketUniverse } from "./marketUniverse";
 import { CHART_PATTERN_KINDS, OPT_IN_PATTERNS, isChartPatternKind } from "./patternInfo";
-import type { ScreenRow, ScreenRule } from "./types";
+import type { Candle, ScreenRow, ScreenRule } from "./types";
 
 const ADDED_KINDS = CHART_PATTERN_KINDS.filter((k) => OPT_IN_PATTERNS.has(k));
 
@@ -13,6 +14,7 @@ export const UNIVERSES = [
   { id: "forex", label: "Forex" },
 ] as const;
 export type Universe = (typeof UNIVERSES)[number]["id"];
+export type ScreenUniverse = Universe | MarketUniverse;
 
 export const TIMEFRAMES = [
   { id: "1d", label: "Daily", bars: "daily bars" },
@@ -30,7 +32,7 @@ export const REFRESHES = [
 ] as const;
 
 export interface ScreenOptions {
-  universe: Universe;
+  universe: ScreenUniverse;
   interval: Timeframe;
   refresh: number;
   alert: boolean;
@@ -42,7 +44,8 @@ const RECENT_BARS = 5;
 
 export function cleanScreenOptions(v: unknown, legacyUniverse?: string | null): ScreenOptions {
   const o = (v && typeof v === "object" ? v : {}) as Record<string, unknown>;
-  const universe = UNIVERSES.find((u) => u.id === (o.universe ?? legacyUniverse))?.id ?? DEFAULT_OPTIONS.universe;
+  const wanted = String(o.universe ?? legacyUniverse ?? "");
+  const universe = UNIVERSES.find((u) => u.id === wanted)?.id ?? (isMarketUniverse(wanted) ? wanted : DEFAULT_OPTIONS.universe);
   const interval = TIMEFRAMES.find((t) => t.id === o.interval)?.id ?? DEFAULT_OPTIONS.interval;
   const refresh = REFRESHES.find((r) => r.secs === o.refresh)?.secs ?? DEFAULT_OPTIONS.refresh;
   return { universe, interval, refresh, alert: o.alert === true };
@@ -52,13 +55,14 @@ export function needsBars(rules: ScreenRule[]): boolean {
   return rules.some((r) => r.kind === "pattern" && (r.values ?? []).some(isChartPatternKind));
 }
 
+export function recentChartPatterns(bars: readonly Candle[]): string[] {
+  return [...new Set([...detectChartPatterns(bars), ...detectChartPatterns(bars, ADDED_KINDS)].filter((p) => p.end >= bars.length - RECENT_BARS).map((p) => p.kind))];
+}
+
 export function withChartPatterns(row: ScreenRow): ScreenRow {
   const { bars, ...rest } = row;
   if (!bars?.length) return rest;
-  const recent = [...detectChartPatterns(bars), ...detectChartPatterns(bars, ADDED_KINDS)]
-    .filter((p) => p.end >= bars.length - RECENT_BARS)
-    .map((p) => p.kind);
-  return { ...rest, patterns: [...new Set([...(row.patterns ?? []), ...recent])] };
+  return { ...rest, patterns: [...new Set([...(row.patterns ?? []), ...recentChartPatterns(bars)])] };
 }
 
 export function newMatches(previous: ReadonlySet<string> | null, current: readonly string[]): string[] {

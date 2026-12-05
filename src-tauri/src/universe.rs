@@ -1,12 +1,19 @@
 use std::collections::HashMap;
+use std::sync::Arc;
 
 use futures_util::future::try_join_all;
-use serde_json::Value;
+use serde_json::{json, Value};
+use tauri::State;
 
 use crate::analyst::Analysts;
 use crate::sp500::{self, HeatQuote};
+use crate::state::Shared;
 
 const SPARK_URL: &str = "https://query1.finance.yahoo.com/v7/finance/spark";
+const SCREENER_URL: &str = "https://query1.finance.yahoo.com/v1/finance/screener";
+const REGION_PAGE: u32 = 250;
+const REGION_MAX_OFFSET: u32 = 5000;
+pub const REGIONS: [&str; 18] = ["ca", "gb", "de", "fr", "it", "es", "ch", "nl", "se", "jp", "hk", "au", "in", "br", "kr", "tw", "sg", "mx"];
 const SPARK_CHUNK: usize = 20;
 const SPARK_PARALLEL: usize = 5;
 const DAY: i64 = 86_400;
@@ -32,6 +39,42 @@ pub fn symbols(id: &str) -> Vec<String> {
 pub fn get_universe_symbols(universe: String) -> Result<Vec<String>, String> {
     list(&universe).ok_or_else(|| format!("Unknown universe {universe}"))?;
     Ok(symbols(&universe))
+}
+
+fn region_query(region: &str, offset: u32) -> Value {
+    json!({
+        "offset": offset,
+        "size": REGION_PAGE,
+        "sortField": "intradaymarketcap",
+        "sortType": "DESC",
+        "quoteType": "EQUITY",
+        "query": {"operator": "AND", "operands": [{"operator": "eq", "operands": ["region", region]}]},
+        "userId": "",
+        "userIdType": "guid",
+    })
+}
+
+fn region_page(body: &[u8]) -> Result<Value, String> {
+    let mut v: Value = serde_json::from_slice(body).map_err(|e| format!("bad response: {e}"))?;
+    if let Some(d) = v["finance"]["error"]["description"].as_str() {
+        return Err(d.to_string());
+    }
+    match v.pointer_mut("/finance/result/0").map(Value::take) {
+        Some(r) if r["quotes"].is_array() => Ok(r),
+        _ => Err("no screener data".into()),
+    }
+}
+
+#[tauri::command]
+pub async fn get_region_universe(shared: State<'_, Arc<Shared>>, region: String, offset: u32) -> Result<Value, String> {
+    if !REGIONS.contains(&region.as_str()) {
+        return Err(format!("Unknown region {region}"));
+    }
+    if offset > REGION_MAX_OFFSET {
+        return Err("Offset out of range".into());
+    }
+    let body = shared.analysts.post(SCREENER_URL, &[("lang", "en-US"), ("region", "US"), ("formatted", "false")], &region_query(&region, offset)).await?;
+    region_page(&body)
 }
 
 fn change_over(points: &[(i64, f64)], days: i64) -> Option<f64> {
@@ -113,6 +156,29 @@ mod tests {
     fn universe_symbols_command_rejects_unknown_ids() {
         assert!(get_universe_symbols("bogus".into()).is_err());
         assert_eq!(get_universe_symbols("forex".into()).unwrap(), symbols("forex"));
+    }
+
+    #[test]
+    fn region_query_pages_largest_first() {
+        let q = region_query("gb", 500);
+        assert_eq!(q["offset"], 500);
+        assert_eq!(q["size"], REGION_PAGE);
+        assert_eq!(q["sortField"], "intradaymarketcap");
+        assert_eq!(q["quoteType"], "EQUITY");
+        assert_eq!(q["query"]["operands"][0]["operands"], json!(["region", "gb"]));
+    }
+
+    #[test]
+    fn region_page_returns_the_first_result_or_an_error() {
+        let ok = region_page(br#"{"finance":{"result":[{"total":2,"quotes":[{"symbol":"SHEL.L"}]}],"error":null}}"#).unwrap();
+        assert_eq!(ok["total"], 2);
+        assert_eq!(ok["quotes"][0]["symbol"], "SHEL.L");
+        let bad = br#"{"finance":{"result":null,"error":{"code":"Bad Request","description":"Invalid region"}}}"#;
+        assert_eq!(region_page(bad).unwrap_err(), "Invalid region");
+        assert!(region_page(br#"{"finance":{"result":[]}}"#).is_err());
+        assert!(region_page(br#"{"finance":{"result":[{"total":0}]}}"#).is_err());
+        assert!(region_page(b"nope").is_err());
+        assert!(REGIONS.iter().all(|r| r.len() == 2 && r.bytes().all(|b| b.is_ascii_lowercase())));
     }
 
     #[test]
