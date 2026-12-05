@@ -11,6 +11,8 @@
   import { AI_OFF_HINT, WHY_MAX_HEADLINES, WHY_SYSTEM, aiReady, cachedWhy, parseWhy, storeWhy, whyUser, type AiConfigLike, type WhyResult } from "./lib/aiAssist";
   import { peek } from "./lib/peek.svelte";
   import ThinkingOrb from "./ThinkingOrb.svelte";
+  import NewsFlow from "./NewsFlow.svelte";
+  import { loadWirePrefs, saveWirePrefs } from "./lib/newswire";
 
   // articles: undefined while loading with nothing cached.
   let {
@@ -25,6 +27,7 @@
     onretry,
     changePct = null,
     why = 0,
+    watchlist = [],
   }: {
     symbol: string;
     groups: Group[];
@@ -38,7 +41,11 @@
     onretry: () => void;
     changePct?: number | null;
     why?: number;
+    watchlist?: string[];
   } = $props();
+
+  let wire = $state(loadWirePrefs());
+  $effect(() => saveWirePrefs(wire));
 
   let ticker = $state("");
   let publisher = $state("");
@@ -121,6 +128,11 @@
 </script>
 
 <div class="controls">
+  <div class="seg" role="tablist" aria-label="News view">
+    <button type="button" role="tab" class:on={!wire.open} aria-selected={!wire.open} onclick={() => (wire.open = false)}>Headlines</button>
+    <button type="button" role="tab" class:on={wire.open} aria-selected={wire.open} title="Live flow from public Reuters, MarketWatch and WSJ feeds" onclick={() => (wire.open = true)}>Newswire</button>
+  </div>
+  {#if !wire.open}
   <select aria-label="News scope" bind:value={scope}>
     <option value="symbol">{symbol}</option>
     <option value="watchlist">Watchlist</option>
@@ -145,8 +157,12 @@
       {#each allTopics as value}<option {value}>{value}</option>{/each}
     </select>
   {/if}
+  {/if}
 </div>
 
+{#if wire.open}
+  <NewsFlow {now} {watchlist} bind:prefs={wire} onopen={open} />
+{:else}
 {#if whyShown && (whyBusy || whyError || whyResult)}
   <section class="why" aria-label={`Why ${symbol} is moving`} aria-live="polite">
     {#if whyBusy}
@@ -220,8 +236,13 @@
     {/each}
   </ul>
 {/if}
+{/if}
 
 <style>
+  .seg { display: flex; background: var(--surface); border: 1px solid var(--faint); border-radius: 7px; padding: 2px; }
+  .seg button { border: 0; background: none; padding: 2px 10px; border-radius: 5px; cursor: pointer; color: var(--muted); font: inherit; }
+  .seg button.on { background: var(--bg); color: var(--text); box-shadow: 0 1px 2px rgba(0, 0, 0, 0.15); }
+  .seg button:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
   .controls {
     display: flex;
     flex-wrap: wrap;
