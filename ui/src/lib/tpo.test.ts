@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { tpoProfiles, tpoTick, valueArea } from "./tpo";
+import { initialBalance, nakedPocs, singlePrints, tpoProfiles, tpoTick, valueArea } from "./tpo";
 import type { Candle } from "./types";
 
 const k = (t: number, l: number, h: number): Candle => ({ t, o: l, h, l, c: h, v: 1 });
@@ -40,5 +40,17 @@ describe("tpo", () => {
   it("expands the value area toward the heavier side", () => {
     expect(valueArea([1, 5, 1, 1, 1], 1)).toEqual([1, 3]);
     expect(valueArea([], 0)).toEqual([0, 0]);
+  });
+
+  it("finds single prints inside a profile, naked POCs and the initial balance", () => {
+    const profile = { from: 0, to: 1, low: 10, tick: 1, rows: [[0], [0, 1], [1], [1], [1, 2], [2]], poc: 1, vaLow: 0, vaHigh: 2 };
+    expect(singlePrints(profile)).toEqual([[2, 3]]);
+    const later = { ...profile, from: 2, to: 3 };
+    expect(nakedPocs([profile, later], [k(0, 10, 12), k(1, 11, 16), k(2, 12, 14), k(3, 13, 15)])).toEqual([{ i: 1, price: 11.5 }]);
+    expect(nakedPocs([profile, later], [k(0, 10, 12), k(1, 11, 16), k(2, 12, 14), k(3, 11, 15)])).toEqual([]);
+    const day = (t: number) => Math.floor(t / 86400);
+    const bars = [k(0, 10, 12), k(1800, 9, 11), k(3600, 8, 20), k(86400, 30, 31)];
+    expect(initialBalance(bars, [true, true, true, true], day, 3600)).toEqual([{ from: 0, to: 2, high: 12, low: 9 }, { from: 3, to: 3, high: 31, low: 30 }]);
+    expect(initialBalance(bars, [false, true, true, true], day, 3600)[0]).toEqual({ from: 1, to: 2, high: 20, low: 8 });
   });
 });
