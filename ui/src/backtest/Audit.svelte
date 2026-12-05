@@ -2,7 +2,7 @@
   import { invoke } from "@tauri-apps/api/core";
   import ThinkingOrb from "../ThinkingOrb.svelte";
   import { AI_OFF_HINT, aiReady, type AiConfigLike, type AiReply } from "../lib/aiAssist";
-  import { audit, auditPrompt, GRADE_RULES, topWarnings, type AuditResult } from "../lib/audit";
+  import { audit, auditPrompt, GRADE_RULES, lookahead, topWarnings, type AuditResult } from "../lib/audit";
   import type { Report, SweepRow } from "../lib/backtest";
   import { moreMetrics } from "../lib/metrics";
   import { monteCarlo } from "../lib/monteCarlo";
@@ -17,7 +17,8 @@
     costs = null,
     sweep = null,
     ongrade,
-  }: { report: Report; candles: readonly Candle[]; runner: Runner; costs?: Costs | null; sweep?: readonly SweepRow[] | null; ongrade?: (grade: string) => void } = $props();
+    pine = null,
+  }: { report: Report; candles: readonly Candle[]; runner: Runner; costs?: Costs | null; sweep?: readonly SweepRow[] | null; ongrade?: (grade: string) => void; pine?: string | null } = $props();
 
   let running = $state(false);
   let done = $state.raw<{ report: Report; result: AuditResult } | null>(null);
@@ -33,7 +34,9 @@
     let split: Split | null = null;
     try { split = inOutSample(candles, runner); } catch { split = null; }
     await pause();
-    const res = audit({ report: r, more: moreMetrics(r), split, mc: monteCarlo(r, 1000), sweep, costs });
+    await pause();
+    const guards = lookahead(candles, runner, r, pine, costs);
+    const res = audit({ report: r, more: moreMetrics(r), split, mc: monteCarlo(r, 1000), sweep, costs, guards });
     done = { report: r, result: res };
     running = false;
     if (r === report) ongrade?.(res.grade);
@@ -70,7 +73,7 @@
   <h3>Audit</h3>
   <div class="bar">
     <button type="button" disabled={running || !report.count} onclick={run}>{running ? "Auditing…" : "Run audit"}</button>
-    <span class="note">Runs a 70/30 out-of-sample split and 1,000 Monte Carlo simulations, then grades the strategy{sweep?.length ? " using the latest sweep for parameter sensitivity" : ""}.</span>
+    <span class="note">Runs a 70/30 out-of-sample split, lookahead-bias checks and 1,000 Monte Carlo simulations, then grades the strategy{sweep?.length ? " using the latest sweep for parameter sensitivity" : ""}.</span>
   </div>
   {#if result}
     <p class="grade"><span class="badge {result.grade.toLowerCase()}">{result.grade}</span>

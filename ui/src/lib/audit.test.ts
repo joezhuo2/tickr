@@ -4,6 +4,10 @@ import { atLeast, audit, auditPrompt, fragility, topWarnings, type AuditInput } 
 import type { MoreMetrics } from "./metrics";
 import type { McResult } from "./monteCarlo";
 import type { Split } from "./walkForward";
+import { backtest, type Rules } from "./backtest";
+import { fillCheck, lookahead, pineCheck, pineFindings, prefixCheck } from "./audit";
+import type { Candle } from "./types";
+import { runRules } from "./vectorBacktest";
 
 const trade = (return_pct: number): Trade => ({ entry_time: 0, entry_price: 1, exit_time: 1, exit_price: 1, return_pct, reason: "signal" });
 const report = (o: Partial<Report> & { returns?: number[] } = {}): Report => {
@@ -134,5 +138,59 @@ describe("auditPrompt", () => {
     expect(short).toContain("Total return: 40.00%");
     expect(short).toContain("Profit factor: infinite");
     expect(short).toContain("Win rate: n/a\n");
+  });
+});
+
+describe("lookahead guards", () => {
+  let seed = 3;
+  const rand = () => ((seed = (seed * 16807) % 2147483647) / 2147483647);
+  let p = 100;
+  const bars: Candle[] = Array.from({ length: 1500 }, (_, i) => {
+    const o = p;
+    p = Math.max(1, o * (1 + (rand() - 0.5) * 0.03));
+    return { t: 1_600_000_000 + i * 86_400, o, h: Math.max(o, p) * 1.004, l: Math.min(o, p) * 0.996, c: p, v: 1000 };
+  });
+  const rules = (entry: string, exit: string): Rules => ({ entry, exit, stop_pct: null, target_pct: null });
+  const mean = (c: readonly Candle[]) => c.reduce((a, k) => a + k.c, 0) / c.length;
+  const cheat = (c: readonly Candle[]) => backtest(c, rules(`crosses_above(close, ${mean(c)})`, `crosses_below(close, ${mean(c)})`));
+  const honest = (c: readonly Candle[]) => runRules(c, rules("crosses_above(ema(10), sma(30))", "crosses_below(ema(10), sma(30))"));
+
+  it("fails a strategy that normalises with the full-sample mean", () => {
+    const c = prefixCheck(bars, cheat);
+    expect(c.status).toBe("fail");
+    expect(c.detail).toMatch(/first at bar \d+/);
+  });
+
+  it("passes an honest strategy", () => {
+    expect(prefixCheck(bars, honest).status).toBe("pass");
+    expect(fillCheck(honest(bars), bars, { commission: 0, commission_bps: 0, slippage_bps: 0 }).status).toBe("pass");
+  });
+
+  it("flags fills outside the bar's range", () => {
+    const r = honest(bars);
+    const bad = { ...r, trades: r.trades.map((t, i) => (i === 1 ? { ...t, entry_price: t.entry_price * 1.5 } : t)) };
+    expect(fillCheck(bad, bars, { commission: 0, commission_bps: 0, slippage_bps: 5 })).toMatchObject({ status: "fail", detail: expect.stringMatching(/^1 fill outside/) });
+  });
+
+  it("finds lookahead and repaint sources in Pine scripts", () => {
+    const head = '//@version=5\nstrategy("x")\n';
+    const of = (body: string, top = head) => pineFindings(top + body).map((f) => [f.line, f.status]);
+    expect(of('d = request.security(syminfo.tickerid, "D", close, lookahead = barmerge.lookahead_on)')).toEqual([[3, "fail"]]);
+    expect(of('d = request.security(syminfo.tickerid, "D", close[1], lookahead = barmerge.lookahead_on)')).toEqual([]);
+    expect(of('d = request.security(syminfo.tickerid, "D", close)')).toEqual([[3, "warn"]]);
+    expect(of("d = request.security(syminfo.tickerid, timeframe.period, close)")).toEqual([]);
+    expect(of("x = close[-1]")).toEqual([[3, "fail"]]);
+    expect(of('// d = request.security(syminfo.tickerid, "D", close, lookahead = barmerge.lookahead_on)\nplot(close) // close[-1]')).toEqual([]);
+    expect(of('if barstate.isrealtime\n    strategy.entry("L", strategy.long)')).toEqual([[3, "warn"]]);
+    expect(of('if close > open\n    strategy.entry("L", strategy.long)', '//@version=5\nstrategy("x", process_orders_on_close=true)\n')).toEqual([[2, "warn"]]);
+    expect(of('if close > open\n    strategy.entry("L", strategy.long)')).toEqual([]);
+    expect(pineCheck(head + 'x = close[-2]\ny = request.security(syminfo.tickerid, "W", close)').detail).toBe("Line 3: a negative history offset x[-n] reads future bars (and 1 more)");
+  });
+
+  it("feeds the grade: a failing guard fails the audit", () => {
+    const guards = lookahead(bars, cheat, cheat(bars), null, costs);
+    expect(guards.map((g) => g.id)).toEqual(["prefix", "fills"]);
+    expect(audit(base({ guards })).grade).toBe("Fail");
+    expect(audit(base({ guards: lookahead(bars, honest, honest(bars), '//@version=5\nstrategy("x")') })).grade).toBe("Platinum");
   });
 });
