@@ -11,6 +11,7 @@
     HEAT_PREFS_KEY,
     SIZE_BY,
     cleanHeatPrefs,
+    legendStops,
     metricOf,
     needsPerf,
     sizeWeights,
@@ -18,11 +19,18 @@
     type HeatColorBy,
     type HeatPrefs,
     type HeatSizeBy,
+    type HeatUniverse,
   } from "./lib/heatmapMetrics";
+  import { MAX_SAVED, MAX_SYMBOLS, decodeHeatCode, encodeHeatCode, heatListText, parseHeatList, perfFromCandles, quoteRows, watchlistText } from "./lib/customHeatmap";
+  import { ETF_UNIVERSE } from "./lib/etfUniverse";
+  import { deleteHeatmap, heatmaps, saveHeatmap } from "./lib/heatmapStore.svelte";
+  import { saveHeatmapImage } from "./lib/heatmapImage";
+  import { fetchChart } from "./lib/chartFetch";
   import { HOTLISTS, hotlist, type HotlistId } from "./lib/hotlists";
   import { layoutMarket, SECTOR_HEAD, sectorNames } from "./lib/marketmap";
-  import type { HeatQuote, Market, Mover } from "./lib/types";
+  import type { Group, HeatQuote, Market, Mover, ScreenFundamentals, WatchQuote } from "./lib/types";
   import Correlation from "./Correlation.svelte";
+  import Macro from "./Macro.svelte";
   import MarketBreadth from "./MarketBreadth.svelte";
 
   let {
@@ -31,12 +39,14 @@
     onretry,
     onopen,
     symbols,
+    groups = [],
   }: {
     market: Market | undefined;
     error: string | null;
     onretry: () => void;
     onopen: (symbol: string) => void;
     symbols: string[];
+    groups?: Group[];
   } = $props();
 
   const sections = $derived(
@@ -52,7 +62,7 @@
   let list = $state<HotlistId>("gainers");
   const hot = $derived(market ? hotlist(market, list) : []);
 
-  let mode = $state<"overview" | "heatmap" | "correlation">("overview");
+  let mode = $state<"overview" | "heatmap" | "correlation" | "macro">("overview");
   let heat = $state<HeatPrefs>(storedHeat());
   let rows = $state.raw<HeatQuote[] | undefined>(undefined);
   let rowsKey = "";
@@ -60,17 +70,35 @@
   let sector = $state<string | null>(null);
   let mapW = $state(0);
   let mapH = $state(0);
-  const perf = $derived(needsPerf(heat));
-  const weights = $derived(rows ? sizeWeights(rows, heat.size) : new Map<string, number>());
+  let mapEl = $state<HTMLElement>();
+  let editing = $state<{ id?: string; name: string; text: string; size?: HeatSizeBy; color?: HeatColorBy } | null>(null);
+  let editError = $state<string | null>(null);
+  let importText = $state("");
+  let copied = $state(false);
+  const custom = $derived(heatmaps.list.find((h) => `custom:${h.id}` === heat.index));
+  const customKey = $derived(custom ? JSON.stringify(custom.entries) : "");
+  const customWeights = $derived(new Map((custom?.entries ?? []).map((e) => [e.symbol, e.weight || 1])));
+  const sizeOptions = $derived(SIZE_BY.filter((s) => (s.id !== "custom" || custom) && (s.id !== "market_cap" || heat.index !== "etf")));
+  const sizeBy = $derived<HeatSizeBy>(sizeOptions.some((s) => s.id === heat.size) ? heat.size : heat.index === "etf" ? "dollar_volume" : "market_cap");
+  const perf = $derived(needsPerf({ size: sizeBy, color: heat.color }));
+  const withCap = $derived(!!custom && sizeBy === "market_cap");
+  const weights = $derived(rows ? sizeWeights(rows, sizeBy, customWeights) : new Map<string, number>());
+  const weightOf = $derived((r: HeatQuote) => weights.get(r.symbol) ?? 0);
   const maxVolume = $derived(Math.max(0, ...(rows ?? []).map((r) => r.volume ?? 0)));
-  const names = $derived(rows ? sectorNames(rows) : []);
-  const blocks = $derived(rows ? layoutMarket(rows, sector, mapW, mapH, (r) => weights.get(r.symbol) ?? 0) : []);
+  const names = $derived(rows ? sectorNames(rows, weightOf) : []);
+  const blocks = $derived(rows ? layoutMarket(rows, sector, mapW, mapH, weightOf) : []);
   const bySymbol = $derived(new Map((rows ?? []).map((r) => [r.symbol, r])));
   const colorLabel = $derived(COLOR_BY.find((c) => c.id === heat.color)?.label ?? "");
+  const sizeLabel = $derived(SIZE_BY.find((s) => s.id === sizeBy)?.label ?? "");
+  const universeLabel = $derived(custom?.name ?? HEAT_INDEXES.find((x) => x.id === heat.index)?.label ?? "");
+  const total = $derived(heat.index === "etf" ? ETF_UNIVERSE.length : custom ? custom.entries.length : (rows?.length ?? 0));
+  const shown = $derived((rows ?? []).filter((r) => weightOf(r) > 0).length);
+  const parsed = $derived(editing ? parseHeatList(editing.text) : []);
 
   function storedHeat(): HeatPrefs {
     try {
-      return cleanHeatPrefs(JSON.parse(localStorage.getItem(HEAT_PREFS_KEY) ?? "null"));
+      const p = cleanHeatPrefs(JSON.parse(localStorage.getItem(HEAT_PREFS_KEY) ?? "null"));
+      return p.index.startsWith("custom:") && !heatmaps.list.some((h) => `custom:${h.id}` === p.index) ? { ...p, index: "sp500" } : p;
     } catch {
       return { ...DEFAULT_HEAT_PREFS };
     }
@@ -80,6 +108,8 @@
     if (patch.index && patch.index !== heat.index) {
       rows = undefined;
       sector = null;
+    } else if (custom && (patch.size || patch.color)) {
+      saveHeatmap({ ...custom, size: patch.size ?? custom.size, color: patch.color ?? custom.color }, custom.id);
     }
     heat = { ...heat, ...patch };
     try {
@@ -89,13 +119,47 @@
     }
   }
 
+  async function loadCaps(symbols: string[]): Promise<Map<string, number>> {
+    const lists = await Promise.all([undefined, "russell1000"].map((universe) => invoke<ScreenFundamentals[]>("get_screener_fundamentals", { symbols, universe }).catch(() => [])));
+    return new Map(lists.flat().flatMap((f) => (f.market_cap ? [[f.symbol, f.market_cap] as const] : [])));
+  }
+
+  async function symbolRows(entries: { symbol: string; group: string; name?: string }[], withPerf: boolean, cap: boolean): Promise<HeatQuote[]> {
+    const symbols = entries.map((e) => e.symbol);
+    const [quotes, caps] = await Promise.all([invoke<WatchQuote[]>("get_watch_quotes", { symbols }), cap ? loadCaps(symbols) : new Map<string, number>()]);
+    const out = quoteRows(quotes, entries, caps);
+    if (!withPerf) return out;
+    const queue = [...out];
+    await Promise.all(
+      Array.from({ length: 6 }, async () => {
+        while (queue.length) {
+          const r = queue.shift()!;
+          try {
+            Object.assign(r, perfFromCandles((await fetchChart(r.symbol, { range: "3mo", interval: "1d", extended: false, secondary: true })).candles));
+          } catch {
+            /* no history */
+          }
+        }
+      }),
+    );
+    return out;
+  }
+
   async function loadMap() {
     const index = heat.index;
+    const def = custom;
+    if (index.startsWith("custom:") && !def) return setHeat({ index: "sp500" });
     const withPerf = perf;
-    const k = `${index}:${withPerf}`;
+    const cap = withCap;
+    const k = `${index}:${withPerf}:${cap}:${customKey}`;
     rowsKey = k;
     try {
-      const got = await invoke<HeatQuote[]>("get_heatmap", { index, perf: withPerf });
+      const got =
+        index === "etf"
+          ? await symbolRows(ETF_UNIVERSE.map((e) => ({ symbol: e.symbol, group: e.category, name: e.name })), withPerf, false)
+          : def
+            ? await symbolRows(def.entries, withPerf, cap)
+            : await invoke<HeatQuote[]>("get_heatmap", { index, perf: withPerf });
       if (rowsKey !== k) return;
       rows = got;
       mapError = null;
@@ -107,8 +171,84 @@
   $effect(() => {
     heat.index;
     perf;
+    withCap;
+    customKey;
     if (mode === "heatmap" && market) untrack(loadMap);
   });
+
+  function pickCustom(id: string) {
+    const h = heatmaps.list.find((x) => x.id === id);
+    if (h) setHeat({ index: `custom:${h.id}` as HeatUniverse, size: h.size, color: h.color });
+  }
+
+  function newHeatmap() {
+    editing = { name: "My heatmap", text: watchlistText(symbols, groups, null) };
+    editError = null;
+  }
+
+  function editHeatmap() {
+    if (custom) editing = { id: custom.id, name: custom.name, text: heatListText(custom.entries) };
+    editError = null;
+  }
+
+  function fillFrom(v: string) {
+    if (editing) editing.text = watchlistText(symbols, groups, v === "*" ? null : v);
+  }
+
+  function importCode() {
+    if (!editing) return;
+    try {
+      const d = decodeHeatCode(importText);
+      editing = { id: editing.id, name: d.name, text: heatListText(d.entries), size: d.size, color: d.color };
+      importText = "";
+      editError = null;
+    } catch (e) {
+      editError = e instanceof Error ? e.message : String(e);
+    }
+  }
+
+  function saveEdit() {
+    if (!editing) return;
+    const name = editing.name.trim();
+    if (!name || !parsed.length) {
+      editError = "Give it a name and at least one valid symbol.";
+      return;
+    }
+    const prev = heatmaps.list.find((h) => h.id === editing?.id);
+    const weighted = parsed.some((e) => e.weight);
+    const base = editing.size ?? prev?.size ?? (weighted ? "custom" : "market_cap");
+    const size = base === "custom" && !weighted ? "market_cap" : base;
+    const color = editing.color ?? prev?.color ?? heat.color;
+    const id = saveHeatmap({ name, entries: parsed, size, color }, editing.id);
+    if (!id) {
+      editError = `You can keep up to ${MAX_SAVED} heatmaps; delete one first.`;
+      return;
+    }
+    editing = null;
+    setHeat({ index: `custom:${id}` as HeatUniverse, size, color });
+  }
+
+  function removeHeatmap() {
+    const id = editing?.id;
+    if (!id) return;
+    deleteHeatmap(id);
+    editing = null;
+    if (heat.index === `custom:${id}`) setHeat({ index: "sp500" });
+  }
+
+  function copyCode() {
+    if (!custom) return;
+    navigator.clipboard.writeText(encodeHeatCode(custom)).then(() => {
+      copied = true;
+      setTimeout(() => (copied = false), 1200);
+    }, console.warn);
+  }
+
+  function shareImage() {
+    if (!mapEl) return;
+    const sub = `${new Date().toLocaleString()} · Size: ${sizeLabel} · Color: ${colorLabel}${sector ? ` · ${sector}` : ""}`;
+    saveHeatmapImage(mapEl, `${universeLabel} heatmap`, sub, legendStops(heat.color)).catch(console.warn);
+  }
 
   function metricText(r: HeatQuote): string {
     const v = metricOf(r, heat.color);
@@ -120,7 +260,8 @@
     const r = bySymbol.get(symbol);
     if (!r) return symbol;
     const extra = heat.color === "change" ? "" : `, ${colorLabel} ${metricText(r)}`;
-    return `${r.name} (${r.symbol}): ${num(r.price, priceDigits(r.symbol, r.price))} (${signed(r.change_pct)}%), market cap $${volume(r.market_cap)}${extra}`;
+    const size = r.market_cap > 0 ? `, market cap $${volume(r.market_cap)}` : r.volume ? `, dollar volume $${volume(r.volume * r.price)}` : "";
+    return `${r.name} (${r.symbol}): ${num(r.price, priceDigits(r.symbol, r.price))} (${signed(r.change_pct)}%)${size}${extra}`;
   }
 </script>
 
@@ -154,21 +295,38 @@
     <button class:on={mode === "overview"} aria-pressed={mode === "overview"} onclick={() => (mode = "overview")}>Overview</button>
     <button class:on={mode === "heatmap"} aria-pressed={mode === "heatmap"} onclick={() => (mode = "heatmap")}>Heatmap</button>
     <button class:on={mode === "correlation"} aria-pressed={mode === "correlation"} onclick={() => (mode = "correlation")}>Correlation</button>
+    <button class:on={mode === "macro"} aria-pressed={mode === "macro"} onclick={() => (mode = "macro")}>Macro</button>
   </div>
 {#if mode === "correlation"}
   <Correlation {symbols} {onopen} />
+{:else if mode === "macro"}
+  <Macro {onopen} />
 {:else if mode === "heatmap"}
   <div class="mapwrap">
     <div class="controls">
-      <div class="seg" role="group" aria-label="Index">
+      <div class="seg" role="group" aria-label="Universe">
         {#each HEAT_INDEXES as x (x.id)}
           <button class:on={heat.index === x.id} aria-pressed={heat.index === x.id} onclick={() => setHeat({ index: x.id })}>{x.label}</button>
         {/each}
       </div>
+      {#if heatmaps.list.length}
+        <label class="pick">
+          Custom
+          <select aria-label="Custom heatmap" value={custom?.id ?? ""} onchange={(e) => pickCustom(e.currentTarget.value)}>
+            <option value="" disabled>Choose…</option>
+            {#each heatmaps.list as h (h.id)}<option value={h.id}>{h.name}</option>{/each}
+          </select>
+        </label>
+      {/if}
+      <button class="btn" title="Build a heatmap from your own symbols or import a code" onclick={newHeatmap}>New…</button>
+      {#if custom}
+        <button class="btn" title="Rename, edit or delete this heatmap" onclick={editHeatmap}>Edit</button>
+        <button class="btn" title="Copy a share code for this heatmap" onclick={copyCode}>{copied ? "Copied" : "Copy code"}</button>
+      {/if}
       <label class="pick">
         Size
-        <select aria-label="Tile size" value={heat.size} onchange={(e) => setHeat({ size: e.currentTarget.value as HeatSizeBy })}>
-          {#each SIZE_BY as s (s.id)}<option value={s.id}>{s.label}</option>{/each}
+        <select aria-label="Tile size" value={sizeBy} onchange={(e) => setHeat({ size: e.currentTarget.value as HeatSizeBy })}>
+          {#each sizeOptions as s (s.id)}<option value={s.id}>{s.label}</option>{/each}
         </select>
       </label>
       <label class="pick">
@@ -177,7 +335,47 @@
           {#each COLOR_BY as c (c.id)}<option value={c.id}>{c.label}</option>{/each}
         </select>
       </label>
+      <button class="btn" title="Save the heatmap as a PNG image" disabled={!rows} onclick={shareImage}>Save image</button>
     </div>
+    {#if editing}
+      <div class="editor" role="group" aria-label="Custom heatmap editor">
+        <div class="controls">
+          <label class="pick">Name <input class="field" maxlength="60" bind:value={editing.name} /></label>
+          <label class="pick">
+            Fill from
+            <select
+              aria-label="Fill from watchlist"
+              value=""
+              onchange={(e) => {
+                fillFrom(e.currentTarget.value);
+                e.currentTarget.value = "";
+              }}
+            >
+              <option value="" disabled>Choose…</option>
+              <option value="*">Whole watchlist</option>
+              {#each groups as g (g.name)}<option value={g.name}>Group: {g.name}</option>{/each}
+            </select>
+          </label>
+          <span class="note">{parsed.length}{parsed.length >= MAX_SYMBOLS ? " (limit)" : ""} symbols</span>
+        </div>
+        <textarea
+          aria-label="Symbols"
+          rows="4"
+          spellcheck="false"
+          bind:value={editing.text}
+          placeholder={"AAPL, MSFT, NVDA\nTech: AMD, INTC\nXOM:Energy\nAAPL=3 sets a custom weight"}
+        ></textarea>
+        <div class="controls">
+          <input class="field code" aria-label="Heatmap code" placeholder="Paste a tickrhm1: code" bind:value={importText} />
+          <button class="btn" disabled={!importText.trim()} onclick={importCode}>Import code</button>
+          <span class="spacer"></span>
+          {#if editing.id}<button class="btn" onclick={removeHeatmap}>Delete</button>{/if}
+          <button class="btn" onclick={() => (editing = null)}>Cancel</button>
+          <button class="btn" onclick={saveEdit}>Save</button>
+        </div>
+        {#if editError}<div class="note err" role="alert">{editError}</div>{/if}
+      </div>
+    {/if}
     <div class="seg" role="group" aria-label="Sector">
       <button class:on={sector === null} aria-pressed={sector === null} onclick={() => (sector = null)}>All</button>
       {#each names as n (n)}
@@ -192,7 +390,10 @@
     {:else if rows === undefined}
       <div class="sk mapsk" aria-busy="true" aria-label="Loading heatmap"></div>
     {:else}
-      <div class="map" bind:clientWidth={mapW} bind:clientHeight={mapH}>
+      {#if shown < total}
+        <div class="note">{total - shown} of {total} symbols not shown: no quote or no {sizeLabel.toLowerCase()} data.</div>
+      {/if}
+      <div class="map" bind:this={mapEl} bind:clientWidth={mapW} bind:clientHeight={mapH}>
         {#each blocks as b (b.name)}
           <div class="block" style="left: {b.x}px; top: {b.y}px; width: {b.w}px; height: {b.h}px">
             <span class="blabel">{b.name}</span>
@@ -285,6 +486,56 @@
     color: var(--text);
     font: inherit;
     font-size: 12px;
+  }
+  .btn {
+    border: 1px solid var(--faint);
+    background: var(--surface);
+    border-radius: 6px;
+    padding: 2px 10px;
+    color: var(--text);
+    font-size: 12px;
+    cursor: pointer;
+  }
+  .btn:disabled {
+    opacity: 0.5;
+    cursor: default;
+  }
+  .editor {
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+    padding: 8px;
+    border: 1px solid var(--faint);
+    border-radius: 7px;
+    background: var(--surface);
+  }
+  .field,
+  .editor textarea {
+    padding: 3px 6px;
+    border: 1px solid var(--faint);
+    border-radius: 6px;
+    background: var(--bg);
+    color: var(--text);
+    font: inherit;
+    font-size: 12px;
+  }
+  .editor textarea {
+    resize: vertical;
+    font-family: var(--mono, monospace);
+  }
+  .field.code {
+    flex: 1;
+    min-width: 160px;
+  }
+  .spacer {
+    flex: 1;
+  }
+  .note {
+    color: var(--muted);
+    font-size: 12px;
+  }
+  .note.err {
+    color: var(--down);
   }
   .map {
     flex: 1;
