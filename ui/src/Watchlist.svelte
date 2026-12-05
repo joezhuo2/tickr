@@ -8,6 +8,8 @@
   import type { Group, RefreshMode, SavedScreen, ScreenRule, WatchQuote, WatchlistColumns, WatchlistSort, WatchlistView } from "./lib/types";
   import Screener from "./Screener.svelte";
   import PineScreener from "./PineScreener.svelte";
+  import AssetScreener from "./AssetScreener.svelte";
+  import { SCREEN_KINDS, type ScreenKind } from "./lib/assetScreeners";
   import WatchTable from "./WatchTable.svelte";
   import AnimatedNumber from "./AnimatedNumber.svelte";
   import { keyTip } from "./lib/keybinds";
@@ -70,6 +72,7 @@
 
   let screening = $state(false);
   let screenMode = $state<"rules" | "pine">("rules");
+  let screenKind = $state<ScreenKind>("stocks");
 
   const REFRESH_MS = 60_000;
 
@@ -394,6 +397,12 @@
     {/if}
     {#if screening && !editing}
       <div class="screenbox">
+        <div class="smode" role="group" aria-label="Asset class">
+          {#each SCREEN_KINDS as k (k.id)}<button class:on={screenKind === k.id} aria-pressed={screenKind === k.id} onclick={() => (screenKind = k.id)}>{k.label}</button>{/each}
+        </div>
+        {#if screenKind !== "stocks"}
+          {#key screenKind}<AssetScreener kind={screenKind} {onopen} />{/key}
+        {:else}
         <div class="smode" role="group" aria-label="Screener type">
           <button class:on={screenMode === "rules"} aria-pressed={screenMode === "rules"} onclick={() => (screenMode = "rules")}>Rules</button>
           <button class:on={screenMode === "pine"} aria-pressed={screenMode === "pine"} title="Scan a list with a Pine indicator script" onclick={() => (screenMode = "pine")}>Pine</button>
@@ -402,6 +411,7 @@
           <div class="pinebox"><PineScreener {symbols} {groups} {onopen} /></div>
         {:else}
           <Screener symbols={order} {screens} columns={screenColumns} starred={symbols} {onopen} {onstar} onsave={onsavescreen} ondelete={ondeletescreen} oncolumns={onscreencolumns} />
+        {/if}
         {/if}
       </div>
     {:else if tableOn}
