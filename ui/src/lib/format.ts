@@ -1,7 +1,7 @@
 import { releaseName } from "./econRelease";
 import { priceDigits } from "./instrument";
 import { isIntraday } from "./session";
-import type { Candle, PriceAlert, Sentiment } from "./types";
+import { isTradeInterval, type Candle, type PriceAlert, type Sentiment } from "./types";
 
 const SYMBOLS: Record<string, string> = { USD: "$", EUR: "€", GBP: "£", JPY: "¥" };
 
@@ -166,7 +166,7 @@ export function axisTime(t: number, gmtoffset: number, range: string, interval =
   }
   switch (range) {
     case "1d":
-      return hm(d);
+      return hm(d, isTradeInterval(interval));
     case "5d":
       return `${DAYS[d.getUTCDay()]} ${hm(d)}`;
     case "1mo":
@@ -182,7 +182,7 @@ export function axisTime(t: number, gmtoffset: number, range: string, interval =
 export function fullTime(t: number, gmtoffset: number, interval: string): string {
   const d = local(t, gmtoffset);
   const date = `${DAYS[d.getUTCDay()]} ${fullDate(d)}`;
-  return isIntraday(interval) ? `${date} ${hm(d)}` : date;
+  return isIntraday(interval) ? `${date} ${hm(d, isTradeInterval(interval))}` : date;
 }
 
 /** How long ago a Unix time was: "now", "5m ago", "3h ago", "2d ago". */

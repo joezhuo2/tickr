@@ -1,19 +1,24 @@
 <script lang="ts">
-  import { intervalHint, intervalLabel, parseInterval, pickerIntervals } from "./lib/types";
+  import { tickLoad } from "./lib/tickFeed.svelte";
+  import { SECOND_INTERVALS, TICK_INTERVALS, intervalHint, isTradeInterval, intervalLabel, parseInterval, pickerIntervals } from "./lib/types";
 
   let {
     value,
     label,
     recent = [],
     disabled = false,
+    trades,
     onchange,
   }: {
     value: string;
     label: string;
     recent?: readonly string[];
     disabled?: boolean;
+    trades?: string | null;
     onchange: (interval: string) => void;
   } = $props();
+
+  const GROUPS = [["Seconds", SECOND_INTERVALS], ["Ticks", TICK_INTERVALS]] as const;
 
   let typing = $state(false);
   let text = $state("");
@@ -62,8 +67,20 @@
     {#each pickerIntervals([...recent, value]) as i (i)}
       <option value={i} title={intervalHint(i) ?? undefined}>{intervalLabel(i)}</option>
     {/each}
+    {#if trades !== undefined || isTradeInterval(value)}
+      {#each GROUPS as [name, list] (name)}
+        <optgroup label={trades ? `${name} (${trades})` : name}>
+          {#each list as i (i)}
+            <option value={i} disabled={!!trades && i !== value} title={trades ?? intervalHint(i) ?? undefined}>{intervalLabel(i)}</option>
+          {/each}
+        </optgroup>
+      {/each}
+    {/if}
     <option value="custom">Custom…</option>
   </select>
+  {#if trades !== undefined && tickLoad.busy}
+    <span class="loading" role="status">Loading trades… {tickLoad.trades.toLocaleString()}</span>
+  {/if}
 {/if}
 
 <style>
@@ -99,5 +116,11 @@
   }
   .hint.error {
     color: var(--down);
+  }
+  .loading {
+    margin-left: 6px;
+    font-size: 11px;
+    color: var(--muted);
+    white-space: nowrap;
   }
 </style>

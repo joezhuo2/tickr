@@ -62,6 +62,8 @@ export function delayLabel(delay: number | null | undefined): string {
 export function sourceName(source: string): string {
   if (source === "alpaca-iex") return "Alpaca IEX";
   if (source === "alpaca-sip") return "Alpaca SIP";
+  if (source === "coinbase") return "Coinbase";
+  if (source === "alpaca") return "Alpaca";
   return "Yahoo";
 }
 

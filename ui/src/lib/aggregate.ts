@@ -1,5 +1,5 @@
 import { exchangeOffset, scheduleFor, type Clock, type TradingPeriods } from "./session";
-import { intervalSpec, isCustom, type Candle, type Chart, type IntervalSpec } from "./types";
+import { intervalSpec, isCustom, isTradeInterval, type Candle, type Chart, type IntervalSpec } from "./types";
 
 const DAY = 86_400;
 
@@ -112,7 +112,7 @@ export function aggregateChart(chart: Chart, interval: string): Chart {
 export function withTick(chart: Chart, price: number, t: number): Chart {
   const spec = intervalSpec(chart.interval);
   const last = chart.candles[chart.candles.length - 1];
-  if (!spec || !last || !(price > 0) || !(t >= last.t)) return chart;
+  if (!spec || !last || !(price > 0) || !(t >= last.t) || isTradeInterval(chart.interval)) return chart;
   let start = last.t;
   if (spec.unit === "m" || spec.unit === "h") start += Math.floor((t - last.t) / spec.seconds) * spec.seconds;
   else {
