@@ -470,7 +470,7 @@ pub fn analyze_with_config(chart: &Chart, config: &crate::settings::IndicatorCon
 
     // Patterns: recent reversals with trend context, decaying with age.
     let mut pattern = 0.0;
-    for p in pats.iter().filter(|p| p.context_ok && last - p.end <= HORIZON) {
+    for p in pats.iter().filter(|p| p.context_ok && !p.kind.opt_in() && last - p.end <= HORIZON) {
         let age = last - p.end;
         pattern += p.direction.sign() * p.strength * 0.5f64.powf(age as f64 / PATTERN_HALF_LIFE);
         signals.push(Signal { label: format!("{}, {}", p.name, ago(age)), direction: p.direction, limited: p.limited });
