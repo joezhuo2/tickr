@@ -1,6 +1,6 @@
 import { MORE_TOOLS, TOOLS, type MoreTool, type Tool } from "./drawTools";
 import { keyLabel } from "./keybinds";
-import type { Keybinds } from "./types";
+import type { Drawing, Keybinds } from "./types";
 
 export type GroupId = "lines" | "fib" | "patterns" | "measure" | "shapes" | "notes";
 
@@ -86,4 +86,137 @@ export function cleanFavorites(v: unknown): Tool[] {
 export function cleanLastUsed(v: unknown): Partial<Record<GroupId, Tool>> {
   const o = (v && typeof v === "object" ? v : {}) as Record<string, unknown>;
   return Object.fromEntries(DRAW_GROUPS.flatMap((g) => (g.tools.includes(o[g.id] as Tool) ? [[g.id, o[g.id] as Tool]] : [])));
+}
+
+export const MAX_GROUP_DEPTH = 8;
+
+export interface DrawGroup { id: number; name: string; parent: number | null; hidden?: boolean; locked?: boolean; collapsed?: boolean }
+export interface GroupTree { groups: DrawGroup[]; of: Record<number, number> }
+export interface TreeItem { kind: "group" | "drawing"; id: number }
+export type TreeRow = { kind: "group"; g: DrawGroup; depth: number; count: number } | { kind: "drawing"; d: Drawing; depth: number };
+type Flag = "hidden" | "locked";
+
+const byId = (t: GroupTree, id: number | null | undefined) => (id == null ? undefined : t.groups.find((g) => g.id === id));
+
+export function ancestors(t: GroupTree, gid: number | null): DrawGroup[] {
+  const out: DrawGroup[] = [];
+  for (let g = byId(t, gid); g && out.length <= MAX_GROUP_DEPTH && !out.includes(g); g = byId(t, g.parent)) out.push(g);
+  return out;
+}
+
+export const containerOf = (t: GroupTree, item: TreeItem): number | null =>
+  (item.kind === "group" ? byId(t, item.id)?.parent : byId(t, t.of[item.id])?.id) ?? null;
+
+export const groupFlag = (t: GroupTree, gid: number | null, flag: Flag) => ancestors(t, gid).some((g) => g[flag]);
+
+export const effectiveFlag = (t: GroupTree, d: Drawing, flag: Flag): boolean => !!d[flag] || groupFlag(t, containerOf(t, { kind: "drawing", id: d.id }), flag);
+
+export function subGroups(t: GroupTree, gid: number): number[] {
+  const out: number[] = [];
+  const walk = (p: number) => {
+    for (const g of t.groups) if (g.parent === p && g.id !== gid && !out.includes(g.id)) { out.push(g.id); walk(g.id); }
+  };
+  walk(gid);
+  return out;
+}
+
+export function descendantDrawings(t: GroupTree, gid: number, list: readonly Drawing[]): number[] {
+  const inside = new Set([gid, ...subGroups(t, gid)]);
+  return list.filter((d) => inside.has(t.of[d.id])).map((d) => d.id);
+}
+
+const height = (t: GroupTree, gid: number): number => 1 + Math.max(0, ...t.groups.filter((g) => g.parent === gid && g.id !== gid).map((g) => height(t, g.id)));
+
+export function canMove(t: GroupTree, item: TreeItem, parent: number | null): boolean {
+  if (parent != null && !byId(t, parent)) return false;
+  if (item.kind === "drawing") return true;
+  if (!byId(t, item.id) || parent === item.id || (parent != null && subGroups(t, item.id).includes(parent))) return false;
+  return ancestors(t, parent).length + height(t, item.id) <= MAX_GROUP_DEPTH;
+}
+
+export function moveItem(t: GroupTree, item: TreeItem, parent: number | null): GroupTree | null {
+  if (!canMove(t, item, parent)) return null;
+  if (item.kind === "group") return { ...t, groups: t.groups.map((g) => (g.id === item.id ? { ...g, parent } : g)) };
+  const of = { ...t.of };
+  if (parent == null) delete of[item.id];
+  else of[item.id] = parent;
+  return { ...t, of };
+}
+
+export function addGroup(t: GroupTree, parent: number | null, name = "Group"): { tree: GroupTree; id: number } | null {
+  if ((parent != null && !byId(t, parent)) || ancestors(t, parent).length >= MAX_GROUP_DEPTH) return null;
+  const id = Math.max(0, ...t.groups.map((g) => g.id)) + 1;
+  return { tree: { ...t, groups: [...t.groups, { id, name, parent }] }, id };
+}
+
+export function commonParent(t: GroupTree, items: readonly TreeItem[]): number | null {
+  const chains = items.map((i) => ancestors(t, containerOf(t, i)).map((g) => g.id).reverse());
+  let n = 0;
+  while (chains.length && n < chains[0].length && chains.every((c) => c[n] === chains[0][n])) n++;
+  return n ? chains[0][n - 1] : null;
+}
+
+export function groupItems(t: GroupTree, items: readonly TreeItem[], name = "Group"): { tree: GroupTree; id: number } | null {
+  if (!items.length) return null;
+  const made = addGroup(t, commonParent(t, items), name);
+  if (!made) return null;
+  let tree: GroupTree | null = made.tree;
+  for (const i of items) if (!(tree = tree && moveItem(tree, i, made.id))) return null;
+  return { tree, id: made.id };
+}
+
+export function ungroup(t: GroupTree, gid: number): GroupTree {
+  const g = byId(t, gid);
+  if (!g) return t;
+  const of = Object.fromEntries(Object.entries(t.of).flatMap(([id, p]) => (p !== gid ? [[id, p]] : g.parent == null ? [] : [[id, g.parent]])));
+  return { groups: t.groups.filter((x) => x.id !== gid).map((x) => (x.parent === gid ? { ...x, parent: g.parent } : x)), of };
+}
+
+export function deleteGroup(t: GroupTree, gid: number, list: readonly Drawing[]): { tree: GroupTree; remove: number[] } {
+  const gone = new Set([gid, ...subGroups(t, gid)]);
+  const of = Object.fromEntries(Object.entries(t.of).filter(([, p]) => !gone.has(p)));
+  return { tree: { groups: t.groups.filter((g) => !gone.has(g.id)), of }, remove: descendantDrawings(t, gid, list) };
+}
+
+export function treeRows(t: GroupTree, list: readonly Drawing[]): TreeRow[] {
+  const rows: TreeRow[] = [];
+  const top = [...list].reverse();
+  const walk = (parent: number | null, depth: number) => {
+    for (const g of t.groups) {
+      if (g.parent !== parent) continue;
+      rows.push({ kind: "group", g, depth, count: subGroups(t, g.id).length + descendantDrawings(t, g.id, list).length });
+      if (!g.collapsed) walk(g.id, depth + 1);
+    }
+    for (const d of top) if (containerOf(t, { kind: "drawing", id: d.id }) === parent) rows.push({ kind: "drawing", d, depth });
+  };
+  walk(null, 0);
+  return rows;
+}
+
+export function cleanGroupTree(v: unknown): GroupTree {
+  const o = (v && typeof v === "object" ? v : {}) as { groups?: unknown; of?: unknown };
+  const groups: DrawGroup[] = [];
+  for (const raw of Array.isArray(o.groups) ? o.groups : []) {
+    const { id, name, parent, hidden, locked, collapsed } = (raw && typeof raw === "object" ? raw : {}) as Record<string, unknown>;
+    if (!Number.isInteger(id) || groups.some((g) => g.id === id)) continue;
+    groups.push({
+      id: id as number,
+      name: typeof name === "string" && name.trim() ? name.trim().slice(0, 80) : "Group",
+      parent: Number.isInteger(parent) ? (parent as number) : null,
+      ...(hidden === true && { hidden: true }),
+      ...(locked === true && { locked: true }),
+      ...(collapsed === true && { collapsed: true }),
+    });
+  }
+  const t: GroupTree = { groups, of: {} };
+  for (const g of groups) {
+    const seen = new Set([g.id]);
+    let p = byId(t, g.parent);
+    if (!p) g.parent = null;
+    while (p && !seen.has(p.id) && seen.size < MAX_GROUP_DEPTH) { seen.add(p.id); p = byId(t, p.parent); }
+    if (p) g.parent = null;
+  }
+  const of = (o.of && typeof o.of === "object" ? o.of : {}) as Record<string, unknown>;
+  for (const [id, p] of Object.entries(of)) if (Number.isInteger(Number(id)) && byId(t, p as number) && Number.isInteger(p)) t.of[Number(id)] = p as number;
+  return t;
 }
