@@ -17,6 +17,7 @@
   import { SHAPE_KINDS, barsPatternPoints, drawingShape, hitShape, type ShapeView } from "./lib/drawShapes";
   import { marqueeIds, moveGroup, rectBetween, removeIds, replaceDrawings, toggleId } from "./lib/drawSelect";
   import DrawingTree from "./DrawingTree.svelte";
+  import { drawingFlag } from "./lib/drawGroupStore.svelte";
   import DateInput from "./DateInput.svelte";
   import { rr } from "./lib/rrStore.svelte";
   import { legendText, orSignals, valueArea, volumeProfile } from "./lib/indicators";
@@ -37,7 +38,7 @@
   import { drawPineTables } from "./lib/pineTable";
   import { shown, tint as pineTint, type PineStyles } from "./lib/pineStyle";
   import { openPineEditor, pineScripts, updatePineScript } from "./lib/pineStore.svelte";
-  import { isHidden, openIndicators, setHidden } from "./lib/indicatorStore.svelte";
+  import { isHidden, openIndicators, patternMarkers, setHidden } from "./lib/indicatorStore.svelte";
   import { paneOf } from "./lib/pineScripts";
   import { SETTING_LABELS, paramText, studyInstances, type StudyInstance } from "./lib/studySettings";
   import { displayCandles, isOhlc, isReshaped, type Brick } from "./lib/charttypes";
@@ -48,6 +49,7 @@
   import type { Tool } from "./lib/drawTools";
   import DrawingStrip from "./DrawingStrip.svelte";
   import { patternInfo } from "./lib/patternInfo";
+  import { MARKER_GAP, markerGeometry, markerHeight, markerStyle } from "./lib/patternMarkers";
   import type { ChartPattern } from "./lib/chartPatterns";
   import ColorPicker from "./ColorPicker.svelte";
   import { MAIN_PRESETS } from "./lib/display";
@@ -65,7 +67,9 @@
   import { adjustCandles, canAdjust } from "./lib/adjust";
   import { dividendHistory, wantDividends } from "./lib/dividendStore.svelte";
   import { activeStudies, studyShown } from "./lib/studyVisibility";
-  import { intervalLabel, intervalSpec } from "./lib/types";
+  import { intervalLabel, intervalSpec, type Quote } from "./lib/types";
+  import { coinbaseQuote, saneBidAsk, tickDelta, tradeVenue } from "./lib/ticks";
+  import { fetchJson } from "./lib/webFetch";
 
   let {
     chart,
@@ -92,6 +96,7 @@
     highlight = null,
     chartPatterns = [],
     lower = null,
+    quote = null,
     orderLines = [],
     onmoveorder,
     fundamentals = [],
@@ -136,7 +141,8 @@
     highlight?: { from: number; to: number } | null;
     chartPatterns?: ChartPattern[];
     lower?: Candle[] | null;
-    orderLines?: { id: string; price: number; side: "buy" | "sell"; label: string }[];
+    quote?: Quote | null;
+    orderLines?:{ id: string; price: number; side: "buy" | "sell"; label: string }[];
     onmoveorder?: (id: string, price: number) => void;
     fundamentals?: Fundamental[];
     earningsDates?: number[];
@@ -182,7 +188,29 @@
   // Analysis overlays: only when there is an analysis and a toggle set.
   const show = $derived(analysis && overlays ? overlays : null);
   const frame = $derived(chart ? { clock: { timezone: chart.meta.timezone, gmtoffset: chart.meta.gmtoffset }, periods: chart.meta.periods, extended: chart.extended } : undefined);
-  const delta = $derived(lower?.length && chart ? lowerDelta(candles, lower, intervalSpec(chart.interval)?.seconds ?? 86400) : null);
+  const realDelta = $derived(chart && chart.candles.length === candles.length ? tickDelta(chart.candles) : null);
+  const delta = $derived(realDelta ?? (lower?.length && chart ? lowerDelta(candles, lower, intervalSpec(chart.interval)?.seconds ?? 86400) : null));
+  const chartSymbol = $derived(chart?.meta.symbol ?? "");
+  let coinbaseBook = $state<{ bid: number; ask: number } | null>(null);
+  $effect(() => {
+    const sym = chartSymbol;
+    if (replay || tradeVenue(sym) !== "coinbase" || !(prefs.bidask_labels || prefs.bidask_lines)) return;
+    let alive = true;
+    const poll = () => {
+      if (document.hidden) return;
+      fetchJson(`https://api.exchange.coinbase.com/products/${encodeURIComponent(sym)}/ticker`)
+        .then((v) => alive && (coinbaseBook = coinbaseQuote(v)))
+        .catch(() => alive && (coinbaseBook = null));
+    };
+    poll();
+    const timer = setInterval(poll, 3000);
+    return () => {
+      alive = false;
+      clearInterval(timer);
+      coinbaseBook = null;
+    };
+  });
+  const bidAsk = $derived(prefs.bidask_labels || prefs.bidask_lines ? saneBidAsk(coinbaseBook ?? (quote && quote.session !== "closed" && quote.symbol === chartSymbol ? quote : null), chart?.candles[chart.candles.length - 1]?.c) : null);
   const computed = $derived.by(() => instanceOutputs(studyInstances(active, ss).filter((x) => studyShown(x.key, ss, intervalCls)), candles, chart?.interval, frame, compareAligned.map((x) => x.aligned), delta).map((x) => ({ ...x, htf: !x.parent && !!studyTimeframe(x.inst.tf, chart?.interval) })));
   const byKey = $derived(new Map(computed.filter((x) => !x.parent && PANE_STUDIES.includes(x.inst.study)).map((x) => [x.inst.key, x])));
   const overlayStudies = $derived(computed.filter((x) => !PANE_STUDIES.includes(x.parent?.study ?? x.inst.study)));
@@ -303,7 +331,7 @@
     const insidersAt = new Map<number, InsiderMark[]>();
     for (const m of insiders) insidersAt.set(m.i, [...(insidersAt.get(m.i) ?? []), m]);
     return {
-      levels: active.auto_sr && candles.length ? swingLevels(candles) : [],
+      levels: active.auto_sr && candles.length ? swingLevels(candles, ss.srMax) : [],
       trends: active.auto_trend ? autoTrendlines(candles) : [],
       divs: active.divergence ? [...divergences(candles, rsiValues).map((d) => ({ ...d, rsi: true })), ...divergences(candles, macdValues).map((d) => ({ ...d, rsi: false }))] : [],
       cone: active.em_cone && !replay && last && chainData?.symbol === sym ? expectedMove(chainData!.chains, last.t, last.c) : [],
@@ -545,7 +573,7 @@
     if (!hideDrawings) {
       const minBars = 90 / (plotW / Math.max(view.count, 1));
       for (const d of list) {
-        if (d.kind !== "position" || d.hidden || !visibleOn(d, intervalCls)) continue;
+        if (d.kind !== "position" || drawingFlag(drawingSymbol, d, "hidden") || !visibleOn(d, intervalCls)) continue;
         const [ia, ib] = d.points.map((p) => timeToIndex(times, p.t));
         if (Math.max(ia, ib, Math.min(ia, ib) + minBars) < i0 || Math.min(ia, ib) > i1) continue;
         const [entry, stop, target] = positionPoints(d.points, rr.reward).map((p) => p.price);
@@ -1112,6 +1140,7 @@
       const ext = visibleExtremes(candles, g.i0, g.i1, ohlc);
       if (ext) for (const e of [ext.hi, ext.lo]) axisTag(ctx, Math.round(g.y(e.price)) + 0.5, g.label(e.price), v("--muted"), v("--bg"));
     }
+    if (bidAsk && !g.hidePrice) drawBidAsk(ctx, g, v, bidAsk);
 
     drawPanes(ctx, g, v);
 
@@ -1237,6 +1266,39 @@
     ctx.textAlign = "left";
     ctx.textBaseline = "middle";
     ctx.fillText(text, width - PAD.r + 6, y);
+  }
+
+  function drawBidAsk(ctx: CanvasRenderingContext2D, g: Geo, v: (name: string) => string, q: { bid: number; ask: number }) {
+    const [ya, yb] = [q.ask, q.bid].map((p) => Math.round(g.y(p)) + 0.5);
+    if (Math.min(ya, yb) < PAD.t || Math.max(ya, yb) > PAD.t + g.mainH) return;
+    const cols = [v("--down"), v("--up")];
+    if (prefs.bidask_lines) {
+      ctx.lineWidth = 1;
+      ctx.setLineDash([2, 3]);
+      [ya, yb].forEach((y, k) => {
+        ctx.strokeStyle = cols[k];
+        ctx.beginPath();
+        ctx.moveTo(PAD.l, y);
+        ctx.lineTo(width - PAD.r, y);
+        ctx.stroke();
+      });
+      ctx.setLineDash([]);
+    }
+    if (!prefs.bidask_labels) return;
+    const mid = (ya + yb) / 2;
+    const apart = Math.abs(ya - yb) < 16 ? (ya <= yb ? -8 : 8) : null;
+    axisTag(ctx, apart == null ? ya : mid + apart, g.label(q.ask), cols[0], v("--bg"));
+    axisTag(ctx, apart == null ? yb : mid - apart, g.label(q.bid), cols[1], v("--bg"));
+    const text = `spread ${num(q.ask - q.bid)}`;
+    ctx.font = `10px ${v("--font")}`;
+    const w = ctx.measureText(text).width + 6;
+    ctx.fillStyle = v("--bg");
+    ctx.fillRect(width - PAD.r - w - 2, mid - 6, w, 12);
+    ctx.fillStyle = v("--muted");
+    ctx.textAlign = "right";
+    ctx.fillText(text, width - PAD.r - 5, mid);
+    ctx.font = `11px ${v("--font")}`;
+    ctx.textAlign = "left";
   }
 
   function drawOverlays(ctx: CanvasRenderingContext2D, g: Geo, v: (name: string) => string) {
@@ -1453,29 +1515,24 @@
       for (const [i, list] of patternsAt) {
         if (i < g.from || i > g.to) continue;
         const c = candles[i];
-        const bull = list.some((p) => p.direction === "bullish");
-        const bear = list.some((p) => p.direction === "bearish");
         const x = g.x(i);
-        const sz = 4;
-        if (bull) {
-          const y = g.y(ohlc ? c.l : c.c) + 5;
-          ctx.fillStyle = v("--up");
-          ctx.beginPath();
-          ctx.moveTo(x, y);
-          ctx.lineTo(x - sz, y + sz * 1.6);
-          ctx.lineTo(x + sz, y + sz * 1.6);
-          ctx.fill();
-        }
-        if (bear) {
-          const y = g.y(ohlc ? c.h : c.c) - 5;
-          ctx.fillStyle = v("--down");
-          ctx.beginPath();
-          ctx.moveTo(x, y);
-          ctx.lineTo(x - sz, y - sz * 1.6);
-          ctx.lineTo(x + sz, y - sz * 1.6);
-          ctx.fill();
+        for (const up of [true, false]) {
+          let y = up ? g.y(ohlc ? c.l : c.c) + 5 : g.y(ohlc ? c.h : c.c) - 5;
+          ctx.fillStyle = ctx.strokeStyle = v(up ? "--up" : "--down");
+          for (const p of list) {
+            if (p.direction !== (up ? "bullish" : "bearish")) continue;
+            const m = markerStyle(patternMarkers.map, p.kind);
+            const mk = markerGeometry(m.shape, m.size, up, x, y);
+            ctx.lineWidth = 1.5 * m.size;
+            ctx.beginPath();
+            for (const poly of mk.polys) poly.forEach(([px, py], k) => (k ? ctx.lineTo(px, py) : ctx.moveTo(px, py)));
+            if (mk.stroke) ctx.stroke();
+            else ctx.fill();
+            y += (up ? 1 : -1) * (markerHeight(m.size) + MARKER_GAP);
+          }
         }
       }
+      ctx.lineWidth = 1;
     }
     if (s.chart_patterns) {
       ctx.font = `10px ${v("--font")}`;
@@ -2486,7 +2543,7 @@
 
   $effect(() => {
     // Redraw when any of these change.
-    void [rr.reward, computed, pineOuts, onBalance, fund, pivotLevels, sessionKeys, redrawKey, list, preview, selected, tool, groupIds, marquee, groupMoved, erasing, hideDrawings, orderLines, orderDrag, candles, mode, width, height, hover, linkedIndex, geo, sessions, shadeSessions, zone, prefs.session_breaks, prefs.hilo_labels, prefs.clock, prefs.date_order, prefs.grid, prefs.watermark, analysis, show && { ...show }, earningsAt, ratingsAt, newsAt, dividendsAt, splitsAt, fillMarks, highlight, auto];
+    void [rr.reward, computed, pineOuts, onBalance, fund, pivotLevels, sessionKeys, redrawKey, list, preview, selected, tool, groupIds, marquee, groupMoved, erasing, hideDrawings, orderLines, orderDrag, candles, mode, width, height, hover, linkedIndex, geo, sessions, shadeSessions, zone, prefs.session_breaks, prefs.hilo_labels, bidAsk, prefs.bidask_lines, prefs.bidask_labels, prefs.clock, prefs.date_order, prefs.grid, prefs.watermark, analysis, show && { ...show }, earningsAt, ratingsAt, newsAt, dividendsAt, splitsAt, fillMarks, highlight, auto];
     draw();
   });
 
@@ -2713,7 +2770,7 @@
   const times = $derived(candles.map((c) => c.t));
   const axisTimes = $derived([...times, ...futureTimes(times, chart?.interval ?? "", clock, MAX_FUTURE)]);
   const noteMarks = $derived(hideDrawings ? [] : list.flatMap((d) => {
-    const i = d.kind === "note" && !d.hidden ? noteBar(axisTimes, d.points[0].t) : null;
+    const i = d.kind === "note" && !drawingFlag(drawingSymbol, d, "hidden") ? noteBar(axisTimes, d.points[0].t) : null;
     if (i == null) return [];
     const at = { x: geo.x(i), y: geo.y(d.points[0].price) };
     return inPlot(at) ? [{ d, ...at }] : [];
@@ -2815,7 +2872,7 @@
   }
 
   function removeDrawing() {
-    if (selected == null || drawingBusy || (selectedDrawing?.locked && !groupIds.length)) return;
+    if (selected == null || drawingBusy || (selectedDrawing && drawingFlag(drawingSymbol, selectedDrawing, "locked") && !groupIds.length)) return;
     void changeDrawings(removeIds(list, groupIds.length ? groupIds : [selected]));
     selected = null;
   }
@@ -2870,11 +2927,12 @@
     cancelDrawing();
   }
 
-  function selectDrawing(id: number) {
+  function selectDrawing(id: number, all: number[] = []) {
     const d = list.find((x) => x.id === id);
     if (!d) return;
     cancelDrawing();
     showNote(id);
+    group = all;
     if (d.kind !== "note") selected = id;
     else { const at = screen(d.points[0]); openNote(d, at.x, at.y); }
   }
@@ -2939,7 +2997,7 @@
     const ctx = canvas?.getContext("2d");
     if (ctx) ctx.font = `11px ${getComputedStyle(canvas!).getPropertyValue("--font")}`;
     for (const d of [...list].reverse()) {
-      if (d.hidden || d.locked || !visibleOn(d, intervalCls) || skip.includes(d.id)) continue;
+      if (drawingFlag(drawingSymbol, d, "hidden") || drawingFlag(drawingSymbol, d, "locked") || !visibleOn(d, intervalCls) || skip.includes(d.id)) continue;
       if (!handles(d.kind) && SHAPE_KINDS.has(d.kind)) {
         if (hitShape(p, drawingShape(d, d.points.map(screen), shapeView(ctx)))) return { drawing: d, endpoint: -1 };
         continue;
@@ -3153,7 +3211,7 @@
       erasing = null;
     }
     if (marquee) {
-      const items = hideDrawings ? [] : list.filter((d) => d.kind !== "note" && !d.hidden && visibleOn(d, intervalCls)).map((d) => ({ id: d.id, box: pathBounds(d.points.map(screen)) }));
+      const items = hideDrawings ? [] : list.filter((d) => d.kind !== "note" && !drawingFlag(drawingSymbol, d, "hidden") && visibleOn(d, intervalCls)).map((d) => ({ id: d.id, box: pathBounds(d.points.map(screen)) }));
       group = marqueeIds(items, rectBetween(marquee.start, marquee.end));
       selected = group.at(-1) ?? null;
       marquee = null;
@@ -3194,7 +3252,7 @@
   function drawDrawings(ctx: CanvasRenderingContext2D, v: (name: string) => string) {
     ctx.font = `11px ${v("--font")}`;
     const shown = groupMoved ? replaceDrawings(list, groupMoved) : list;
-    const items = [...(hideDrawings ? [] : shown.filter((d) => d.kind !== "note" && !d.hidden && visibleOn(d, intervalCls) && !erasing?.includes(d.id) && (!preview || !gesture?.original || d.id !== preview.id))), ...(preview ? [preview] : [])];
+    const items = [...(hideDrawings ? [] : shown.filter((d) => d.kind !== "note" && !drawingFlag(drawingSymbol, d, "hidden") && visibleOn(d, intervalCls) && !erasing?.includes(d.id) && (!preview || !gesture?.original || d.id !== preview.id))), ...(preview ? [preview] : [])];
     for (const d of items) {
       const a = screen(d.points[0]);
       const two = handles(d.kind);
@@ -3813,7 +3871,7 @@
       {/if}
     {/if}
     {#if treeOpen}
-      <DrawingTree {list} {selected} interval={intervalCls} busy={drawingBusy} onselect={selectDrawing} onchange={treeChange} onclose={() => { treeOpen = false; wrap?.focus(); }} />
+      <DrawingTree symbol={drawingSymbol} {list} {selected} interval={intervalCls} busy={drawingBusy} onselect={selectDrawing} onchange={treeChange} onclose={() => { treeOpen = false; wrap?.focus(); }} />
     {/if}
     </div>
   {/if}

@@ -8,6 +8,7 @@
   import { startAlertMode } from "./lib/alertMode.svelte";
   import { CHART_MODES, nextMode } from "./lib/charttypes";
   import { changeTypeSettings, typeSettings } from "./lib/typeStore.svelte";
+  import { pruneGroupTree } from "./lib/drawGroupStore.svelte";
   import { invoke } from "@tauri-apps/api/core";
   import { emit, listen } from "@tauri-apps/api/event";
   import { getCurrentWindow } from "@tauri-apps/api/window";
@@ -57,7 +58,9 @@
   import NotAvailable from "./NotAvailable.svelte";
   import { isDerivativeMarket } from "./lib/instrument";
   import { isCsvSymbol, needsLive } from "./lib/csvSymbol";
+  import { isEconSymbol } from "./lib/econSeries";
   import { importText } from "./lib/tickImport";
+  import { tradeReason } from "./lib/ticks";
   import { LINK_EVENT, frameThrottle, readLink } from "./lib/windowLink";
   import Technicals from "./Technicals.svelte";
   import Watchlist from "./Watchlist.svelte";
@@ -68,6 +71,7 @@
     RANGES,
     baseFor,
     isCustom,
+    isTradeInterval,
     intervalLabel,
     intervalsFor,
     nextInterval,
@@ -150,7 +154,7 @@
   import type { TimeWindow } from "./lib/chartsync";
   import { chartCacheKey, fetchChart, fetchOlder as olderBars } from "./lib/chartFetch";
   import { comboQuote, isCombo, parseFormula } from "./lib/combo";
-  import { GRIDS, chartCount, extraPanes, fromLayout, gridOf, loadGrid, orientationOf, storeGrid, withPane, type ExtraPane, type GridState } from "./lib/chartgrid";
+  import { GRIDS, MAX_CHARTS, chartCount, extraPanes, fromLayout, gridOf, loadGrid, orientationOf, storeGrid, withPane, type ExtraPane, type GridState } from "./lib/chartgrid";
 
   // Injected before load, so the first frame already has real content.
   const reloaded = sessionStorage.getItem("tickr-reload-state") !== null;
@@ -183,6 +187,7 @@
     drawings[symbol] = next;
     try {
       await invoke("set_drawings", { symbol, drawings: next });
+      pruneGroupTree(symbol, next);
       return true;
     } catch (error) {
       drawings[symbol] = previous;
@@ -556,7 +561,8 @@
     if (symbol && !isCombo(symbol)) invoke("open_chart_window", { symbol }).catch(console.warn);
   }
 
-  const csv = $derived(isCsvSymbol(symbol));
+  const econ = $derived(isEconSymbol(symbol));
+  const csv = $derived(isCsvSymbol(symbol) || econ);
   const pair = $derived(isCombo(symbol) || csv);
   const quote = $derived(pair ? (chart && chart.meta.symbol === symbol ? comboQuote(chart) : null) : qs.quote && qs.quote.symbol === symbol ? qs.quote : null);
   const PAIR_BLOCKED: Record<string, string> = { news: "News", analysts: "Analyst ratings", earnings: "Earnings", stats: "Stats and financials", options: "Options", ownership: "Ownership data" };
@@ -1785,7 +1791,7 @@
       const combo = parseFormula(next);
       const text = next.trim().toUpperCase().replace(/\s+/g, "");
       let both = isCombo(text);
-      const offline = isCsvSymbol(next);
+      const offline = isCsvSymbol(next) || isEconSymbol(next);
       if (offline) qs = { quote: null, error: null, updated_at: Date.now() / 1000 };
       else if (!both) {
         try {
@@ -2518,6 +2524,7 @@
       }
       case "watch": {
         if (c.on && isCsvSymbol(c.symbol)) return "The watchlist needs live data, not an imported CSV";
+        if (c.on && isEconSymbol(c.symbol)) return "The watchlist needs live market data, not an economic series";
         if (c.on && isCombo(c.symbol)) return "The watchlist needs real symbols, not a spread or ratio";
         if (watchlist.includes(c.symbol) === c.on) return null;
         const undo = watchSnapshot();
@@ -2900,6 +2907,9 @@
       now = Date.now() / 1000;
       syncOffset();
     }, 15_000);
+    const tradePoll = setInterval(() => {
+      if (isTradeInterval(interval) && !document.hidden && !replay && !practice && !loading) void loadChart(true, true);
+    }, 2_000);
     const unProvider = listen<DataProvider>("data-provider", (e) => {
       dataProvider = e.payload;
       exitReplay();
@@ -2958,6 +2968,7 @@
       unStream.then((f) => f());
       unAlerts.then((f) => f());
       clearInterval(tick);
+      clearInterval(tradePoll);
       clearTimeout(refreshTimer);
       clearTimeout(statusTimer);
       document.removeEventListener("visibilitychange", onVisible);
@@ -3034,7 +3045,7 @@
       <section>
         {#snippet barItem(id: string)}
           {#if id === "interval"}
-            <IntervalPicker label="Candle interval" value={interval} recent={recentIntervals} disabled={!!practice} onchange={changeInterval} />
+            <IntervalPicker label="Candle interval" value={interval} recent={recentIntervals} disabled={!!practice} trades={tradeReason(symbol, dataProvider.has_keys)} onchange={changeInterval} />
           {:else if id === "type"}
             <div class="seg" role="group" aria-label="Chart type">
               <select aria-label="Chart type" title={keyTip("Chart type", keybinds.chart_mode)} value={mode} onchange={(event) => setMode(event.currentTarget.value as ChartMode)}>
@@ -3071,10 +3082,14 @@
                   {@const on = view === "chart" && (l.id === "single" ? !layout.split : layout.split && grid.grid === l.id)}
                   <button class:on aria-pressed={on} title={l.id === "single" ? l.title : keyTip(l.title, keybinds.chart_split)} aria-label={l.title} disabled={!!practice} onclick={() => (l.id === "single" ? saveLayout({ split: false }) : chooseGrid(l.id))}>{l.label}</button>
                 {/each}
-                <select class="grid-pick" class:on={manyCharts} aria-label="Chart grid" title="Show three to eight charts" disabled={!!practice} value={manyCharts ? grid.grid : ""} onchange={(e) => { if (e.currentTarget.value) chooseGrid(e.currentTarget.value); }}>
+                <select class="grid-pick" class:on={manyCharts} aria-label="Chart grid" title="Show three to {MAX_CHARTS} charts" disabled={!!practice} value={manyCharts ? grid.grid : ""} onchange={(e) => { if (e.currentTarget.value) chooseGrid(e.currentTarget.value); }}>
                   <option value="" disabled>Grid</option>
-                  {#each GRIDS.filter((g) => chartCount(g) > 2) as g (g.id)}
-                    <option value={g.id} title={g.title}>{g.label}</option>
+                  {#each [...new Set(GRIDS.map(chartCount))].filter((n) => n > 2) as n (n)}
+                    <optgroup label="{n} charts">
+                      {#each GRIDS.filter((g) => chartCount(g) === n) as g (g.id)}
+                        <option value={g.id} title={g.title}>{g.label}</option>
+                      {/each}
+                    </optgroup>
                   {/each}
                 </select>
                 <Layouts bind:this={layoutsView} hotkey={keybinds.layouts} capture={captureSetup} onapply={applySetup} disabled={!!practice} />
@@ -3137,7 +3152,7 @@
         </div>
             {#snippet panel()}
             {#if pair && view in PAIR_BLOCKED}
-              <NotAvailable {symbol} what={`${PAIR_BLOCKED[view]} (${csv ? "imported CSV data" : "spreads and ratios"} chart only)`} />
+              <NotAvailable {symbol} what={`${PAIR_BLOCKED[view]} (${econ ? "economic series" : csv ? "imported CSV data" : "spreads and ratios"} chart only)`} />
             {:else if view === "technicals"}
               <Technicals
                 analysis={techAnalysis}
@@ -3177,7 +3192,7 @@
                 {/if}
               </div>
             {:else if view === "market"}
-              <MarketView {market} error={marketError} onretry={() => loadMarket()} onopen={openWatched} symbols={watchlist} />
+              <MarketView {market} error={marketError} onretry={() => loadMarket()} onopen={openWatched} symbols={watchlist} {groups} />
             {:else if view === "events"}
               <EventsView
                 bind:this={eventsView}
@@ -3203,13 +3218,13 @@
                 onopensymbol={openWatched}
               />
             {:else if view === "options"}
-              <OptionsView {symbol} {options} error={optionsError} onretry={() => loadOptions(options?.expiry ?? undefined)} onexpiry={loadOptions} bind:side={optionsSide} />
+              <OptionsView {symbol} {options} error={optionsError} onretry={() => loadOptions(options?.expiry ?? undefined)} onexpiry={loadOptions} onopen={openWatched} bind:side={optionsSide} />
             {:else if view === "ownership"}
               <OwnershipView bind:this={ownershipView} {symbol} />
             {:else if view === "portfolio"}
               <PortfolioView bind:this={portfolioView} {refreshMode} onopen={openWatched} />
             {:else if view === "news"}
-              <News {symbol} {groups} bind:scope={newsScope} articles={news} {feed}
+              <News {symbol} {groups} {watchlist} bind:scope={newsScope} articles={news} {feed}
                 emptyScope={feedSymbols.length === 0} error={newsScope === "symbol" ? newsError : feedError}
                 {now} onretry={() => newsScope === "symbol" ? loadNews() : loadFeed()} changePct={quote?.change_pct ?? null} why={whyAsk} />
             {/if}
@@ -3246,6 +3261,7 @@
                     highlight={quizHighlight ?? patternFocus}
                     {chartPatterns}
                     lower={deltaLowerOn ? deltaLower?.bars : null}
+                    quote={replay ? null : quote}
                     orderLines={paperLines}
                     onmoveorder={paperMove}
                     fundamentals={chartFundamentals}
@@ -3470,7 +3486,7 @@
       <Changelog version={changelog.version} onclose={() => (changelog.open = false)} />
     {/if}
     {#if alertsOpen}
-      <AlertsOverlay {symbol} {quote} {alerts} {groups} closeTitle={keyTip("Close alerts", keybinds.alerts)} onclose={() => (alertsOpen = false)} blocked={csv ? `Price alerts need live data; ${symbol} is an imported CSV.` : pair ? `Price alerts need one real symbol; ${symbol} is a spread or ratio.` : null} onchange={(next) => (alerts = next)} onopen={(s) => { alertsOpen = false; openWatched(s); }} interval={chart?.interval ?? ""} drawings={drawings[symbol.toUpperCase()] ?? []} onnote={(id) => { alertsOpen = false; view = "chart"; void tick().then(() => chartView?.showNote(id)); }} />
+      <AlertsOverlay {symbol} {quote} {alerts} {groups} closeTitle={keyTip("Close alerts", keybinds.alerts)} onclose={() => (alertsOpen = false)} blocked={econ ? `Price alerts need live market data; ${symbol} is an economic series.` : csv ? `Price alerts need live data; ${symbol} is an imported CSV.` : pair ? `Price alerts need one real symbol; ${symbol} is a spread or ratio.` : null} onchange={(next) => (alerts = next)} onopen={(s) => { alertsOpen = false; openWatched(s); }} interval={chart?.interval ?? ""} drawings={drawings[symbol.toUpperCase()] ?? []} onnote={(id) => { alertsOpen = false; view = "chart"; void tick().then(() => chartView?.showNote(id)); }} />
     {/if}
     <BacktestOverlay open={backtestOpen} closeTitle={keyTip("Close backtest", keybinds.backtest)} onclose={() => (backtestOpen = false)} report={backtestReport} candles={backtestCandles} busy={backtestBusy || backtestRunning || backtestLowerBusy} running={backtestRunning} error={backtestOut.error ?? backtestNote} intrabar={backtestLower?.key === backtestLowerKey ? backtestLower?.data : null} loadIntrabar={intrabarFor} unfiltered={backtestOut.unfiltered} ctx={pineContext} clock={mainChart ? clockFor(mainChart.meta) : undefined} currency={mainChart?.meta.currency ?? "USD"} when={chartWhen} symbol={mainChart?.meta.symbol ?? symbol} {watchlist} loadBars={backtestBarsFor} onrun={(run) => (backtestRun = run)} />
     {#if indicatorsPanel.open}
@@ -3593,6 +3609,9 @@
     max-height: 56%;
     display: flex;
     flex-direction: column;
+  }
+  .drawer .below > :global(*) {
+    max-height: none;
   }
   .below.bar {
     flex: none;
