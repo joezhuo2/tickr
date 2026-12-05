@@ -1,4 +1,5 @@
 import { cleanIds, flipId } from "./indicatorCatalog";
+import { cleanMarkers, type MarkerMap } from "./patternMarkers";
 
 const FAVORITES_KEY = "tickr.indicatorFavorites";
 const HIDDEN_KEY = "tickr.hiddenIndicators";
@@ -27,6 +28,19 @@ export function setHidden(key: string, hidden: boolean) {
 }
 
 export const isHidden = (key: string) => indicatorPrefs.hidden.includes(key);
+
+export const MARKERS_KEY = "tickr.patternMarkers";
+
+function readMarkers(): MarkerMap {
+  try { return cleanMarkers(JSON.parse(localStorage.getItem(MARKERS_KEY) ?? "{}")); } catch { return {}; }
+}
+
+export const patternMarkers = $state<{ map: MarkerMap }>({ map: readMarkers() });
+
+export function setPatternMarkers(map: MarkerMap) {
+  patternMarkers.map = cleanMarkers(map);
+  try { localStorage.setItem(MARKERS_KEY, JSON.stringify(patternMarkers.map)); } catch { /* storage unavailable */ }
+}
 
 /** Opens the Indicators overlay; `focus` (a study instance key) shows only that instance's settings. */
 export function openIndicators(select: string | null = null, focus: string | null = null) {

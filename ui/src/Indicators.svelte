@@ -4,7 +4,8 @@
   import { backdrop, dialog, fadeOut, duration } from "./lib/motion";
   import { BULK_LIMIT, INDICATOR_FILTERS, bulkConfig, filterIndicators, indicatorCatalog, type IndicatorFilter, type IndicatorItem } from "./lib/indicatorCatalog";
   import StudyIntervals from "./StudyIntervals.svelte";
-  import { indicatorPrefs, indicatorsPanel, setHidden, toggleFavorite } from "./lib/indicatorStore.svelte";
+  import { indicatorPrefs, indicatorsPanel, patternMarkers, setHidden, setPatternMarkers, toggleFavorite } from "./lib/indicatorStore.svelte";
+  import { DEFAULT_MARKER, MARKER_SHAPES, MARKER_SIZES, allMarkers, cleanMarkers, markerGeometry, markerStyle, withMarker, type MarkerShape } from "./lib/patternMarkers";
   import { overlayVisibility, patternOn, togglePattern, toggleOverlay } from "./lib/indicators";
   import { patternInfo } from "./lib/patternInfo";
   import { PREF_OPTIONS } from "./lib/prefs";
@@ -117,6 +118,13 @@
     if (c && xs.some((x) => x.kind !== "study" && x.kind !== "pine")) void run(() => onsave(bulkConfig(c, xs, on)));
   }
 
+  const SHAPE_NAMES: Record<MarkerShape, string> = { triangle: "Triangle", arrow: "Arrow", circle: "Circle", square: "Square", diamond: "Diamond", cross: "Cross" };
+
+  function shapeIcon(s: MarkerShape): string {
+    const g = markerGeometry(s, 2.5, true, 12, 4);
+    return g.polys.map((p) => `M${p.map((q) => q.join(" ")).join("L")}${g.stroke ? "" : "Z"}`).join("");
+  }
+
   const plural = (n: number) => `${n} indicator${n === 1 ? "" : "s"}`;
 
   function startEdit(mode: "save" | "rename" | "delete") {
@@ -129,7 +137,7 @@
     if (!name || busy) return;
     if (editing === "rename" && name === template) editing = null;
     else if (editing === "rename") void run(async () => { await onrenamepreset(template, name); template = name; editing = null; });
-    else void run(async () => { await onsavepreset(name, captureTemplate($state.snapshot(studies), $state.snapshot(studySettings), pineScripts.list)); template = name; editing = null; });
+    else void run(async () => { await onsavepreset(name, { ...captureTemplate($state.snapshot(studies), $state.snapshot(studySettings), pineScripts.list), markers: $state.snapshot(patternMarkers.map) }); template = name; editing = null; });
   }
 
   function change(edit: (next: IndicatorConfig) => void) {
@@ -146,6 +154,7 @@
       const out = applyTemplate(p, $state.snapshot(studies), $state.snapshot(studySettings), pineScripts.list);
       setStudies(out.on, out.settings);
       for (const [id, on] of out.pine) updatePineScript(id, { on });
+      if (p.extra && "markers" in p.extra) setPatternMarkers(cleanMarkers(p.extra.markers));
       await onsave(out.config);
     });
   }
@@ -293,6 +302,24 @@
             {@const info = patternInfo(id)}
             {#if info}<p class="muted">{info.text}</p>{/if}
             <p class="muted">Drawn from the Analyze results while {current.kind === "patterns" ? "Patterns" : "Chart patterns"} is on; turning one on here turns that layer on.</p>
+            {#if current.kind === "patterns"}
+              {@const style = markerStyle(patternMarkers.map, id)}
+              <fieldset aria-label="Marker">
+                <b>Marker</b>
+                <div class="shapes" role="group" aria-label="Shape">
+                  {#each MARKER_SHAPES as s (s)}
+                    <button type="button" class="icon" aria-label={SHAPE_NAMES[s]} title={SHAPE_NAMES[s]} aria-pressed={style.shape === s} onclick={() => setPatternMarkers(withMarker(patternMarkers.map, id, { ...style, shape: s }))}><svg viewBox="0 0 24 24" aria-hidden="true"><path d={shapeIcon(s)} /></svg></button>
+                  {/each}
+                </div>
+                <div class="seg" role="group" aria-label="Size">
+                  {#each MARKER_SIZES as z (z)}
+                    <button type="button" class:on={style.size === z} aria-pressed={style.size === z} title={`Size ${z}x`} onclick={() => setPatternMarkers(withMarker(patternMarkers.map, id, { ...style, size: z }))}>{z}x</button>
+                  {/each}
+                </div>
+                <button type="button" class="btn" title="Triangle at 1x" disabled={!patternMarkers.map[id]} onclick={() => setPatternMarkers(withMarker(patternMarkers.map, id, DEFAULT_MARKER))}>Reset</button>
+                <button type="button" class="btn" title={`Use ${SHAPE_NAMES[style.shape].toLowerCase()} at ${style.size}x for every candlestick pattern`} onclick={() => setPatternMarkers(allMarkers(style))}>Apply to all candlestick patterns</button>
+              </fieldset>
+            {/if}
           {:else if isGroup(id)}
             {@const group = id}
             {#each [{ key: group, label: SETTING_LABELS[group], params: studySettings[group] as Record<string, number>, tf: studySettings.timeframes[group] ?? "chart", input: studySettings.inputs[group] }, ...studySettings.extras.filter((x) => x.study === group).map((x) => ({ ...x, label: `${SETTING_LABELS[group]} ${x.key.slice(group.length + 1)}` }))].filter((inst) => !focus || inst.key === focus) as inst (inst.key)}
@@ -457,6 +484,34 @@
     stroke-width: 2;
     stroke-linecap: round;
     stroke-linejoin: round;
+  }
+  .shapes {
+    display: flex;
+    gap: 2px;
+  }
+  .shapes .icon[aria-pressed="true"] {
+    background: var(--surface);
+    color: var(--accent);
+    box-shadow: inset 0 0 0 1px var(--faint);
+  }
+  .seg {
+    display: flex;
+    background: var(--surface);
+    border: 1px solid var(--faint);
+    border-radius: 7px;
+    padding: 2px;
+  }
+  .seg button {
+    border: 0;
+    background: none;
+    padding: 3px 8px;
+    border-radius: 5px;
+    color: var(--muted);
+  }
+  .seg button.on {
+    background: var(--bg);
+    color: var(--text);
+    box-shadow: 0 1px 2px rgba(0, 0, 0, 0.15);
   }
   .list {
     min-height: 0;
