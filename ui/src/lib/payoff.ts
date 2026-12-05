@@ -1,7 +1,8 @@
 import { RISK_FREE, bsPrice, cdf, greeks, type Greeks } from "./greeks";
 
 export const MULTIPLIER = 100;
-export const MAX_SAVED = 3;
+export const MAX_SAVED = 4;
+export const SLOT_COLORS = ["var(--ma-1)", "var(--ma-2)", "var(--ma-4)", "var(--ma-5)"];
 
 export type LegKind = "call" | "put" | "stock";
 export type LegSide = "long" | "short";
@@ -299,6 +300,7 @@ export function presetLegs(
       strike,
       quantity: 1,
       price: entryPrice(quote, slot.side, mode) ?? 0,
+      iv: quote.iv ?? null,
     });
   }
   return legs;
@@ -319,6 +321,7 @@ export interface Market {
   expiry: number | null;
   now?: number;
   rate?: number;
+  ivShift?: number;
 }
 
 interface Priced {
@@ -347,11 +350,11 @@ function priced(legs: Leg[], m: Market): Priced[] | null {
       out.push({ leg, iv: 0, years: 0 });
       continue;
     }
-    const quote = (leg.kind === "call" ? m.chain.calls : m.chain.puts).find((q) => q.strike === leg.strike);
-    const iv = goodIv(leg.iv) ? leg.iv : goodIv(quote?.iv) ? (quote?.iv as number) : atm;
     const expiry = leg.expiry ?? m.expiry;
+    const quote = expiry === m.expiry ? (leg.kind === "call" ? m.chain.calls : m.chain.puts).find((q) => q.strike === leg.strike) : undefined;
+    const iv = goodIv(leg.iv) ? leg.iv : goodIv(quote?.iv) ? (quote?.iv as number) : atm;
     if (iv == null || expiry == null) return null;
-    out.push({ leg, iv, years: Math.max(0, (expiry - now) / 86400 / 365) });
+    out.push({ leg, iv: iv * (1 + (m.ivShift ?? 0)), years: Math.max(0, (expiry - now) / 86400 / 365) });
   }
   return out;
 }
@@ -421,4 +424,72 @@ export function probabilityOfProfit(legs: Leg[], m: Market, multiplier = MULTIPL
     if (positionPnl(legs, probe, multiplier) > EPS) p += (b === Infinity ? 1 : below(b)) - below(a);
   }
   return Math.min(1, Math.max(0, p));
+}
+
+export interface Scenario {
+  days: number;
+  iv: number;
+  move: number;
+  rate: number;
+}
+
+export const BASE_SCENARIO: Scenario = { days: 0, iv: 0, move: 0, rate: RISK_FREE };
+
+export const isBaseScenario = (s: Scenario) => s.days === 0 && s.iv === 0 && s.move === 0 && s.rate === RISK_FREE;
+
+export function scenarioMarket(m: Market, s: Scenario): Market {
+  return { ...m, now: (m.now ?? Date.now() / 1000) + s.days * 86400, rate: s.rate, ivShift: s.iv };
+}
+
+export interface WhatIf extends Greeks {
+  price: number;
+  pnl: number;
+}
+
+export function whatIf(legs: Leg[], m: Market, s: Scenario, multiplier = MULTIPLIER): WhatIf | null {
+  if (m.spot == null || !(m.spot > 0) || legs.length === 0) return null;
+  const price = m.spot * (1 + s.move);
+  const sm = scenarioMarket(m, s);
+  const pnl = t0Pnl(legs, price, sm, multiplier);
+  const g = netGreeks(legs, { ...sm, spot: price }, multiplier);
+  return pnl == null || !g ? null : { price, pnl, ...g };
+}
+
+export function pnlGrid(legs: Leg[], m: Market, s: Scenario, prices: number[], days: number[], multiplier = MULTIPLIER): (number | null)[][] {
+  const markets = days.map((d) => scenarioMarket(m, { ...s, days: d }));
+  return prices.map((p) => markets.map((sm) => t0Pnl(legs, p, sm, multiplier)));
+}
+
+export function daysLeft(sets: Leg[][], expiry: number | null, now = Date.now() / 1000): number {
+  const all = [expiry, ...sets.flat().map((l) => (l.kind === "stock" ? null : l.expiry))].filter((e): e is number => e != null);
+  return all.length ? Math.max(0, Math.ceil((Math.max(...all) - now) / 86400)) : 0;
+}
+
+export function occSymbol(root: string, expiry: number, kind: "call" | "put", strike: number): string {
+  const d = new Date(expiry * 1000).toISOString();
+  const k = String(Math.round(strike * 1000)).padStart(8, "0");
+  return `${root.replace(/^\^/, "").toUpperCase()}${d.slice(2, 4)}${d.slice(5, 7)}${d.slice(8, 10)}${kind === "call" ? "C" : "P"}${k}`;
+}
+
+const num = (v: unknown, ok: (n: number) => boolean) => typeof v === "number" && Number.isFinite(v) && ok(v);
+
+export function parseSaved(text: string | null): SavedStrategy[] {
+  let raw: unknown;
+  try {
+    raw = JSON.parse(text ?? "[]");
+  } catch {
+    return [];
+  }
+  if (!Array.isArray(raw)) return [];
+  const out: SavedStrategy[] = [];
+  for (const s of raw) {
+    if (!s || typeof s.name !== "string" || !num(s.slot, (n) => Number.isInteger(n) && n >= 0 && n < MAX_SAVED) || out.some((o) => o.slot === s.slot) || !Array.isArray(s.legs)) continue;
+    const legs = cleanLegs(
+      s.legs
+        .filter((l: Partial<Leg>) => l && ["call", "put", "stock"].includes(l.kind as string) && ["long", "short"].includes(l.side as string) && num(l.strike, () => true) && num(l.quantity, () => true) && num(l.price, () => true))
+        .map((l: Leg) => makeLeg({ kind: l.kind, side: l.side, strike: l.strike, quantity: l.quantity, price: l.price, expiry: num(l.expiry, (n) => n > 0) ? l.expiry : null, iv: num(l.iv, (n) => n > 0) ? l.iv : null })),
+    );
+    if (legs.length) out.push({ slot: s.slot, name: s.name.slice(0, 40), legs, visible: s.visible !== false });
+  }
+  return out.slice(0, MAX_SAVED);
 }
