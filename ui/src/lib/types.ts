@@ -163,6 +163,10 @@ export interface Quote {
   extended: Extended | null;
   market_time: number;
   delay_secs?: number | null;
+  bid?: number | null;
+  ask?: number | null;
+  bid_size?: number | null;
+  ask_size?: number | null;
 }
 
 export interface QuoteState {
@@ -788,8 +792,14 @@ export function intervalsFor(range: string): readonly string[] {
 
 export const NATIVE_INTERVALS: readonly string[] = ["1m", "5m", "15m", "30m", "60m", "1d", "1wk", "1mo"];
 export const PRESET_INTERVALS: readonly string[] = ["2m", "3m", "10m", "45m", "2h", "3h", "4h", "2d", "3d"];
+export const SECOND_INTERVALS: readonly string[] = ["1s", "5s", "10s", "15s", "30s"];
+export const TICK_INTERVALS: readonly string[] = ["10t", "100t", "500t", "1000t"];
 
-export type IntervalUnit = "m" | "h" | "d" | "wk" | "mo";
+export function isTradeInterval(interval: string): boolean {
+  return SECOND_INTERVALS.includes(interval) || TICK_INTERVALS.includes(interval);
+}
+
+export type IntervalUnit = "s" | "t" | "m" | "h" | "d" | "wk" | "mo";
 export interface IntervalSpec {
   count: number;
   unit: IntervalUnit;
@@ -797,15 +807,16 @@ export interface IntervalSpec {
   bases: readonly string[];
 }
 
-const UNIT_SECONDS: Record<IntervalUnit, number> = { m: 60, h: 3600, d: 86_400, wk: 604_800, mo: 2_592_000 };
-const UNIT_MAX: Record<IntervalUnit, number> = { m: 1440, h: 24, d: 30, wk: 8, mo: 12 };
-const UNIT_NAMES: Record<IntervalUnit, string> = { m: "Minutes", h: "Hours", d: "Days", wk: "Weeks", mo: "Months" };
+const UNIT_SECONDS: Record<IntervalUnit, number> = { s: 1, t: 0, m: 60, h: 3600, d: 86_400, wk: 604_800, mo: 2_592_000 };
+const UNIT_MAX: Record<IntervalUnit, number> = { s: 30, t: 1000, m: 1440, h: 24, d: 30, wk: 8, mo: 12 };
+const UNIT_NAMES: Record<IntervalUnit, string> = { s: "Seconds", t: "Ticks", m: "Minutes", h: "Hours", d: "Days", wk: "Weeks", mo: "Months" };
 const UNIT_ALIASES = new Map<string, IntervalUnit>([["m", "m"], ["min", "m"], ["h", "h"], ["hr", "h"], ["d", "d"], ["w", "wk"], ["wk", "wk"], ["mo", "mo"]]);
-const ONE: Record<IntervalUnit, string> = { m: "1m", h: "60m", d: "1d", wk: "1wk", mo: "1mo" };
+const ONE: Record<IntervalUnit, string> = { s: "1s", t: "10t", m: "1m", h: "60m", d: "1d", wk: "1wk", mo: "1mo" };
 const HOUR_BASES = ["30m", "60m"];
 const YEAR_RANGES = ["ytd", "1y", "5y", "max"];
 
 function basesFor(interval: string, count: number, unit: IntervalUnit): readonly string[] {
+  if (unit === "s" || unit === "t") return [];
   if (NATIVE_INTERVALS.includes(interval)) return [interval];
   if (unit === "h" || (unit === "m" && count % 60 === 0)) return HOUR_BASES;
   if (unit === "m") return [30, 15, 5, 1].filter((b) => count % b === 0).map((b) => `${b}m`);
@@ -813,11 +824,11 @@ function basesFor(interval: string, count: number, unit: IntervalUnit): readonly
 }
 
 export function intervalSpec(interval: string): IntervalSpec | null {
-  const m = /^([1-9]\d*)(m|h|d|wk|mo)$/.exec(interval);
+  const m = /^([1-9]\d*)(s|t|m|h|d|wk|mo)$/.exec(interval);
   if (!m) return null;
   const count = Number(m[1]);
   const unit = m[2] as IntervalUnit;
-  if (count > UNIT_MAX[unit]) return null;
+  if (count > UNIT_MAX[unit] || ((unit === "s" || unit === "t") && !isTradeInterval(interval))) return null;
   return { count, unit, seconds: count * UNIT_SECONDS[unit], bases: basesFor(interval, count, unit) };
 }
 
@@ -827,12 +838,13 @@ export function isCustom(interval: string): boolean {
 
 export function baseFor(interval: string, range: string): string | null {
   const spec = intervalSpec(interval);
+  if (spec && isTradeInterval(interval)) return range === "1d" ? interval : null;
   if (!spec || (spec.unit === "d" && spec.count > 1 && !YEAR_RANGES.includes(range))) return null;
   return spec.bases.find((b) => intervalsFor(range).includes(b)) ?? null;
 }
 
 export function pickerIntervals(extra: readonly string[] = []): string[] {
-  const all = new Set([...NATIVE_INTERVALS, ...PRESET_INTERVALS, ...extra.filter((i) => intervalSpec(i))]);
+  const all = new Set([...NATIVE_INTERVALS, ...PRESET_INTERVALS, ...extra.filter((i) => intervalSpec(i) && !isTradeInterval(i))]);
   return [...all].sort((a, b) => intervalSpec(a)!.seconds - intervalSpec(b)!.seconds);
 }
 
@@ -846,7 +858,7 @@ export function validInterval(range: string, interval: string): string {
 }
 
 const LABELS: Record<string, string> = { "60m": "1h", "1d": "1D", "1wk": "1W", "1mo": "1M" };
-const UNIT_LABELS: Record<IntervalUnit, string> = { m: "m", h: "h", d: "D", wk: "W", mo: "M" };
+const UNIT_LABELS: Record<IntervalUnit, string> = { s: "s", t: "T", m: "m", h: "h", d: "D", wk: "W", mo: "M" };
 
 export function intervalLabel(interval: string): string {
   const spec = intervalSpec(interval);
@@ -861,6 +873,7 @@ function minutes(n: number): string {
 export function intervalHint(interval: string): string | null {
   const spec = intervalSpec(interval);
   if (!spec || !isCustom(interval)) return null;
+  if (isTradeInterval(interval)) return "Built from real trades: Coinbase for crypto, Alpaca for US stocks; shown on 1D.";
   if (spec.bases === HOUR_BASES) return "Built from 30m bars, or 60m bars on 6M, YTD and 1Y.";
   if (spec.unit === "d") return "Built from daily bars, counted from each year's first trading day; shown on YTD, 1Y, 5Y and Max.";
   if (spec.unit === "wk") return "Built from weekly bars, counted from Monday 5 January 1970.";
@@ -910,7 +923,7 @@ export interface IndicatorConfig {
   patterns_off: string[];
   patterns_on: string[];
 }
-export interface IndicatorPreset { name: string; config: IndicatorConfig; extra?: { studies: Record<string, boolean>; settings: unknown; pine: Record<string, boolean> } | null }
+export interface IndicatorPreset { name: string; config: IndicatorConfig; extra?: { studies: Record<string, boolean>; settings: unknown; pine: Record<string, boolean>; markers?: unknown } | null }
 
 export interface ServiceStatus {
   id: "quote" | "news" | "ai";

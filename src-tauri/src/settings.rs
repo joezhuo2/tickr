@@ -120,7 +120,7 @@ impl Default for ChartLayout {
 impl ChartLayout {
     pub fn cleaned(self) -> Result<Self, String> {
         let symbol = self.symbol.trim().to_uppercase();
-        if symbol.chars().count() > 32 || !symbol.chars().all(|c| c.is_ascii_alphanumeric() || ".-^=_".contains(c)) {
+        if symbol.chars().count() > 32 || !symbol.chars().all(|c| c.is_ascii_alphanumeric() || ".-^=_:".contains(c)) {
             return Err("Invalid second chart symbol".into());
         }
         if !self.range.is_empty() && crate::quote::interval_for(&self.range).is_none() {
@@ -1347,6 +1347,7 @@ mod tests {
         assert_eq!(layout(" brk-b ", "1y", "1d").cleaned().unwrap().symbol, "BRK-B");
         assert_eq!(layout("", "", "auto").cleaned().unwrap(), ChartLayout::default());
         assert!(layout("^GSPC", "5d", "15m").cleaned().is_ok());
+        assert_eq!(layout("fred:dgs10", "5y", "1d").cleaned().unwrap().symbol, "FRED:DGS10");
         assert!(layout("A B", "1y", "auto").cleaned().is_err());
         assert!(layout(&"A".repeat(33), "1y", "auto").cleaned().is_err());
         assert!(layout("AAPL", "2y", "auto").cleaned().is_err());
