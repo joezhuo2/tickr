@@ -2,6 +2,7 @@
   import { invoke } from "@tauri-apps/api/core";
   import { onMount, untrack } from "svelte";
   import type { SearchHit } from "./lib/types";
+  import { econHits } from "./lib/econSeries";
   import { backdrop, dialog, fadeOut } from "./lib/motion";
   import { MAX_RECENT } from "./lib/history";
   import { SEARCH_TYPES, exchangesOf, hitLabel, searchView, type SearchType } from "./lib/search";
@@ -84,7 +85,8 @@
     timer = setTimeout(async () => {
       const mine = ++seq;
       try {
-        const res = await invoke<SearchHit[]>("search", { q: query });
+        const extra = econHits(query);
+        const res = [...(await invoke<SearchHit[]>("search", { q: query }).catch((e) => { if (extra.length) return []; throw e; })), ...extra];
         if (mine !== seq) return;
         found = res;
         searched = normalize(query);
