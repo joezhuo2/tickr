@@ -1,6 +1,7 @@
 <script lang="ts">
   import { invoke } from "@tauri-apps/api/core";
   import type { SearchHit } from "./lib/types";
+  import { econHits } from "./lib/econSeries";
   import { expand } from "./lib/motion";
   import { SEARCH_TYPES, exchangesOf, hitLabel, searchView, type SearchType } from "./lib/search";
   import { parseFormula } from "./lib/combo";
@@ -56,7 +57,8 @@
     timer = setTimeout(async () => {
       const mine = ++seq;
       try {
-        const res = await invoke<SearchHit[]>("search", { q: query });
+        const extra = econHits(query);
+        const res = [...(await invoke<SearchHit[]>("search", { q: query }).catch((e) => { if (extra.length) return []; throw e; })), ...extra];
         if (mine !== seq) return;
         found = res;
         if (exchange && !exchangesOf(res).includes(exchange)) exchange = "";
