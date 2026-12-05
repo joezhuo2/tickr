@@ -67,6 +67,8 @@ export interface Report {
   intrabar?: IntrabarCover;
   logs?: PineLog[];
   profile?: PineProfileLine[];
+  engine?: "vector" | "bar";
+  ms?: number;
 }
 
 export interface IntrabarCover {

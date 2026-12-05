@@ -437,7 +437,7 @@ export function values(expr: Expr, candles: readonly Candle[], clock: SessionClo
   return series(expr);
 }
 
-const OPS: Record<string, (a: number, b: number) => number> = {
+export const OPS: Record<string, (a: number, b: number) => number> = {
   ">": (a, b) => +(a > b),
   "<": (a, b) => +(a < b),
   ">=": (a, b) => +(a >= b),
