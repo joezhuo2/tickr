@@ -1,10 +1,11 @@
 <script lang="ts">
   import { tick, untrack } from "svelte";
+  import { duration } from "./lib/motion";
   import { num, price, signed } from "./lib/format";
   import { buildCondition, check, DEFAULT_CLOCK, type Condition, type Operand, type SessionClock } from "./lib/strategy";
   import { prefs, setPref } from "./lib/prefsStore.svelte";
   import { PREF_OPTIONS } from "./lib/prefs";
-  import { backtest, DEFAULT_SIZING, grid, MAX_RUNS, MAX_SYMBOLS, monthlyReturns, monthScale, monthShade, parameters, parseSymbols, sizingError, sweepRow, symbolRows, thin, toRow, tradesCsv, withParam, type ExitReason, type Param, type PositionSizing, type Range, type Report, type Rules, type SweepRow } from "./lib/backtest";
+  import { DEFAULT_SIZING, grid, MAX_RUNS, MAX_SYMBOLS, monthlyReturns, monthScale, monthShade, parameters, parseSymbols, sizingError, symbolRows, thin, toRow, tradesCsv, withParam, type ExitReason, type Param, type PositionSizing, type Range, type Report, type Rules, type SweepRow } from "./lib/backtest";
   import { cashError, costsError, DEFAULT_COSTS, DEFAULT_STARTING_CASH, LIMITS, type Costs } from "./lib/paper";
   import { checkPine, pineInputs, pineKind, runPine, type PineContext, type PineInputs } from "./lib/pine";
   import { pineContextFor, pineLibraries } from "./lib/pineData";
@@ -19,6 +20,7 @@
   import AiAsk from "./AiAsk.svelte";
   import DateInput from "./DateInput.svelte";
   import Strategist from "./backtest/Strategist.svelte";
+  import PythonStrategy from "./backtest/PythonStrategy.svelte";
   import type { StrategyCard } from "./lib/strategist";
   import Filters from "./backtest/Filters.svelte";
   import { applyFilters, filtered, filtersError, restoreFilters, withFilterParam, type Filter } from "./lib/filters";
@@ -42,6 +44,7 @@
   import { multiSheets, reportHtml, reportSheets, settingRows, strategyTitle, type ReportInfo } from "./lib/report";
   import { xlsx } from "./lib/xlsx";
   import { markOptimized, recordGrade, trackStrategy } from "./lib/workflow.svelte";
+  import { ENGINES, runRules, type Engine } from "./lib/vectorBacktest";
 
   let {
     report,
@@ -168,6 +171,7 @@ if ta.crossunder(fast, slow)
   let from = $state(typeof saved.from === "string" ? saved.from : "");
   let to = $state(typeof saved.to === "string" ? saved.to : "");
   let intrabarSetting = $state<IntrabarSetting>(restoreIntrabar((saved as Record<string, unknown>).intrabar));
+  let engine = $state<Engine>(saved.engine === "bar" ? "bar" : "vector");
   let ranIntrabar = $state(false);
   const lowerOptions = $derived(intrabarOptions(ctx?.interval));
   const lowerBars = $derived(ranIntrabar && intrabar ? intrabar.bars : undefined);
@@ -198,13 +202,28 @@ if ta.crossunder(fast, slow)
   const pine = $derived(mode === "pine");
   const scriptError = $derived(pine ? checkPine(script, "strategy", { libraries: pineLibraries() }) : null);
 
-  function load(): Partial<Rules> & { mode?: unknown; pine?: unknown; inputs?: unknown; from?: unknown; to?: unknown; symbols?: unknown; filters?: unknown } {
+  function load(): Partial<Rules> & { mode?: unknown; pine?: unknown; inputs?: unknown; from?: unknown; to?: unknown; symbols?: unknown; filters?: unknown; engine?: unknown } {
     try {
       const v = JSON.parse(localStorage.getItem(STORAGE_KEY) ?? "{}");
       return v && typeof v === "object" ? v : {};
     } catch {
       return {};
     }
+  }
+
+  let saveName = $state("");
+  let justSaved = $state(false);
+  let saveIcon = $state<SVGSVGElement>();
+  const workflowForm = () => ({ symbol, mode, rules: pine ? null : applyFilters(current(), filters), pine: pine ? script : "", inputs: pine ? inputs : {}, from, to });
+
+  function saveNamed() {
+    const name = saveName.trim();
+    if (!name) return;
+    trackStrategy(saveStrategy({ ...workflowForm(), name, stage: "build", grade: "", active: false }));
+    saveName = "";
+    justSaved = true;
+    saveIcon?.animate([{ scale: 0.7, opacity: 0.4 }, { scale: 1, opacity: 1 }], { duration: duration("base"), easing: "ease-out" });
+    setTimeout(() => (justSaved = false), 1200);
   }
 
   function pick(o: Operand, kind: Operand["kind"]): Operand {
@@ -304,7 +323,7 @@ if ta.crossunder(fast, slow)
 
   function commit(rules: Rules) {
     try {
-      localStorage.setItem(STORAGE_KEY, JSON.stringify({ ...rules, short_entry: shortEntry, short_exit: shortExit, mode, pine: script, inputs, from, to, symbols: symbolText, filters, futures: fut, stop_pct: stop ?? null, target_pct: target ?? null, sizing, intrabar: intrabarSetting }));
+      localStorage.setItem(STORAGE_KEY, JSON.stringify({ ...rules, short_entry: shortEntry, short_exit: shortExit, mode, pine: script, inputs, from, to, symbols: symbolText, filters, futures: fut, stop_pct: stop ?? null, target_pct: target ?? null, sizing, intrabar: intrabarSetting, engine }));
     } catch {}
     const applied = applyFilters(rules, filters);
     const lower: IntrabarSetting = { on: intrabarSetting.on && lowerOptions.length > 0, tf: lowerOptions.some((o) => o.id === intrabarSetting.tf) ? intrabarSetting.tf : "auto" };
@@ -312,7 +331,7 @@ if ta.crossunder(fast, slow)
     snapshot = { title: strategyTitle(pine, script), rules: pine ? null : applied, inputs };
     pendingRun = { mode, params: pine ? pineParams(script, inputs) : rulesParams(applied), prev: report };
     ran = !pine && filtered(rules, filters) ? rules : null;
-    const run = { rules: pine ? script : applied, inputs, from, to, base: ran, intrabar: lower };
+    const run = { rules: pine ? script : { ...applied, engine }, inputs, from, to, base: ran && { ...ran, engine }, intrabar: lower };
     tradeRows = TRADE_ROWS;
     painting = true;
     onrun(run);
@@ -449,7 +468,7 @@ if ta.crossunder(fast, slow)
         const lower = ranIntrabar && bars.length && loadIntrabar ? await loadIntrabar(sym, bars, { on: true, tf: lowerOptions.some((o) => o.id === intrabarSetting.tf) ? intrabarSetting.tf : "auto" }) : null;
         if (lower && !tfSeen) tfSeen = lower.tf;
         if (!bars.length) out.push({ symbol: sym, report: null, error: "No candles in that range" });
-        else out.push({ symbol: sym, report: pine ? runPine(bars, source, inputs, await pineContextFor(source, inputs, { ...ctx, symbol: sym, intrabar: lower?.bars }, bars)) : backtest(bars, applyFilters(rules, filters), clock, lower?.bars), error: null });
+        else out.push({ symbol: sym, report: pine ? runPine(bars, source, inputs, await pineContextFor(source, inputs, { ...ctx, symbol: sym, intrabar: lower?.bars }, bars)) : runRules(bars, { ...applyFilters(rules, filters), engine }, clock, lower?.bars), error: null });
       } catch (e) {
         out.push({ symbol: sym, report: null, error: e instanceof Error ? e.message : String(e) });
       }
@@ -499,10 +518,10 @@ if ta.crossunder(fast, slow)
   const mixed = $derived(!!report?.trades.some((t) => t.side));
   const runner = $derived.by(() => {
     const rules = applyFilters(current(), filters);
-    const [source, inp, isPine, axes] = [script, inputs, pine, params];
+    const [source, inp, isPine, axes, eng] = [script, inputs, pine, params, engine];
     const tuned = (o: Record<string, number>) => Object.fromEntries(Object.entries(o).map(([id, v]) => [id, axisValue(axes.find((a) => a.id === id) ?? { id, label: id, value: v }, v)]));
     return (bars: readonly Candle[], o: Record<string, number> = {}): Report =>
-      isPine ? runPine(bars, source, { ...inp, ...tuned(o) }, pineCtx) : backtest(bars, Object.entries(o).reduce((acc, [id, v]) => withParam(acc, id, v), rules), clock, lowerBars);
+      isPine ? runPine(bars, source, { ...inp, ...tuned(o) }, pineCtx) : runRules(bars, { ...Object.entries(o).reduce((acc, [id, v]) => withParam(acc, id, v), rules), engine: eng }, clock, lowerBars);
   });
   const aiParams = $derived.by(() => {
     const rules = applyFilters(current(), filters);
@@ -569,7 +588,7 @@ if ta.crossunder(fast, slow)
     let paused = performance.now();
     for (const [i, values] of plan.points.entries()) {
       try {
-        rows.push(source == null ? sweepRow(candles, base, ids, values, clock, lowerBars) : toRow(runPine(candles, source, { ...inputs, ...Object.fromEntries(ordered.map((p, k) => [p.id, axisValue(p, values[k])])) }, pineCtx), values));
+        rows.push(source == null ? toRow(runRules(candles, { ...ids.reduce((acc, id, k) => withParam(acc, id, values[k]), base), engine }, clock, lowerBars), values) : toRow(runPine(candles, source, { ...inputs, ...Object.fromEntries(ordered.map((p, k) => [p.id, axisValue(p, values[k])])) }, pineCtx), values));
       } catch {
         skipped++;
       }
@@ -677,15 +696,19 @@ if ta.crossunder(fast, slow)
     </span>
   </div>
   <div class="head">
-    <label>Written as <select aria-label="Strategy type" bind:value={mode} onchange={() => ((formError = null), (swept = null))}><option value="rules">Rules</option><option value="pine">Pine Script</option></select></label>
+    <select aria-label="Strategy type" title="Strategy type" bind:value={mode} onchange={() => ((formError = null), (swept = null))}><option value="rules">Rules</option><option value="pine">Pine Script</option></select>
     <SavedVariants onload={loadVariant} />
+    <span class="save" role="group" aria-label="Save strategy">
+      <input aria-label="Strategy name" title={saveName.trim() || "Name for the saved strategy"} placeholder="Strategy name" maxlength="80" bind:value={saveName} onkeydown={(e) => e.key === "Enter" && saveNamed()} />
+      <button type="button" class="icon" class:done={justSaved} aria-label="Save strategy" title={justSaved ? "Saved" : "Save strategy (Enter)"} disabled={!saveName.trim()} onclick={saveNamed}><svg bind:this={saveIcon} viewBox="0 0 24 24" aria-hidden="true"><path d={justSaved ? "M5 12.5l4.5 4.5L19 7.5" : "M5 4a1 1 0 0 1 1-1h10l4 4v12a1 1 0 0 1-1 1H6a1 1 0 0 1-1-1zM8 3v5h7V3M8 20v-6h8v6"} /></svg></button>
+    </span>
     <span class="dates">
-      <label title="First day to test, in exchange time. Empty starts at the first candle on the chart.">From <DateInput bind:value={from} max={to || undefined} /></label>
+      <label title="First day to test, in exchange time. Empty starts at the first candle on the chart."><DateInput aria-label="From" bind:value={from} max={to || undefined} /></label>
       <label title="Last day to test, in exchange time. Empty ends at the last candle on the chart.">To <DateInput bind:value={to} min={from || undefined} /></label>
       {#if from || to}<button type="button" class="link" onclick={() => (from = to = "")}>Use chart candles</button>{/if}
     </span>
   </div>
-  <Workflow {report} form={() => ({ symbol, mode, rules: pine ? null : applyFilters(current(), filters), pine: pine ? script : "", inputs: pine ? inputs : {}, from, to })} onbacktest={() => { formError = pine ? scriptError : rulesError(); if (!formError) runNow(); }} onaudit={() => { go("audit"); void tick().then(() => auditor?.run()); }} onsweep={() => go("sweep")} onstage={(st) => go(st === "backtest" ? "report" : st === "ready" ? "audit" : st)} />
+  <Workflow {report} form={workflowForm} onbacktest={() => { formError = pine ? scriptError : rulesError(); if (!formError) runNow(); }} onaudit={() => { go("audit"); void tick().then(() => auditor?.run()); }} onsweep={() => go("sweep")} onstage={(st) => go(st === "backtest" ? "report" : st === "ready" ? "audit" : st)} />
   {#if formError ?? error}<p class="error" role="alert">{formError ?? error}</p>{/if}
   <div class="body">
   <div class="cats" role="tablist" tabindex="-1" aria-label="Backtest sections" aria-orientation="vertical" onkeydown={navKey}>
@@ -708,6 +731,13 @@ if ta.crossunder(fast, slow)
     </label>
     <span class="muted">{lowerOptions.length ? "Auto picks the finest timeframe whose history covers the dates." : `The ${ctx?.interval ?? "chart"} interval has no lower timeframe (${INTRABAR_TFS.map((t) => t.label).join(", ")}).`}</span>
   </div>
+  {#if !pine}
+  <div class="sweep" role="group" aria-label="Backtest engine">
+    <label title="Vectorized computes each indicator once over the whole series and reuses it across sweeps, walk-forward and the optimizer; bar by bar walks the candles one at a time. Both give identical results; intrabar fills always run bar by bar.">Engine
+      <select aria-label="Backtest engine" bind:value={engine}>{#each ENGINES as e (e.id)}<option value={e.id}>{e.label}</option>{/each}</select>
+    </label>
+  </div>
+  {/if}
 
   {#if pine}
   <form class="pine" onsubmit={runScript} aria-label="Pine Script strategy">
@@ -781,8 +811,9 @@ if ta.crossunder(fast, slow)
 
   {#if opened.build}
   <div role="tabpanel" aria-label="Build" hidden={tab !== "build"}>
-    {#if pine}<p class="note">The strategy builder writes rule strategies; running a card switches Written as to Rules.</p>{/if}
+    {#if pine}<p class="note">The strategy builder writes rule strategies; running a card switches the strategy type to Rules.</p>{/if}
     <Strategist {symbol} interval={ctx?.interval} {busy} onrun={runCard} />
+    <PythonStrategy rules={current} {clock} />
   </div>
   {/if}
 
@@ -814,6 +845,7 @@ if ta.crossunder(fast, slow)
     </div>
     <p class="note">{report.side === "short" ? "Short: entries sell and exits buy back, the stop-loss sits above the entry and the take-profit below, and a trade gains when the price falls. " : ""}{pine ? "Returns compound each trade at full size. " : "Trade returns are on each position's cost after commission and slippage; the curve is account equity. "}Buy and hold runs from the first close to the last close. Sharpe uses per-bar returns of the marked-to-market equity curve, annualized from the bars per year on the chart, with no risk-free rate.</p>
     {#if intrabarText}<p class="note" role="status">{intrabarText}{#if report.intrabar?.covered === 0}. {INTRABAR_HINT}{/if}</p>{/if}
+    {#if report.ms != null}<p class="note engine">{report.engine === "vector" ? "Vectorized engine" : report.engine === "bar" ? `Bar-by-bar engine${engine === "vector" && report.intrabar ? " (intrabar fills)" : ""}` : "Pine engine"} · {num(report.ms, 0)} ms</p>{/if}
     <MoreMetrics {report} {currency} />
     {#if shape && point}
       <section aria-label="Equity curve">
@@ -962,7 +994,7 @@ if ta.crossunder(fast, slow)
   {#if opened.audit}
   <div role="tabpanel" aria-label="Audit" hidden={tab !== "audit"}>
   {#if report}
-    <Audit bind:this={auditor} {report} {candles} {runner} costs={pine ? null : numericCosts()} sweep={swept && !sweeping ? swept.rows : null} ongrade={recordGrade} />
+    <Audit bind:this={auditor} {report} {candles} {runner} costs={pine ? null : numericCosts()} pine={pine ? script : null} sweep={swept && !sweeping ? swept.rows : null} ongrade={recordGrade} />
   {:else}
     {@render blank()}
   {/if}
@@ -1086,6 +1118,45 @@ if ta.crossunder(fast, slow)
   .head :global(select),
   .head :global(input) {
     background-color: var(--bg);
+  }
+  .save {
+    display: flex;
+    align-items: center;
+    gap: 4px;
+  }
+  .save input {
+    width: 140px;
+    text-overflow: ellipsis;
+  }
+  .save .icon {
+    display: grid;
+    place-items: center;
+    width: 26px;
+    height: 26px;
+    padding: 5px;
+    border: 0;
+    border-radius: 6px;
+    background: none;
+    color: var(--muted);
+    cursor: pointer;
+    transition: background-color var(--motion-fast) var(--ease-out), color var(--motion-fast) var(--ease-out);
+  }
+  .save .icon:hover:not(:disabled) {
+    background: var(--bg);
+    color: var(--text);
+  }
+  .save .icon:disabled:not(.done) {
+    opacity: 0.4;
+    cursor: default;
+  }
+  .save svg {
+    width: 100%;
+    height: 100%;
+    fill: none;
+    stroke: currentColor;
+    stroke-width: 2;
+    stroke-linecap: round;
+    stroke-linejoin: round;
   }
   .dates {
     display: flex;
