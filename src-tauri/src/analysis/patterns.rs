@@ -50,6 +50,17 @@ pub enum PatternKind {
     ThreeOutsideDown,
     RisingThreeMethods,
     FallingThreeMethods,
+    BullishThreeLineStrike,
+    BearishThreeLineStrike,
+    BullishBeltHold,
+    BearishBeltHold,
+    UpsideTasukiGap,
+    DownsideTasukiGap,
+    MatHold,
+    BullishTriStar,
+    BearishTriStar,
+    LongLeggedDoji,
+    StickSandwich,
 }
 
 impl PatternKind {
@@ -90,14 +101,46 @@ impl PatternKind {
             Self::ThreeOutsideDown => "Three outside down",
             Self::RisingThreeMethods => "Rising three methods",
             Self::FallingThreeMethods => "Falling three methods",
+            Self::BullishThreeLineStrike => "Bullish three-line strike",
+            Self::BearishThreeLineStrike => "Bearish three-line strike",
+            Self::BullishBeltHold => "Bullish belt hold",
+            Self::BearishBeltHold => "Bearish belt hold",
+            Self::UpsideTasukiGap => "Upside Tasuki gap",
+            Self::DownsideTasukiGap => "Downside Tasuki gap",
+            Self::MatHold => "Mat hold",
+            Self::BullishTriStar => "Bullish tri-star",
+            Self::BearishTriStar => "Bearish tri-star",
+            Self::LongLeggedDoji => "Long-legged doji",
+            Self::StickSandwich => "Stick sandwich",
         }
+    }
+
+    /// Off until picked in the Indicators overlay, and never part of the score.
+    pub fn opt_in(self) -> bool {
+        matches!(
+            self,
+            Self::BullishThreeLineStrike
+                | Self::BearishThreeLineStrike
+                | Self::BullishBeltHold
+                | Self::BearishBeltHold
+                | Self::UpsideTasukiGap
+                | Self::DownsideTasukiGap
+                | Self::MatHold
+                | Self::BullishTriStar
+                | Self::BearishTriStar
+                | Self::LongLeggedDoji
+                | Self::StickSandwich
+        )
     }
 
     /// Reliability weight, 0..1, used by the pattern score.
     pub fn strength(self) -> f64 {
         match self {
-            Self::Doji => 0.3,
+            Self::Doji | Self::LongLeggedDoji => 0.3,
             Self::SpinningTop | Self::InsideBar => 0.2,
+            Self::BullishBeltHold | Self::BearishBeltHold | Self::UpsideTasukiGap | Self::DownsideTasukiGap | Self::StickSandwich => 0.5,
+            Self::BullishTriStar | Self::BearishTriStar => 0.6,
+            Self::BullishThreeLineStrike | Self::BearishThreeLineStrike | Self::MatHold => 0.7,
             Self::BullishOutsideBar | Self::BearishOutsideBar | Self::DragonflyDoji | Self::GravestoneDoji => 0.5,
             Self::RisingThreeMethods | Self::FallingThreeMethods => 0.7,
             Self::ThreeOutsideUp | Self::ThreeOutsideDown => 0.8,
@@ -117,7 +160,7 @@ impl PatternKind {
 
     fn direction(self) -> Direction {
         match self {
-            Self::Doji | Self::SpinningTop | Self::InsideBar => Direction::Neutral,
+            Self::Doji | Self::SpinningTop | Self::InsideBar | Self::LongLeggedDoji => Direction::Neutral,
             Self::Hammer
             | Self::InvertedHammer
             | Self::BullishEngulfing
@@ -133,13 +176,28 @@ impl PatternKind {
             | Self::BullishOutsideBar
             | Self::DragonflyDoji
             | Self::ThreeOutsideUp
-            | Self::RisingThreeMethods => Direction::Bullish,
+            | Self::RisingThreeMethods
+            | Self::BullishThreeLineStrike
+            | Self::BullishBeltHold
+            | Self::UpsideTasukiGap
+            | Self::MatHold
+            | Self::BullishTriStar
+            | Self::StickSandwich => Direction::Bullish,
             _ => Direction::Bearish,
         }
     }
 
     fn continuation(self) -> bool {
-        matches!(self, Self::RisingThreeMethods | Self::FallingThreeMethods)
+        matches!(
+            self,
+            Self::RisingThreeMethods
+                | Self::FallingThreeMethods
+                | Self::BullishThreeLineStrike
+                | Self::BearishThreeLineStrike
+                | Self::UpsideTasukiGap
+                | Self::DownsideTasukiGap
+                | Self::MatHold
+        )
     }
 }
 
@@ -309,6 +367,22 @@ pub fn detect(c: &[Candle], atr: &[f64]) -> Vec<Pattern> {
                     push(PatternKind::FallingThreeMethods, i - 4, i, trend, limited);
                 }
             }
+            let rest = (i - 3..i).all(|j| Shape::of(&c[j]).body <= 0.5 * first.body && c[j].l > first.o);
+            let peak = (i - 3..i).map(|j| c[j].h).fold(f64::NEG_INFINITY, f64::max);
+            if first.bull() && long(&first, i - 4) && Shape::of(&c[i - 3]).bottom() > first.c && rest && c[i - 1].c < c[i - 3].c && cur.bull() && cur.c > peak {
+                push(PatternKind::MatHold, i - 4, i, trend, limited);
+            }
+        }
+
+        if i >= 3 {
+            let (s1, s2, s3) = (Shape::of(&c[i - 3]), Shape::of(&c[i - 2]), Shape::of(&c[i - 1]));
+            let (trend, limited) = prior_trend(c, atr, i - 3);
+            if s1.bull() && s2.bull() && s3.bull() && s2.c > s1.c && s3.c > s2.c && cur.bear() && cur.o >= s3.c && cur.c < s1.o {
+                push(PatternKind::BullishThreeLineStrike, i - 3, i, trend, limited);
+            }
+            if s1.bear() && s2.bear() && s3.bear() && s2.c < s1.c && s3.c < s2.c && cur.bull() && cur.o <= s3.c && cur.c > s1.o {
+                push(PatternKind::BearishThreeLineStrike, i - 3, i, trend, limited);
+            }
         }
 
         // Three-candle patterns.
@@ -364,6 +438,24 @@ pub fn detect(c: &[Candle], atr: &[f64]) -> Vec<Pattern> {
             }
             if x.bull() && y.bear() && engulf && cur.bear() && cur.c < y.c {
                 push(PatternKind::ThreeOutsideDown, i - 2, i, trend, limited);
+            }
+            if x.bull() && y.bull() && y.o > x.c && cur.bear() && (y.o..=y.c).contains(&cur.o) && cur.c < y.o && cur.c > x.c {
+                push(PatternKind::UpsideTasukiGap, i - 2, i, trend, limited);
+            }
+            if x.bear() && y.bear() && y.o < x.c && cur.bull() && (y.c..=y.o).contains(&cur.o) && cur.c > y.o && cur.c < x.c {
+                push(PatternKind::DownsideTasukiGap, i - 2, i, trend, limited);
+            }
+            let star = |s: &Shape| s.range > 0.0 && s.body <= 0.1 * s.range;
+            if star(&x) && star(&y) && star(&cur) {
+                if y.top() < x.bottom().min(cur.bottom()) {
+                    push(PatternKind::BullishTriStar, i - 2, i, trend, limited);
+                }
+                if y.bottom() > x.top().max(cur.top()) {
+                    push(PatternKind::BearishTriStar, i - 2, i, trend, limited);
+                }
+            }
+            if x.bear() && y.bull() && cur.bear() && y.bottom() >= x.c && (cur.c - x.c).abs() <= 0.1 * a && x.body >= 0.3 * a && cur.body >= 0.3 * a {
+                push(PatternKind::StickSandwich, i - 2, i, trend, limited);
             }
         }
 
@@ -421,12 +513,23 @@ pub fn detect(c: &[Candle], atr: &[f64]) -> Vec<Pattern> {
         if cur.spinning_top(a) {
             push(PatternKind::SpinningTop, i, i, trend, limited);
         }
+        if cur.doji(a) && cur.upper >= 0.3 * cur.range && cur.lower >= 0.3 * cur.range {
+            push(PatternKind::LongLeggedDoji, i, i, trend, limited);
+        }
 
         // Single-candle patterns, named by the prior trend.
         if trend == Trend::Flat {
             continue;
         }
         let up = trend == Trend::Up;
+        if i >= 1 && cur.body >= LONG_BODY_ATR * a {
+            if !up && cur.bull() && cur.lower <= 0.05 * cur.range && cur.o < c[i - 1].c {
+                push(PatternKind::BullishBeltHold, i, i, trend, limited);
+            }
+            if up && cur.bear() && cur.upper <= 0.05 * cur.range && cur.o > c[i - 1].c {
+                push(PatternKind::BearishBeltHold, i, i, trend, limited);
+            }
+        }
         if cur.doji(a) && !up && cur.upper <= 0.1 * cur.range && cur.lower >= 0.7 * cur.range {
             push(PatternKind::DragonflyDoji, i, i, trend, limited);
         } else if cur.doji(a) && up && cur.lower <= 0.1 * cur.range && cur.upper >= 0.7 * cur.range {
@@ -673,6 +776,68 @@ mod tests {
         let c = after_up(&[candle(102.0, 102.5, 100.5, 101.0), candle(100.8, 104.5, 100.5, 104.0)]);
         let found = kinds_at_end(&c);
         assert!(found.contains(&(PatternKind::BullishEngulfing, false)), "{found:?}");
+    }
+
+    #[test]
+    fn three_line_strike_and_mat_hold_continue_the_trend() {
+        let c = after_up(&[
+            candle(102.0, 104.2, 101.8, 104.0),
+            candle(104.0, 106.2, 103.8, 106.0),
+            candle(106.0, 108.2, 105.8, 108.0),
+            candle(108.5, 108.7, 101.0, 101.5),
+        ]);
+        assert!(has(&c, PatternKind::BullishThreeLineStrike));
+        let c = after_down(&[
+            candle(98.0, 98.2, 95.8, 96.0),
+            candle(96.0, 96.2, 93.8, 94.0),
+            candle(94.0, 94.2, 91.8, 92.0),
+            candle(91.5, 99.0, 91.3, 98.5),
+        ]);
+        assert!(has(&c, PatternKind::BearishThreeLineStrike));
+        let c = after_up(&[
+            candle(102.0, 105.2, 101.8, 105.0),
+            candle(106.0, 106.5, 105.3, 105.6),
+            candle(105.6, 105.9, 104.8, 105.2),
+            candle(105.2, 105.5, 104.3, 104.8),
+            candle(105.0, 107.5, 104.9, 107.2),
+        ]);
+        assert!(has(&c, PatternKind::MatHold));
+        assert!(!has(&c, PatternKind::RisingThreeMethods));
+    }
+
+    #[test]
+    fn belt_holds_open_at_the_extreme() {
+        assert!(has(&after_down(&[candle(96.0, 99.2, 96.0, 99.0)]), PatternKind::BullishBeltHold));
+        assert!(has(&after_up(&[candle(104.0, 104.0, 100.8, 101.0)]), PatternKind::BearishBeltHold));
+        assert!(!has(&after_down(&[candle(99.0, 102.2, 99.0, 102.0)]), PatternKind::BullishBeltHold));
+    }
+
+    #[test]
+    fn tasuki_gaps_stay_open() {
+        let c = after_up(&[candle(102.0, 104.2, 101.8, 104.0), candle(105.0, 107.2, 104.8, 107.0), candle(106.0, 106.2, 104.3, 104.5)]);
+        assert!(has(&c, PatternKind::UpsideTasukiGap));
+        let c = after_down(&[candle(98.0, 98.2, 95.8, 96.0), candle(95.0, 95.2, 92.8, 93.0), candle(94.0, 95.7, 93.8, 95.5)]);
+        assert!(has(&c, PatternKind::DownsideTasukiGap));
+        let c = after_up(&[candle(102.0, 104.2, 101.8, 104.0), candle(105.0, 107.2, 104.8, 107.0), candle(106.0, 106.2, 103.3, 103.5)]);
+        assert!(!has(&c, PatternKind::UpsideTasukiGap));
+    }
+
+    #[test]
+    fn tri_star_long_legged_doji_and_stick_sandwich() {
+        let c = after_down(&[candle(97.0, 97.6, 96.4, 97.05), candle(95.0, 95.5, 94.5, 95.02), candle(96.5, 97.1, 95.9, 96.55)]);
+        assert!(has(&c, PatternKind::BullishTriStar));
+        let c = after_up(&[candle(103.0, 103.6, 102.4, 103.05), candle(105.0, 105.5, 104.5, 105.02), candle(103.5, 104.1, 102.9, 103.55)]);
+        assert!(has(&c, PatternKind::BearishTriStar));
+        let c = after_up(&[candle(102.0, 103.5, 100.5, 102.05)]);
+        assert!(kinds_at_end(&c).contains(&(PatternKind::LongLeggedDoji, false)));
+        let c = after_down(&[candle(98.0, 98.2, 95.8, 96.0), candle(96.5, 98.7, 96.3, 98.5), candle(99.0, 99.2, 95.9, 96.05)]);
+        assert!(has(&c, PatternKind::StickSandwich));
+    }
+
+    #[test]
+    fn added_patterns_are_opt_in() {
+        assert!(PatternKind::MatHold.opt_in() && PatternKind::LongLeggedDoji.opt_in());
+        assert!(!PatternKind::Hammer.opt_in() && !PatternKind::RisingThreeMethods.opt_in());
     }
 
     #[test]

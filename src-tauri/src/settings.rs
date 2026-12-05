@@ -683,13 +683,20 @@ pub struct IndicatorConfig {
     pub chart_patterns: bool,
     pub chart_patterns_off: Vec<String>,
     pub patterns_off: Vec<String>,
+    /// Candlestick and chart patterns that are off until picked.
+    pub patterns_on: Vec<String>,
 }
 
-pub const CHART_PATTERN_KINDS: [&str; 23] = [
+pub const CHART_PATTERN_KINDS: [&str; 52] = [
     "head_and_shoulders", "inverse_head_and_shoulders", "double_top", "double_bottom", "triple_top", "triple_bottom",
     "ascending_triangle", "descending_triangle", "symmetrical_triangle", "bull_flag", "bear_flag", "rising_wedge", "falling_wedge",
     "bull_pennant", "bear_pennant", "rectangle", "rising_channel", "falling_channel", "cup_and_handle",
     "bullish_fvg", "bearish_fvg", "bullish_sweep", "bearish_sweep",
+    "rounding_bottom", "rounding_top", "broadening", "diamond_top", "diamond_bottom", "bearish_island", "bullish_island",
+    "breakaway_gap_up", "breakaway_gap_down", "runaway_gap_up", "runaway_gap_down", "exhaustion_gap_up", "exhaustion_gap_down",
+    "bullish_order_block", "bearish_order_block", "bullish_bos", "bearish_bos", "bullish_choch", "bearish_choch",
+    "bullish_gartley", "bearish_gartley", "bullish_bat", "bearish_bat", "bullish_butterfly", "bearish_butterfly", "bullish_crab", "bearish_crab",
+    "nr7", "nr4",
 ];
 
 impl Default for IndicatorConfig {
@@ -708,7 +715,7 @@ impl Default for IndicatorConfig {
             rsi: line(14),
             macd: MacdConfig { fast: 12, slow: 26, signal: 9, color: String::new(), signal_color: String::new(), visible: false },
             fib: true, targets: true, patterns: true, keep_analysis: false,
-            chart_patterns: true, chart_patterns_off: Vec::new(), patterns_off: Vec::new(),
+            chart_patterns: true, chart_patterns_off: Vec::new(), patterns_off: Vec::new(), patterns_on: Vec::new(),
         }
     }
 }
@@ -738,6 +745,7 @@ pub fn validate_indicators(config: &IndicatorConfig, presets: &[IndicatorPreset]
         if !c.opening_range.extension.is_finite() || !(0.0..=5.0).contains(&c.opening_range.extension) { return Err("Opening range extension must be from 0 to 5".into()); }
         if c.chart_patterns_off.len() > CHART_PATTERN_KINDS.len() || c.chart_patterns_off.iter().any(|k| !CHART_PATTERN_KINDS.contains(&k.as_str())) { return Err("Unknown chart pattern".into()); }
         if c.patterns_off.len() > 64 || c.patterns_off.iter().any(|k| serde_json::from_value::<crate::analysis::patterns::PatternKind>(k.as_str().into()).is_err()) { return Err("Unknown candlestick pattern".into()); }
+        if c.patterns_on.len() > 64 || c.patterns_on.iter().any(|k| !CHART_PATTERN_KINDS.contains(&k.as_str()) && serde_json::from_value::<crate::analysis::patterns::PatternKind>(k.as_str().into()).is_err()) { return Err("Unknown pattern".into()); }
         for color in c.sma.iter().chain(&c.ema).map(|l| l.color.as_str())
             .chain([c.bollinger.color.as_str(), &c.vwap.color, &c.opening_range.color, &c.levels.color, &c.volume_ma.color, &c.rsi.color, &c.macd.color, &c.macd.signal_color]) {
             if !color.is_empty() && !(color.len() == 7 && color.starts_with('#') && color.as_bytes()[1..].iter().all(u8::is_ascii_hexdigit)) {
@@ -1038,7 +1046,9 @@ mod tests {
             |c| c.vwap_bands = -1.0, |c| c.vwap_bands = 5.5,
             |c| c.opening_range.minutes = 0, |c| c.opening_range.minutes = 241,
             |c| c.opening_range.extension = -0.1, |c| c.opening_range.extension = f64::NAN,
-            |c| c.chart_patterns_off = vec!["diamond_top".into()],
+            |c| c.chart_patterns_off = vec!["pentagon_top".into()],
+            |c| c.patterns_on = vec!["pentagon_top".into()],
+            |c| c.patterns_on = vec!["nr7".into(); 65],
             |c| c.chart_patterns_off = vec!["double_top".into(); CHART_PATTERN_KINDS.len() + 1],
             |c| c.patterns_off = vec!["bull_flag".into()],
             |c| c.patterns_off = vec!["doji".into(); 65],
@@ -1065,6 +1075,7 @@ mod tests {
         assert!(validate_indicators(&c, &[]).is_ok());
         c.chart_patterns_off = CHART_PATTERN_KINDS.iter().map(|k| k.to_string()).collect();
         c.patterns_off = vec!["doji".into(), "three_white_soldiers".into()];
+        c.patterns_on = vec!["mat_hold".into(), "bullish_gartley".into()];
         assert!(validate_indicators(&c, &[]).is_ok());
     }
 
