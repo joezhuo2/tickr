@@ -265,7 +265,7 @@ const FN_CALLS: Record<FnName, Call> = {
 
 const DERIVED_CALLS: Record<Derived, Call> = Object.fromEntries(
   (["time", "vwap", "day_high", "day_low", "prev_high", "prev_low", "prev_close"] as const).map((d) => [d, { helper: "_session", call: () => SESSION(d) }]),
-) as Record<Derived, Call>;
+) as unknown as Record<Derived, Call>;
 
 const varName = (base: string, args: number[]) => [base, ...args.map((a) => String(a).replace(/[^0-9a-z]/gi, "_"))].join("_");
 
