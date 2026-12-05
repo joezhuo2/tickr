@@ -87,3 +87,50 @@ export function tpoProfiles(candles: readonly Candle[], from: number, to: number
   }
   return out;
 }
+
+export function singlePrints(p: TpoProfile): [number, number][] {
+  const out: [number, number][] = [];
+  let start = -1;
+  for (let r = 0; r <= p.rows.length; r++) {
+    if (p.rows[r]?.length === 1) {
+      if (start < 0) start = r;
+      continue;
+    }
+    if (start > 0 && r < p.rows.length) out.push([start, r - 1]);
+    start = -1;
+  }
+  return out;
+}
+
+export function nakedPocs(profiles: readonly TpoProfile[], candles: readonly Candle[]): { i: number; price: number }[] {
+  return profiles.slice(0, -1).flatMap((p) => {
+    const price = (p.low + p.poc + 0.5) * p.tick;
+    for (let n = p.to + 1; n < candles.length; n++) if (candles[n].l <= price && candles[n].h >= price) return [];
+    return [{ i: p.to, price }];
+  });
+}
+
+export interface Balance { from: number; to: number; high: number; low: number }
+
+export function initialBalance(candles: readonly Candle[], regular: readonly boolean[], key: (t: number) => number, secs: number): Balance[] {
+  const out: Balance[] = [];
+  let day = NaN;
+  let open = 0;
+  candles.forEach((c, i) => {
+    if (!regular[i]) return;
+    const k = key(c.t);
+    const cur = out[out.length - 1];
+    if (k !== day || !cur) {
+      day = k;
+      open = c.t;
+      out.push({ from: i, to: i, high: c.h, low: c.l });
+      return;
+    }
+    cur.to = i;
+    if (c.t < open + secs) {
+      cur.high = Math.max(cur.high, c.h);
+      cur.low = Math.min(cur.low, c.l);
+    }
+  });
+  return out;
+}
