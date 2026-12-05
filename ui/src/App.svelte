@@ -135,7 +135,7 @@
   import { fullTime } from "./lib/format";
   import { collectLocal } from "./lib/backupLocal";
   import { shouldPoll } from "./lib/ticker";
-  import { chartPatternKinds, overlayVisibility, shouldAnalyze, toggleOverlay } from "./lib/indicators";
+  import { chartPatternKinds, overlayVisibility, patternPicked, shouldAnalyze, toggleOverlay } from "./lib/indicators";
   import { detectChartPatterns } from "./lib/chartPatterns";
   import { applyDisplay } from "./lib/display";
   import type { Theme, TextSize, Palette } from "./lib/types";
@@ -1493,7 +1493,7 @@
   const activeAnalysis = $derived(analysis && analysisKey === cacheKey() ? analysis : null);
   const shownAnalysis = $derived(replay ? shownReplayAnalysis : activeAnalysis);
   const techAnalysis = $derived(shownAnalysis && quiz && quiz.mode !== "move" && quizGuess == null ? { ...shownAnalysis, patterns: [] } : shownAnalysis);
-  const chartAnalysis = $derived(techAnalysis && indicators?.patterns_off.length ? { ...techAnalysis, patterns: techAnalysis.patterns.filter((p) => !indicators!.patterns_off.includes(p.kind)) } : techAnalysis);
+  const chartAnalysis = $derived(techAnalysis && indicators ? { ...techAnalysis, patterns: techAnalysis.patterns.filter((p) => patternPicked(indicators!, "patterns", p.kind)) } : techAnalysis);
   const chartPatterns = $derived.by(() => {
     const a = techAnalysis;
     if (!a || !indicators || (quiz && quiz.mode !== "move" && quizGuess == null)) return [];
@@ -1606,6 +1606,22 @@
     backtestBars = { key, candles: aggregateChart({ ...base, candles }, interval).candles };
     backtestBusy = false;
   }
+
+  let deltaLower = $state.raw<{ key: string; bars: Candle[] } | null>(null);
+  const deltaLowerOn = $derived(studies.vdelta || studies.cvd || studySettings.extras.some((x) => x.study === "vdelta" || x.study === "cvd"));
+  const deltaLowerKey = $derived(deltaLowerOn && mainChart?.candles.length ? intrabarKey({ on: true, tf: "auto" }, mainChart.meta.symbol, interval, !!mainChart.extended, mainChart.candles) : null);
+
+  $effect(() => {
+    const key = deltaLowerKey;
+    untrack(() => {
+      if (!key || deltaLower?.key === key || !mainChart) return;
+      void intrabarFor(mainChart.meta.symbol, mainChart.candles, { on: true, tf: "auto" })
+        .catch(() => null)
+        .then((data) => {
+          if (deltaLowerKey === key) deltaLower = { key, bars: data?.bars ?? [] };
+        });
+    });
+  });
 
   async function intrabarFor(sym: string, candles: readonly Candle[], setting: IntrabarSetting): Promise<IntrabarData | null> {
     const base = cache.get(cacheKey())?.chart ?? mainChart;
@@ -3229,6 +3245,7 @@
                     fills={chartFills}
                     highlight={quizHighlight ?? patternFocus}
                     {chartPatterns}
+                    lower={deltaLowerOn ? deltaLower?.bars : null}
                     orderLines={paperLines}
                     onmoveorder={paperMove}
                     fundamentals={chartFundamentals}
