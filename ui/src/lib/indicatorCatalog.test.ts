@@ -1,7 +1,8 @@
 import { describe, expect, it } from "vitest";
 import { hasAnalyzeLines, mergeAnalyze } from "./analyzeMerge";
-import { INDICATOR_CATEGORIES, INDICATOR_FILTERS, cleanIds, filterIndicators, flipId, indicatorCatalog } from "./indicatorCatalog";
+import { INDICATOR_CATEGORIES, INDICATOR_FILTERS, bulkConfig, cleanIds, filterIndicators, flipId, indicatorCatalog } from "./indicatorCatalog";
 import { MTF_FRAMES, mtfDue, mtfKey, mtfPut, type MtfEntry } from "./mtf";
+import { patternOn } from "./indicators";
 import { STUDIES, type StudyId } from "./studies";
 import { cleanSettings, defaultSettings, studyInstances } from "./studySettings";
 import { applyTemplate, captureTemplate } from "./templates";
@@ -140,5 +141,28 @@ describe("multi-timeframe cache", () => {
     expect(cache.size).toBe(64);
     expect(cache.has(mtfKey("S69", "1d"))).toBe(true);
     expect(cache.has(mtfKey("X", "1wk"))).toBe(false);
+  });
+});
+
+describe("bulkConfig", () => {
+  const items = indicatorCatalog([]);
+  const candles = items.filter((x) => x.kind === "patterns");
+
+  it("turns a whole pattern category off and on in one config", () => {
+    const off = bulkConfig(config(), candles, false);
+    expect(candles.every((x) => !patternOn(off, "patterns", x.id.slice(9)))).toBe(true);
+    expect(off.patterns).toBe(true);
+    const on = bulkConfig({ ...off, patterns: false }, candles, true);
+    expect(candles.every((x) => patternOn(on, "patterns", x.id.slice(9)))).toBe(true);
+  });
+
+  it("turns the layer off without clearing its pattern picks", () => {
+    const off = bulkConfig(config(), [items.find((x) => x.id === "analysis:patterns")!, ...candles], false);
+    expect(off.patterns).toBe(false);
+    expect(off.patterns_off).toEqual([]);
+  });
+
+  it("ignores studies and scripts", () => {
+    expect(bulkConfig(config(), items.filter((x) => x.kind === "study"), true)).toEqual(config());
   });
 });
