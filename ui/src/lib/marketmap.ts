@@ -26,9 +26,9 @@ function group(rows: HeatQuote[], sector: string | null, weight: Weight = byCap)
   return groups;
 }
 
-export function sectorNames(rows: HeatQuote[]): string[] {
-  const cap = (list: HeatQuote[]) => list.reduce((s, r) => s + r.market_cap, 0);
-  return [...group(rows, null)].sort((a, b) => cap(b[1]) - cap(a[1])).map(([name]) => name);
+export function sectorNames(rows: HeatQuote[], weight: Weight = byCap): string[] {
+  const sum = (list: HeatQuote[]) => list.reduce((s, r) => s + weight(r), 0);
+  return [...group(rows, null, weight)].sort((a, b) => sum(b[1]) - sum(a[1])).map(([name]) => name);
 }
 
 export function layoutMarket(rows: HeatQuote[], sector: string | null, width: number, height: number, weight: Weight = byCap): SectorBlock[] {

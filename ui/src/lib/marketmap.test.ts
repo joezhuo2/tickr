@@ -18,6 +18,10 @@ describe("marketmap", () => {
     expect(sectorNames(rows)).toEqual(["Tech", "Energy"]);
   });
 
+  it("orders sectors by a custom weight when caps are missing", () => {
+    expect(sectorNames(rows, (r) => (r.sector === "Tech" ? 0 : 1) + (r.sector === "Gone" ? 5 : 0))).toEqual(["Gone", "Energy"]);
+  });
+
   it("sizes sector blocks by cap and fits tiles inside each block below the label", () => {
     const blocks = layoutMarket(rows, null, 800, 600);
     expect(blocks.map((b) => b.name).sort()).toEqual(["Energy", "Tech"]);
