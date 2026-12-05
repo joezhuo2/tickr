@@ -6,6 +6,32 @@ All notable changes to tickr are listed here. The format follows
 
 ## [Unreleased]
 
+## [0.12.17] - 2026-12-04
+
+### Added
+- **Volume studies:** Volume delta and Cumulative volume delta (CVD), Klinger
+  oscillator, Force index, Ease of movement, NVI, PVI, PVT and Relative volume
+  by time of day. Delta is an estimate from lower-timeframe candles (each
+  counts as bought if it closed up, sold if it closed down), since there is no
+  bid and ask volume.
+- **Momentum studies:** TTM Squeeze, PPO, Ultimate oscillator, Fisher
+  transform, Schaff trend cycle, WaveTrend, Coppock curve, KST, DPO, Connors
+  RSI, Elder ray, Balance of power, Mass index, CMO, Momentum and Relative
+  strength against a Compare symbol.
+- **Trend overlays:** MA ribbon, MA envelope, McGinley dynamic, LSMA, ALMA,
+  Chandelier exit and ATR trailing stop.
+- **TPO levels:** Initial balance, Single prints and Naked POCs, drawn on any
+  chart type.
+- **Chart patterns:** rounding top and bottom, broadening formation, diamond
+  top and bottom, island reversal, breakaway, runaway and exhaustion gaps,
+  order blocks, break of structure and change of character, Gartley, Bat,
+  Butterfly and Crab harmonics, and NR4 and NR7 bars.
+- **Candlestick patterns:** three-line strike, belt hold, Tasuki gap, mat
+  hold, tri-star, long-legged doji and stick sandwich. They never count toward
+  the Analyze score.
+- Everything above is off by default and is turned on and set up in the
+  Indicators overlay. The new patterns are also available as screener rules.
+
 ## [0.12.16] - 2026-12-04
 
 ### Added
