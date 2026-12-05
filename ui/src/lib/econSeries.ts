@@ -121,7 +121,7 @@ export function parseFredCsv(text: string): FredTable {
   return { ids, rows };
 }
 
-export const fredUrl = (ids: string[], start?: string) => `https://fred.stlouisfed.org/graph/fredgraph.csv?id=${ids.join(",")}${start ? `&cosd=${start}` : ""}`;
+export const fredUrl = (ids: string[], start?: string) => `https://fred.stlouisfed.org/graph/fredgraph.csv?id=${ids.join(",")}${start ? `&cosd=${ids.map(() => start).join(",")}` : ""}`;
 
 export type WbPoint = { year: number; value: number };
 
