@@ -1,5 +1,5 @@
 import type { ChartPattern } from "./chartPatterns";
-import { CHART_PATTERN_INFO, CHART_PATTERN_KINDS, PATTERN_INFO, PATTERN_KINDS, isPatternKind, type ChartPatternKind, type PatternInfo, type PatternKind } from "./patternInfo";
+import { CHART_PATTERN_INFO, DEFAULT_CHART_PATTERN_KINDS, OPT_IN_PATTERNS, PATTERN_INFO, PATTERN_KINDS as ALL_PATTERN_KINDS, isPatternKind, type ChartPatternKind, type PatternInfo, type PatternKind } from "./patternInfo";
 import { KEEP_BEFORE, randomInt, type Rng } from "./practice";
 import { MIN_CONTEXT } from "./replay";
 import type { Candle, Pattern } from "./types";
@@ -11,6 +11,7 @@ export type Mode = "name" | "move" | "chart";
 export type PracticeMode = "trade" | Mode;
 export type Move = "up" | "down";
 export type QuizKind = PatternKind | ChartPatternKind;
+const PATTERN_KINDS = ALL_PATTERN_KINDS.filter((k) => !OPT_IN_PATTERNS.has(k));
 
 export const MODE_LABELS: Record<PracticeMode, string> = { trade: "Trade", name: "Name the pattern", move: "Next move", chart: "Name the chart pattern" };
 
@@ -64,14 +65,14 @@ function ask(p: { kind: QuizKind; start: number; end: number }, candles: readonl
 }
 
 export function build(patterns: readonly Pattern[], candles: readonly Candle[], from: number, mode: Mode, rng: Rng): { bars: Candle[]; question: Question } | null {
-  const usable = patterns.filter((p) => p.context_ok && isPatternKind(p.kind) && p.end >= MIN_CONTEXT && p.end + NEXT_BARS < candles.length && candles[p.end].t >= from);
+  const usable = patterns.filter((p) => p.context_ok && isPatternKind(p.kind) && !OPT_IN_PATTERNS.has(p.kind) && p.end >= MIN_CONTEXT && p.end + NEXT_BARS < candles.length && candles[p.end].t >= from);
   if (!usable.length) return null;
   const p = usable[randomInt(rng, usable.length)];
   const rivals = patterns.filter((x) => x.end === p.end).map((x) => x.kind);
   return ask({ kind: p.kind as PatternKind, start: p.start, end: p.end }, candles, mode, rivals, PATTERN_KINDS, rng);
 }
 
-export const CHART_QUIZ_KINDS = CHART_PATTERN_KINDS.filter((k) => !/fvg|sweep/.test(k));
+export const CHART_QUIZ_KINDS = DEFAULT_CHART_PATTERN_KINDS.filter((k) => !/fvg|sweep/.test(k));
 
 export function buildChart(patterns: readonly ChartPattern[], candles: readonly Candle[], from: number, rng: Rng): { bars: Candle[]; question: Question } | null {
   const usable = patterns.filter((p) => p.confirmed && CHART_QUIZ_KINDS.includes(p.kind) && p.end >= MIN_CONTEXT && p.end + NEXT_BARS < candles.length && candles[p.end].t >= from);

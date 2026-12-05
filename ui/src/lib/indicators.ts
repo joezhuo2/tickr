@@ -1,5 +1,5 @@
 import { num } from "./format";
-import { CHART_PATTERN_KINDS, PATTERN_KINDS, type ChartPatternKind } from "./patternInfo";
+import { CHART_PATTERN_KINDS, OPT_IN_PATTERNS, PATTERN_KINDS, type ChartPatternKind } from "./patternInfo";
 import type { Analysis, Candle, IndicatorConfig, Overlays } from "./types";
 
 export function overlayVisibility(c: IndicatorConfig): Overlays {
@@ -29,21 +29,28 @@ export const OVERLAY_TOGGLES: { key: keyof Overlays; label: string }[] = [
   { key: "chart_patterns", label: "Chart patterns" },
 ];
 
-export function chartPatternKinds(c: IndicatorConfig): ChartPatternKind[] {
-  return CHART_PATTERN_KINDS.filter((k) => !c.chart_patterns_off.includes(k));
-}
-
 export type PatternGroup = "patterns" | "chart_patterns";
 const PATTERN_GROUPS = { patterns: { off: "patterns_off", kinds: PATTERN_KINDS }, chart_patterns: { off: "chart_patterns_off", kinds: CHART_PATTERN_KINDS } } as const;
 
+export function patternPicked(c: IndicatorConfig, group: PatternGroup, kind: string): boolean {
+  return OPT_IN_PATTERNS.has(kind) ? (c.patterns_on ?? []).includes(kind) : !c[PATTERN_GROUPS[group].off].includes(kind);
+}
+
+export function chartPatternKinds(c: IndicatorConfig): ChartPatternKind[] {
+  return CHART_PATTERN_KINDS.filter((k) => patternPicked(c, "chart_patterns", k));
+}
+
 export function patternOn(c: IndicatorConfig, group: PatternGroup, kind: string): boolean {
-  return c[group] && !c[PATTERN_GROUPS[group].off].includes(kind);
+  return c[group] && patternPicked(c, group, kind);
 }
 
 export function togglePattern(c: IndicatorConfig, group: PatternGroup, kind: string, on: boolean): IndicatorConfig {
   const { off, kinds } = PATTERN_GROUPS[group];
-  const rest = (on && !c[group] ? kinds : c[off]).filter((k) => k !== kind);
-  return { ...c, [group]: c[group] || on, [off]: on ? rest : [...rest, kind] };
+  const fresh = on && !c[group];
+  const optIn = OPT_IN_PATTERNS.has(kind);
+  const rest = (fresh ? kinds.filter((k) => !OPT_IN_PATTERNS.has(k)) : c[off]).filter((k) => k !== kind);
+  const picked = (c.patterns_on ?? []).filter((k) => k !== kind && !(fresh && (kinds as readonly string[]).includes(k)));
+  return { ...c, [group]: c[group] || on, [off]: on || optIn ? rest : [...rest, kind], patterns_on: on && optIn ? [...picked, kind] : picked };
 }
 
 export function shouldAnalyze(shown: boolean, keep: boolean): boolean {

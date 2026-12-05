@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { MIN_BARS, detectChartPatterns, patternHistory, pivots, type ChartPattern } from "./chartPatterns";
-import { CHART_PATTERN_KINDS } from "./patternInfo";
+import { DEFAULT_CHART_PATTERN_KINDS as CHART_PATTERN_KINDS, type ChartPatternKind } from "./patternInfo";
 import type { Candle } from "./types";
 
 function series(waypoints: number[], seg = 8): Candle[] {
@@ -127,5 +127,49 @@ describe("patternHistory", () => {
     const list = [at(0, 10), at(5, 30), at(2, 30), at(8, 20)];
     expect(patternHistory(list).map((p) => [p.start, p.end])).toEqual([[5, 30], [2, 30], [8, 20], [0, 10]]);
     expect(list[0]).toEqual(at(0, 10));
+  });
+
+  const only = (cs: Candle[], ...ks: ChartPatternKind[]) => detectChartPatterns(cs, ks).map((p) => `${p.kind}${p.confirmed ? "" : "?"}`);
+  const flat = (n: number, price: number, from = 0): Candle[] => Array.from({ length: n }, (_, i) => ({ t: 1000 + (from + i) * 60, o: price, h: price + 0.5, l: price - 0.5, c: price, v: 1000 }));
+
+  it("leaves the added patterns out unless they are asked for", () => {
+    const cs = series([90, 80, 100, 87.64, 95, 84.28, 96]);
+    expect(detectChartPatterns(cs).every((p) => (CHART_PATTERN_KINDS as readonly string[]).includes(p.kind))).toBe(true);
+  });
+
+  it("finds a Gartley from its XABCD ratios, and its mirror", () => {
+    const cs = series([90, 80, 100, 87.64, 95, 84.28, 96]);
+    expect(only(cs, "bullish_gartley", "bearish_gartley", "bullish_bat", "bullish_butterfly", "bullish_crab")).toEqual(["bullish_gartley"]);
+    expect(only(mirror(cs), "bullish_gartley", "bearish_gartley")).toEqual(["bearish_gartley"]);
+  });
+
+  it("finds an island reversal between two gaps", () => {
+    const cs = [...flat(25, 100), ...flat(3, 106, 25), ...flat(4, 100, 28)];
+    expect(only(cs, "bearish_island", "bullish_island")).toEqual(["bearish_island"]);
+    expect(only(mirror(cs), "bearish_island", "bullish_island")).toEqual(["bullish_island"]);
+    expect(only([...flat(25, 100), ...flat(7, 106, 25)], "bearish_island", "bullish_island")).toEqual([]);
+  });
+
+  it("marks the narrowest bar of seven as NR7, or NR4 when only NR4 is on", () => {
+    const cs = flat(30, 100);
+    cs[29] = { ...cs[29], h: 100.1, l: 99.9 };
+    expect(only(cs, "nr7", "nr4")).toEqual(["nr7"]);
+    expect(only(cs, "nr4")).toEqual(["nr4"]);
+    expect(only(flat(30, 100), "nr7", "nr4")).toEqual([]);
+  });
+
+  it("names structure breaks by the trend they continue or end, with the order block behind a turn", () => {
+    const found = only(series([80, 100, 90, 110, 100, 120, 95, 85]), "bullish_bos", "bearish_bos", "bullish_choch", "bearish_choch", "bearish_order_block");
+    expect(found).toContain("bullish_bos");
+    expect(found).toContain("bearish_choch");
+    expect(found).toContain("bearish_order_block");
+    expect(found).not.toContain("bullish_choch");
+  });
+
+  it("finds a broadening formation, a filled exhaustion gap and a held runaway gap", () => {
+    expect(only(series([100, 104, 96, 108, 92, 112, 88, 100]), "broadening").some((x) => x.startsWith("broadening"))).toBe(true);
+    const rise = Array.from({ length: 24 }, (_, i) => flat(1, 100 + i, i)[0]);
+    expect(only([...rise, ...flat(6, 127, 24)], "runaway_gap_up", "exhaustion_gap_up")).toEqual(["runaway_gap_up"]);
+    expect(only([...rise, ...flat(2, 127, 24), ...flat(4, 120, 26)], "runaway_gap_up", "exhaustion_gap_up")).toEqual(["exhaustion_gap_up"]);
   });
 });
