@@ -753,6 +753,41 @@ remembers its state.
   show buys and sells as dots sized by value. **Anchored VWAPs** start at the
   last earnings report and the 52-week high.
 
+  More studies, all off by default and set up in the Indicators overlay like
+  the rest. Volume: **Volume delta** and **Cumulative volume delta (CVD)**,
+  Klinger oscillator, Force index, Ease of movement, NVI, PVI, PVT and
+  **Relative volume by time of day** (volume against the same time of day in
+  the last 10 sessions). Momentum: **TTM Squeeze** (red dots while Bollinger
+  bands sit inside Keltner channels, green once they leave), PPO, Ultimate
+  oscillator, Fisher transform, Schaff trend cycle, WaveTrend, Coppock curve,
+  KST, DPO, Connors RSI, Elder ray, Balance of power, Mass index, CMO,
+  Momentum and **Relative strength vs compare** (price divided by a Compare
+  symbol). Trend: MA ribbon, MA envelope, McGinley dynamic, LSMA, ALMA,
+  Chandelier exit and ATR trailing stop. Volume delta is an estimate: tickr
+  has no bid and ask volume, so each lower-timeframe candle inside a bar
+  counts all of its volume as bought if it closed up and sold if it closed
+  down. The main chart loads those candles (1m to 1h, whatever covers the
+  dates); bars they do not cover, and other charts in a grid, use the bar's
+  own direction. Relative volume lines sessions up by UTC time of day, so it
+  rebuilds for a few sessions after a clock change.
+  **Initial balance (TPO)** draws the high and low of the first 60 minutes
+  (5 to 240) of each regular session on intraday charts. **Single prints
+  (TPO)** shades price rows inside a session's profile that only one period
+  traded, and **Naked POCs (TPO)** extends each earlier session's point of
+  control until price trades through it. Both use the TPO chart type's
+  sessions and row size, on any chart type.
+
+  More patterns, each off until you turn it on in the Candlesticks or Chart
+  patterns tab of the Indicators overlay. Candlesticks: three-line strike,
+  belt hold, Tasuki gap, mat hold, tri-star, long-legged doji and stick
+  sandwich; these never count toward the Analyze score. Chart patterns:
+  rounding top and bottom, broadening formation, diamond top and bottom,
+  island reversal, breakaway, runaway and exhaustion gaps, order blocks,
+  break of structure and change of character, Gartley, Bat, Butterfly and
+  Crab harmonics, and NR4 and NR7 bars. Structure breaks and order blocks are
+  drawn from confirmed swing points, so the latest ones can move as new bars
+  arrive.
+
 #### Analysts
 
 - The rating (Strong buy to Sell), average 12-month target and its upside also sit under the price on the left.
