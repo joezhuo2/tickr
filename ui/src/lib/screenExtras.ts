@@ -1,6 +1,8 @@
 import { detectChartPatterns } from "./chartPatterns";
-import { isChartPatternKind } from "./patternInfo";
+import { CHART_PATTERN_KINDS, OPT_IN_PATTERNS, isChartPatternKind } from "./patternInfo";
 import type { ScreenRow, ScreenRule } from "./types";
+
+const ADDED_KINDS = CHART_PATTERN_KINDS.filter((k) => OPT_IN_PATTERNS.has(k));
 
 export const UNIVERSES = [
   { id: "watchlist", label: "Watchlist" },
@@ -53,7 +55,7 @@ export function needsBars(rules: ScreenRule[]): boolean {
 export function withChartPatterns(row: ScreenRow): ScreenRow {
   const { bars, ...rest } = row;
   if (!bars?.length) return rest;
-  const recent = detectChartPatterns(bars)
+  const recent = [...detectChartPatterns(bars), ...detectChartPatterns(bars, ADDED_KINDS)]
     .filter((p) => p.end >= bars.length - RECENT_BARS)
     .map((p) => p.kind);
   return { ...rest, patterns: [...new Set([...(row.patterns ?? []), ...recent])] };

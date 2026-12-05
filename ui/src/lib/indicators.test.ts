@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { alertLevels, chartPatternKinds, clampPanel, legendText, orSignals, overlayVisibility, paneLayout, valueArea, volumeProfile, shouldAnalyze, patternOn, togglePattern, toggleOverlay } from "./indicators";
-import { CHART_PATTERN_KINDS, PATTERN_KINDS } from "./patternInfo";
+import { DEFAULT_CHART_PATTERN_KINDS as CHART_PATTERN_KINDS, OPT_IN_PATTERNS, PATTERN_KINDS as ALL_PATTERN_KINDS } from "./patternInfo";
+const PATTERN_KINDS = ALL_PATTERN_KINDS.filter((k) => !OPT_IN_PATTERNS.has(k));
 import type { IndicatorConfig, Overlays } from "./types";
 
 const config = (): IndicatorConfig => ({
@@ -9,7 +10,7 @@ const config = (): IndicatorConfig => ({
   bollinger: { length: 20, k: 2, color: "", visible: true },
   vwap: { color: "", visible: true }, vwap_bands: 0, volume_profile: false, opening_range: { minutes: 15, extension: 1, color: "", visible: false }, levels: { color: "", visible: false }, volume_ma: { length: 20, color: "", visible: true }, rsi: { length: 14, color: "", visible: true },
   macd: { fast: 12, slow: 26, signal: 9, color: "", signal_color: "", visible: false },
-  fib: true, targets: true, patterns: true, keep_analysis: false, chart_patterns: true, chart_patterns_off: [], patterns_off: [],
+  fib: true, targets: true, patterns: true, keep_analysis: false, chart_patterns: true, chart_patterns_off: [], patterns_off: [], patterns_on: [],
 });
 
 describe("opening range signals", () => {
@@ -85,6 +86,23 @@ it("turns single candlestick patterns off, and on alone when the layer is off", 
   expect(patternOn(alone, "patterns", "hammer")).toBe(true);
   expect(patternOn(alone, "patterns", "doji")).toBe(false);
   expect(alone.patterns_off).toHaveLength(PATTERN_KINDS.length - 1);
+});
+
+it("keeps added patterns off until picked, and picks them through patterns_on", () => {
+  const saved = config();
+  expect(patternOn(saved, "patterns", "mat_hold")).toBe(false);
+  expect(chartPatternKinds(saved)).not.toContain("nr7");
+  const on = togglePattern(togglePattern(saved, "patterns", "mat_hold", true), "chart_patterns", "nr7", true);
+  expect(on.patterns_on).toEqual(["mat_hold", "nr7"]);
+  expect([on.patterns_off, on.chart_patterns_off]).toEqual([[], []]);
+  expect(patternOn(on, "patterns", "mat_hold")).toBe(true);
+  expect(chartPatternKinds(on)).toContain("nr7");
+  const off = togglePattern(on, "chart_patterns", "nr7", false);
+  expect(off.patterns_on).toEqual(["mat_hold"]);
+  expect(off.chart_patterns_off).toEqual([]);
+  const alone = togglePattern({ ...on, chart_patterns: false }, "chart_patterns", "bullish_bos", true);
+  expect(alone.patterns_on).toEqual(["mat_hold", "bullish_bos"]);
+  expect(chartPatternKinds(alone)).toEqual(["bullish_bos"]);
 });
 
 it("spreads each candle's volume over the price bins it touches", () => {
