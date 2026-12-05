@@ -1,12 +1,16 @@
 <script lang="ts">
   import { tick } from "svelte";
+  import { invoke } from "@tauri-apps/api/core";
   import { change, direction, num, stamp, volume } from "./lib/format";
   import { greeks, yearsTo } from "./lib/greeks";
-  import { addLeg, entryPrice, makeLeg, type Leg, type LegSide, type PriceMode, type SavedStrategy } from "./lib/payoff";
+  import { BASE_SCENARIO, addLeg, daysLeft, entryPrice, makeLeg, occSymbol, parseSaved, type Leg, type LegSide, type PriceMode, type SavedStrategy, type Scenario } from "./lib/payoff";
   import OptionsAnalytics from "./OptionsAnalytics.svelte";
+  import OptionsCompare from "./OptionsCompare.svelte";
+  import OptionsProfile from "./OptionsProfile.svelte";
+  import Sparkline from "./Sparkline.svelte";
   import { isUnusual } from "./lib/optionsStats";
   import Strategy from "./Strategy.svelte";
-  import type { OptionContract, Options } from "./lib/types";
+  import type { Chart, OptionContract, Options } from "./lib/types";
 
   const STACK_BELOW = 520;
   const ESTIMATE = "Estimates: Black-Scholes from Yahoo's implied volatility, European-style, 4% risk-free rate, no dividends. Theta is per day, vega per 1 vol point.";
@@ -27,6 +31,7 @@
     error,
     onretry,
     onexpiry,
+    onopen,
     side = $bindable("calls"),
   }: {
     symbol: string;
@@ -34,10 +39,11 @@
     error: string | null;
     onretry: () => void;
     onexpiry: (date: number) => void;
+    onopen?: (symbol: string) => void;
     side?: "calls" | "puts" | "both";
   } = $props();
 
-  let tab = $state<"chain" | "analytics" | "strategy">("chain");
+  let tab = $state<"chain" | "analytics" | "strategy" | "compare" | "profile">("chain");
   let text = $state("");
   let chainEl = $state<HTMLDivElement>();
   let width = $state(0);
@@ -48,6 +54,10 @@
   let saved = $state<SavedStrategy[]>([]);
   let mode = $state<PriceMode>("mid");
   let loadedExpiry: number | null | undefined;
+  let savedKey = "";
+  let scenario = $state<Scenario>({ ...BASE_SCENARIO });
+  let picked = $state<string | null>(null);
+  let pickedCloses = $state<number[] | null>(null);
 
   const iso = (t: number) => new Date(t * 1000).toISOString().slice(0, 10);
   const dates = $derived(new Map((options?.expirations ?? []).map((t) => [iso(t), t])));
@@ -56,6 +66,7 @@
   const stacked = $derived(side === "both" && width > 0 && width < STACK_BELOW);
   const years = $derived(yearsTo(options?.expiry ?? null));
   const cols = $derived(9 + (showGreeks ? 4 : 0));
+  const maxDays = $derived(daysLeft([legs, ...saved.map((s) => s.legs)], options?.expiry ?? null));
 
   function sorted(kind: "calls" | "puts") {
     return [...(options?.[kind] ?? [])].sort((a, b) => b.strike - a.strike);
@@ -113,8 +124,52 @@
     if (expiry === loadedExpiry) return;
     loadedExpiry = expiry;
     legs = [];
-    saved = [];
+    picked = null;
   });
+
+  $effect(() => {
+    const key = `tickr.optionsCompare.${symbol.trim().toUpperCase()}`;
+    if (key === savedKey) return;
+    savedKey = key;
+    saved = parseSaved(stored(key));
+  });
+
+  $effect(() => {
+    const text = JSON.stringify(saved);
+    try {
+      if (saved.length) localStorage.setItem(savedKey, text);
+      else localStorage.removeItem(savedKey);
+    } catch { /* storage unavailable */ }
+  });
+
+  $effect(() => {
+    if (scenario.days > maxDays) scenario = { ...scenario, days: maxDays };
+  });
+
+  $effect(() => {
+    const sym = picked;
+    pickedCloses = null;
+    if (!sym) return;
+    let alive = true;
+    invoke<Chart>("get_chart", { symbol: sym, range: "1mo", interval: "1d", extended: false, secondary: true })
+      .then((c) => alive && (pickedCloses = c.candles.map((k) => k.c).filter(Number.isFinite)))
+      .catch(() => alive && (pickedCloses = []));
+    return () => {
+      alive = false;
+    };
+  });
+
+  function legSymbol(l: Leg): string | null {
+    if (l.kind === "stock") return null;
+    const expiry = l.expiry ?? options?.expiry ?? null;
+    const hit = expiry === options?.expiry ? (l.kind === "call" ? options?.calls : options?.puts)?.find((c) => c.strike === l.strike)?.symbol : undefined;
+    return hit || (expiry != null ? occSymbol(symbol, expiry, l.kind, l.strike) : null);
+  }
+
+  function chartLeg(l: Leg) {
+    const s = legSymbol(l);
+    if (s) onopen?.(s);
+  }
 
   function add(c: OptionContract, action: LegSide, kind: "call" | "put") {
     const price = entryPrice(c, action, mode) ?? 0;
@@ -150,7 +205,7 @@
 
 {#snippet row(c: OptionContract, kind: "call" | "put")}
   <tr class:itm={c.itm}>
-    <th scope="row">{num(c.strike)}{#if c.itm}<span class="badge">ITM</span>{/if}{#if isUnusual(c)}<span class="badge hot" title="Volume above open interest">Unusual</span>{/if}</th>
+    <th scope="row"><button class="pick" class:on={picked === c.symbol} aria-pressed={picked === c.symbol} disabled={!c.symbol} title="Show this contract's price history" onclick={() => (picked = picked === c.symbol ? null : c.symbol)}>{num(c.strike)}</button>{#if c.itm}<span class="badge">ITM</span>{/if}{#if isUnusual(c)}<span class="badge hot" title="Volume above open interest">Unusual</span>{/if}</th>
     <td>{c.last == null ? "—" : num(c.last)}</td>
     <td>{c.bid == null || c.ask == null ? "—" : `${num(c.bid)} / ${num(c.ask)}`}</td>
     <td class={direction(c.change)}>{change(c.change, c.change_pct)}</td>
@@ -168,6 +223,7 @@
     <td class="add">
       <button onclick={() => add(c, "long", kind)} aria-label="Buy {kind} at strike {num(c.strike)}">Buy</button>
       <button onclick={() => add(c, "short", kind)} aria-label="Sell {kind} at strike {num(c.strike)}">Sell</button>
+      {#if onopen && c.symbol}<button class="open" onclick={() => onopen(c.symbol)} title="Open this contract in the chart" aria-label="Chart {kind} at strike {num(c.strike)}">Chart</button>{/if}
     </td>
   </tr>
 {/snippet}
@@ -233,6 +289,8 @@
       <button role="tab" class:on={tab === "chain"} aria-selected={tab === "chain"} onclick={() => (tab = "chain")}>Calls / Puts</button>
       <button role="tab" class:on={tab === "analytics"} aria-selected={tab === "analytics"} onclick={() => (tab = "analytics")}>Analytics</button>
       <button role="tab" class:on={tab === "strategy"} aria-selected={tab === "strategy"} onclick={() => (tab = "strategy")}>Strategy</button>
+      <button role="tab" class:on={tab === "compare"} aria-selected={tab === "compare"} onclick={() => (tab = "compare")}>Compare</button>
+      <button role="tab" class:on={tab === "profile"} aria-selected={tab === "profile"} onclick={() => (tab = "profile")}>Profile</button>
     </div>
     {#if tab === "chain"}
       <div class="seg" role="group" aria-label="Contract type">
@@ -258,6 +316,16 @@
     </datalist>
     {#if error}<span class="err">{error} <button class="retry" onclick={onretry}>Retry</button></span>{/if}
   </div>
+  {#if picked && tab === "chain"}
+    <div class="picked" aria-label="Selected contract">
+      <b>{picked}</b>
+      {#if pickedCloses == null}<span class="sk" style="width: 120px; height: 24px"></span>
+      {:else if pickedCloses.length > 1}<Sparkline values={pickedCloses} width={120} height={24} /><span>{num(pickedCloses[pickedCloses.length - 1])} · 1 month, daily</span>
+      {:else}<span>No price history from Yahoo for this contract.</span>{/if}
+      {#if onopen}<button class="retry" onclick={() => picked && onopen(picked)} title="Open this contract in the chart">Chart</button>{/if}
+      <button class="retry" onclick={() => (picked = null)} aria-label="Close contract history">×</button>
+    </div>
+  {/if}
   <div class="body">
     {#if tab === "chain"}
     <div class="chain" class:stacked bind:this={chainEl} bind:clientWidth={width}>
@@ -283,8 +351,12 @@
     </div>
     {:else if tab === "analytics"}
       <OptionsAnalytics {options} {symbol} />
+    {:else if tab === "strategy"}
+      <Strategy {options} bind:legs bind:saved bind:mode bind:scenario {maxDays} onchart={onopen ? chartLeg : undefined} />
+    {:else if tab === "compare"}
+      <OptionsCompare {options} {legs} {mode} bind:saved bind:scenario {maxDays} />
     {:else}
-      <Strategy {options} bind:legs bind:saved bind:mode />
+      <OptionsProfile {options} {symbol} />
     {/if}
   </div>
 {/if}
@@ -397,8 +469,35 @@
     color: var(--up);
     margin-right: 4px;
   }
-  .add button:last-child {
+  .add button:nth-child(2) {
     color: var(--down);
+  }
+  .add button.open {
+    margin-left: 4px;
+  }
+  .pick {
+    border: 0;
+    background: none;
+    color: inherit;
+    font: inherit;
+    padding: 0;
+    cursor: pointer;
+  }
+  .pick.on,
+  .pick:hover {
+    color: var(--accent);
+  }
+  .picked {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 8px;
+    padding: 2px 4px 8px;
+    font-size: 12px;
+    color: var(--muted);
+  }
+  .picked b {
+    color: var(--text);
   }
   .wrap {
     flex: 1;

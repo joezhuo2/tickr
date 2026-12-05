@@ -762,13 +762,14 @@ describe("saved strategies", () => {
     expect(one[0]).toMatchObject({ slot: 0, name: "A", visible: true });
   });
 
-  it("allows up to three", () => {
-    expect(MAX_SAVED).toBe(3);
+  it("allows up to four", () => {
+    expect(MAX_SAVED).toBe(4);
     let saved = saveStrategy([], "A", legs())!;
     saved = saveStrategy(saved, "B", legs())!;
     saved = saveStrategy(saved, "C", legs())!;
-    expect(saved.map((s) => s.slot)).toEqual([0, 1, 2]);
-    expect(saveStrategy(saved, "D", legs())).toBeNull();
+    saved = saveStrategy(saved, "D", legs())!;
+    expect(saved.map((s) => s.slot)).toEqual([0, 1, 2, 3]);
+    expect(saveStrategy(saved, "E", legs())).toBeNull();
   });
 
   it("reuses the slot of a removed strategy", () => {

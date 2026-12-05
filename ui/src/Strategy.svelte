@@ -4,6 +4,10 @@
     MAX_SAVED,
     MULTIPLIER,
     PRESETS,
+    SLOT_COLORS,
+    isBaseScenario,
+    scenarioMarket,
+    whatIf,
     analyze,
     cleanLegs,
     makeLeg,
@@ -18,25 +22,32 @@
     type PresetId,
     type PriceMode,
     type SavedStrategy,
+    type Scenario,
   } from "./lib/payoff";
   import type { Options } from "./lib/types";
+  import WhatIf from "./WhatIf.svelte";
 
   let {
     options,
     legs = $bindable(),
     saved = $bindable(),
     mode = $bindable(),
+    scenario = $bindable(),
+    maxDays,
+    onchart,
   }: {
     options: Options;
     legs: Leg[];
     saved: SavedStrategy[];
     mode: PriceMode;
+    scenario: Scenario;
+    maxDays: number;
+    onchart?: (leg: Leg) => void;
   } = $props();
 
   const W = 560;
   const H = 300;
   const PAD = { l: 62, r: 14, t: 16, b: 30 };
-  const SLOT_COLORS = ["var(--ma-1)", "var(--ma-2)", "var(--ma-4)"];
   const MODEL = "Black-Scholes from each leg's implied volatility (at-the-money IV when missing) and time to its expiry, 4% risk-free rate, no dividends.";
   const GREEKS_TIP = `Net for the whole position: contracts × ${MULTIPLIER}, short legs negative, shares count as delta. Theta is per day, vega per 1 vol point. ${MODEL}`;
   const POP_TIP = "Chance the position is profitable at the nearest expiry, assuming a lognormal price with at-the-money IV and a 4% risk-free drift, no dividends.";
@@ -68,7 +79,10 @@
     if (sets.length === 0) return null;
     const curves = sets.map((s) => ({ ...s, points: payoffCurve(s.legs, range.lo, range.hi) }));
     const today = clean.length ? t0Curve(clean, range.lo, range.hi, market) : null;
-    const values = [0, ...curves.flatMap((c) => c.points.map((p) => p.y)), ...(today ?? []).map((p) => p.y)];
+    const custom = clean.length && !isBaseScenario(scenario);
+    const what = custom ? t0Curve(clean, range.lo, range.hi, scenarioMarket(market, scenario)) : null;
+    const at = custom ? whatIf(clean, market, scenario) : null;
+    const values = [0, ...curves.flatMap((c) => c.points.map((p) => p.y)), ...(today ?? []).map((p) => p.y), ...(what ?? []).map((p) => p.y)];
     let lo = Math.min(...values);
     let hi = Math.max(...values);
     if (hi - lo < 1e-9) {
@@ -89,6 +103,8 @@
     return {
       curves: curves.map((c) => ({ ...c, d: path(c.points) })),
       today: today ? path(today) : null,
+      what: what ? path(what) : null,
+      at: at && at.price >= range.lo && at.price <= range.hi && at.pnl >= lo && at.pnl <= hi ? { ...at, x: sx(at.price), y: sy(at.pnl) } : null,
       area: current
         ? `${path(current.points)} L${sx(range.hi).toFixed(1)} ${zero.toFixed(1)} L${sx(range.lo).toFixed(1)} ${zero.toFixed(1)} Z`
         : null,
@@ -180,6 +196,7 @@
             @
             <input type="number" min="0" step="0.01" bind:value={l.price} aria-label="Entry price" />
           </label>
+          {#if onchart && l.kind !== "stock"}<button class="chip" onclick={() => onchart(l)} title="Open this contract in the chart">Chart</button>{/if}
           <button class="x" onclick={() => removeLeg(l.id)} aria-label="Remove leg">×</button>
         </li>
       {/each}
@@ -239,6 +256,9 @@
         {#if view.today}
           <span class="key" title={TODAY_TIP}><i class="dash"></i>Current today (T+0)</span>
         {/if}
+        {#if view.what}
+          <span class="key"><i class="dash what"></i>What-if (T+{scenario.days})</span>
+        {/if}
       </figcaption>
       <svg viewBox="0 0 {W} {H}" role="img" aria-label="Profit and loss at expiration and today by underlying price">
         <defs>
@@ -272,11 +292,21 @@
         {#if view.today}
           <path class="line today" d={view.today}><title>Current today (T+0)</title></path>
         {/if}
+        {#if view.what}
+          <path class="line today what" d={view.what}><title>What-if (T+{scenario.days})</title></path>
+        {/if}
+        {#if view.at}
+          <circle class="even what" cx={view.at.x} cy={view.at.y} r="4"><title>What-if {num(view.at.price, 2)}: {usd(view.at.pnl)}</title></circle>
+        {/if}
         {#each view.evens as e (e.v)}
           <circle class="even" cx={e.at} cy={view.zero} r="4"><title>Break-even {num(e.v, 2)}</title></circle>
         {/each}
       </svg>
     </figure>
+  {/if}
+
+  {#if clean.length}
+    <WhatIf bind:scenario {maxDays} legs={clean} {market} />
   {/if}
 
   <div class="row save">
@@ -514,6 +544,11 @@
     fill: var(--bg);
     stroke: var(--text);
     stroke-width: 2;
+  }
+  .what,
+  .key i.dash.what {
+    stroke: var(--accent);
+    border-color: var(--accent);
   }
   .save input {
     width: 150px;
