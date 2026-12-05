@@ -1,10 +1,11 @@
-import type { Report, SweepRow } from "./backtest";
+import type { Report, SweepRow, Trade } from "./backtest";
 import { num } from "./format";
 import type { MoreMetrics } from "./metrics";
 import type { McResult } from "./monteCarlo";
-import type { Costs } from "./paper";
+import { DEFAULT_COSTS, type Costs } from "./paper";
 import { bestRow } from "./sweepTune";
-import type { Split } from "./walkForward";
+import type { Candle } from "./types";
+import type { Runner, Split } from "./walkForward";
 
 export type Status = "pass" | "warn" | "fail";
 export type Grade = "Fail" | "Bronze" | "Silver" | "Gold" | "Platinum";
@@ -25,6 +26,7 @@ export interface AuditInput {
   mc?: McResult | null;
   sweep?: readonly SweepRow[] | null;
   costs?: Costs | null;
+  guards?: Check[];
 }
 
 export interface AuditResult {
@@ -172,10 +174,11 @@ export function grade(checks: readonly Check[]): Grade {
 }
 
 export function audit(input: AuditInput): AuditResult {
-  const { report, more, split, mc, sweep, costs: cost } = input;
+  const { report, more, split, mc, sweep, costs: cost, guards } = input;
   const checks = [
     sample(report),
     overfit(split),
+    ...(guards ?? []),
     sweep?.length ? fragility(sweep) : null,
     concentration(report),
     profitFactor(report),
@@ -186,6 +189,124 @@ export function audit(input: AuditInput): AuditResult {
     cost ? costs(cost) : null,
   ].filter((c): c is Check => c != null);
   return { checks, grade: grade(checks) };
+}
+
+export const PREFIX_CUTS = [0.5, 0.75, 0.9];
+
+const day = (t: number) => new Date(t * 1000).toISOString().slice(0, 10);
+const barAt = (candles: readonly Candle[], t: number) => {
+  const i = candles.findIndex((k) => k.t >= t);
+  return `bar ${num((i < 0 ? candles.length - 1 : i) + 1, 0)} (${day(t)})`;
+};
+const same = (a: Trade, b: Trade) =>
+  a.entry_time === b.entry_time && a.exit_time === b.exit_time && a.entry_price === b.entry_price && a.exit_price === b.exit_price && a.reason === b.reason && a.side === b.side;
+
+export function prefixCheck(candles: readonly Candle[], run: Runner): Check {
+  const c = { id: "prefix", label: "Lookahead (prefix test)" };
+  const full = run(candles);
+  let first = Infinity;
+  let count = 0;
+  let compared = 0;
+  for (const f of PREFIX_CUTS) {
+    const n = Math.floor(candles.length * f);
+    if (n < 2) continue;
+    const cut = candles[n - 1].t;
+    const closed = (r: Report) => r.trades.filter((t) => t.exit_time < cut);
+    const a = closed(full);
+    const b = closed(run(candles.slice(0, n)));
+    compared += a.length;
+    let diff = 0;
+    for (let k = 0; k < Math.max(a.length, b.length); k++) {
+      if (a[k] && b[k] && same(a[k], b[k])) continue;
+      diff++;
+      first = Math.min(first, a[k]?.entry_time ?? Infinity, b[k]?.entry_time ?? Infinity);
+    }
+    count = Math.max(count, diff);
+  }
+  if (count) return { ...c, status: "fail", detail: `${num(count, 0)} trade${count === 1 ? "" : "s"} closed before a cut change once later bars are added, first at ${barAt(candles, first)}: the strategy reads future bars or repaints` };
+  if (!compared) return { ...c, status: "warn", detail: "No trades closed before the 50%, 75% and 90% cut points, so nothing could be compared" };
+  return { ...c, status: "pass", detail: `Runs cut at 50%, 75% and 90% of the bars reproduce all ${num(compared, 0)} trades closed before each cut` };
+}
+
+export interface Finding {
+  line: number;
+  status: Status;
+  text: string;
+}
+
+export function pineFindings(src: string): Finding[] {
+  const text = src
+    .split(/\r?\n/)
+    .map((line) => {
+      const at = line.replace(/"(?:[^"\\]|\\.)*"|'(?:[^'\\]|\\.)*'/g, (m) => "_".repeat(m.length)).indexOf("//");
+      return at < 0 ? line : line.slice(0, at);
+    })
+    .join("\n");
+  const out: Finding[] = [];
+  const add = (i: number, status: Status, what: string) => out.push({ line: text.slice(0, i).split("\n").length, status, text: what });
+  for (const m of text.matchAll(/\brequest\.security\s*\(/g)) {
+    let depth = 0;
+    let j = m.index + m[0].length - 1;
+    for (; j < text.length; j++) {
+      if (text[j] === "(") depth++;
+      else if (text[j] === ")" && --depth === 0) break;
+    }
+    const call = text.slice(m.index, j + 1);
+    const offset = /\[\s*[1-9]\d*\s*\]/.test(call);
+    if (/barmerge\.lookahead_on/.test(call)) {
+      if (!offset) add(m.index, "fail", "request.security with lookahead_on and no [1] offset reads the higher-timeframe bar's final value before it closes");
+    } else if (!offset && !/^request\.security\s*\(\s*[^,]+,\s*(?:timeframe\.period|""|'')\s*,/.test(call)) {
+      add(m.index, "warn", "request.security reads the developing higher-timeframe value without a [1] offset, so live signals repaint until that bar closes");
+    }
+  }
+  for (const m of text.matchAll(/[\w)\]]\s*\[\s*-\s*\d/g)) add(m.index, "fail", "a negative history offset x[-n] reads future bars");
+  for (const m of text.matchAll(/\b(?:barstate\.isrealtime|barstate\.islast|timenow)\b|\bcalc_on_(?:every_tick|order_fills)\s*=\s*true\b/g)) {
+    add(m.index, "warn", `${m[0].replace(/\s+/g, "")} behaves differently on live and historical bars, so signals can repaint`);
+  }
+  const poc = /\bprocess_orders_on_close\s*=\s*true\b/.exec(text);
+  if (poc && /(?<![.\w])close\b(?!\s*\[)/.test(text.replace(/\bstrategy\s*\([^)]*\)/, ""))) {
+    add(poc.index, "warn", "process_orders_on_close=true fills at the close of the same bar whose close made the signal, a price a live order cannot get");
+  }
+  const rank = { fail: 0, warn: 1, pass: 2 };
+  return out.sort((a, b) => rank[a.status] - rank[b.status] || a.line - b.line);
+}
+
+export function pineCheck(src: string): Check {
+  const c = { id: "pine_lookahead", label: "Lookahead in the script" };
+  const found = pineFindings(src);
+  if (!found.length) return { ...c, status: "pass", detail: "No lookahead_on, negative offsets or repainting sources found" };
+  const [f] = found;
+  return { ...c, status: f.status, detail: `Line ${f.line}: ${f.text}${found.length > 1 ? ` (and ${found.length - 1} more)` : ""}` };
+}
+
+export function fillCheck(report: Report, candles: readonly Candle[], costs: Costs): Check {
+  const c = { id: "fills", label: "Fill timing" };
+  const index = new Map(candles.map((k, i) => [k.t, i]));
+  const tol = costs.slippage_bps / 10_000 + 1e-9;
+  let bad = 0;
+  let first = Infinity;
+  let checked = 0;
+  for (const t of report.trades) {
+    for (const [time, price] of [[t.entry_time, t.entry_price], [t.exit_time, t.exit_price]]) {
+      const k = candles[index.get(time) ?? -1];
+      if (!k) continue;
+      checked++;
+      if (price < k.l * (1 - tol) || price > k.h * (1 + tol)) {
+        bad++;
+        first = Math.min(first, time);
+      }
+    }
+  }
+  if (bad) return { ...c, status: "fail", detail: `${num(bad, 0)} fill${bad === 1 ? "" : "s"} outside the bar's high-low range, first at ${barAt(candles, first)}` };
+  return { ...c, status: "pass", detail: `Signals read each closed bar and fill at the next bar's open or inside its range; all ${num(checked, 0)} fills sit inside their bar's range` };
+}
+
+export function lookahead(candles: readonly Candle[], run: Runner, report: Report, pine: string | null, costs: Costs | null = null): Check[] {
+  let prefix: Check | null = null;
+  try {
+    prefix = prefixCheck(candles, run);
+  } catch {}
+  return [prefix, pine != null ? pineCheck(pine) : fillCheck(report, candles, costs ?? DEFAULT_COSTS)].filter((c): c is Check => c != null);
 }
 
 export function topWarnings(checks: readonly Check[], n = 3): string[] {
