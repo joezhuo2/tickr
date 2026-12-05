@@ -70,7 +70,7 @@ export function exchangeOffset(t: number, clock: Clock): number {
 
 export function isIntraday(interval: string): boolean {
   const unit = intervalSpec(interval)?.unit;
-  return unit === "m" || unit === "h";
+  return unit === "m" || unit === "h" || unit === "s" || unit === "t";
 }
 
 export type AxisZone = ChartTimeZone | (string & {});
@@ -170,7 +170,7 @@ function yearOf(day: number): number {
 export function futureTimes(times: readonly number[], interval: string, clock: Clock, count: number): number[] {
   const n = times.length;
   const spec = intervalSpec(interval);
-  if (!n || !spec || !(count > 0)) return [];
+  if (!n || !spec || !(count > 0) || spec.unit === "t") return [];
   const size = spec.count;
   const offsets = new Map<number, number>();
   const off = (t: number) => {
@@ -201,7 +201,7 @@ export function futureTimes(times: readonly number[], interval: string, clock: C
   let w = last + lastOffset;
   const out: number[] = [];
   while (out.length < count) {
-    if (spec.unit === "m" || spec.unit === "h") {
+    if (spec.unit === "m" || spec.unit === "h" || spec.unit === "s") {
       w += spec.seconds;
       let day = Math.floor(w / DAY);
       let tod = w - day * DAY;

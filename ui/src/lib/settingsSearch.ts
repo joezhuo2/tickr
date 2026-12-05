@@ -42,7 +42,7 @@ export const SETTINGS: SettingEntry[] = [
   ...entry("display", "Display", ["Hover peek"]),
   ...groupActions().flatMap((g) => g.actions.map((a) => ({ label: a.label, section: `Hotkeys · ${g.label}`, tab: "hotkeys" as const, group: g.id }))),
   ...chart("sessions", ["Extended-hours candles", "Shade pre-market and after-hours", "Chart times", "Time zone name", "Session break lines", "Remember interval and type per symbol"]),
-  ...chart("scale", ["Invert price scale", "High and low labels", "Adjusted prices", "Grid lines", "Watermark"]),
+  ...chart("scale", ["Invert price scale", "High and low labels", "Bid and ask labels", "Bid and ask lines", "Adjusted prices", "Grid lines", "Watermark"]),
   ...chart("live", ["Live candles", "Chart refresh", "Live update rate"]),
   ...chart("limits", ["Maximum candles to load", "Backtest sweep limit", "Compare overlay limit"]),
   ...chart("drawings", ["R:R reward multiple"]),

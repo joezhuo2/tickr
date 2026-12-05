@@ -939,6 +939,15 @@
       <span>High and low labels</span>
       <input type="checkbox" checked={prefs.hilo_labels} onchange={(e) => setPref("hilo_labels", e.currentTarget.checked)} />
     </label>
+    <label class="row">
+      <span>Bid and ask labels</span>
+      <input type="checkbox" checked={prefs.bidask_labels} onchange={(e) => setPref("bidask_labels", e.currentTarget.checked)} />
+    </label>
+    <label class="row">
+      <span>Bid and ask lines</span>
+      <input type="checkbox" checked={prefs.bidask_lines} onchange={(e) => setPref("bidask_lines", e.currentTarget.checked)} />
+    </label>
+    <p class="hint">Bid and ask come from Coinbase for crypto and from Alpaca snapshots for US stocks (with Alpaca keys); Yahoo's chart feed has none. They show only while both are fresh and near the last price.</p>
     <p class="hint">Inverting puts higher prices at the bottom. High and low labels tag the highest and lowest visible price on the axis. Pick linear, log, percent or indexed to 100 from the scale menu in the chart toolbar.</p>
     <label class="row">
       <span>Adjusted prices</span>

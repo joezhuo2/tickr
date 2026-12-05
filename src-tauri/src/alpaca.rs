@@ -1,7 +1,9 @@
 use std::path::Path;
+use std::sync::Arc;
 use serde_json::Value;
 use crate::provider::Feed;
 use crate::quote::{Candle, Chart, Extended, Periods, Quote, Session};
+use crate::state::{lock, Shared};
 
 const KEY_ID: &str = "TICKR_ALPACA_KEY_ID";
 const SECRET: &str = "TICKR_ALPACA_SECRET";
@@ -73,6 +75,10 @@ pub fn overlay(quote: &mut Quote, v: &Value, feed: Feed) -> Result<(), String> {
     quote.prev_close = number(&v["prevDailyBar"]["c"]).or(quote.prev_close);
     quote.change = quote.prev_close.map(|p| quote.price - p);
     quote.change_pct = quote.prev_close.filter(|p| *p != 0.0).map(|p| (quote.price - p) / p * 100.0);
+    quote.bid = number(&v["latestQuote"]["bp"]);
+    quote.ask = number(&v["latestQuote"]["ap"]);
+    quote.bid_size = number(&v["latestQuote"]["bs"]);
+    quote.ask_size = number(&v["latestQuote"]["as"]);
     trade(quote, price, t, feed);
     Ok(())
 }
@@ -205,6 +211,46 @@ pub fn merge_bars(candles: &mut Vec<Candle>, extra: Vec<Candle>) {
     candles.dedup_by_key(|b| b.t);
 }
 
+#[derive(Debug, Clone, Copy, PartialEq, serde::Serialize)]
+pub struct Trade { pub t: i64, pub p: f64, pub s: f64, pub i: u64 }
+
+pub fn parse_time_ms(s: &str) -> Option<i64> {
+    let secs = parse_time(s)?;
+    let fraction = s[19..].strip_prefix('.').unwrap_or("");
+    let digits = &fraction[..fraction.bytes().take_while(u8::is_ascii_digit).count().min(3)];
+    Some(secs * 1000 + format!("{digits:0<3}").parse::<i64>().ok()?)
+}
+
+pub fn parse_trades(v: &Value) -> Result<Vec<Trade>, String> {
+    let Some(trades) = v["trades"].as_array() else {
+        return if v["trades"].is_null() { Ok(Vec::new()) } else { Err("Missing Alpaca trades".into()) };
+    };
+    trades.iter().map(|x| {
+        let trade = || Some(Trade { t: parse_time_ms(x["t"].as_str()?)?, p: number(&x["p"]).filter(|p| *p > 0.0)?, s: number(&x["s"]).filter(|n| *n >= 0.0)?, i: x["i"].as_u64().unwrap_or(0) });
+        trade().ok_or_else(|| "Invalid Alpaca trade".into())
+    }).collect()
+}
+
+#[tauri::command]
+pub async fn get_trades(shared: tauri::State<'_, Arc<Shared>>, symbol: String, start: i64, end: i64) -> Result<Vec<Trade>, String> {
+    let symbol = symbol.trim().to_uppercase();
+    if !crate::provider::eligible(&symbol) { return Err("Alpaca has no trades for this symbol".into()); }
+    if start <= 0 || end <= start { return Err("bad date range".into()); }
+    let keys = load_keys(&crate::ai::env_path()).ok_or("Needs Alpaca keys (Settings)")?;
+    let feed = Feed::parse(&lock(&shared.settings).alpaca_feed).unwrap_or(Feed::Iex);
+    let (from, to) = (format_time(start), format_time(end));
+    let mut token = String::new();
+    let mut trades = Vec::new();
+    for page in 0..5 {
+        let mut query = vec![("start", from.as_str()), ("end", to.as_str()), ("limit", "10000"), ("sort", "desc"), ("feed", feed.name())];
+        if !token.is_empty() { query.push(("page_token", &token)); }
+        let v = get(&shared.http, &keys, &format!("/v2/stocks/{symbol}/trades"), &query).await?;
+        trades.extend(parse_trades(&v)?);
+        match next_page(&v, page) { Some(next) if next != token => token = next.to_string(), _ => break }
+    }
+    Ok(trades)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -322,6 +368,23 @@ mod tests {
         let mut candles = vec![bar(100, 1.0), bar(300, 3.0)];
         merge_bars(&mut candles, vec![bar(400, 4.0), bar(300, 9.0), bar(50, 0.5), bar(200, 2.0)]);
         assert_eq!(candles, vec![bar(50, 0.5), bar(100, 1.0), bar(200, 2.0), bar(300, 3.0), bar(400, 4.0)]);
+    }
+
+    #[test]
+    fn trades_and_quote_fields() {
+        let v: Value = serde_json::from_str(r#"{"trades":[{"t":"2026-01-02T15:00:00.123456789Z","p":101.5,"s":200,"i":52983525029461,"x":"V"},{"t":"2026-01-02T15:00:01Z","p":101.4,"s":0,"i":7}],"next_page_token":null}"#).unwrap();
+        let start = parse_time("2026-01-02T15:00:00Z").unwrap() * 1000;
+        assert_eq!(parse_trades(&v).unwrap(), vec![Trade { t: start + 123, p: 101.5, s: 200.0, i: 52983525029461 }, Trade { t: start + 1000, p: 101.4, s: 0.0, i: 7 }]);
+        assert!(parse_trades(&serde_json::json!({"trades": null})).unwrap().is_empty());
+        assert!(parse_trades(&serde_json::json!({"trades": 3})).is_err());
+        assert!(parse_trades(&serde_json::json!({"trades": [{"t":"2026-01-02T15:00:00Z","p":0,"s":1}]})).is_err());
+        assert_eq!(parse_time_ms("2026-01-02T15:00:00.5Z"), Some(start + 500));
+        assert_eq!(parse_time_ms("2026-01-02T15:00:00.04Z"), Some(start + 40));
+        assert_eq!(parse_time_ms("bad"), None);
+        let c = chart();
+        let mut q = crate::quote::quote_from(&c, c.meta.market_time);
+        overlay(&mut q, &serde_json::from_str(r#"{"latestTrade":{"p":340,"t":"2026-01-02T21:30:00Z"},"latestQuote":{"bp":339.9,"ap":340.1,"bs":3,"as":5}}"#).unwrap(), Feed::Iex).unwrap();
+        assert_eq!((q.bid, q.ask, q.bid_size, q.ask_size), (Some(339.9), Some(340.1), Some(3.0), Some(5.0)));
     }
 
     #[test]

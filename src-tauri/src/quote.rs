@@ -62,7 +62,12 @@ fn custom_bases(interval: &str) -> &'static [&'static str] {
     }
 }
 
+pub const TRADE_INTERVALS: [&str; 9] = ["1s", "5s", "10s", "15s", "30s", "10t", "100t", "500t", "1000t"];
+
 pub fn interval_supported(range: &str, interval: &str) -> bool {
+    if TRADE_INTERVALS.contains(&interval) {
+        return range == "1d";
+    }
     let natives = intervals_for(range);
     if natives.contains(&interval) {
         return true;
@@ -189,6 +194,10 @@ pub struct Quote {
     pub extended: Option<Extended>,
     pub market_time: i64,
     pub delay_secs: Option<i64>,
+    pub bid: Option<f64>,
+    pub ask: Option<f64>,
+    pub bid_size: Option<f64>,
+    pub ask_size: Option<f64>,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize)]
@@ -374,6 +383,10 @@ pub fn quote_from(chart: &Chart, now: i64) -> Quote {
         extended,
         market_time: m.market_time,
         delay_secs: chart.delay_secs,
+        bid: None,
+        ask: None,
+        bid_size: None,
+        ask_size: None,
     }
 }
 
@@ -728,6 +741,13 @@ mod tests {
         assert_eq!(custom_bases("4h"), ["30m", "60m"]);
         assert_eq!(custom_bases("45m"), ["15m", "5m", "1m"]);
         assert_eq!(custom_bases("7m"), ["1m"]);
+        for interval in TRADE_INTERVALS {
+            assert!(interval_supported("1d", interval), "{interval}");
+            assert!(!interval_supported("5d", interval), "{interval}");
+        }
+        for interval in ["2s", "60s", "0s", "1t", "2000t"] {
+            assert!(!interval_supported("1d", interval), "{interval}");
+        }
     }
 
     #[test]
