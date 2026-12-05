@@ -57,6 +57,7 @@ pub mod trayicon;
 pub mod universe;
 pub mod updater;
 pub mod watchmeta;
+pub mod webfetch;
 pub mod window;
 
 use std::sync::Arc;
@@ -265,6 +266,7 @@ pub fn run() {
             portfolio::set_portfolio,
             stream::chart_quote,
             chartwin::set_chart_view,
+            webfetch::fetch_public,
         ])
         .on_window_event(window::on_event)
         .setup(move |app| {
