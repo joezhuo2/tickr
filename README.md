@@ -161,6 +161,7 @@ taskbar to keep it visible.
 - Press Enter on a typed ticker to open it directly. 1D, 5D and 1M charts reload about once a minute.
 - With the chart focused, typing a letter or digit that is not a keybind opens search with that text.
 - Most letters are keybinds by default; unbind one in Settings (Backspace) to type it straight into search.
+- Economic series are symbols too: `FRED:<ID>` (for example `FRED:DGS10`) and `WB:<ISO3>:<INDICATOR>` chart FRED and World Bank series, and search suggests 67 common FRED series.
 
 #### Spreads and ratios
 
@@ -209,6 +210,7 @@ taskbar to keep it visible.
 - The **Grid** menu next to 1 / Side / Stack shows three to eight charts: 1+2, three columns or rows, 2×2, 1+3, 1+4, 3×2, 1+6 or 4×2.
 - Each extra chart has its own symbol box, range and interval and follows the main symbol until you pick one; crosshairs link all charts and Sync pans them together.
 - Drag an extra chart past its first candle to load older candles. tickr saves the layout across launches.
+- The Grid menu also has 9, 10, 12, 14 and 16-chart layouts (3×3, 1+8, 5×2, 2×5, 4×3, 3×4, 7×2, 4×4, 1+15), grouped by count; big grids load four charts at a time.
 
 #### Layouts
 
@@ -303,6 +305,7 @@ taskbar to keep it visible.
 - A locked drawing ignores clicks on the chart, so it cannot be moved, resized or deleted there; select it from the list to unlock it.
 - Hidden and locked states are saved with the drawing, and replay and practice runs keep their own lists.
 - The **Note** tool (`` ` ``) pins a multi-line note to a candle: it shows as a small marker, hovering shows the text, and clicking opens a popover to edit it, pick a color or delete it. Notes stay on their candle when you change the candle interval, appear on the second chart and chart windows, are hidden by Hide and during bar replay, and are listed under Notes in the Alerts panel, where clicking one scrolls the chart to it. Select a drawing to style it: a row under the toolbar sets its color, line width (1 to 8 px), a dashed line, and **Lock**, which stops it being moved or deleted until unlocked. **Intervals** sets which candle intervals it shows on: All intervals, or any of Minutes, Hours, Days and Weeks/Months. On other intervals it is not drawn and cannot be clicked, and **Objects** greys it out as hidden on this interval. **Default** saves the style as the starting style for new drawings of that tool, and **Templates** lists named styles: type a name and **Save style** to keep the current one, click a template to apply it, or × to delete it (up to 20). **Magnet** snaps new points and dragged endpoints to the open, high, low or close of the candle under the cursor when within 12 pixels, and **Hide** hides every drawing until you click it again. Drawings, Magnet, Hide, the study toggles, indicator favorites and hidden legends are all restored when you relaunch tickr.
+- The object tree has **groups**: create named groups, nest them up to eight levels and move drawings in; hiding or locking a group applies to everything inside it.
 
 #### Chart bars
 
@@ -337,6 +340,7 @@ taskbar to keep it visible.
 - Lengths you type are remembered in the list.
 - If the current range cannot show that interval, tickr moves to the nearest range that can (5m on 1Y becomes 5m on 1M) and you scroll back for more.
 - The choice is saved, and switching to a range that does not support it returns to Auto.
+- On 1D the list also has seconds (1s, 5s, 10s, 15s, 30s) and tick intervals (10T, 100T, 500T, 1000T), built from real trades: Coinbase for crypto, Alpaca for US stocks with keys. They refresh every 2 seconds and give the volume delta studies real buy and sell volume.
 
 #### Scroll back for history
 
@@ -384,6 +388,7 @@ taskbar to keep it visible.
 - Drag the price axis up or down to stretch or compress the price scale.
 - While it is set by hand the scale stays locked as you pan and zoom, and dragging the chart also moves it vertically.
 - Double-click the axis, or use the **Auto price scale** button in the chart bar on the left, to fit the visible bars again; changing symbol, range or scale type also returns to auto.
+- Crypto (Coinbase) and US stocks with Alpaca keys show bid and ask tags and the spread on the price axis; **Bid and ask labels** and **Bid and ask lines** are in Settings > Chart > Price scale.
 
 #### Price menu
 
@@ -545,6 +550,9 @@ taskbar to keep it visible.
 - Under **Run on several symbols**, type symbols or use your watchlist to run the same strategy on each, loading candles for the same dates; the table shows each symbol and a total that averages their returns.
 - Every run shows placeholder stats, an equity curve and rows with a progress bar and the seconds elapsed until the report is ready; the run happens in the background, so the window keeps scrolling and responding.
 - The **Trades** list is collapsed until you expand it and shows 200 trades at a time.
+- **Engine** picks Vectorized (the default, same results, faster) or Bar by bar for rule strategies; the report shows which ran and how long it took.
+- The Build tab's **Python** section turns the rules into a pandas/numpy `signals(df)` module (Copy or Save as .py), or has the AI write one from a description, checked for lookahead, unsafe imports and file or network access.
+- The strategy name and an icon-only Save sit in the top strip.
 
 #### Strategy research tools
 
@@ -569,6 +577,7 @@ taskbar to keep it visible.
 - **Runs:** every backtest is kept in a table that shows what changed against a pinned baseline; tick runs to overlay their equity and drawdown curves.
 - **Workflow:** a saved strategy moves through build → backtest → optimize → audit → ready, shown as icon buttons that open the matching category.
   - The **Strategy dashboard** (Tools rail) re-runs every active strategy on its own symbol and shows per-strategy P&L and the combined portfolio equity. tickr does not place live orders for strategies.
+- **Lookahead checks:** Audit also runs a prefix test, scans Pine scripts for lookahead and checks fill timing.
 
 ### Views
 
@@ -787,6 +796,9 @@ remembers its state.
   Crab harmonics, and NR4 and NR7 bars. Structure breaks and order blocks are
   drawn from confirmed swing points, so the latest ones can move as new bars
   arrive.
+- The Indicators list has **Enable all** and **Disable all** for whatever is listed (up to 40 studies for Enable all), and the template controls are one toolbar: pick, Apply, then Save as, Rename and Delete.
+- **Auto support and resistance** has a **Max levels** setting (1 to 20, default 4).
+- Each candlestick pattern has a **Marker** box for its shape (triangle, arrow, circle, square, diamond, cross) and size (0.5x to 3x); the default is a 1x triangle, and several patterns on one candle stack.
 
 #### Analysts
 
@@ -828,6 +840,7 @@ remembers its state.
 - The sentiment is guessed on your machine from the headline's words, so take it as a hint.
 - Click one to open it in your browser.
 - **Why is it moving?** (also the `why is it moving` command) gives a short AI summary of today's move from the headlines on screen, with the headlines it used, cached for 5 minutes; it uses the AI endpoint you already configured.
+- The **Newswire** tab merges public Reuters (via Google News), MarketWatch and WSJ RSS feeds into one live flow with auto-refresh (30 seconds to 5 minutes), pause, a new-headline count and filters by source, text or your watchlist symbols. These are public feeds, not the licensed terminal wires.
 
 #### Hover peek
 
@@ -840,6 +853,8 @@ remembers its state.
 - Tiles are sized by market cap, day change, 1W, 1M or volume and colored by day change, 1W, 1M or volume; the index and both metrics are remembered and kept in Backup.
 - Click a row or tile to chart it.
 - The overview also shows S&P 500 advancers, decliners and the share of members above their 50-day and 200-day SMA, from the rows the screener loads (run the screener on the S&P 500 to fill it), and a Correlation tab shows the correlation of daily returns across up to 20 watchlist symbols over 60, 120 or 250 days.
+- The Heatmap also has an **ETFs** universe (194 funds in 16 categories), sizing by dollar volume, equal or custom weights, **custom heatmaps** built from your own symbols, **Save image** (PNG) and a share code another tickr can import.
+- **Macro** has a world tile map of 186 countries for 12 World Bank indicators (region filter, table, history chart) and **Yield curves**: the US Treasury curve from FRED, the euro area AAA curve from the ECB and 3-month and 10-year points for 44 economies, up to six curves at once.
 
 #### Options
 
@@ -852,6 +867,10 @@ remembers its state.
 - The strategy summary shows net Delta, Gamma, Theta per day and Vega per vol point for the whole position, and the probability of profit at expiry (lognormal price from at-the-money IV).
 - The **Analytics** tab shows the max pain strike, open interest by strike (calls against puts), the IV smile for the expiry and the at-the-money IV term structure (other expiries load one by one, up to eight, and are kept for 10 minutes), plus unusual activity: contracts whose volume is above their open interest with at least 100 contracts traded.
 - Those contracts also carry an Unusual tag in the chain.
+- **Strategy** has what-if sliders (days, implied volatility, price, rate) with a what-if curve, Greeks and a P/L grid.
+- **Compare** shows up to four saved strategies per symbol side by side, overlaid and in a table.
+- **Profile** charts call and put volume or open interest by strike for one expiry or the nearest eight, with walls, the put/call ratio and max pain.
+- Chart buttons open an option contract in the main chart, and clicking a strike shows a one-month sparkline.
 
 #### Ownership
 
@@ -889,6 +908,9 @@ are colored by day change and sized by the magnitude of the move.
 - The S&P 500 is fetched in batches of 25 with a progress count; **Cancel** stops it and keeps what has loaded, and **Retry** refetches symbols that failed.
 - Daily bars are cached for 15 minutes, so switching back is quick, and fundamentals are fetched only when a fundamentals column or condition is in use.
 - Click a symbol to open its chart and the star to add or remove it from the watchlist.
+- The Screen tab is split into **Stocks, ETFs, Bonds, CEX and DEX**: ETFs from Nasdaq, US Treasury auction data from TreasuryDirect, exchange pairs from Coinbase, Kraken and OKX, and DEX pools on eight networks from GeckoTerminal.
+- **More universes…** adds the whole US market, Nasdaq, NYSE, NYSE American and 18 global regions (largest 2,000 names each); large universes scan in two stages, loading daily bars for the top 300 by market cap.
+- The field picker searches 461 fields by group, with favourites and recents, for up to 40 columns.
 
 #### Pattern filter
 
@@ -1246,7 +1268,7 @@ or rate-limit without notice, and quotes may be delayed. Logos come from
 **Logos by Elbstream** link in the footer is the attribution its free tier
 requires. Filings come from SEC EDGAR's public submissions API and are only
 requested after you enter a contact email. Market-wide earnings, dividend and
-IPO calendars come from Nasdaq's public calendar endpoints. Analysis and sentiment run on your machine. Not investment advice.
+IPO calendars come from Nasdaq's public calendar endpoints. Economic series come from FRED and the World Bank, yield curves from FRED and the ECB, Treasury auctions from TreasuryDirect, crypto screeners and tick data from Coinbase, Kraken, OKX and GeckoTerminal, market-wide symbol lists from Nasdaq, and the Newswire from public Google News and Dow Jones RSS feeds; all are keyless public endpoints. Analysis and sentiment run on your machine. Not investment advice.
 
 ## Files
 
