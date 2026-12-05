@@ -1,3 +1,9 @@
+<script lang="ts" module>
+  import { fetchQueue } from "./lib/fetchQueue";
+
+  const paneFetch = fetchQueue(4);
+</script>
+
 <script lang="ts">
   import { prefs } from "./lib/prefsStore.svelte";
   import { mergeOlder, olderWindow, rangeFor } from "./lib/scrollback";
@@ -86,7 +92,8 @@
   let olderBusy = $state(false);
 
   function fetchChart(sym: string) {
-    return getChart(sym, { range, interval: baseFor(interval, range) ?? interval, extended, secondary: true });
+    const args = { range, interval: baseFor(interval, range) ?? interval, extended, secondary: true };
+    return paneFetch(`${sym}|${args.range}|${args.interval}|${extended}`, () => getChart(sym, args));
   }
 
   function withOlder(k: string, c: Chart): Chart {
@@ -236,6 +243,25 @@
   }
   .head :global(.search) {
     width: 140px;
+  }
+  .second {
+    container-type: inline-size;
+  }
+  @container (max-width: 320px) {
+    .head {
+      gap: 3px;
+    }
+    .head :global(.search) {
+      width: 76px;
+    }
+    .sym {
+      display: none;
+    }
+    select,
+    .follow {
+      font-size: 11px;
+      padding: 2px;
+    }
   }
   .sym {
     font-weight: 600;

@@ -20,7 +20,7 @@ export interface GridState {
   panes: ExtraPane[];
 }
 
-export const MAX_CHARTS = 8;
+export const MAX_CHARTS = 16;
 export const GRID_KEY = "tickr.chartGrid";
 
 export const GRIDS: GridDef[] = [
@@ -35,6 +35,15 @@ export const GRIDS: GridDef[] = [
   { id: "6-grid", label: "6 · 3 × 2", title: "Six charts in a 3 by 2 grid", cols: 3, rows: 2, mainRows: 1 },
   { id: "7-main", label: "7 · 1 + 6", title: "Main chart left, six charts in a grid right", cols: 4, rows: 2, mainRows: 2 },
   { id: "8-grid", label: "8 · 4 × 2", title: "Eight charts in a 4 by 2 grid", cols: 4, rows: 2, mainRows: 1 },
+  { id: "9-grid", label: "9 · 3 × 3", title: "Nine charts in a 3 by 3 grid", cols: 3, rows: 3, mainRows: 1 },
+  { id: "9-main", label: "9 · 1 + 8", title: "Main chart left, eight charts in a grid right", cols: 5, rows: 2, mainRows: 2 },
+  { id: "10-cols", label: "10 · 5 × 2", title: "Ten charts in a 5 by 2 grid", cols: 5, rows: 2, mainRows: 1 },
+  { id: "10-rows", label: "10 · 2 × 5", title: "Ten charts in a 2 by 5 grid", cols: 2, rows: 5, mainRows: 1 },
+  { id: "12-grid", label: "12 · 4 × 3", title: "Twelve charts in a 4 by 3 grid", cols: 4, rows: 3, mainRows: 1 },
+  { id: "12-rows", label: "12 · 3 × 4", title: "Twelve charts in a 3 by 4 grid", cols: 3, rows: 4, mainRows: 1 },
+  { id: "14-grid", label: "14 · 7 × 2", title: "Fourteen charts in a 7 by 2 grid", cols: 7, rows: 2, mainRows: 1 },
+  { id: "16-grid", label: "16 · 4 × 4", title: "Sixteen charts in a 4 by 4 grid", cols: 4, rows: 4, mainRows: 1 },
+  { id: "16-main", label: "16 · 1 + 15", title: "Main chart left, fifteen charts in a grid right", cols: 4, rows: 5, mainRows: 5 },
 ];
 
 export const chartCount = (g: GridDef) => g.cols * g.rows - g.mainRows + 1;

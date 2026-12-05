@@ -10,9 +10,27 @@ function memory(init: Record<string, string> = {}) {
 const layout = (patch: Partial<ChartLayout> = {}): ChartLayout => ({ split: true, orientation: "side", sync_range: false, symbol: "", range: "", interval: "auto", ...patch });
 
 describe("grids", () => {
-  it("offers an arrangement for every count from two to eight", () => {
-    for (let n = 2; n <= MAX_CHARTS; n++) expect(GRIDS.some((g) => chartCount(g) === n)).toBe(true);
+  it("offers arrangements for two to eight charts and for 9, 10, 12, 14 and 16", () => {
+    for (const n of [2, 3, 4, 5, 6, 7, 8, 9, 10, 12, 14, 16]) expect(GRIDS.some((g) => chartCount(g) === n)).toBe(true);
+    expect(MAX_CHARTS).toBe(16);
     expect(Math.max(...GRIDS.map(chartCount))).toBe(MAX_CHARTS);
+  });
+  it("fills every grid exactly: the main chart spans its rows in the first column and the rest tile the other cells", () => {
+    for (const g of GRIDS) {
+      expect(g.mainRows).toBeGreaterThanOrEqual(1);
+      expect(g.mainRows).toBeLessThanOrEqual(g.rows);
+      const cells = Array.from({ length: g.rows }, () => Array<number>(g.cols).fill(-1));
+      for (let r = 0; r < g.mainRows; r++) cells[r][0] = 0;
+      let pane = 1;
+      for (let r = 0; r < g.rows; r++) for (let c = 0; c < g.cols; c++) if (cells[r][c] < 0) cells[r][c] = pane++;
+      expect(pane).toBe(chartCount(g));
+      expect(cells.flat().filter((x) => x === 0)).toHaveLength(g.mainRows);
+      expect(new Set(cells.flat().filter((x) => x > 0)).size).toBe(chartCount(g) - 1);
+    }
+  });
+  it("groups the picker by chart count in ascending order", () => {
+    const counts = GRIDS.map(chartCount);
+    expect(counts).toEqual([...counts].sort((a, b) => a - b));
   });
   it("labels each arrangement with its count and has unique ids", () => {
     for (const g of GRIDS) expect(g.label.startsWith(`${chartCount(g)} ·`)).toBe(true);
@@ -24,6 +42,12 @@ describe("grids", () => {
     expect(gridOf("4-grid")).toMatchObject({ cols: 2, rows: 2 });
     expect(gridOf("6-grid")).toMatchObject({ cols: 3, rows: 2 });
     expect(gridOf("8-grid")).toMatchObject({ cols: 4, rows: 2 });
+    expect(gridOf("9-grid")).toMatchObject({ cols: 3, rows: 3 });
+    expect(gridOf("12-grid")).toMatchObject({ cols: 4, rows: 3 });
+    expect(gridOf("12-rows")).toMatchObject({ cols: 3, rows: 4 });
+    expect(gridOf("16-grid")).toMatchObject({ cols: 4, rows: 4 });
+    expect(chartCount(gridOf("9-main"))).toBe(9);
+    expect(chartCount(gridOf("16-main"))).toBe(16);
     expect(gridOf("nope").id).toBe("side");
     expect(orientationOf("stacked")).toBe("stacked");
     expect(orientationOf("6-grid")).toBe("side");
@@ -49,10 +73,13 @@ describe("grid state", () => {
   it("cleans bad stored values", () => {
     expect(cleanGrid(null)).toBeNull();
     expect(cleanGrid("x")).toBeNull();
-    expect(cleanGrid({ grid: "9-grid", panes: [{ symbol: 3 }, null, ...Array(10).fill({})] })).toEqual({
+    expect(cleanGrid({ grid: "99-grid", panes: [{ symbol: 3 }, null, ...Array(20).fill({})] })).toEqual({
       grid: "side",
       panes: Array(MAX_CHARTS - 1).fill({ symbol: "", range: "", interval: "auto" }),
     });
+    const fifteen = Array.from({ length: 15 }, (_, i) => ({ symbol: `S${i}`, range: "", interval: "auto" }));
+    expect(cleanGrid({ grid: "16-grid", panes: fifteen })).toEqual({ grid: "16-grid", panes: fifteen });
+    expect(cleanGrid({ grid: "16-main", panes: [...fifteen, { symbol: "EXTRA" }] })?.panes).toEqual(fifteen);
     expect(loadGrid(memory({ [GRID_KEY]: "{bad" }), layout({ symbol: "AMD" })).panes[0].symbol).toBe("AMD");
   });
   it("pads the visible panes and keeps hidden ones when patching", () => {
