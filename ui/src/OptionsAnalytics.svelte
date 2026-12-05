@@ -1,13 +1,11 @@
 <script module lang="ts">
-  const TERM_TTL = 10 * 60 * 1000;
-  const TERM_MAX = 8;
-  const term = new Map<string, { at: number; iv: number | null }>();
+  export const TERM_MAX = 8;
 </script>
 
 <script lang="ts">
-  import { invoke } from "@tauri-apps/api/core";
   import { isoDay, num, volume } from "./lib/format";
   import { atmIv, maxPain, MIN_UNUSUAL_VOLUME, oiByStrike, smile, unusualActivity } from "./lib/optionsStats";
+  import { cachedChain, loadChain } from "./lib/optionsChains";
   import type { Options } from "./lib/types";
 
   let { options, symbol }: { options: Options; symbol: string } = $props();
@@ -28,7 +26,7 @@
   const points = $derived.by(() => {
     version;
     return expiries
-      .map((e) => ({ expiry: e, iv: e === options.expiry ? atmIv(options) : (term.get(`${symbol}:${e}`)?.iv ?? null) }))
+      .map((e) => ({ expiry: e, iv: e === options.expiry ? atmIv(options) : (atmIvOf(symbol, e)) }))
       .filter((p): p is { expiry: number; iv: number } => p.iv != null);
   });
   let loadingTerm = $state(false);
@@ -41,11 +39,9 @@
     (async () => {
       loadingTerm = true;
       for (const e of wanted) {
-        const hit = term.get(`${sym}:${e}`);
-        if (hit && Date.now() - hit.at < TERM_TTL) continue;
+        if (cachedChain(sym, e)) continue;
         try {
-          const o = await invoke<Options>("get_options", { symbol: sym, date: e });
-          term.set(`${sym}:${e}`, { at: Date.now(), iv: atmIv(o) });
+          await loadChain(sym, e);
         } catch (err) {
           console.warn(err);
           break;
@@ -60,6 +56,11 @@
       loadingTerm = false;
     };
   });
+
+  function atmIvOf(sym: string, e: number) {
+    const o = cachedChain(sym, e);
+    return o ? atmIv(o) : null;
+  }
 
   function scale(values: number[], size: number) {
     const lo = Math.min(...values);

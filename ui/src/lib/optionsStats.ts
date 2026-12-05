@@ -56,12 +56,12 @@ export function maxPain(o: Options): number | null {
   return best;
 }
 
-export function oiByStrike(o: Options, limit = 40): StrikeOi[] {
+export function oiByStrike(o: Options, limit = 40, field: "open_interest" | "volume" = "open_interest"): StrikeOi[] {
   const rows = new Map<number, StrikeOi>();
   const add = (list: OptionContract[], key: "calls" | "puts") => {
     for (const c of list) {
       const row = rows.get(c.strike) ?? { strike: c.strike, calls: 0, puts: 0 };
-      row[key] += c.open_interest ?? 0;
+      row[key] += c[field] ?? 0;
       rows.set(c.strike, row);
     }
   };
@@ -73,6 +73,17 @@ export function oiByStrike(o: Options, limit = 40): StrikeOi[] {
     .sort((a, b) => Math.abs(a.strike - p) - Math.abs(b.strike - p))
     .slice(0, limit)
     .sort((a, b) => a.strike - b.strike);
+}
+
+export function profileStats(rows: StrikeOi[]) {
+  const top = (key: "calls" | "puts") => rows.reduce<StrikeOi | null>((a, r) => (r[key] > 0 && (!a || r[key] > a[key]) ? r : a), null)?.strike ?? null;
+  const calls = rows.reduce((s, r) => s + r.calls, 0);
+  const puts = rows.reduce((s, r) => s + r.puts, 0);
+  return { callWall: top("calls"), putWall: top("puts"), calls, puts, ratio: calls > 0 ? puts / calls : null };
+}
+
+export function mergeChains(chains: Options[]): Options | null {
+  return chains.length ? { ...chains[0], calls: chains.flatMap((c) => c.calls), puts: chains.flatMap((c) => c.puts) } : null;
 }
 
 export function smile(o: Options): { strike: number; iv: number }[] {
