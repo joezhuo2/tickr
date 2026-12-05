@@ -2,6 +2,8 @@ import { describe, expect, it } from "vitest";
 import { aggregate } from "./aggregate";
 import { accumulationDistribution, alligator, aroon, atr, awesome, bollingerPercent, bollingerWidth, cci, choppiness, cmf, computeStudy, correlation, dema, dmi, donchian, fractals, historicalVolatility, hma, ichimoku, instanceOutput, instanceOutputs, kama, keltner, source, tema, trix, tsi, vortex, linearRegression, macd, mfi, obv, parabolicSar, pivotPeriod, pivots, roc, rsiSeries, stochRsi, stochastic, studyTimeframe, supertrend, vwma, williamsR, wma, zigzag } from "./studies";
 import type { Candle } from "./types";
+import { chandelier, lowerDelta, relativeVolume, squeeze, volumeDelta } from "./studies";
+import { defaultSettings } from "./studySettings";
 
 const k = (t: number, h: number, l: number, c: number, v = 10): Candle => ({ t, o: c, h, l, c, v });
 const ramp = (n: number, step = 1) => Array.from({ length: n }, (_, i) => k(i, 10 + i * step + 1, 10 + i * step - 1, 10 + i * step));
@@ -303,5 +305,55 @@ describe("more studies", () => {
     const corr = { key: "correl", study: "correl" as const, params: { length: 5, symbol: 2, source: 0 }, tf: "chart" };
     const [c] = instanceOutputs([corr], bars, undefined, undefined, [null, bars.map((b) => 3 * b.c)]);
     expect(c.r.value[at]).toBeCloseTo(1);
+  });
+});
+
+describe("added studies", () => {
+  const wave: Candle[] = Array.from({ length: 160 }, (_, i) => {
+    const c = 100 + 10 * Math.sin(i / 7) + i * 0.1;
+    return { t: i * 86400, o: c - 0.5, h: c + 1, l: c - 1.2, c, v: 1000 + (i % 5) * 100 };
+  });
+  const ADDED = ["vdelta", "cvd", "klinger", "force", "eom", "nvi", "pvi", "pvt", "rvol", "squeeze", "ppo", "uo", "fisher", "stc", "wavetrend", "coppock", "kst", "dpo", "crsi", "elder", "bop", "mass", "cmo", "mom", "rs", "ribbon", "envelope", "mcginley", "lsma", "alma", "chandelier", "atr_stop"] as const;
+
+  it.each(ADDED)("%s gives one finite or empty value per bar with default settings", (study) => {
+    const out = Object.values(computeStudy(study, wave, defaultSettings()[study] as Record<string, number>, undefined, wave.map((c) => c.c * 2)));
+    expect(out.length).toBeGreaterThan(0);
+    for (const series of out) {
+      expect(series.length).toBeGreaterThanOrEqual(wave.length);
+      expect(series.every((x) => x == null || Number.isFinite(x))).toBe(true);
+    }
+    expect(out.some((series) => series[wave.length - 1] != null)).toBe(true);
+  });
+
+  it("sums lower-timeframe volume by bar direction and falls back to the bar itself", () => {
+    const bars: Candle[] = [{ t: 0, o: 10, h: 11, l: 9, c: 10.5, v: 100 }, { t: 60, o: 10.5, h: 11, l: 10, c: 10.2, v: 80 }, { t: 120, o: 10.2, h: 10.4, l: 10, c: 10.3, v: 50 }];
+    const lower: Candle[] = [{ t: 0, o: 10, h: 10.6, l: 9, c: 10.4, v: 60 }, { t: 30, o: 10.4, h: 11, l: 10.3, c: 10.5, v: 40 }, { t: 60, o: 10.5, h: 11, l: 10.2, c: 10.8, v: 30 }, { t: 90, o: 10.8, h: 10.9, l: 10, c: 10.2, v: 50 }];
+    const d = lowerDelta(bars, lower, 60);
+    expect(d).toEqual([100, -20, null]);
+    expect(volumeDelta(bars, d)).toEqual([100, -20, 50]);
+    expect(computeStudy("cvd", bars, {}, undefined, d).value).toEqual([100, 80, 130]);
+  });
+
+  it("flips the chandelier exit when the close crosses the stop", () => {
+    const down = Array.from({ length: 30 }, (_, i) => k(30 + i, 40 - 2 * i, 38 - 2 * i, 39 - 2 * i));
+    const r = chandelier([...ramp(30), ...down], 5, 2);
+    expect(r.up[29]).toBe(true);
+    expect(r.value[29]!).toBeLessThan(39);
+    expect(r.up[59]).toBe(false);
+    expect(r.value[59]!).toBeGreaterThan(down[29].c);
+  });
+
+  it("marks the squeeze on while Bollinger bands sit inside Keltner channels", () => {
+    const quiet: Candle[] = Array.from({ length: 40 }, (_, i) => ({ t: i, o: 100, h: 102, l: 98, c: 100 + (i % 2) * 0.1, v: 1 }));
+    const on = squeeze(quiet, 20, 2, 1.5);
+    expect([on.on[39], on.off[39]]).toEqual([0, null]);
+    const off = squeeze(ramp(40, 5), 20, 2, 1.5);
+    expect([off.on[39], off.off[39]]).toEqual([null, 0]);
+    expect(off.value[39]!).toBeGreaterThan(0);
+  });
+
+  it("compares volume with the same time of day in earlier sessions", () => {
+    const bars: Candle[] = [0, 1, 2].flatMap((d) => [0, 1].map((slot) => ({ t: d * 86400 + slot * 3600, o: 1, h: 1, l: 1, c: 1, v: slot ? 10 : (d + 1) * 100 })));
+    expect(relativeVolume(bars, 10)).toEqual([null, null, 2, 1, 2, 1]);
   });
 });
