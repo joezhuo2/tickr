@@ -2,7 +2,7 @@
   import { tick, untrack } from "svelte";
   import type { Report } from "../lib/backtest";
   import { STAGES, type SavedStrategy, type Stage } from "../lib/strategyLib";
-  import { patchStrategy, saveStrategy } from "../lib/strategyLib.svelte";
+  import { patchStrategy } from "../lib/strategyLib.svelte";
   import { canAdvance, confirmReady, nextStage, STAGE_LABEL, stageHint, type Facts } from "../lib/workflow";
   import { trackStrategy, tracked } from "../lib/workflow.svelte";
 
@@ -18,7 +18,6 @@
 
   const s = $derived(tracked());
   const sig = $derived(JSON.stringify(form()));
-  let name = $state("");
   let confirming = $state(false);
 
   let seen = $state.raw<{ report: Report | null; sig: string }>({ report: null, sig: "" });
@@ -61,13 +60,6 @@
     void s?.grade;
     confirming = false;
   });
-
-  function save() {
-    const n = name.trim();
-    if (!n) return;
-    trackStrategy(saveStrategy({ ...form(), name: n, stage: "build", grade: "", active: false }));
-    name = "";
-  }
 
   function ready() {
     if (!s) return;
@@ -112,10 +104,6 @@
     </div>
     <p class="muted" role="status">{confirming ? `Graded ${s.grade}, below Gold. Mark it ready anyway?` : stageHint(s.stage, facts)}</p>
   {:else}
-    <div class="bar">
-      <label>Save as strategy… <input bind:value={name} placeholder="Name" maxlength="80" onkeydown={(e) => e.key === "Enter" && save()} /></label>
-      <button type="button" disabled={!name.trim()} onclick={save}>Save</button>
-    </div>
     <p class="muted">{stageHint("build", facts)} Or pick one from Saved variants.</p>
   {/if}
 </section>
@@ -177,15 +165,13 @@
     border-color: var(--accent);
     font-weight: 600;
   }
-  .bar,
-  label {
+  .bar {
     display: flex;
     flex-wrap: wrap;
     align-items: center;
     gap: 6px 10px;
   }
-  .muted,
-  label {
+  .muted {
     color: var(--muted);
   }
   .badge {
@@ -195,7 +181,6 @@
     padding: 1px 8px;
     font-weight: 600;
   }
-  input,
   button {
     font: inherit;
     color: var(--text);
@@ -203,9 +188,6 @@
     border: 1px solid var(--faint);
     border-radius: 6px;
     padding: 3px 7px;
-  }
-  input {
-    width: 160px;
   }
   button {
     cursor: pointer;
