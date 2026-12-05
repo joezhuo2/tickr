@@ -13,7 +13,7 @@ const config = (): IndicatorConfig => ({
   bollinger: { length: 20, k: 2, color: "", visible: true },
   vwap: { color: "", visible: true }, vwap_bands: 0, volume_profile: false, opening_range: { minutes: 15, extension: 1, color: "", visible: false }, levels: { color: "", visible: false }, volume_ma: { length: 20, color: "", visible: true }, rsi: { length: 7, color: "", visible: true },
   macd: { fast: 8, slow: 21, signal: 5, color: "", signal_color: "", visible: true },
-  fib: true, targets: true, patterns: true, keep_analysis: false, chart_patterns: true, chart_patterns_off: [], patterns_off: [],
+  fib: true, targets: true, patterns: true, keep_analysis: false, chart_patterns: true, chart_patterns_off: [], patterns_off: [], patterns_on: [],
 });
 const none = () => Object.fromEntries(STUDIES.map((s) => [s.id, false])) as Record<StudyId, boolean>;
 
@@ -36,7 +36,7 @@ describe("indicator catalog", () => {
     expect(trend[0].id).toBe("study:kama");
     expect(trend.every((x) => x.category === "Trend")).toBe(true);
     expect(filterIndicators(items, "", "Favorites", ["study:kama", "pine:3"]).map((x) => x.id)).toEqual(["study:kama", "pine:3"]);
-    expect(filterIndicators(items, "momentum rsi", "All", []).map((x) => x.id)).toEqual(["study:stochrsi", "study:rsi_study", "study:divergence"]);
+    expect(filterIndicators(items, "momentum rsi", "All", []).map((x) => x.id)).toEqual(["study:stochrsi", "study:rsi_study", "study:divergence", "study:crsi"]);
   });
 
   it("splits the catalog into active and inactive and keeps search working", () => {

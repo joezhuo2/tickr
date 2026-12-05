@@ -1,13 +1,13 @@
 import { paneLayout } from "./indicators";
 
-export const PANES = ["rsi", "macd", "stoch", "obv", "cci", "willr", "mfi", "stochrsi", "aroon", "cmf", "roc", "rsi_study", "macd_study", "atr", "adx", "dmi", "bbpct", "bbw", "ao", "trix", "tsi", "vortex", "chop", "hv", "ad", "correl", "seasonality", "pine", "revenue", "eps", "pe"] as const;
+export const PANES = ["rsi", "macd", "stoch", "obv", "cci", "willr", "mfi", "stochrsi", "aroon", "cmf", "roc", "rsi_study", "macd_study", "atr", "adx", "dmi", "bbpct", "bbw", "ao", "trix", "tsi", "vortex", "chop", "hv", "ad", "correl", "vdelta", "cvd", "klinger", "force", "eom", "nvi", "pvi", "pvt", "rvol", "squeeze", "ppo", "uo", "fisher", "stc", "wavetrend", "coppock", "kst", "dpo", "crsi", "elder", "bop", "mass", "cmo", "mom", "rs", "seasonality", "pine", "revenue", "eps", "pe"] as const;
 export type PaneId = (typeof PANES)[number] | `${string}-${number}`;
 export type Slot = PaneId | "price";
 export const LEFT_SCALES = ["off", "same", "percent"] as const;
 export type LeftScale = (typeof LEFT_SCALES)[number];
 export interface PaneState { groups: Slot[][]; left: LeftScale; heights?: Record<string, number> }
 
-export const PANE_NAMES: Record<(typeof PANES)[number] | "price", string> = { price: "Price", rsi: "RSI", macd: "MACD", stoch: "Stochastic", obv: "OBV", cci: "CCI", willr: "Williams %R", mfi: "MFI", stochrsi: "Stoch RSI", aroon: "Aroon", cmf: "CMF", roc: "ROC", rsi_study: "RSI study", macd_study: "MACD study", atr: "ATR", adx: "ADX", dmi: "DMI", bbpct: "Bollinger %B", bbw: "Bollinger width", ao: "Awesome Oscillator", trix: "TRIX", tsi: "TSI", vortex: "Vortex", chop: "Choppiness", hv: "Historical volatility", ad: "Accumulation/Distribution", correl: "Correlation", seasonality: "Seasonality", pine: "Pine script", revenue: "Revenue", eps: "EPS", pe: "P/E" };
+export const PANE_NAMES: Record<(typeof PANES)[number] | "price", string> = { price: "Price", rsi: "RSI", macd: "MACD", stoch: "Stochastic", obv: "OBV", cci: "CCI", willr: "Williams %R", mfi: "MFI", stochrsi: "Stoch RSI", aroon: "Aroon", cmf: "CMF", roc: "ROC", rsi_study: "RSI study", macd_study: "MACD study", atr: "ATR", adx: "ADX", dmi: "DMI", bbpct: "Bollinger %B", bbw: "Bollinger width", ao: "Awesome Oscillator", trix: "TRIX", tsi: "TSI", vortex: "Vortex", chop: "Choppiness", hv: "Historical volatility", ad: "Accumulation/Distribution", correl: "Correlation", vdelta: "Volume delta", cvd: "CVD", klinger: "Klinger", force: "Force index", eom: "Ease of movement", nvi: "NVI", pvi: "PVI", pvt: "PVT", rvol: "Relative volume", squeeze: "TTM Squeeze", ppo: "PPO", uo: "Ultimate oscillator", fisher: "Fisher", stc: "Schaff trend cycle", wavetrend: "WaveTrend", coppock: "Coppock", kst: "KST", dpo: "DPO", crsi: "Connors RSI", elder: "Elder ray", bop: "Balance of power", mass: "Mass index", cmo: "CMO", mom: "Momentum", rs: "Relative strength", seasonality: "Seasonality", pine: "Pine script", revenue: "Revenue", eps: "EPS", pe: "P/E" };
 
 const MIN_WEIGHT = 0.05;
 const MAX_WEIGHT = 20;

@@ -60,6 +60,41 @@ export const STUDIES = [
   { id: "em_cone", label: "Expected move cone", category: "Volatility" },
   { id: "insiders", label: "Insider trades", category: "Fundamentals" },
   { id: "auto_avwap", label: "Auto anchored VWAP", category: "Volume" },
+  { id: "vdelta", label: "Volume delta", category: "Volume" },
+  { id: "cvd", label: "Cumulative volume delta (CVD)", category: "Volume" },
+  { id: "klinger", label: "Klinger oscillator", category: "Volume" },
+  { id: "force", label: "Force index", category: "Volume" },
+  { id: "eom", label: "Ease of movement", category: "Volume" },
+  { id: "nvi", label: "Negative volume index (NVI)", category: "Volume" },
+  { id: "pvi", label: "Positive volume index (PVI)", category: "Volume" },
+  { id: "pvt", label: "Price volume trend (PVT)", category: "Volume" },
+  { id: "rvol", label: "Relative volume by time of day", category: "Volume" },
+  { id: "squeeze", label: "TTM Squeeze", category: "Momentum" },
+  { id: "ppo", label: "PPO", category: "Momentum" },
+  { id: "uo", label: "Ultimate oscillator", category: "Momentum" },
+  { id: "fisher", label: "Fisher transform", category: "Momentum" },
+  { id: "stc", label: "Schaff trend cycle", category: "Momentum" },
+  { id: "wavetrend", label: "WaveTrend", category: "Momentum" },
+  { id: "coppock", label: "Coppock curve", category: "Momentum" },
+  { id: "kst", label: "KST (Know Sure Thing)", category: "Momentum" },
+  { id: "dpo", label: "Detrended price oscillator (DPO)", category: "Momentum" },
+  { id: "crsi", label: "Connors RSI", category: "Momentum" },
+  { id: "elder", label: "Elder ray (bull and bear power)", category: "Momentum" },
+  { id: "bop", label: "Balance of power", category: "Momentum" },
+  { id: "mass", label: "Mass index", category: "Volatility" },
+  { id: "cmo", label: "Chande momentum oscillator (CMO)", category: "Momentum" },
+  { id: "mom", label: "Momentum", category: "Momentum" },
+  { id: "rs", label: "Relative strength vs compare", category: "Momentum" },
+  { id: "ribbon", label: "MA ribbon", category: "Trend" },
+  { id: "envelope", label: "MA envelope", category: "Trend" },
+  { id: "mcginley", label: "McGinley dynamic", category: "Trend" },
+  { id: "lsma", label: "LSMA (least squares MA)", category: "Trend" },
+  { id: "alma", label: "ALMA", category: "Trend" },
+  { id: "chandelier", label: "Chandelier exit", category: "Trend" },
+  { id: "atr_stop", label: "ATR trailing stop", category: "Trend" },
+  { id: "tpo_ib", label: "Initial balance (TPO)", category: "Levels" },
+  { id: "tpo_singles", label: "Single prints (TPO)", category: "Levels" },
+  { id: "tpo_npoc", label: "Naked POCs (TPO)", category: "Levels" },
 ] as const;
 
 export type StudyId = (typeof STUDIES)[number]["id"];
@@ -587,6 +622,308 @@ export function correlation(a: Series, b: Series, length = 20): Series {
   });
 }
 
+const lagged = (values: Series, n: number): Series => values.map((_, i) => (i >= n ? values[i - n] : null));
+const change = (values: Series, n: number): Series => values.map((x, i) => (x == null || i < n || values[i - n] == null ? null : x - values[i - n]!));
+const percentChange = (values: Series, n: number): Series => values.map((x, i) => (x == null || i < n || !values[i - n] ? null : ((x - values[i - n]!) / values[i - n]!) * 100));
+const total = (values: Series, n: number): Series => average(values, n).map((x) => (x == null ? null : x * n));
+
+function regressionEnd(values: Series, n: number): Series {
+  const sx = (n * (n - 1)) / 2;
+  const sxx = ((n - 1) * n * (2 * n - 1)) / 6;
+  return values.map((_, i) => {
+    if (n < 2 || i < n - 1) return null;
+    let sy = 0;
+    let sxy = 0;
+    for (let k = 0; k < n; k++) {
+      const y = values[i - n + 1 + k];
+      if (y == null) return null;
+      sy += y;
+      sxy += k * y;
+    }
+    const slope = (n * sxy - sx * sy) / (n * sxx - sx * sx);
+    return (sy - slope * sx) / n + slope * (n - 1);
+  });
+}
+
+const signedVolume = (c: Candle, prev: Candle | undefined) => Math.sign(c.c - c.o || (prev ? c.c - prev.c : 0)) * c.v;
+
+export function lowerDelta(candles: readonly Candle[], lower: readonly Candle[], span: number): Series {
+  let k = 0;
+  return candles.map((c, i) => {
+    const end = Math.min(candles[i + 1]?.t ?? Infinity, c.t + span);
+    while (k < lower.length && lower[k].t < c.t) k++;
+    if (k >= lower.length || lower[k].t >= end) return null;
+    let sum = 0;
+    for (; k < lower.length && lower[k].t < end; k++) sum += signedVolume(lower[k], lower[k - 1]);
+    return sum;
+  });
+}
+
+export function volumeDelta(candles: readonly Candle[], lower?: Series | null): number[] {
+  // shortcut: each (lower-timeframe) bar's whole volume counts as bought or sold by its direction, upgrade when a tick feed with bid and ask volume exists
+  return candles.map((c, i) => lower?.[i] ?? signedVolume(c, candles[i - 1]));
+}
+
+export function cumulativeDelta(candles: readonly Candle[], lower?: Series | null): number[] {
+  let sum = 0;
+  return volumeDelta(candles, lower).map((d) => (sum += d));
+}
+
+export function klinger(candles: readonly Candle[], fast = 34, slow = 55, signal = 13): { value: Series; signal: Series } {
+  let trend = 0;
+  let cm = 0;
+  let prevDm = 0;
+  const force: Series = candles.map((c, i) => {
+    if (!i) return null;
+    const p = candles[i - 1];
+    const dm = c.h - c.l;
+    const t = c.h + c.l + c.c > p.h + p.l + p.c ? 1 : -1;
+    cm = t === trend ? cm + dm : prevDm + dm;
+    trend = t;
+    prevDm = dm;
+    return cm ? c.v * Math.abs(2 * (dm / cm) - 1) * t * 100 : 0;
+  });
+  const value = minus(ema(force, fast), ema(force, slow));
+  return { value, signal: ema(value, signal) };
+}
+
+export function forceIndex(candles: readonly Candle[], length = 13): Series {
+  return ema(candles.map((c, i) => (i ? (c.c - candles[i - 1].c) * c.v : null)), length);
+}
+
+export function easeOfMovement(candles: readonly Candle[], length = 14): Series {
+  return average(candles.map((c, i) => (i && c.v ? (10000 * ((c.h + c.l - candles[i - 1].h - candles[i - 1].l) / 2) * (c.h - c.l)) / c.v : i ? 0 : null)), length);
+}
+
+export function volumeIndex(candles: readonly Candle[], sign: 1 | -1): number[] {
+  let value = 1000;
+  return candles.map((c, i) => {
+    const p = candles[i - 1];
+    if (p && p.c && sign * (c.v - p.v) > 0) value += (value * (c.c - p.c)) / p.c;
+    return value;
+  });
+}
+
+export function priceVolumeTrend(candles: readonly Candle[]): number[] {
+  let sum = 0;
+  return candles.map((c, i) => (sum += i && candles[i - 1].c ? (c.v * (c.c - candles[i - 1].c)) / candles[i - 1].c : 0));
+}
+
+export function relativeVolume(candles: readonly Candle[], sessions = 10): Series {
+  // shortcut: slots are UTC time of day, so the average rebuilds for a few sessions after a clock change, upgrade by passing the exchange offset
+  const seen = new Map<number, number[]>();
+  return candles.map((c) => {
+    const slot = ((c.t % 86400) + 86400) % 86400;
+    const past = seen.get(slot) ?? [];
+    seen.set(slot, [...past, c.v].slice(-sessions));
+    const mean = past.reduce((a, b) => a + b, 0) / (past.length || 1);
+    return mean ? c.v / mean : null;
+  });
+}
+
+export function squeeze(candles: readonly Candle[], length = 20, bb = 2, kc = 1.5): { value: Series; on: Series; off: Series } {
+  const closes = source(candles);
+  const basis = average(closes, length);
+  const range = average(trueRange(candles), length);
+  const tight = bands(closes, length, bb).map((b, i) => (b && range[i] != null ? b.upper < b.mid + kc * range[i]! && b.lower > b.mid - kc * range[i]! : null));
+  const detrended: Series = candles.map((c, i) => {
+    const x = extremes(candles, i, length);
+    return x && basis[i] != null ? c.c - ((x[0] + x[1]) / 2 + basis[i]!) / 2 : null;
+  });
+  return { value: regressionEnd(detrended, length), on: tight.map((t) => (t ? 0 : null)), off: tight.map((t) => (t === false ? 0 : null)) };
+}
+
+export function ppo(values: Series, fast = 12, slow = 26, signal = 9): { line: Series; signal: Series; hist: Series } {
+  const f = ema(values, fast);
+  const s = ema(values, slow);
+  const line = f.map((x, i) => (x == null || !s[i] ? null : ((x - s[i]!) / s[i]!) * 100));
+  const sig = ema(line, signal);
+  return { line, signal: sig, hist: minus(line, sig) };
+}
+
+export function ultimate(candles: readonly Candle[], fast = 7, mid = 14, slow = 28): Series {
+  const low = candles.map((c, i) => Math.min(c.l, candles[i - 1]?.c ?? c.l));
+  const bp = candles.map((c, i) => c.c - low[i]);
+  const tr = candles.map((c, i) => Math.max(c.h, candles[i - 1]?.c ?? c.h) - low[i]);
+  const ratio = (n: number) => {
+    const a = average(bp, n);
+    const b = average(tr, n);
+    return a.map((x, i) => (x == null || !b[i] ? null : x / b[i]!));
+  };
+  const [x, y, z] = [ratio(fast), ratio(mid), ratio(slow)];
+  return x.map((v, i) => (v == null || y[i] == null || z[i] == null ? null : (100 * (4 * v + 2 * y[i]! + z[i]!)) / 7));
+}
+
+export function fisher(candles: readonly Candle[], length = 9): { value: Series; signal: Series } {
+  let v = 0;
+  let f = 0;
+  const value: Series = candles.map((c, i) => {
+    const x = extremes(candles, i, length);
+    if (!x) return null;
+    v = 0.66 * (x[0] === x[1] ? 0 : ((c.h + c.l) / 2 - x[1]) / (x[0] - x[1]) - 0.5) + 0.67 * v;
+    v = Math.min(0.999, Math.max(-0.999, v));
+    return (f = 0.5 * Math.log((1 + v) / (1 - v)) + 0.5 * f);
+  });
+  return { value, signal: lagged(value, 1) };
+}
+
+export function schaff(values: Series, length = 10, fast = 23, slow = 50): Series {
+  const cycle = (s: Series): Series => {
+    let prev: number | null = null;
+    return s.map((x, i) => {
+      if (x == null || i < length - 1) return null;
+      let hi = -Infinity;
+      let lo = Infinity;
+      for (let k = i - length + 1; k <= i; k++) {
+        const y = s[k];
+        if (y == null) return null;
+        hi = Math.max(hi, y);
+        lo = Math.min(lo, y);
+      }
+      const raw = hi === lo ? (prev ?? 50) : ((x - lo) / (hi - lo)) * 100;
+      return (prev = prev == null ? raw : prev + 0.5 * (raw - prev));
+    });
+  };
+  return cycle(cycle(minus(ema(values, fast), ema(values, slow))));
+}
+
+export function waveTrend(candles: readonly Candle[], channel = 10, smooth = 21): { value: Series; signal: Series } {
+  const ap = source(candles, 5);
+  const esa = ema(ap, channel);
+  const dev = ema(ap.map((x, i) => (esa[i] == null ? null : Math.abs(x - esa[i]!))), channel);
+  const value = ema(ap.map((x, i) => (esa[i] == null || !dev[i] ? null : (x - esa[i]!) / (0.015 * dev[i]!))), smooth);
+  return { value, signal: average(value, 4) };
+}
+
+export function coppock(values: Series, length = 10, long = 14, short = 11): Series {
+  const a = percentChange(values, long);
+  const b = percentChange(values, short);
+  return weighted(a.map((x, i) => (x == null || b[i] == null ? null : x + b[i]!)), length);
+}
+
+export function kst(values: Series, signal = 9): { value: Series; signal: Series } {
+  const parts = ([[10, 10], [15, 10], [20, 10], [30, 15]] as const).map(([r, n]) => average(percentChange(values, r), n));
+  const value = values.map((_, i) => (parts.some((s) => s[i] == null) ? null : parts.reduce((sum, s, k) => sum + (k + 1) * s[i]!, 0)));
+  return { value, signal: average(value, signal) };
+}
+
+export function detrended(values: Series, length = 20): Series {
+  return minus(values, lagged(average(values, length), Math.floor(length / 2) + 1));
+}
+
+export function connorsRsi(values: readonly number[], rsiLength = 3, streakLength = 2, rank = 100): Series {
+  let run = 0;
+  const streak = values.map((x, i) => (run = !i || x === values[i - 1] ? 0 : x > values[i - 1] ? Math.max(1, run + 1) : Math.min(-1, run - 1)));
+  const a = rsi([...values], rsiLength);
+  const b = rsi(streak, streakLength);
+  const ret = values.map((x, i) => (i && values[i - 1] ? x / values[i - 1] - 1 : 0));
+  return values.map((_, i) => {
+    if (i < rank || Number.isNaN(a[i]) || Number.isNaN(b[i])) return null;
+    let below = 0;
+    for (let k = i - rank; k < i; k++) if (ret[k] < ret[i]) below++;
+    return (a[i] + b[i] + (100 * below) / rank) / 3;
+  });
+}
+
+export function elderRay(candles: readonly Candle[], length = 13): { plus: Series; minus: Series } {
+  const e = ema(source(candles), length);
+  return { plus: e.map((x, i) => (x == null ? null : candles[i].h - x)), minus: e.map((x, i) => (x == null ? null : candles[i].l - x)) };
+}
+
+export function balanceOfPower(candles: readonly Candle[], length = 14): Series {
+  return average(candles.map((c) => (c.h === c.l ? 0 : (c.c - c.o) / (c.h - c.l))), length);
+}
+
+export function massIndex(candles: readonly Candle[], length = 9, sum = 25): Series {
+  const e1 = ema(candles.map((c) => c.h - c.l), length);
+  const e2 = ema(e1, length);
+  return total(e1.map((x, i) => (x == null || !e2[i] ? null : x / e2[i]!)), sum);
+}
+
+export function chande(values: Series, length = 9): Series {
+  const d = change(values, 1);
+  return d.map((_, i) => {
+    if (i < length) return null;
+    let up = 0;
+    let down = 0;
+    for (let k = i - length + 1; k <= i; k++) {
+      const x = d[k];
+      if (x == null) return null;
+      if (x > 0) up += x;
+      else down -= x;
+    }
+    return up + down ? (100 * (up - down)) / (up + down) : 0;
+  });
+}
+
+export function mcginley(values: Series, length = 14): Series {
+  let prev: number | null = null;
+  return values.map((x) => {
+    if (x == null) return prev;
+    return (prev = prev == null || !prev || !x ? x : prev + (x - prev) / (length * (x / prev) ** 4));
+  });
+}
+
+export function alma(values: Series, length = 9, offset = 0.85, sigma = 6): Series {
+  const m = offset * (length - 1);
+  const s = length / sigma;
+  const w = Array.from({ length }, (_, k) => Math.exp(-((k - m) ** 2) / (2 * s * s)));
+  const norm = w.reduce((a, b) => a + b, 0);
+  return values.map((_, i) => {
+    if (i < length - 1) return null;
+    let sum = 0;
+    for (let k = 0; k < length; k++) {
+      const x = values[i - length + 1 + k];
+      if (x == null) return null;
+      sum += x * w[k];
+    }
+    return sum / norm;
+  });
+}
+
+export function chandelier(candles: readonly Candle[], length = 22, multiplier = 3): { value: Series; up: boolean[] } {
+  const range = atr(candles, length);
+  const value: Series = [];
+  const up: boolean[] = [];
+  let long = -Infinity;
+  let short = Infinity;
+  let rising = true;
+  candles.forEach((c, i) => {
+    const x = extremes(candles, i, length);
+    const r = range[i];
+    if (!x || r == null) { value.push(null); up.push(true); return; }
+    const pc = candles[i - 1]?.c ?? c.c;
+    const [pl, ps] = [long, short];
+    long = pc > pl ? Math.max(x[0] - multiplier * r, pl) : x[0] - multiplier * r;
+    short = pc < ps ? Math.min(x[1] + multiplier * r, ps) : x[1] + multiplier * r;
+    if (c.c > ps) rising = true;
+    else if (c.c < pl) rising = false;
+    up.push(rising);
+    value.push(rising ? long : short);
+  });
+  return { value, up };
+}
+
+export function atrStop(candles: readonly Candle[], length = 14, multiplier = 3): { value: Series; up: boolean[] } {
+  const range = atr(candles, length);
+  const value: Series = [];
+  const up: boolean[] = [];
+  let stop: number | null = null;
+  let rising = true;
+  candles.forEach((c, i) => {
+    const r = range[i];
+    if (r == null) { value.push(null); up.push(true); return; }
+    const d = multiplier * r;
+    if (stop == null) stop = c.c - d;
+    else if (rising) {
+      if (c.c < stop) { rising = false; stop = c.c + d; } else stop = Math.max(stop, c.c - d);
+    } else if (c.c > stop) { rising = true; stop = c.c - d; } else stop = Math.min(stop, c.c + d);
+    up.push(rising);
+    value.push(stop);
+  });
+  return { value, up };
+}
+
 export interface Pivot { p: number; r1: number; r2: number; s1: number; s2: number }
 
 function pivotLevels(type: PivotType, h: number, l: number, close: number): Pivot {
@@ -634,9 +971,12 @@ export function pivotPeriod(interval: string, gmtoffset: number): (t: number) =>
   return (t) => date(t).getUTCFullYear();
 }
 
-export const PANE_STUDIES: readonly SettingGroup[] = ["stoch", "cci", "willr", "mfi", "stochrsi", "aroon", "cmf", "roc", "rsi_study", "macd_study", "atr", "adx", "dmi", "bbpct", "bbw", "ao", "trix", "tsi", "vortex", "chop", "hv", "ad", "correl"];
-export const CENTERED_STUDIES: readonly SettingGroup[] = ["roc", "cmf", "macd_study", "ao", "trix", "tsi"];
-export const AUTOSCALE_STUDIES: readonly SettingGroup[] = ["atr", "bbpct", "bbw", "vortex", "hv", "ad"];
+export const PANE_STUDIES: readonly SettingGroup[] = ["stoch", "cci", "willr", "mfi", "stochrsi", "aroon", "cmf", "roc", "rsi_study", "macd_study", "atr", "adx", "dmi", "bbpct", "bbw", "ao", "trix", "tsi", "vortex", "chop", "hv", "ad", "correl", "vdelta", "cvd", "klinger", "force", "eom", "nvi", "pvi", "pvt", "rvol", "squeeze", "ppo", "uo", "fisher", "stc", "wavetrend", "coppock", "kst", "dpo", "crsi", "elder", "bop", "mass", "cmo", "mom", "rs"];
+export const CENTERED_STUDIES: readonly SettingGroup[] = ["roc", "cmf", "macd_study", "ao", "trix", "tsi", "vdelta", "klinger", "force", "eom", "squeeze", "ppo", "fisher", "wavetrend", "coppock", "kst", "dpo", "elder", "bop", "cmo", "mom"];
+export const AUTOSCALE_STUDIES: readonly SettingGroup[] = ["atr", "bbpct", "bbw", "vortex", "hv", "ad", "cvd", "nvi", "pvi", "pvt", "rvol", "mass", "rs"];
+export const HISTOGRAM_STUDIES: readonly SettingGroup[] = ["ao", "squeeze", "vdelta"];
+export const VOLUME_UNIT_STUDIES: readonly SettingGroup[] = ["ad", "vdelta", "cvd", "pvt", "force", "klinger"];
+export const LEGEND_DIGITS: Partial<Record<SettingGroup, number>> = { eom: 2, nvi: 2, pvi: 2, rvol: 2, squeeze: 3, ppo: 2, fisher: 2, coppock: 2, kst: 2, dpo: 2, elder: 2, bop: 3, mass: 2, mom: 2, rs: 4 };
 
 const sides = (r: { value: Series; up: boolean[] }) => ({ value: r.value, up: r.value.map((x, i) => (r.up[i] ? x : null)), down: r.value.map((x, i) => (r.up[i] ? null : x)) });
 
@@ -684,6 +1024,39 @@ export function computeStudy(study: SettingGroup, candles: readonly Candle[], p:
     case "alligator": return alligator(candles, p.jaw, p.teeth, p.lips, p.jawShift, p.teethShift, p.lipsShift);
     case "fractals": return fractals(candles, p.periods);
     case "correl": return { value: correlation(price, other ?? [], p.length) };
+    case "vdelta": return { value: volumeDelta(candles, other) };
+    case "cvd": return { value: cumulativeDelta(candles, other) };
+    case "klinger": return klinger(candles, p.fast, p.slow, p.signal);
+    case "force": return { value: forceIndex(candles, p.length) };
+    case "eom": return { value: easeOfMovement(candles, p.length) };
+    case "nvi": return { value: volumeIndex(candles, -1) };
+    case "pvi": return { value: volumeIndex(candles, 1) };
+    case "pvt": return { value: priceVolumeTrend(candles) };
+    case "rvol": return { value: relativeVolume(candles, p.length) };
+    case "squeeze": return squeeze(candles, p.length, p.bb, p.kc);
+    case "ppo": return ppo(price, p.fast, p.slow, p.signal);
+    case "uo": return { value: ultimate(candles, p.fast, p.mid, p.slow) };
+    case "fisher": return fisher(candles, p.length);
+    case "stc": return { value: schaff(price, p.length, p.fast, p.slow) };
+    case "wavetrend": return waveTrend(candles, p.channel, p.average);
+    case "coppock": return { value: coppock(price, p.wma, p.long, p.short) };
+    case "kst": return kst(price, p.signal);
+    case "dpo": return { value: detrended(price, p.length) };
+    case "crsi": return { value: connorsRsi(price, p.rsi, p.streak, p.rank) };
+    case "elder": return elderRay(candles, p.length);
+    case "bop": return { value: balanceOfPower(candles, p.length) };
+    case "mass": return { value: massIndex(candles, p.ema, p.sum) };
+    case "cmo": return { value: chande(price, p.length) };
+    case "mom": return { value: change(price, p.length) };
+    case "rs": return { value: price.map((x, i) => (other?.[i] ? x / other[i]! : null)) };
+    case "ribbon": return Object.fromEntries(Array.from({ length: p.count }, (_, k) => [`m${k}`, ema(price, p.start + k * p.step)]));
+    case "envelope": { const mid = average(price, p.length); return { upper: mid.map((m) => m && m * (1 + p.percent / 100)), mid, lower: mid.map((m) => m && m * (1 - p.percent / 100)) }; }
+    case "mcginley": return { value: mcginley(price, p.length) };
+    case "lsma": return { value: regressionEnd(price, p.length) };
+    case "alma": return { value: alma(price, p.length, p.offset, p.sigma) };
+    case "chandelier": return sides(chandelier(candles, p.length, p.multiplier));
+    case "atr_stop": return sides(atrStop(candles, p.length, p.multiplier));
+    case "tpo_ib": case "tpo_singles": case "tpo_npoc": return {};
   }
 }
 
@@ -714,9 +1087,10 @@ export function instanceOutput(inst: StudyInstance, candles: readonly Candle[], 
 
 const mainSeries = (r: Record<string, Series>): Series => r.value ?? r.mid ?? r.line ?? r.k ?? Object.values(r)[0] ?? [];
 
-export function instanceOutputs(insts: readonly StudyInstance[], candles: readonly Candle[], interval?: string, frame?: Frame, others: readonly (Series | null)[] = []) {
+export function instanceOutputs(insts: readonly StudyInstance[], candles: readonly Candle[], interval?: string, frame?: Frame, others: readonly (Series | null)[] = [], delta: Series | null = null) {
   const base = new Map<string, { inst: StudyInstance; r: Record<string, Series> }>();
-  for (const inst of insts) if (!inst.input) base.set(inst.key, { inst, r: instanceOutput(inst, candles, interval, frame, inst.study === "correl" ? others[inst.params.symbol - 1] : null) });
+  const other = (inst: StudyInstance) => (inst.study === "correl" || inst.study === "rs" ? others[inst.params.symbol - 1] : inst.study === "vdelta" || inst.study === "cvd" ? delta : null);
+  for (const inst of insts) if (!inst.input) base.set(inst.key, { inst, r: instanceOutput(inst, candles, interval, frame, other(inst)) });
   return insts.map((inst): { inst: StudyInstance; r: Record<string, Series>; parent?: StudyInstance } => {
     const done = base.get(inst.key);
     if (done) return done;
