@@ -6,6 +6,96 @@ All notable changes to tickr are listed here. The format follows
 
 ## [Unreleased]
 
+## [0.12.18] - 2026-12-04
+
+### Added
+- **Seconds and tick charts:** New 1s to 30s and 10 to 1000 tick intervals on
+  1D, built from real trades (Coinbase for crypto, Alpaca for US stocks with
+  keys), kept live every 2 seconds, with real buy and sell volume for the
+  volume delta studies.
+- **Bid and ask on the price axis:** Crypto (Coinbase) and US stocks with
+  Alpaca keys show the current bid, ask and spread on the price axis, with
+  optional lines across the chart (Settings > Chart > Price scale).
+- **16-chart grids:** The Grid menu goes up to 16 charts, with new 9, 10, 12,
+  14 and 16-chart layouts grouped by count.
+- **Drawing groups:** The object tree has named groups that nest up to eight
+  levels; hiding or locking a group applies to everything inside it.
+- **Economic series as symbols:** `FRED:<ID>` and `WB:<ISO3>:<INDICATOR>`
+  open FRED and World Bank series as charts, with 67 common FRED series
+  suggested in search.
+- **Macro map:** Market > Macro shows a world tile map of 186 countries for
+  12 World Bank indicators, with a region filter, a table and a history chart.
+- **Yield curves:** Market > Macro > Yield curves plots the US Treasury curve
+  (FRED), the euro area AAA curve (ECB) and 3-month and 10-year points for 44
+  economies, up to six curves at once, with the spread and an inverted flag.
+- **ETF heatmap:** Market > Heatmap has an ETFs universe of 194 funds in 16
+  categories, sized by dollar volume.
+- **Heatmap sizing:** Tiles can be sized by dollar volume, equally, or by
+  custom weights.
+- **Custom heatmaps:** Build named heatmaps from your own symbols and groups;
+  they are saved and included in Backup.
+- **Share heatmaps:** Save a heatmap as a PNG, or copy a share code that
+  another tickr can import.
+- **ETF, bond and crypto screeners:** Watchlist > Screen has Stocks, ETFs,
+  Bonds, CEX and DEX tabs: ETFs from Nasdaq, US Treasury auction data from
+  TreasuryDirect, exchange pairs from Coinbase, Kraken and OKX, and DEX pools
+  on eight networks from GeckoTerminal.
+- **Whole-market screening:** The Screener's More universes adds the whole US
+  market, Nasdaq, NYSE and NYSE American, and 18 global regions (largest 2,000
+  names each).
+- **Two-stage scans:** Large universes are filtered on snapshot data first,
+  then daily bars load for the top 300 by market cap, with progress and Cancel.
+- **Screener field picker:** 461 fields in a searchable picker with groups,
+  favourites and recents, and up to 40 columns.
+- **Newswire:** The News panel has a live Newswire tab that merges public
+  Reuters (via Google News), MarketWatch and WSJ RSS feeds into one
+  newest-first flow. It refreshes automatically, can be paused, marks new
+  headlines, and filters by source, text or your watchlist symbols. These are
+  public feeds, not the licensed terminal wires.
+- **Options what-if:** Options > Strategy has sliders for days, implied
+  volatility, price and rate, with a what-if curve, Greeks and a P/L grid.
+- **Strategy compare:** Options > Compare shows up to four saved strategies
+  per symbol side by side, overlaid and in a table.
+- **Options volume profile:** Options > Profile charts call and put volume or
+  open interest by strike, with walls, the put/call ratio and max pain.
+- **Option charts:** Open any option contract in the main chart, and click a
+  strike for a one-month sparkline.
+- **Vectorized backtest engine:** Rule strategies run on a column-based engine
+  that gives the same results faster; Engine switches back to bar by bar.
+- **Lookahead-bias checks:** Audit adds a prefix test, a scan of Pine scripts
+  for lookahead and a fill-timing check.
+- **Python export:** Backtest's Build tab turns the current rules into a
+  self-contained pandas/numpy Python signal module that matches tickr's
+  indicator maths, with Copy and Save as .py.
+- **Python with AI:** Describe a strategy in plain English and the AI writes
+  a Python `signals(df)` module, checked for lookahead, unsafe imports and
+  file or network access before it is shown.
+- **Candlestick marker styles:** Each candlestick pattern has its own marker
+  shape (triangle, arrow, circle, square, diamond or cross) and size (0.5x to
+  3x); the default is a 1x triangle. Styles are kept in templates and Backup.
+- **Auto S/R max levels:** Auto support and resistance has a Max levels
+  setting (1 to 20, default 4) that keeps the levels touched by the most
+  swings; it is saved with study settings and templates.
+- **Enable all / Disable all:** The Indicators list has Enable all and Disable
+  all for whatever is listed (category and search), with counts, one save per
+  change, and a 40-study limit on Enable all.
+
+### Changed
+- **Template toolbar:** The Indicators template controls are one toolbar: pick
+  a template, Apply, and quiet Save as, Rename and Delete icons; names are
+  typed inline (Enter to confirm, Escape to cancel) and Delete asks first.
+- **Tidier backtest toolbar:** The strategy name and an icon-only Save sit in
+  Backtest's top strip; the "Save as strategy", "From" and "Written as" labels
+  are gone.
+- **Stacked pattern markers:** Several candlestick patterns on one candle
+  stack their markers instead of overlapping.
+- **Faster big grids:** Chart grids load at most four charts at a time and
+  share identical requests.
+
+### Fixed
+- **Paper and Dashboard tabs:** The bottom panels fill the whole drawer again
+  instead of leaving a blank band under them.
+
 ## [0.12.17] - 2026-12-04
 
 ### Added
