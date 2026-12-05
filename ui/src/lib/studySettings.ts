@@ -100,7 +100,7 @@ export interface StudyInstance { key: string; study: SettingGroup; params: Recor
 
 export type StudySettings = {
   [G in SettingGroup]: { [F in keyof (typeof SETTING_FIELDS)[G]]: number };
-} & { pivotType: PivotType; timeframes: Partial<Record<SettingGroup, string>>; inputs: Partial<Record<SettingGroup, string>>; extras: StudyInstance[]; showPoc: boolean; vpArea: number; visible: Record<string, IntervalClass[]> };
+} & { pivotType: PivotType; timeframes: Partial<Record<SettingGroup, string>>; inputs: Partial<Record<SettingGroup, string>>; extras: StudyInstance[]; showPoc: boolean; vpArea: number; srMax: number; visible: Record<string, IntervalClass[]> };
 
 export const SETTING_LABELS: Record<SettingGroup, string> = {
   stoch: "Stochastic",
@@ -225,6 +225,7 @@ export function cleanSettings(v: unknown): StudySettings {
   }).slice(0, MAX_EXTRAS);
   out.vpArea = typeof o.vpArea === "number" && Number.isFinite(o.vpArea) ? Math.min(95, Math.max(50, Math.round(o.vpArea))) : 70;
   out.showPoc = typeof o.showPoc === "boolean" ? o.showPoc : true;
+  out.srMax = typeof o.srMax === "number" && Number.isFinite(o.srMax) ? Math.min(20, Math.max(1, Math.round(o.srMax))) : 4;
   out.visible = cleanVisible(o.visible, seen);
   return out as StudySettings;
 }

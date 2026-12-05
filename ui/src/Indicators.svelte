@@ -2,14 +2,14 @@
   import { cubicOut } from "svelte/easing";
   import { fly } from "svelte/transition";
   import { backdrop, dialog, fadeOut, duration } from "./lib/motion";
-  import { INDICATOR_FILTERS, filterIndicators, indicatorCatalog, type IndicatorFilter, type IndicatorItem } from "./lib/indicatorCatalog";
+  import { BULK_LIMIT, INDICATOR_FILTERS, bulkConfig, filterIndicators, indicatorCatalog, type IndicatorFilter, type IndicatorItem } from "./lib/indicatorCatalog";
   import StudyIntervals from "./StudyIntervals.svelte";
   import { indicatorPrefs, indicatorsPanel, setHidden, toggleFavorite } from "./lib/indicatorStore.svelte";
   import { overlayVisibility, patternOn, togglePattern, toggleOverlay } from "./lib/indicators";
   import { patternInfo } from "./lib/patternInfo";
   import { PREF_OPTIONS } from "./lib/prefs";
   import { prefs, setPref } from "./lib/prefsStore.svelte";
-  import { addPineScript, openPineEditor, pineScripts, updatePineScript } from "./lib/pineStore.svelte";
+  import { addPineScript, openPineEditor, pineScripts, setPineScripts, updatePineScript } from "./lib/pineStore.svelte";
   import { pineLibraryName } from "./lib/pine";
   import type { StudyId } from "./lib/studies";
   import { addInstance, chainTargets, changeSettings, removeInstance, setSource, setStudies, studies, studySettings, toggleStudy } from "./lib/studyStore.svelte";
@@ -44,6 +44,7 @@
   let busy = $state(false);
   let template = $state("");
   let templateName = $state("");
+  let editing = $state<"save" | "rename" | "delete" | null>(null);
 
   const items = $derived(indicatorCatalog(pineScripts.list));
   const active = $derived(new Set(items.filter(isOn).map((x) => x.id)));
@@ -51,6 +52,11 @@
   const current = $derived(items.find((x) => x.id === selected) ?? null);
   const visible = $derived(config ? overlayVisibility(config) : null);
   const focus = $derived(indicatorsPanel.focus);
+  const onCount = $derived(shown.filter((x) => active.has(x.id)).length);
+  const toEnable = $derived(shown.filter((x) => switchable(x) && !active.has(x.id)));
+  const toDisable = $derived(shown.filter((x) => switchable(x) && active.has(x.id)));
+  const heavy = $derived(toEnable.filter((x) => x.kind === "study" || x.kind === "pine").length);
+  const overwrite = $derived(presets.some((p) => p.name === templateName.trim()));
 
   const isGroup = (id: string): id is SettingGroup => Object.hasOwn(SETTING_FIELDS, id);
   const ref = (x: IndicatorItem) => x.id.slice(x.id.indexOf(":") + 1);
@@ -95,6 +101,37 @@
     }
   }
 
+  function switchable(x: IndicatorItem): boolean {
+    if (x.kind === "study") return true;
+    if (x.kind === "pine") return !pineLibraryName(pineScripts.list.find((s) => String(s.id) === ref(x))?.source ?? "");
+    return !!config;
+  }
+
+  function bulk(xs: IndicatorItem[], on: boolean) {
+    if (on) for (const x of xs) setHidden(hiddenKey(x), false);
+    const ids = xs.filter((x) => x.kind === "study").map(ref);
+    if (ids.length) setStudies({ ...$state.snapshot(studies), ...Object.fromEntries(ids.map((id) => [id, on])) } as Record<StudyId, boolean>, $state.snapshot(studySettings));
+    const pine = new Set(xs.filter((x) => x.kind === "pine").map(ref));
+    if (pine.size) setPineScripts(pineScripts.list.map((s) => (pine.has(String(s.id)) ? { ...s, on } : s)));
+    const c = config;
+    if (c && xs.some((x) => x.kind !== "study" && x.kind !== "pine")) void run(() => onsave(bulkConfig(c, xs, on)));
+  }
+
+  const plural = (n: number) => `${n} indicator${n === 1 ? "" : "s"}`;
+
+  function startEdit(mode: "save" | "rename" | "delete") {
+    editing = mode;
+    templateName = mode === "delete" ? "" : template;
+  }
+
+  function commitName() {
+    const name = templateName.trim();
+    if (!name || busy) return;
+    if (editing === "rename" && name === template) editing = null;
+    else if (editing === "rename") void run(async () => { await onrenamepreset(template, name); template = name; editing = null; });
+    else void run(async () => { await onsavepreset(name, captureTemplate($state.snapshot(studies), $state.snapshot(studySettings), pineScripts.list)); template = name; editing = null; });
+  }
+
   function change(edit: (next: IndicatorConfig) => void) {
     if (!config) return;
     const next: IndicatorConfig = JSON.parse(JSON.stringify(config));
@@ -126,7 +163,8 @@
   function key(e: KeyboardEvent) {
     if (e.key !== "Escape") return;
     e.preventDefault();
-    onclose();
+    if (editing) editing = null;
+    else onclose();
   }
 </script>
 
@@ -144,24 +182,47 @@
       <button class="close" aria-label="Close" onclick={onclose}>×</button>
     </header>
     {#if !focus}
-      <div class="templates" role="group" aria-label="Templates">
-        <label>Template <select bind:value={template} onchange={() => (templateName = template)}><option value="">Select template</option>{#each presets as p (p.name)}<option value={p.name}>{p.name}{p.extra ? "" : " (indicators only)"}</option>{/each}</select></label>
-        <button type="button" class="btn" disabled={busy || !template} title="Turn on the template's indicators, studies and scripts with their settings" onclick={() => applyPreset(template)}>Apply</button>
-        <button type="button" class="btn" disabled={busy || !template} onclick={() => run(async () => { await ondeletepreset(template); template = ""; })}>Delete</button>
-        <input aria-label="Template name" placeholder="Template name" maxlength="40" bind:value={templateName} />
-        <button type="button" class="btn" disabled={busy || !templateName.trim()} title="Save the indicators, studies, their settings and which Pine scripts are on" onclick={() => run(async () => { await onsavepreset(templateName, captureTemplate($state.snapshot(studies), $state.snapshot(studySettings), pineScripts.list)); template = templateName.trim(); })}>Save</button>
-        <button type="button" class="btn" disabled={busy || !template || !templateName.trim() || templateName.trim() === template} onclick={() => run(async () => { await onrenamepreset(template, templateName); template = templateName.trim(); })}>Rename</button>
+      <div class="toolbar" role="group" aria-label="Templates">
+        <span class="tag" id="template-label">Template</span>
+        <select aria-labelledby="template-label" bind:value={template} disabled={!!editing}><option value="">Select template</option>{#each presets as p (p.name)}<option value={p.name}>{p.name}{p.extra ? "" : " (indicators only)"}</option>{/each}</select>
+        <button type="button" class="btn primary" disabled={busy || !template || !!editing} title="Turn on the template's indicators, studies and scripts with their settings" onclick={() => applyPreset(template)}>Apply</button>
+        <span class="sep" aria-hidden="true"></span>
+        {#if editing === "save" || editing === "rename"}
+          <form class="edit" onsubmit={(e) => { e.preventDefault(); commitName(); }}>
+            <input aria-label={editing === "save" ? "Template name" : `New name for ${template}`} placeholder="Template name" maxlength="40" bind:value={templateName} {@attach (n: HTMLInputElement) => { n.focus(); n.select(); }} />
+            <button type="submit" class="btn primary" disabled={busy || !templateName.trim()} title={editing === "save" ? "Save the indicators, studies, their settings and which Pine scripts are on (Enter)" : "Rename (Enter)"}>{editing === "rename" ? "Rename" : overwrite ? "Overwrite" : "Save"}</button>
+            <button type="button" class="btn" title="Cancel (Escape)" onclick={() => (editing = null)}>Cancel</button>
+          </form>
+        {:else if editing === "delete"}
+          <div class="edit" role="alert">
+            <span class="ask">Delete {template}?</span>
+            <button type="button" class="btn danger" disabled={busy} onclick={() => run(async () => { await ondeletepreset(template); template = ""; editing = null; })}>Delete</button>
+            <button type="button" class="btn" title="Cancel (Escape)" {@attach (n: HTMLButtonElement) => n.focus()} onclick={() => (editing = null)}>Cancel</button>
+          </div>
+        {:else}
+          <button type="button" class="icon" title="Save as template" aria-label="Save as template" disabled={busy} onclick={() => startEdit("save")}><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 3h11l3 3v13a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2zM7 3v5h8V3M12 12v6M9 15h6" /></svg></button>
+          <button type="button" class="icon" title="Rename template" aria-label="Rename template" disabled={busy || !template} onclick={() => startEdit("rename")}><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 20h4L19 9l-4-4L4 16v4zM13.5 6.5l4 4" /></svg></button>
+          <button type="button" class="icon" title="Delete template" aria-label="Delete template" disabled={busy || !template} onclick={() => startEdit("delete")}><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h16M10 11v6M14 11v6M6 7l1 13h10l1-13M9 7V4h6v3" /></svg></button>
+        {/if}
       </div>
     {/if}
     {#if error}<p class="error" role="alert">{error}</p>{/if}
     <div class="body">
       {#if !focus}
         <nav aria-label="Categories">
-          <input type="search" aria-label="Search indicators" placeholder="Search" bind:value={query} />
           {#each INDICATOR_FILTERS as c (c)}
             <button type="button" class="cat" aria-pressed={filter === c} onclick={() => pickFilter(c)}>{c === "Favorites" ? "★ Favorites" : c}</button>
           {/each}
         </nav>
+        <div class="list">
+        <div class="listbar">
+          <input type="search" aria-label="Search indicators" placeholder="Search" bind:value={query} />
+          <div class="meta">
+            <span class="muted" role="status">{shown.length} shown · {onCount} on</span>
+            <button type="button" class="quiet" disabled={busy || !toEnable.length || heavy > BULK_LIMIT} title={heavy > BULK_LIMIT ? `Enable all switches on at most ${BULK_LIMIT} studies and scripts at once (${heavy} here), so a slip cannot bury the chart: pick a category or search` : toEnable.length ? `Turn on ${plural(toEnable.length)}` : "Every listed indicator is on"} onclick={() => bulk(toEnable, true)}>Enable all</button>
+            <button type="button" class="quiet" disabled={busy || !toDisable.length} title={toDisable.length ? `Turn off ${plural(toDisable.length)}` : "No listed indicator is on"} onclick={() => bulk(toDisable, false)}>Disable all</button>
+          </div>
+        </div>
         {#key filter}
         <ul aria-label="Indicators" in:listIn>
           {#each shown as x (x.id)}
@@ -179,6 +240,7 @@
           {/if}
         </ul>
         {/key}
+        </div>
       {/if}
       <section aria-label="Settings">
         {#if !current}
@@ -261,6 +323,9 @@
           {:else if id === "svp"}
             <label>Value area % <input type="number" min="50" max="95" step="1" value={studySettings.vpArea} onchange={(e) => changeSettings((s) => (s.vpArea = e.currentTarget.valueAsNumber))} /></label>
             <label><input type="checkbox" checked={studySettings.showPoc} onchange={(e) => changeSettings((s) => (s.showPoc = e.currentTarget.checked))} /> Show POC and value area</label>
+          {:else if id === "auto_sr"}
+            <label title="Keeps the levels touched by the most swings">Max levels <input type="number" min="1" max="20" step="1" value={studySettings.srMax} onchange={(e) => changeSettings((s) => (s.srMax = e.currentTarget.valueAsNumber))} /></label>
+            <p class="muted">{AUTO_NOTES[id]}</p>
           {:else if AUTO_NOTES[id]}
             <p class="muted">{AUTO_NOTES[id]}</p>
           {:else}
@@ -300,12 +365,140 @@
     height: auto;
     max-height: calc(100% - 32px);
   }
-  header,
-  .templates {
+  header {
     display: flex;
     flex-wrap: wrap;
     align-items: center;
     gap: 6px;
+  }
+  .toolbar {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    min-width: 0;
+    padding: 3px 5px 3px 10px;
+    border: 1px solid var(--faint);
+    border-radius: 9px;
+    background: var(--surface);
+  }
+  .toolbar select,
+  .toolbar input,
+  .toolbar .btn {
+    height: 26px;
+  }
+  .toolbar select {
+    flex: 0 1 240px;
+    min-width: 90px;
+    background: var(--bg);
+  }
+  .toolbar .btn {
+    padding: 0 10px;
+  }
+  .tag {
+    color: var(--muted);
+    font-weight: 600;
+  }
+  .sep {
+    width: 1px;
+    height: 16px;
+    background: var(--faint);
+  }
+  .edit {
+    flex: 1;
+    min-width: 0;
+    display: flex;
+    align-items: center;
+    gap: 6px;
+  }
+  .edit input {
+    flex: 1;
+    min-width: 80px;
+    padding: 0 8px;
+    background: var(--bg);
+  }
+  .ask {
+    flex: 1;
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+  .btn.danger {
+    color: var(--down);
+    border-color: var(--down);
+  }
+  .icon {
+    display: grid;
+    place-items: center;
+    width: 26px;
+    height: 26px;
+    padding: 0;
+    border: 0;
+    background: none;
+    color: var(--muted);
+    transition:
+      background-color var(--motion-fast) var(--ease-out),
+      color var(--motion-fast) var(--ease-out);
+  }
+  .icon:hover:not(:disabled) {
+    background: var(--bg);
+    color: var(--text);
+  }
+  .icon:focus-visible,
+  .quiet:focus-visible {
+    outline: 2px solid var(--accent);
+    outline-offset: 1px;
+  }
+  .icon svg {
+    width: 14px;
+    height: 14px;
+    fill: none;
+    stroke: currentColor;
+    stroke-width: 2;
+    stroke-linecap: round;
+    stroke-linejoin: round;
+  }
+  .list {
+    min-height: 0;
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+  }
+  .listbar {
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+    padding-bottom: 6px;
+    border-bottom: 1px solid var(--faint);
+  }
+  .listbar input {
+    height: 26px;
+    padding: 0 8px;
+  }
+  .meta {
+    display: flex;
+    align-items: center;
+    gap: 2px;
+  }
+  .meta span {
+    flex: 1;
+    min-width: 0;
+    white-space: nowrap;
+  }
+  .quiet {
+    height: 22px;
+    padding: 0 6px;
+    border: 0;
+    background: none;
+    color: var(--muted);
+    white-space: nowrap;
+    transition:
+      background-color var(--motion-fast) var(--ease-out),
+      color var(--motion-fast) var(--ease-out);
+  }
+  .quiet:hover:not(:disabled) {
+    background: var(--surface);
+    color: var(--text);
   }
   header h2 {
     flex: 1;
@@ -352,6 +545,7 @@
     border-color: var(--faint);
   }
   ul {
+    flex: 1;
     min-height: 0;
     overflow: auto;
     margin: 0;

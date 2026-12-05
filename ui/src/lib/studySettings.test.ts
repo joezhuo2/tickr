@@ -15,6 +15,8 @@ describe("study settings", () => {
     expect(d.vpArea).toBe(70);
     expect(d.showPoc).toBe(true);
     expect(cleanSettings({ vpArea: 99, showPoc: false })).toMatchObject({ vpArea: 95, showPoc: false });
+    expect(d.srMax).toBe(4);
+    expect([cleanSettings({ srMax: 0 }).srMax, cleanSettings({ srMax: 99 }).srMax, cleanSettings({ srMax: 7.4 }).srMax, cleanSettings({ srMax: "x" }).srMax]).toEqual([1, 20, 7, 4]);
   });
 
   it("clamps, rounds and rejects bad values", () => {

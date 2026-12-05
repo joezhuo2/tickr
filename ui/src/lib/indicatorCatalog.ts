@@ -1,7 +1,7 @@
-import { OVERLAY_TOGGLES } from "./indicators";
+import { OVERLAY_TOGGLES, toggleOverlay, togglePattern } from "./indicators";
 import { CHART_PATTERN_INFO, CHART_PATTERN_KINDS, PATTERN_INFO, PATTERN_KINDS } from "./patternInfo";
 import { STUDIES } from "./studies";
-import type { Overlays } from "./types";
+import type { IndicatorConfig, Overlays } from "./types";
 
 export const INDICATOR_CATEGORIES = ["Trend", "Momentum", "Volume", "Volatility", "Levels", "Patterns", "Candlesticks", "Chart patterns", "Fundamentals", "Scripts"] as const;
 export type IndicatorCategory = (typeof INDICATOR_CATEGORIES)[number];
@@ -45,4 +45,16 @@ export function flipId(list: readonly string[], id: string, on = !list.includes(
 
 export function cleanIds(v: unknown, max = 500): string[] {
   return Array.isArray(v) ? [...new Set(v.filter((x): x is string => typeof x === "string" && x.length > 0 && x.length <= 80))].slice(0, max) : [];
+}
+
+export const BULK_LIMIT = 40;
+
+export function bulkConfig(c: IndicatorConfig, items: readonly IndicatorItem[], on: boolean): IndicatorConfig {
+  const ref = (x: IndicatorItem) => x.id.slice(x.id.indexOf(":") + 1);
+  const layers = new Set(items.filter((x) => x.kind === "analysis").map(ref));
+  return items.reduce((next, x) => {
+    if (x.kind === "analysis") return toggleOverlay(next, ref(x) as keyof Overlays, on);
+    if ((x.kind === "patterns" || x.kind === "chart_patterns") && (on || !layers.has(x.kind))) return togglePattern(next, x.kind, ref(x), on);
+    return next;
+  }, c);
 }

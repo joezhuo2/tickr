@@ -15,7 +15,8 @@ describe("swingLevels", () => {
 
   it("caps the number of levels and needs two touches", () => {
     const cs = Array.from({ length: 60 }, (_, i) => bar(i, 100 + wave(i)));
-    expect(swingLevels(cs, 1)).toHaveLength(1);
+    expect(swingLevels(cs, 1).map((l) => l.touches)).toEqual([5]);
+    expect(swingLevels(cs, 4)).toEqual(swingLevels(cs));
     expect(swingLevels(cs.slice(0, 12))).toEqual([]);
     expect(swingLevels([])).toEqual([]);
   });
