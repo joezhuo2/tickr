@@ -6,6 +6,30 @@ All notable changes to tickr are listed here. The format follows
 
 ## [Unreleased]
 
+## [0.12.19] - 2026-12-06
+
+### Added
+- **Inverse fair value gaps:** New Bullish and Bearish inverse fair value gap
+  chart patterns mark a gap that price closed through, drawn from the
+  inversion until price closes back across it (#448).
+- **Swing high and low markers:** New Swing high and Swing low chart patterns
+  put a small marker on every swing point, labeled HH, LH, HL or LL against
+  the last swing on the same side (#446).
+- **Chart pattern styles:** Each chart pattern can have its own color, solid,
+  dashed or dotted lines and a 1 to 3 px width, and patterns with a zone
+  (fair value gaps, order blocks, gaps, flags, triangles, channels and more)
+  can shade it in a color of your choice. Styles are kept in templates (#447).
+- **Merged support and resistance:** Auto S/R combines levels within a set
+  distance (default 0.5% of price, or a dollar amount) into one shaded band
+  labeled with its range and combined touches, such as `R 710-717 ×46` (#444).
+
+### Changed
+- **Auto S/R on intraday charts** also uses the last month of hourly bars, so
+  the 1D view finds levels from before today (#444).
+- **Icon buttons:** The Indicators overlay's template Save, Rename and Cancel
+  buttons, and Enable all and Disable all, are icon-only with themed tooltips
+  (#445).
+
 ## [0.12.18] - 2026-12-04
 
 ### Added
