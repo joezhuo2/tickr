@@ -36,6 +36,27 @@ describe("swingLevels", () => {
     expect(withHistory.reduce((a, b) => a + b, 0)).toBeGreaterThan(alone.reduce((a, b) => a + b, 0));
     expect(swingLevels(chart, 4, 3, 0, chart)).toEqual(swingLevels(chart));
   });
+
+  const turns = [110, 120, 100, 120, 100, 120, 101, 112, 100, 112, 101, 109, 100, 111];
+  const zig = Array.from({ length: (turns.length - 1) * 4 + 1 }, (_, i) => {
+    const k = Math.min(Math.floor(i / 4), turns.length - 2);
+    return bar(i, turns[k] + ((turns[k + 1] - turns[k]) * (i - k * 4)) / 4);
+  });
+  const px = (levels: { price: number }[]) => levels.map((l) => l.price);
+
+  it("keeps Max levels by the chosen sort and draws every level at 0", () => {
+    expect(swingLevels(zig, 0).map((l) => [l.price, l.touches, l.last / 86400])).toEqual([[120.5, 3, 20], [112.5, 2, 36], [100.5, 2, 40], [99.5, 4, 48]]);
+    expect(px(swingLevels(zig, 2))).toEqual([120.5, 99.5]);
+    expect(px(swingLevels(zig, 2, 3, 0, [], 0, "recent"))).toEqual([100.5, 99.5]);
+    expect(px(swingLevels(zig, 2, 3, 0, [], 0, "closest"))).toEqual([120.5, 112.5]);
+    expect(px(swingLevels(zig, 2, 3, 0, [], 0, "sides"))).toEqual([112.5, 100.5]);
+    expect(px(swingLevels(zig, 3, 3, 0, [], 0, "sides"))).toEqual([120.5, 112.5, 100.5]);
+  });
+
+  it("drops levels whose latest touch is older than the max age but keeps their old touches", () => {
+    expect(swingLevels(zig, 0, 3, 0, [], 10).map((l) => [l.price, l.touches])).toEqual([[99.5, 4]]);
+    expect(px(swingLevels(zig, 0, 3, 0, [], 16))).toEqual([112.5, 100.5, 99.5]);
+  });
 });
 
 describe("autoTrendlines", () => {

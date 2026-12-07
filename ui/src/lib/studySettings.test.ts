@@ -18,7 +18,10 @@ describe("study settings", () => {
     expect(d.srMax).toBe(4);
     expect([d.srMerge, d.srMergeUnit]).toEqual([0.5, "%"]);
     expect([cleanSettings({ srMerge: -1 }).srMerge, cleanSettings({ srMerge: 2.5, srMergeUnit: "$" }).srMergeUnit, cleanSettings({ srMergeUnit: "x" }).srMergeUnit]).toEqual([0, "$", "%"]);
-    expect([cleanSettings({ srMax: 0 }).srMax, cleanSettings({ srMax: 99 }).srMax, cleanSettings({ srMax: 7.4 }).srMax, cleanSettings({ srMax: "x" }).srMax]).toEqual([1, 20, 7, 4]);
+    expect([cleanSettings({ srMax: -1 }).srMax, cleanSettings({ srMax: 99 }).srMax, cleanSettings({ srMax: 7.4 }).srMax, cleanSettings({ srMax: "x" }).srMax]).toEqual([0, 20, 7, 4]);
+    expect([d.srDays, d.srSort]).toEqual([0, "touches"]);
+    expect([cleanSettings({ srDays: -5 }).srDays, cleanSettings({ srDays: 30.6 }).srDays, cleanSettings({ srDays: 1e9 }).srDays, cleanSettings({ srDays: "x" }).srDays]).toEqual([0, 31, 3650, 0]);
+    expect([cleanSettings({ srSort: "sides" }).srSort, cleanSettings({ srSort: "toString" }).srSort, cleanSettings({ srSort: 1 }).srSort]).toEqual(["sides", "touches", "touches"]);
   });
 
   it("clamps, rounds and rejects bad values", () => {
