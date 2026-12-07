@@ -38,7 +38,8 @@
   import { drawPineTables } from "./lib/pineTable";
   import { shown, tint as pineTint, type PineStyles } from "./lib/pineStyle";
   import { openPineEditor, pineScripts, updatePineScript } from "./lib/pineStore.svelte";
-  import { isHidden, openIndicators, patternMarkers, setHidden } from "./lib/indicatorStore.svelte";
+  import { chartPatternStyles, isHidden, openIndicators, patternMarkers, setHidden } from "./lib/indicatorStore.svelte";
+  import { chartStyle, lineDash } from "./lib/chartPatternStyles";
   import { paneOf } from "./lib/pineScripts";
   import { SETTING_LABELS, paramText, studyInstances, type StudyInstance } from "./lib/studySettings";
   import { displayCandles, isOhlc, isReshaped, type Brick } from "./lib/charttypes";
@@ -50,7 +51,7 @@
   import DrawingStrip from "./DrawingStrip.svelte";
   import { patternInfo } from "./lib/patternInfo";
   import { MARKER_GAP, markerGeometry, markerHeight, markerStyle } from "./lib/patternMarkers";
-  import type { ChartPattern } from "./lib/chartPatterns";
+  import { SWING_KINDS, ZONE_KINDS, type ChartPattern } from "./lib/chartPatterns";
   import ColorPicker from "./ColorPicker.svelte";
   import { MAIN_PRESETS } from "./lib/display";
   import { NOTE_MAX, noteBar, noteTitle, snapNoteTime } from "./lib/notes";
@@ -59,7 +60,8 @@
   import { saveBlob } from "./lib/download";
   import { fundamentalSeries, type Fundamental } from "./lib/fundamentals";
   import { priceActions, roundPrice, type PriceAction } from "./lib/priceMenu";
-  import { autoTrendlines, divergences, swingLevels } from "./lib/autoLevels";
+  import { SR_HISTORY_SECS, autoTrendlines, divergences, swingLevels } from "./lib/autoLevels";
+  import { hourlyChart } from "./lib/dailyBars";
   import { autoVwaps, expectedMove, insiderMarks, loadChains, loadInsiders, type InsiderMark } from "./lib/chartContext";
   import { macd as macdSeries, rsiSeries, source as priceSource } from "./lib/studies";
   import { keyTip, type ChartHotkey } from "./lib/keybinds";
@@ -320,6 +322,27 @@
       }
     });
   });
+  let srHistory = $state.raw<{ symbol: string; candles: Candle[] } | null>(null);
+  let srPending = "";
+  $effect(() => {
+    const sym = chart?.meta.symbol;
+    if (!active.auto_sr || !sym || !isIntraday(chart!.interval)) return;
+    untrack(() => {
+      if (srHistory?.symbol === sym || srPending === sym) return;
+      srPending = sym;
+      hourlyChart(sym)
+        .then((c) => c.candles, (): Candle[] => [])
+        .then((cs) => { if (srPending === sym) srHistory = { symbol: sym, candles: cs }; });
+    });
+  });
+  const srLevels = $derived.by(() => {
+    const last = candles[candles.length - 1];
+    if (!active.auto_sr || !last || !chart) return [];
+    const merge = ss.srMergeUnit === "%" ? (last.c * ss.srMerge) / 100 : ss.srMerge;
+    const first = candles[0].t;
+    const history = isIntraday(chart.interval) && srHistory?.symbol === chart.meta.symbol ? srHistory.candles.filter((c) => c.t >= first - SR_HISTORY_SECS) : [];
+    return swingLevels(candles, ss.srMax, undefined, merge, history);
+  });
   const auto = $derived.by(() => {
     const sym = chart?.meta.symbol;
     const last = candles[candles.length - 1];
@@ -331,7 +354,7 @@
     const insidersAt = new Map<number, InsiderMark[]>();
     for (const m of insiders) insidersAt.set(m.i, [...(insidersAt.get(m.i) ?? []), m]);
     return {
-      levels: active.auto_sr && candles.length ? swingLevels(candles, ss.srMax) : [],
+      levels: srLevels,
       trends: active.auto_trend ? autoTrendlines(candles) : [],
       divs: active.divergence ? [...divergences(candles, rsiValues).map((d) => ({ ...d, rsi: true })), ...divergences(candles, macdValues).map((d) => ({ ...d, rsi: false }))] : [],
       cone: active.em_cone && !replay && last && chainData?.symbol === sym ? expectedMove(chainData!.chains, last.t, last.c) : [],
@@ -1541,17 +1564,43 @@
       for (const p of chartPatterns) {
         const xs = p.points.map((q) => indexOf.get(q.t));
         if (xs.some((i) => i == null) || xs[xs.length - 1]! < g.from || xs[0]! > g.to) continue;
-        const col = v(p.bias === "bullish" ? "--up" : p.bias === "bearish" ? "--down" : "--muted");
+        const st = chartStyle(chartPatternStyles.map, p.kind);
+        const col = st.color || v(p.bias === "bullish" ? "--up" : p.bias === "bearish" ? "--down" : "--muted");
         ctx.strokeStyle = col;
         ctx.fillStyle = col;
-        ctx.lineWidth = 1.4;
-        if (!p.kind.endsWith("_fvg")) {
+        if (SWING_KINDS.has(p.kind)) {
+          const high = p.kind === "swing_high";
+          const x = g.x(xs[0]!);
+          const y = g.y(p.points[0].price) + (high ? -4 : 4);
+          const mk = markerGeometry("triangle", 0.75, !high, x, y);
+          ctx.beginPath();
+          for (const poly of mk.polys) poly.forEach(([px, py], k) => (k ? ctx.lineTo(px, py) : ctx.moveTo(px, py)));
+          ctx.fill();
+          ctx.textBaseline = high ? "bottom" : "top";
+          ctx.fillText(p.label ?? p.name, x, y + (high ? -1 : 1) * (markerHeight(0.75) + 1));
+          ctx.textBaseline = "bottom";
+          continue;
+        }
+        const [z0, z1] = p.lines;
+        const zi = z0 && z1 ? [z0[0], z0[1], z1[1], z1[0]].map((q) => indexOf.get(q.t)) : [];
+        if (st.shade && ZONE_KINDS.has(p.kind) && zi.length && zi.every((i) => i != null)) {
+          ctx.save();
+          ctx.globalAlpha = 0.18;
+          ctx.fillStyle = st.fill || col;
+          ctx.beginPath();
+          [z0[0], z0[1], z1[1], z1[0]].forEach((q, k) => (k ? ctx.lineTo(g.x(zi[k]!), g.y(q.price)) : ctx.moveTo(g.x(zi[k]!), g.y(q.price))));
+          ctx.closePath();
+          ctx.fill();
+          ctx.restore();
+        }
+        ctx.lineWidth = st.width + 0.4;
+        if (!/fvg$/.test(p.kind)) {
           ctx.beginPath();
           p.points.forEach((q, k) => (k ? ctx.lineTo(g.x(xs[k]!), g.y(q.price)) : ctx.moveTo(g.x(xs[k]!), g.y(q.price))));
           ctx.stroke();
         }
-        ctx.lineWidth = 1;
-        ctx.setLineDash([5, 3]);
+        ctx.lineWidth = st.width;
+        ctx.setLineDash(lineDash(st.line, st.width));
         for (const [a, b] of p.lines) {
           const i = indexOf.get(a.t);
           const j = indexOf.get(b.t);
@@ -1562,6 +1611,7 @@
           ctx.stroke();
         }
         ctx.setLineDash([]);
+        ctx.lineWidth = 1;
         const k = p.points.reduce((best, q, n) => (q.price > p.points[best].price ? n : best), 0);
         ctx.fillText(`${p.name}${p.confirmed ? "" : "?"}`, g.x(xs[k]!), g.y(p.points[k].price) - 6);
       }
@@ -1903,13 +1953,22 @@
         ctx.setLineDash([6, 4]);
         for (const l of auto.levels) {
           const col = v(l.resistance ? "--down" : "--up");
-          const y = Math.round(g.y(l.price)) + 0.5;
+          const ys = [...new Set([l.hi, l.lo])].map((p) => Math.round(g.y(p)) + 0.5);
           ctx.strokeStyle = col;
+          if (ys.length > 1) {
+            ctx.save();
+            ctx.globalAlpha = 0.1;
+            ctx.fillStyle = col;
+            ctx.fillRect(PAD.l, ys[0], right - PAD.l, ys[1] - ys[0]);
+            ctx.restore();
+          }
           ctx.beginPath();
-          ctx.moveTo(PAD.l, y);
-          ctx.lineTo(right, y);
+          for (const y of ys) {
+            ctx.moveTo(PAD.l, y);
+            ctx.lineTo(right, y);
+          }
           ctx.stroke();
-          label(`${l.resistance ? "R" : "S"} ${num(l.price)} ×${l.touches}`, right - 4, y - 2, col);
+          label(`${l.resistance ? "R" : "S"} ${ys.length > 1 ? `${num(l.lo)}-${num(l.hi)}` : num(l.price)} ×${l.touches}`, right - 4, ys[0] - 2, col);
         }
         legend(names[id], v("--muted"), id);
       } else if (id === "auto_trend") {

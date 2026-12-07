@@ -4,7 +4,9 @@
   import { backdrop, dialog, fadeOut, duration } from "./lib/motion";
   import { BULK_LIMIT, INDICATOR_FILTERS, bulkConfig, filterIndicators, indicatorCatalog, type IndicatorFilter, type IndicatorItem } from "./lib/indicatorCatalog";
   import StudyIntervals from "./StudyIntervals.svelte";
-  import { indicatorPrefs, indicatorsPanel, patternMarkers, setHidden, setPatternMarkers, toggleFavorite } from "./lib/indicatorStore.svelte";
+  import { chartPatternStyles, indicatorPrefs, indicatorsPanel, patternMarkers, setChartPatternStyles, setHidden, setPatternMarkers, toggleFavorite } from "./lib/indicatorStore.svelte";
+  import { DEFAULT_CHART_STYLE, LINE_STYLES, LINE_WIDTHS, allChartStyles, chartStyle, cleanChartStyles, withChartStyle, type ChartPatternStyle, type LineStyle } from "./lib/chartPatternStyles";
+  import { SWING_KINDS, ZONE_KINDS } from "./lib/chartPatterns";
   import { DEFAULT_MARKER, MARKER_SHAPES, MARKER_SIZES, allMarkers, cleanMarkers, markerGeometry, markerStyle, withMarker, type MarkerShape } from "./lib/patternMarkers";
   import { overlayVisibility, patternOn, togglePattern, toggleOverlay } from "./lib/indicators";
   import { patternInfo } from "./lib/patternInfo";
@@ -58,6 +60,7 @@
   const toDisable = $derived(shown.filter((x) => switchable(x) && active.has(x.id)));
   const heavy = $derived(toEnable.filter((x) => x.kind === "study" || x.kind === "pine").length);
   const overwrite = $derived(presets.some((p) => p.name === templateName.trim()));
+  const saveVerb = $derived(editing === "rename" ? "Rename" : overwrite ? `Overwrite ${templateName.trim()}` : "Save");
 
   const isGroup = (id: string): id is SettingGroup => Object.hasOwn(SETTING_FIELDS, id);
   const ref = (x: IndicatorItem) => x.id.slice(x.id.indexOf(":") + 1);
@@ -125,6 +128,12 @@
     return g.polys.map((p) => `M${p.map((q) => q.join(" ")).join("L")}${g.stroke ? "" : "Z"}`).join("");
   }
 
+  const LINE_NAMES: Record<LineStyle, string> = { solid: "Solid", dashed: "Dashed", dotted: "Dotted" };
+
+  function restyle(kind: string, patch: Partial<ChartPatternStyle>) {
+    setChartPatternStyles(withChartStyle(chartPatternStyles.map, kind, { ...chartStyle(chartPatternStyles.map, kind), ...patch }));
+  }
+
   const plural = (n: number) => `${n} indicator${n === 1 ? "" : "s"}`;
 
   function startEdit(mode: "save" | "rename" | "delete") {
@@ -137,7 +146,7 @@
     if (!name || busy) return;
     if (editing === "rename" && name === template) editing = null;
     else if (editing === "rename") void run(async () => { await onrenamepreset(template, name); template = name; editing = null; });
-    else void run(async () => { await onsavepreset(name, { ...captureTemplate($state.snapshot(studies), $state.snapshot(studySettings), pineScripts.list), markers: $state.snapshot(patternMarkers.map) }); template = name; editing = null; });
+    else void run(async () => { await onsavepreset(name, { ...captureTemplate($state.snapshot(studies), $state.snapshot(studySettings), pineScripts.list), markers: $state.snapshot(patternMarkers.map), chartStyles: $state.snapshot(chartPatternStyles.map) }); template = name; editing = null; });
   }
 
   function change(edit: (next: IndicatorConfig) => void) {
@@ -155,6 +164,7 @@
       setStudies(out.on, out.settings);
       for (const [id, on] of out.pine) updatePineScript(id, { on });
       if (p.extra && "markers" in p.extra) setPatternMarkers(cleanMarkers(p.extra.markers));
+      if (p.extra && "chartStyles" in p.extra) setChartPatternStyles(cleanChartStyles(p.extra.chartStyles));
       await onsave(out.config);
     });
   }
@@ -199,14 +209,14 @@
         {#if editing === "save" || editing === "rename"}
           <form class="edit" onsubmit={(e) => { e.preventDefault(); commitName(); }}>
             <input aria-label={editing === "save" ? "Template name" : `New name for ${template}`} placeholder="Template name" maxlength="40" bind:value={templateName} {@attach (n: HTMLInputElement) => { n.focus(); n.select(); }} />
-            <button type="submit" class="btn primary" disabled={busy || !templateName.trim()} title={editing === "save" ? "Save the indicators, studies, their settings and which Pine scripts are on (Enter)" : "Rename (Enter)"}>{editing === "rename" ? "Rename" : overwrite ? "Overwrite" : "Save"}</button>
-            <button type="button" class="btn" title="Cancel (Escape)" onclick={() => (editing = null)}>Cancel</button>
+            <button type="submit" class="icon accent" aria-label={saveVerb} disabled={busy || !templateName.trim()} title={editing === "save" ? `${saveVerb}: the indicators, studies, their settings and which Pine scripts are on (Enter)` : "Rename (Enter)"}><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12l5 5L20 7" /></svg></button>
+            <button type="button" class="icon" aria-label="Cancel" title="Cancel (Escape)" onclick={() => (editing = null)}><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18" /></svg></button>
           </form>
         {:else if editing === "delete"}
           <div class="edit" role="alert">
             <span class="ask">Delete {template}?</span>
             <button type="button" class="btn danger" disabled={busy} onclick={() => run(async () => { await ondeletepreset(template); template = ""; editing = null; })}>Delete</button>
-            <button type="button" class="btn" title="Cancel (Escape)" {@attach (n: HTMLButtonElement) => n.focus()} onclick={() => (editing = null)}>Cancel</button>
+            <button type="button" class="icon" aria-label="Cancel" title="Cancel (Escape)" {@attach (n: HTMLButtonElement) => n.focus()} onclick={() => (editing = null)}><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18" /></svg></button>
           </div>
         {:else}
           <button type="button" class="icon" title="Save as template" aria-label="Save as template" disabled={busy} onclick={() => startEdit("save")}><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 3h11l3 3v13a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2zM7 3v5h8V3M12 12v6M9 15h6" /></svg></button>
@@ -228,8 +238,8 @@
           <input type="search" aria-label="Search indicators" placeholder="Search" bind:value={query} />
           <div class="meta">
             <span class="muted" role="status">{shown.length} shown · {onCount} on</span>
-            <button type="button" class="quiet" disabled={busy || !toEnable.length || heavy > BULK_LIMIT} title={heavy > BULK_LIMIT ? `Enable all switches on at most ${BULK_LIMIT} studies and scripts at once (${heavy} here), so a slip cannot bury the chart: pick a category or search` : toEnable.length ? `Turn on ${plural(toEnable.length)}` : "Every listed indicator is on"} onclick={() => bulk(toEnable, true)}>Enable all</button>
-            <button type="button" class="quiet" disabled={busy || !toDisable.length} title={toDisable.length ? `Turn off ${plural(toDisable.length)}` : "No listed indicator is on"} onclick={() => bulk(toDisable, false)}>Disable all</button>
+            <button type="button" class="icon" disabled={busy || !toEnable.length || heavy > BULK_LIMIT} title={heavy > BULK_LIMIT ? `Enable all: switches on at most ${BULK_LIMIT} studies and scripts at once (${heavy} here), so a slip cannot bury the chart: pick a category or search` : toEnable.length ? `Enable all: turn on ${plural(toEnable.length)}` : "Enable all: every listed indicator is on"} aria-label="Enable all" onclick={() => bulk(toEnable, true)}><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 4h16v16H4zM8 12l3 3 5-6" /></svg></button>
+            <button type="button" class="icon" disabled={busy || !toDisable.length} title={toDisable.length ? `Disable all: turn off ${plural(toDisable.length)}` : "Disable all: no listed indicator is on"} aria-label="Disable all" onclick={() => bulk(toDisable, false)}><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 4h16v16H4zM8 12h8" /></svg></button>
           </div>
         </div>
         {#key filter}
@@ -319,6 +329,31 @@
                 <button type="button" class="btn" title="Triangle at 1x" disabled={!patternMarkers.map[id]} onclick={() => setPatternMarkers(withMarker(patternMarkers.map, id, DEFAULT_MARKER))}>Reset</button>
                 <button type="button" class="btn" title={`Use ${SHAPE_NAMES[style.shape].toLowerCase()} at ${style.size}x for every candlestick pattern`} onclick={() => setPatternMarkers(allMarkers(style))}>Apply to all candlestick patterns</button>
               </fieldset>
+            {:else}
+              {@const st = chartStyle(chartPatternStyles.map, id)}
+              <fieldset aria-label="Style">
+                <b>Style</b>
+                <label>Color <input type="color" value={st.color || "#808080"} onchange={(e) => restyle(id, { color: e.currentTarget.value })} /></label>
+                <button type="button" class="btn" disabled={!st.color} title="Green for bullish, red for bearish, grey for neutral" onclick={() => restyle(id, { color: "" })}>Theme color</button>
+                {#if !SWING_KINDS.has(id)}
+                  <div class="seg" role="group" aria-label="Line style">
+                    {#each LINE_STYLES as l (l)}
+                      <button type="button" class:on={st.line === l} aria-pressed={st.line === l} onclick={() => restyle(id, { line: l })}>{LINE_NAMES[l]}</button>
+                    {/each}
+                  </div>
+                  <div class="seg" role="group" aria-label="Line width">
+                    {#each LINE_WIDTHS as w (w)}
+                      <button type="button" class:on={st.width === w} aria-pressed={st.width === w} title={`${w}px lines`} onclick={() => restyle(id, { width: w })}>{w}px</button>
+                    {/each}
+                  </div>
+                {/if}
+                {#if ZONE_KINDS.has(id)}
+                  <label title="Fill the zone between the pattern's two boundary lines"><input type="checkbox" checked={st.shade} onchange={(e) => restyle(id, { shade: e.currentTarget.checked })} /> Shade zone</label>
+                  <label>Fill <input type="color" value={st.fill || st.color || "#808080"} disabled={!st.shade} onchange={(e) => restyle(id, { fill: e.currentTarget.value })} /></label>
+                {/if}
+                <button type="button" class="btn" title="Theme color, dashed, 1px, no shading" disabled={!chartPatternStyles.map[id]} onclick={() => restyle(id, DEFAULT_CHART_STYLE)}>Reset</button>
+                <button type="button" class="btn" title="Use this style for every chart pattern; shading applies only to patterns with a zone" onclick={() => setChartPatternStyles(allChartStyles(st))}>Apply to all chart patterns</button>
+              </fieldset>
             {/if}
           {:else if isGroup(id)}
             {@const group = id}
@@ -352,6 +387,10 @@
             <label><input type="checkbox" checked={studySettings.showPoc} onchange={(e) => changeSettings((s) => (s.showPoc = e.currentTarget.checked))} /> Show POC and value area</label>
           {:else if id === "auto_sr"}
             <label title="Keeps the levels touched by the most swings">Max levels <input type="number" min="1" max="20" step="1" value={studySettings.srMax} onchange={(e) => changeSettings((s) => (s.srMax = e.currentTarget.valueAsNumber))} /></label>
+            <div class="merge">
+            <label title="Levels this close together become one band labeled with its price range and their combined touches; 0 never merges">Merge within <input type="number" min="0" step={studySettings.srMergeUnit === "%" ? 0.1 : 0.5} value={studySettings.srMerge} onchange={(e) => changeSettings((s) => (s.srMerge = e.currentTarget.valueAsNumber))} /></label>
+            <select aria-label="Merge unit" value={studySettings.srMergeUnit} onchange={(e) => changeSettings((s) => (s.srMergeUnit = e.currentTarget.value === "$" ? "$" : "%"))}><option value="%">% of price</option><option value="$">$</option></select>
+            </div>
             <p class="muted">{AUTO_NOTES[id]}</p>
           {:else if AUTO_NOTES[id]}
             <p class="muted">{AUTO_NOTES[id]}</p>
@@ -471,8 +510,10 @@
     background: var(--bg);
     color: var(--text);
   }
-  .icon:focus-visible,
-  .quiet:focus-visible {
+  .icon.accent {
+    color: var(--accent);
+  }
+  .icon:focus-visible {
     outline: 2px solid var(--accent);
     outline-offset: 1px;
   }
@@ -540,20 +581,17 @@
     min-width: 0;
     white-space: nowrap;
   }
-  .quiet {
-    height: 22px;
-    padding: 0 6px;
-    border: 0;
-    background: none;
-    color: var(--muted);
-    white-space: nowrap;
-    transition:
-      background-color var(--motion-fast) var(--ease-out),
-      color var(--motion-fast) var(--ease-out);
+  .merge {
+    display: flex;
+    align-items: center;
+    gap: 6px;
   }
-  .quiet:hover:not(:disabled) {
+  .meta .icon {
+    width: 24px;
+    height: 22px;
+  }
+  .meta .icon:hover:not(:disabled) {
     background: var(--surface);
-    color: var(--text);
   }
   header h2 {
     flex: 1;
