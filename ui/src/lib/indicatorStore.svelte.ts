@@ -1,4 +1,5 @@
 import { cleanIds, flipId } from "./indicatorCatalog";
+import { cleanChartStyles, type ChartStyleMap } from "./chartPatternStyles";
 import { cleanMarkers, type MarkerMap } from "./patternMarkers";
 
 const FAVORITES_KEY = "tickr.indicatorFavorites";
@@ -40,6 +41,19 @@ export const patternMarkers = $state<{ map: MarkerMap }>({ map: readMarkers() })
 export function setPatternMarkers(map: MarkerMap) {
   patternMarkers.map = cleanMarkers(map);
   try { localStorage.setItem(MARKERS_KEY, JSON.stringify(patternMarkers.map)); } catch { /* storage unavailable */ }
+}
+
+export const CHART_STYLES_KEY = "tickr.chartPatternStyles";
+
+function readChartStyles(): ChartStyleMap {
+  try { return cleanChartStyles(JSON.parse(localStorage.getItem(CHART_STYLES_KEY) ?? "{}")); } catch { return {}; }
+}
+
+export const chartPatternStyles = $state<{ map: ChartStyleMap }>({ map: readChartStyles() });
+
+export function setChartPatternStyles(map: ChartStyleMap) {
+  chartPatternStyles.map = cleanChartStyles(map);
+  try { localStorage.setItem(CHART_STYLES_KEY, JSON.stringify(chartPatternStyles.map)); } catch { /* storage unavailable */ }
 }
 
 /** Opens the Indicators overlay; `focus` (a study instance key) shows only that instance's settings. */

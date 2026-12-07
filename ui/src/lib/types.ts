@@ -923,7 +923,7 @@ export interface IndicatorConfig {
   patterns_off: string[];
   patterns_on: string[];
 }
-export interface IndicatorPreset { name: string; config: IndicatorConfig; extra?: { studies: Record<string, boolean>; settings: unknown; pine: Record<string, boolean>; markers?: unknown } | null }
+export interface IndicatorPreset { name: string; config: IndicatorConfig; extra?: { studies: Record<string, boolean>; settings: unknown; pine: Record<string, boolean>; markers?: unknown; chartStyles?: unknown } | null }
 
 export interface ServiceStatus {
   id: "quote" | "news" | "ai";
