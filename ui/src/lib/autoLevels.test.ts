@@ -20,6 +20,22 @@ describe("swingLevels", () => {
     expect(swingLevels(cs.slice(0, 12))).toEqual([]);
     expect(swingLevels([])).toEqual([]);
   });
+
+  it("merges levels within the merge distance into one band that sums touches", () => {
+    const cs = Array.from({ length: 60 }, (_, i) => bar(i, 100 + wave(i)));
+    expect(swingLevels(cs, 4, 3, 5)).toHaveLength(2);
+    const [band] = swingLevels(cs, 4, 3, 12);
+    expect([band.lo, band.hi, band.touches]).toEqual([99.5, 110.5, 9]);
+  });
+
+  it("adds swings from older history bars but not from bars the chart already has", () => {
+    const all = Array.from({ length: 120 }, (_, i) => bar(i, 100 + wave(i)));
+    const chart = all.slice(60);
+    const alone = swingLevels(chart).map((l) => l.touches);
+    const withHistory = swingLevels(chart, 4, 3, 0, all).map((l) => l.touches);
+    expect(withHistory.reduce((a, b) => a + b, 0)).toBeGreaterThan(alone.reduce((a, b) => a + b, 0));
+    expect(swingLevels(chart, 4, 3, 0, chart)).toEqual(swingLevels(chart));
+  });
 });
 
 describe("autoTrendlines", () => {
