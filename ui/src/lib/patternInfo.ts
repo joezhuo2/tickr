@@ -158,6 +158,10 @@ export const CHART_PATTERN_KINDS = [
   "bearish_crab",
   "nr7",
   "nr4",
+  "bullish_ifvg",
+  "bearish_ifvg",
+  "swing_high",
+  "swing_low",
 ] as const;
 
 export type ChartPatternKind = (typeof CHART_PATTERN_KINDS)[number];
@@ -215,6 +219,10 @@ export const CHART_PATTERN_INFO: Record<ChartPatternKind, PatternInfo> = {
   bearish_crab: { name: "Bearish Crab", bias: "bearish", text: "A five-point XABCD swing where B retraces 38.2% to 61.8% of XA and D extends about 161.8% beyond X. Sellers are expected at D." },
   nr7: { name: "NR7 (narrowest range of 7)", bias: "neutral", text: "A bar with the smallest range of the last seven. Volatility has contracted, which often comes before an expansion; watch for a break of its high or low." },
   nr4: { name: "NR4 (narrowest range of 4)", bias: "neutral", text: "A bar with the smallest range of the last four. Volatility has contracted; watch for a break of its high or low." },
+  bullish_ifvg: { name: "Bullish inverse fair value gap", bias: "bullish", text: "A bearish fair value gap that price closed back above. The old resistance zone has flipped, and buyers tend to defend it as support." },
+  bearish_ifvg: { name: "Bearish inverse fair value gap", bias: "bearish", text: "A bullish fair value gap that price closed back below. The old support zone has flipped, and sellers tend to defend it as resistance." },
+  swing_high: { name: "Swing high", bias: "bearish", text: "A bar whose high tops the bars on each side. Marked HH when it is above the last swing high and LH when below; a run of lower highs means sellers lead." },
+  swing_low: { name: "Swing low", bias: "bullish", text: "A bar whose low sits under the bars on each side. Marked HL when it is above the last swing low and LL when below; a run of higher lows means buyers lead." },
 };
 
 export const OPT_IN_PATTERNS: ReadonlySet<string> = new Set([
@@ -258,6 +266,10 @@ export const OPT_IN_PATTERNS: ReadonlySet<string> = new Set([
   "bearish_crab",
   "nr7",
   "nr4",
+  "bullish_ifvg",
+  "bearish_ifvg",
+  "swing_high",
+  "swing_low",
 ]);
 export const DEFAULT_CHART_PATTERN_KINDS = CHART_PATTERN_KINDS.filter((k) => !OPT_IN_PATTERNS.has(k));
 

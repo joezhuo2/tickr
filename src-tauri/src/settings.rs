@@ -687,7 +687,7 @@ pub struct IndicatorConfig {
     pub patterns_on: Vec<String>,
 }
 
-pub const CHART_PATTERN_KINDS: [&str; 52] = [
+pub const CHART_PATTERN_KINDS: [&str; 56] = [
     "head_and_shoulders", "inverse_head_and_shoulders", "double_top", "double_bottom", "triple_top", "triple_bottom",
     "ascending_triangle", "descending_triangle", "symmetrical_triangle", "bull_flag", "bear_flag", "rising_wedge", "falling_wedge",
     "bull_pennant", "bear_pennant", "rectangle", "rising_channel", "falling_channel", "cup_and_handle",
@@ -696,7 +696,7 @@ pub const CHART_PATTERN_KINDS: [&str; 52] = [
     "breakaway_gap_up", "breakaway_gap_down", "runaway_gap_up", "runaway_gap_down", "exhaustion_gap_up", "exhaustion_gap_down",
     "bullish_order_block", "bearish_order_block", "bullish_bos", "bearish_bos", "bullish_choch", "bearish_choch",
     "bullish_gartley", "bearish_gartley", "bullish_bat", "bearish_bat", "bullish_butterfly", "bearish_butterfly", "bullish_crab", "bearish_crab",
-    "nr7", "nr4",
+    "nr7", "nr4", "bullish_ifvg", "bearish_ifvg", "swing_high", "swing_low",
 ];
 
 impl Default for IndicatorConfig {

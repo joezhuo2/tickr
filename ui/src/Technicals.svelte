@@ -13,7 +13,7 @@
   import { openIndicators } from "./lib/indicatorStore.svelte";
   import { ANALYSIS_HOME } from "./lib/settingsSearch";
   import { MTF_FRAMES, mtfDue, mtfKey, mtfPut } from "./lib/mtf";
-  import { patternHistory, type ChartPattern } from "./lib/chartPatterns";
+  import { SWING_KINDS, patternHistory, type ChartPattern } from "./lib/chartPatterns";
   import { patternInfo } from "./lib/patternInfo";
   import FoldSection from "./FoldSection.svelte";
 
@@ -42,6 +42,7 @@
     /** Symbol for the multi-timeframe ratings; empty hides them. */
     symbol?: string;
   } = $props();
+  const listed = $derived(chartPatterns.filter((p) => !SWING_KINDS.has(p.kind)));
 
   let mtf = $state.raw(mtfCache);
   let mtfClock = $state(Date.now() / 1000);
@@ -216,10 +217,10 @@
             {/each}
           </ul>
         </FoldSection>
-        {#if chartPatterns.length}
-          <FoldSection id="tech-patterns" label="Chart patterns" count={chartPatterns.length} storageKey="tickr.technicalsPatternsOpen">
+        {#if listed.length}
+          <FoldSection id="tech-patterns" label="Chart patterns" count={listed.length} storageKey="tickr.technicalsPatternsOpen">
             <ul>
-              {#each patternHistory(chartPatterns) as p, i (i)}
+              {#each patternHistory(listed) as p, i (i)}
                 <li>
                   <button class="pat" title={patternInfo(p.kind)?.text} onclick={() => onpattern?.(p)}>
                     <span class={tone(p.bias)} aria-label={p.bias}>{mark(p.bias)}</span>

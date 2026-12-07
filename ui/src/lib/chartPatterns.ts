@@ -21,9 +21,10 @@ export interface ChartPattern {
   lines: [Point, Point][];
   confirmed: boolean;
   quality: number;
+  label?: string;
 }
 
-type Found = Pick<ChartPattern, "kind" | "start" | "end" | "points" | "lines" | "confirmed" | "quality">;
+type Found = Pick<ChartPattern, "kind" | "start" | "end" | "points" | "lines" | "confirmed" | "quality" | "label">;
 
 export const MIN_BARS = 20;
 const SPANS = [3, 6];
@@ -34,6 +35,7 @@ const MIRROR: Partial<Record<ChartPatternKind, ChartPatternKind>> = {
   bull_flag: "bear_flag",
   bull_pennant: "bear_pennant",
   bullish_fvg: "bearish_fvg",
+  bearish_ifvg: "bullish_ifvg",
   bearish_sweep: "bullish_sweep",
   rounding_bottom: "rounding_top",
   diamond_top: "diamond_bottom",
@@ -79,8 +81,17 @@ const RANK: ChartPatternKind[][] = [
   ["bullish_order_block", "bearish_order_block"],
   ["bullish_sweep", "bearish_sweep"],
   ["bullish_fvg", "bearish_fvg"],
+  ["bullish_ifvg", "bearish_ifvg"],
   ["nr7", "nr4"],
+  ["swing_high", "swing_low"],
 ];
+export const SWING_KINDS: ReadonlySet<string> = new Set(["swing_high", "swing_low"]);
+export const ZONE_KINDS: ReadonlySet<string> = new Set<ChartPatternKind>([
+  "bullish_fvg", "bearish_fvg", "bullish_ifvg", "bearish_ifvg", "bullish_order_block", "bearish_order_block",
+  "breakaway_gap_up", "breakaway_gap_down", "runaway_gap_up", "runaway_gap_down", "exhaustion_gap_up", "exhaustion_gap_down",
+  "nr7", "nr4", "bull_flag", "bear_flag", "bull_pennant", "bear_pennant", "rectangle", "rising_channel", "falling_channel",
+  "ascending_triangle", "descending_triangle", "symmetrical_triangle", "rising_wedge", "falling_wedge", "broadening",
+]);
 
 export function pivots(candles: readonly Candle[], span: number): Pivot[] {
   const out: Pivot[] = [];
@@ -251,6 +262,32 @@ function gaps(cs: readonly Candle[], tol: number): Found[] {
     out.push({ kind: "bullish_fvg", start: i - 2, end: back < 0 ? i : back, points: [at(cs, i - 2, lo), at(cs, i, hi)], lines: [[at(cs, i - 2, hi), at(cs, to, hi)], [at(cs, i - 2, lo), at(cs, to, lo)]], confirmed: back >= 0, quality: score((hi - lo) / tol) });
   }
   return out.slice(-3);
+}
+
+function inverseGaps(cs: readonly Candle[], tol: number): Found[] {
+  const out: Found[] = [];
+  for (let i = 2; i < cs.length; i++) {
+    const lo = cs[i - 2].h;
+    const hi = cs[i].l;
+    if (hi - lo < tol / 2) continue;
+    let flip = i + 1;
+    while (flip < cs.length && cs[flip].c >= lo) flip++;
+    if (flip >= cs.length) continue;
+    let to = flip + 1;
+    while (to < cs.length - 1 && cs[to].c <= hi) to++;
+    to = Math.min(to, cs.length - 1);
+    out.push({ kind: "bearish_ifvg", start: i - 2, end: flip, points: [at(cs, i - 2, lo), at(cs, flip, hi)], lines: [[at(cs, flip, hi), at(cs, to, hi)], [at(cs, flip, lo), at(cs, to, lo)]], confirmed: true, quality: score((hi - lo) / tol) });
+  }
+  return out.slice(-3);
+}
+
+function swings(cs: readonly Candle[], span: number): Found[] {
+  const ps = pivots(cs, span);
+  return ps.map((p, k) => {
+    const prev = ps[k - 2];
+    const label = p.high ? (!prev ? "SH" : p.price > prev.price ? "HH" : "LH") : !prev ? "SL" : p.price > prev.price ? "HL" : "LL";
+    return { kind: p.high ? "swing_high" : "swing_low", start: p.i, end: p.i, points: [p], lines: [[p, at(cs, Math.min(cs.length - 1, p.i + span), p.price)]], confirmed: true, quality: 0.5, label };
+  });
 }
 
 function sweeps(cs: readonly Candle[], ps: readonly Pivot[], look: number, tol: number): Found[] {
@@ -463,8 +500,9 @@ export function detectChartPatterns(candles: readonly Candle[], kinds: readonly 
     const up = pivots(candles, span);
     return [...[...tops(candles, up, span), ...triangles(candles, up, tol), ...cups(candles, up, tol), ...structure(candles, up, span, tol)].map((f) => finish(f, 1)), ...tops(flipped, pivots(flipped, span), span).map((f) => finish(f, -1))];
   });
-  const bars = (cs: readonly Candle[]) => [...gaps(cs, tol), ...islands(cs, tol), ...gapTypes(cs, tol)];
-  found.push(...[...bars(candles), ...narrow(candles, kinds.includes("nr7"))].map((f) => finish(f, 1)), ...bars(flipped).map((f) => finish(f, -1)));
+  const bars = (cs: readonly Candle[]) => [...gaps(cs, tol), ...inverseGaps(cs, tol), ...islands(cs, tol), ...gapTypes(cs, tol)];
+  const swingsOn = kinds.includes("swing_high") || kinds.includes("swing_low");
+  found.push(...[...bars(candles), ...narrow(candles, kinds.includes("nr7")), ...(swingsOn ? swings(candles, SPANS[0]) : [])].map((f) => finish(f, 1)), ...bars(flipped).map((f) => finish(f, -1)));
   const kept: ChartPattern[] = [];
   const shared = (a: ChartPattern, b: ChartPattern) => a.points.filter((p) => b.points.some((q) => q.i === p.i)).length;
   for (const p of found.filter((p) => kinds.includes(p.kind)).sort((a, b) => rank(a.kind) - rank(b.kind) || b.quality - a.quality || a.start - b.start)) {
