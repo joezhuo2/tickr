@@ -150,6 +150,23 @@ describe("patternHistory", () => {
     expect(only([...flat(25, 100), ...flat(7, 106, 25)], "bearish_island", "bullish_island")).toEqual([]);
   });
 
+  it("flips a fair value gap that price closes through into an inverse gap, ending its zone when price closes back through", () => {
+    const cs = series([...Array(20).fill(100), 104, 105, 106, 105, 103, 99, 101, 105], 1);
+    const p = detectChartPatterns(cs, ["bearish_ifvg", "bullish_ifvg"]).find((q) => q.start === 19)!;
+    expect(p).toMatchObject({ kind: "bearish_ifvg", bias: "bearish", start: 19, end: 25, confirmed: true });
+    expect(p.lines.map((l) => l.map((q) => [q.i, q.price]))).toEqual([[[25, 103.8], [27, 103.8]], [[25, 100.2], [27, 100.2]]]);
+    expect(detectChartPatterns(mirror(cs), ["bearish_ifvg", "bullish_ifvg"]).find((q) => q.start === 19)?.kind).toBe("bullish_ifvg");
+    expect(detectChartPatterns(series([...Array(20).fill(100), 104, 105, 106, 105, 103, 102.5, 104.5, 106], 1), ["bearish_ifvg"]).some((q) => q.start === 19)).toBe(false);
+  });
+
+  it("marks swing highs and lows with HH, LH, HL and LL against the last swing on the same side", () => {
+    const cs = series([90, 100, 94, 104, 96, 102, 92]);
+    const swings = detectChartPatterns(cs, ["swing_high", "swing_low"]);
+    expect(swings.map((p) => `${p.kind === "swing_high" ? "H" : "L"}:${p.label}`)).toEqual(["H:SH", "L:SL", "H:HH", "L:HL", "H:LH"]);
+    expect(swings.every((p) => p.points.length === 1 && p.lines.length === 1)).toBe(true);
+    expect(detectChartPatterns(cs, ["swing_low"]).map((p) => p.kind)).toEqual(["swing_low", "swing_low"]);
+  });
+
   it("marks the narrowest bar of seven as NR7, or NR4 when only NR4 is on", () => {
     const cs = flat(30, 100);
     cs[29] = { ...cs[29], h: 100.1, l: 99.9 };
