@@ -16,7 +16,7 @@
   import { pineLibraryName } from "./lib/pine";
   import type { StudyId } from "./lib/studies";
   import { addInstance, chainTargets, changeSettings, removeInstance, setSource, setStudies, studies, studySettings, toggleStudy } from "./lib/studyStore.svelte";
-  import { MAX_EXTRAS, NO_TIMEFRAME, PIVOT_TYPES, SETTING_FIELDS, SETTING_LABELS, STUDY_TIMEFRAMES, type PivotType, type SettingGroup } from "./lib/studySettings";
+  import { MAX_EXTRAS, NO_TIMEFRAME, PIVOT_TYPES, SETTING_FIELDS, SETTING_LABELS, SR_SORTS, STUDY_TIMEFRAMES, type PivotType, type SettingGroup, type SrSort } from "./lib/studySettings";
   import { applyTemplate, captureTemplate } from "./lib/templates";
   import { AUTO_NOTES } from "./lib/chartContext";
   import type { IndicatorConfig, IndicatorPreset, Overlays } from "./lib/types";
@@ -386,7 +386,11 @@
             <label>Value area % <input type="number" min="50" max="95" step="1" value={studySettings.vpArea} onchange={(e) => changeSettings((s) => (s.vpArea = e.currentTarget.valueAsNumber))} /></label>
             <label><input type="checkbox" checked={studySettings.showPoc} onchange={(e) => changeSettings((s) => (s.showPoc = e.currentTarget.checked))} /> Show POC and value area</label>
           {:else if id === "auto_sr"}
-            <label title="Keeps the levels touched by the most swings">Max levels <input type="number" min="1" max="20" step="1" value={studySettings.srMax} onchange={(e) => changeSettings((s) => (s.srMax = e.currentTarget.valueAsNumber))} /></label>
+            <label title="How many levels to draw; 0 draws every level">Max levels <input type="number" min="0" max="20" step="1" value={studySettings.srMax} onchange={(e) => changeSettings((s) => (s.srMax = e.currentTarget.valueAsNumber))} /></label>
+            {#if studySettings.srMax > 0}
+              <label title="Which levels Max levels keeps">Sort by <select value={studySettings.srSort} onchange={(e) => changeSettings((s) => (s.srSort = e.currentTarget.value as SrSort))}>{#each Object.entries(SR_SORTS) as [k, name] (k)}<option value={k}>{name}</option>{/each}</select></label>
+            {/if}
+            <label title="Hides levels not touched in this many days before the last bar; their older touches still count. 0 keeps every level">Max age (days) <input type="number" min="0" max="3650" step="1" value={studySettings.srDays} onchange={(e) => changeSettings((s) => (s.srDays = e.currentTarget.valueAsNumber))} /></label>
             <div class="merge">
             <label title="Levels this close together become one band labeled with its price range and their combined touches; 0 never merges">Merge within <input type="number" min="0" step={studySettings.srMergeUnit === "%" ? 0.1 : 0.5} value={studySettings.srMerge} onchange={(e) => changeSettings((s) => (s.srMerge = e.currentTarget.valueAsNumber))} /></label>
             <select aria-label="Merge unit" value={studySettings.srMergeUnit} onchange={(e) => changeSettings((s) => (s.srMergeUnit = e.currentTarget.value === "$" ? "$" : "%"))}><option value="%">% of price</option><option value="$">$</option></select>

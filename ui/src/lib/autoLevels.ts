@@ -1,4 +1,5 @@
 import { pivots, type Point } from "./chartPatterns";
+import type { SrSort } from "./studySettings";
 import type { Candle } from "./types";
 
 export const SWING_SPAN = 3;
@@ -13,7 +14,7 @@ function tolerance(candles: readonly Candle[], k: number): number {
   return recent.length ? (recent.reduce((s, c) => s + c.h - c.l, 0) / recent.length) * k : 0;
 }
 
-export function swingLevels(candles: readonly Candle[], max = 4, span = SWING_SPAN, merge = 0, history: readonly Candle[] = []): SwingLevel[] {
+export function swingLevels(candles: readonly Candle[], max = 4, span = SWING_SPAN, merge = 0, history: readonly Candle[] = [], days = 0, sort: SrSort = "touches"): SwingLevel[] {
   const tol = tolerance(candles, 0.5);
   if (!(tol > 0)) return [];
   const older = history.filter((c) => c.t < candles[0].t);
@@ -37,13 +38,19 @@ export function swingLevels(candles: readonly Candle[], max = 4, span = SWING_SP
       b.last = Math.max(b.last, g.last);
     } else bands.push({ lo: price, hi: price, sum: g.sum, n: g.n, last: g.last });
   }
-  const close = candles[candles.length - 1].c;
-  return bands
-    .filter((b) => b.n >= 2)
-    .sort((a, b) => b.n - a.n || b.last - a.last)
-    .slice(0, max)
-    .map((b) => ({ price: b.sum / b.n, lo: b.lo, hi: b.hi, touches: b.n, last: b.last, resistance: b.sum / b.n > close }))
-    .sort((a, b) => b.price - a.price);
+  const { c: close, t: now } = candles[candles.length - 1];
+  const levels = bands
+    .filter((b) => b.n >= 2 && (days <= 0 || now - b.last <= days * 86_400))
+    .map((b): SwingLevel => ({ price: b.sum / b.n, lo: b.lo, hi: b.hi, touches: b.n, last: b.last, resistance: b.sum / b.n > close }));
+  const gap = (l: SwingLevel) => Math.max(l.lo - close, close - l.hi, 0);
+  const rank = (l: SwingLevel) => levels.filter((x) => x.resistance === l.resistance && gap(x) < gap(l)).length;
+  const order: Record<SrSort, (a: SwingLevel, b: SwingLevel) => number> = {
+    touches: (a, b) => b.touches - a.touches || b.last - a.last,
+    recent: (a, b) => b.last - a.last || b.touches - a.touches,
+    closest: (a, b) => gap(a) - gap(b) || b.touches - a.touches,
+    sides: (a, b) => rank(a) - rank(b) || gap(a) - gap(b),
+  };
+  return [...levels].sort(order[sort]).slice(0, max > 0 ? max : undefined).sort((a, b) => b.price - a.price);
 }
 
 export function autoTrendlines(candles: readonly Candle[], span = SWING_SPAN): Trendline[] {

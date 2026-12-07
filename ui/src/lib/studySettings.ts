@@ -3,6 +3,8 @@ import type { IntervalClass } from "./types";
 
 export const PIVOT_TYPES = ["classic", "fibonacci", "camarilla", "woodie"] as const;
 export type PivotType = (typeof PIVOT_TYPES)[number];
+export const SR_SORTS = { touches: "Most retests", recent: "Most recent", closest: "Closest to price", sides: "Closest above and below" } as const;
+export type SrSort = keyof typeof SR_SORTS;
 
 export const SOURCES = ["close", "open", "high", "low", "hl2", "hlc3", "ohlc4"] as const;
 
@@ -100,7 +102,7 @@ export interface StudyInstance { key: string; study: SettingGroup; params: Recor
 
 export type StudySettings = {
   [G in SettingGroup]: { [F in keyof (typeof SETTING_FIELDS)[G]]: number };
-} & { pivotType: PivotType; timeframes: Partial<Record<SettingGroup, string>>; inputs: Partial<Record<SettingGroup, string>>; extras: StudyInstance[]; showPoc: boolean; vpArea: number; srMax: number; srMerge: number; srMergeUnit: "%" | "$"; visible: Record<string, IntervalClass[]> };
+} & { pivotType: PivotType; timeframes: Partial<Record<SettingGroup, string>>; inputs: Partial<Record<SettingGroup, string>>; extras: StudyInstance[]; showPoc: boolean; vpArea: number; srMax: number; srDays: number; srSort: SrSort; srMerge: number; srMergeUnit: "%" | "$"; visible: Record<string, IntervalClass[]> };
 
 export const SETTING_LABELS: Record<SettingGroup, string> = {
   stoch: "Stochastic",
@@ -225,7 +227,9 @@ export function cleanSettings(v: unknown): StudySettings {
   }).slice(0, MAX_EXTRAS);
   out.vpArea = typeof o.vpArea === "number" && Number.isFinite(o.vpArea) ? Math.min(95, Math.max(50, Math.round(o.vpArea))) : 70;
   out.showPoc = typeof o.showPoc === "boolean" ? o.showPoc : true;
-  out.srMax = typeof o.srMax === "number" && Number.isFinite(o.srMax) ? Math.min(20, Math.max(1, Math.round(o.srMax))) : 4;
+  out.srMax = typeof o.srMax === "number" && Number.isFinite(o.srMax) ? Math.min(20, Math.max(0, Math.round(o.srMax))) : 4;
+  out.srDays = typeof o.srDays === "number" && Number.isFinite(o.srDays) ? Math.min(3650, Math.max(0, Math.round(o.srDays))) : 0;
+  out.srSort = typeof o.srSort === "string" && Object.hasOwn(SR_SORTS, o.srSort) ? o.srSort : "touches";
   out.srMerge = typeof o.srMerge === "number" && Number.isFinite(o.srMerge) ? Math.round(Math.min(10_000, Math.max(0, o.srMerge)) * 1000) / 1000 : 0.5;
   out.srMergeUnit = o.srMergeUnit === "$" ? "$" : "%";
   out.visible = cleanVisible(o.visible, seen);
