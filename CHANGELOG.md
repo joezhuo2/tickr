@@ -6,6 +6,21 @@ All notable changes to tickr are listed here. The format follows
 
 ## [Unreleased]
 
+## [0.12.20] - 2026-12-07
+
+### Added
+- **Auto S/R max age:** A Max age (days) setting hides support and resistance
+  levels not touched within that many days of the last bar. Their older
+  touches still count toward the ×N label. 0 keeps every level (#450).
+- **Auto S/R sort:** While Max levels is above 0, a Sort by menu picks which
+  levels are kept: Most retests (the default), Most recent, Closest to price,
+  or Closest above and below, which splits them evenly between support and
+  resistance (#450).
+
+### Changed
+- **Max levels 0** draws every auto S/R level instead of being raised to 1
+  (#450).
+
 ## [0.12.19] - 2026-12-06
 
 ### Added
