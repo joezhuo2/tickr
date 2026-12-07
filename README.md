@@ -793,11 +793,15 @@ remembers its state.
   rounding top and bottom, broadening formation, diamond top and bottom,
   island reversal, breakaway, runaway and exhaustion gaps, order blocks,
   break of structure and change of character, Gartley, Bat, Butterfly and
-  Crab harmonics, and NR4 and NR7 bars. Structure breaks and order blocks are
-  drawn from confirmed swing points, so the latest ones can move as new bars
-  arrive.
-- The Indicators list has **Enable all** and **Disable all** for whatever is listed (up to 40 studies for Enable all), and the template controls are one toolbar: pick, Apply, then Save as, Rename and Delete.
-- **Auto support and resistance** has a **Max levels** setting (1 to 20, default 4).
+  Crab harmonics, NR4 and NR7 bars, inverse fair value gaps (a gap price
+  closed through, now read the other way until price closes back across it),
+  and swing high and low markers labeled HH, LH, HL or LL against the last
+  swing on the same side. Structure breaks and order blocks are drawn from
+  confirmed swing points, so the latest ones can move as new bars arrive.
+  Swing markers are left out of the Technicals pattern list.
+- The Indicators list has **Enable all** and **Disable all** icon buttons for whatever is listed (up to 40 studies for Enable all), and the template controls are one toolbar: pick, Apply, then Save as, Rename and Delete; saving or renaming confirms with a check icon and cancels with an X.
+- **Auto support and resistance** has a **Max levels** setting (1 to 20, default 4) and **Merge within** (default 0.5% of price, or a dollar amount; 0 never merges). Levels within that distance of the band's lowest level become one shaded band labeled with its range and combined touches, such as `R 710-717 ×46`. On intraday charts the levels also use the last month of hourly bars before the chart's first bar.
+- Each chart pattern has a **Style** box: color (or the theme's bullish, bearish and neutral colors), solid, dashed or dotted lines, 1 to 3 px, and for patterns with a zone (fair value gaps, order blocks, gaps, NR bars, flags, pennants, triangles, wedges, channels, rectangles and broadening formations) a **Shade zone** switch with its own fill color. **Apply to all chart patterns** copies one style everywhere; styles are saved per device and in templates.
 - Each candlestick pattern has a **Marker** box for its shape (triangle, arrow, circle, square, diamond, cross) and size (0.5x to 3x); the default is a 1x triangle, and several patterns on one candle stack.
 
 #### Analysts
