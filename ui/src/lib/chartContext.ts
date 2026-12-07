@@ -8,7 +8,7 @@ const DAY = 86400;
 const YEAR = 365 * DAY;
 
 export const AUTO_NOTES: Record<string, string> = {
-  auto_sr: "The strongest horizontal levels where swing highs and lows cluster, up to Max levels, labeled with how many swings touched them.",
+  auto_sr: "The strongest horizontal levels where swing highs and lows cluster, up to Max levels, labeled with how many swings touched them. Levels within the merge distance become one band showing its price range. Intraday charts also use the last month of hourly bars.",
   auto_trend: "The most recent rising line through swing lows and falling line through swing highs that later bars have respected.",
   divergence: "Regular RSI and MACD divergences between the last swing highs or lows, using the RSI and MACD settings.",
   em_cone: "Options implied move to the next two expirations: one and two standard deviations from at-the-money IV, or the straddle price when IV is missing. Only for symbols with options; hidden in replay.",

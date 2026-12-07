@@ -16,6 +16,8 @@ describe("study settings", () => {
     expect(d.showPoc).toBe(true);
     expect(cleanSettings({ vpArea: 99, showPoc: false })).toMatchObject({ vpArea: 95, showPoc: false });
     expect(d.srMax).toBe(4);
+    expect([d.srMerge, d.srMergeUnit]).toEqual([0.5, "%"]);
+    expect([cleanSettings({ srMerge: -1 }).srMerge, cleanSettings({ srMerge: 2.5, srMergeUnit: "$" }).srMergeUnit, cleanSettings({ srMergeUnit: "x" }).srMergeUnit]).toEqual([0, "$", "%"]);
     expect([cleanSettings({ srMax: 0 }).srMax, cleanSettings({ srMax: 99 }).srMax, cleanSettings({ srMax: 7.4 }).srMax, cleanSettings({ srMax: "x" }).srMax]).toEqual([1, 20, 7, 4]);
   });
 

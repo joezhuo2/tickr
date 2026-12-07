@@ -2,8 +2,9 @@ import { pivots, type Point } from "./chartPatterns";
 import type { Candle } from "./types";
 
 export const SWING_SPAN = 3;
+export const SR_HISTORY_SECS = 30 * 86_400;
 
-export interface SwingLevel { price: number; touches: number; last: number; resistance: boolean }
+export interface SwingLevel { price: number; lo: number; hi: number; touches: number; last: number; resistance: boolean }
 export interface Trendline { a: Point; b: Point; high: boolean }
 export interface Divergence { a: number; b: number; bullish: boolean }
 
@@ -12,24 +13,36 @@ function tolerance(candles: readonly Candle[], k: number): number {
   return recent.length ? (recent.reduce((s, c) => s + c.h - c.l, 0) / recent.length) * k : 0;
 }
 
-export function swingLevels(candles: readonly Candle[], max = 4, span = SWING_SPAN): SwingLevel[] {
+export function swingLevels(candles: readonly Candle[], max = 4, span = SWING_SPAN, merge = 0, history: readonly Candle[] = []): SwingLevel[] {
   const tol = tolerance(candles, 0.5);
   if (!(tol > 0)) return [];
+  const older = history.filter((c) => c.t < candles[0].t);
   const groups: { sum: number; n: number; last: number }[] = [];
-  for (const p of [...pivots(candles, span)].sort((a, b) => a.price - b.price)) {
+  for (const p of [...pivots(older, span), ...pivots(candles, span)].sort((a, b) => a.price - b.price)) {
     const g = groups[groups.length - 1];
     if (g && p.price - g.sum / g.n <= tol) {
       g.sum += p.price;
       g.n++;
-      g.last = Math.max(g.last, p.i);
-    } else groups.push({ sum: p.price, n: 1, last: p.i });
+      g.last = Math.max(g.last, p.t);
+    } else groups.push({ sum: p.price, n: 1, last: p.t });
+  }
+  const bands: { lo: number; hi: number; sum: number; n: number; last: number }[] = [];
+  for (const g of groups) {
+    const price = g.sum / g.n;
+    const b = bands[bands.length - 1];
+    if (b && merge > 0 && price - b.lo <= merge) {
+      b.hi = price;
+      b.sum += g.sum;
+      b.n += g.n;
+      b.last = Math.max(b.last, g.last);
+    } else bands.push({ lo: price, hi: price, sum: g.sum, n: g.n, last: g.last });
   }
   const close = candles[candles.length - 1].c;
-  return groups
-    .filter((g) => g.n >= 2)
+  return bands
+    .filter((b) => b.n >= 2)
     .sort((a, b) => b.n - a.n || b.last - a.last)
     .slice(0, max)
-    .map((g) => ({ price: g.sum / g.n, touches: g.n, last: g.last, resistance: g.sum / g.n > close }))
+    .map((b) => ({ price: b.sum / b.n, lo: b.lo, hi: b.hi, touches: b.n, last: b.last, resistance: b.sum / b.n > close }))
     .sort((a, b) => b.price - a.price);
 }
 
