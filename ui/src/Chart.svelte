@@ -63,6 +63,8 @@
   import { SR_HISTORY_SECS, autoTrendlines, divergences, swingLevels } from "./lib/autoLevels";
   import { hourlyChart } from "./lib/dailyBars";
   import { autoVwaps, expectedMove, insiderMarks, loadChains, loadInsiders, type InsiderMark } from "./lib/chartContext";
+  import { loadPositioning } from "./lib/positioning";
+  import type { Gex } from "./lib/gex";
   import { macd as macdSeries, rsiSeries, source as priceSource } from "./lib/studies";
   import { keyTip, type ChartHotkey } from "./lib/keybinds";
   import type { Insider, Options } from "./lib/types";
@@ -306,11 +308,12 @@
   const seasonStats = $derived(active.seasonality && seasonData && chart && seasonData.symbol === chart.meta.symbol ? seasonality(seasonData.candles, chart.meta.gmtoffset ?? 0) : null);
   let chainData = $state.raw<{ symbol: string; chains: Options[] } | null>(null);
   let insiderData = $state.raw<{ symbol: string; list: Insider[] } | null>(null);
-  const autoPending = { chains: "", insiders: "" };
+  let gexData = $state.raw<{ symbol: string; g: Gex | null } | null>(null);
+  const autoPending = { chains: "", insiders: "", gex: "" };
   $effect(() => {
     const sym = chart?.meta.symbol;
     if (!sym || replay) return;
-    const want = { chains: active.em_cone && chainData?.symbol !== sym, insiders: active.insiders && insiderData?.symbol !== sym };
+    const want = { chains: active.em_cone && chainData?.symbol !== sym, insiders: active.insiders && insiderData?.symbol !== sym, gex: active.gex_levels && gexData?.symbol !== sym };
     untrack(() => {
       if (want.chains && autoPending.chains !== sym) {
         autoPending.chains = sym;
@@ -319,6 +322,10 @@
       if (want.insiders && autoPending.insiders !== sym) {
         autoPending.insiders = sym;
         loadInsiders(sym).catch((): Insider[] => []).then((list) => { if (autoPending.insiders === sym) insiderData = { symbol: sym, list }; });
+      }
+      if (want.gex && autoPending.gex !== sym) {
+        autoPending.gex = sym;
+        loadPositioning(sym).then((g) => { if (autoPending.gex === sym) gexData = { symbol: sym, g }; });
       }
     });
   });
@@ -358,6 +365,7 @@
       trends: active.auto_trend ? autoTrendlines(candles) : [],
       divs: active.divergence ? [...divergences(candles, rsiValues).map((d) => ({ ...d, rsi: true })), ...divergences(candles, macdValues).map((d) => ({ ...d, rsi: false }))] : [],
       cone: active.em_cone && !replay && last && chainData?.symbol === sym ? expectedMove(chainData!.chains, last.t, last.c) : [],
+      gex: active.gex_levels && !replay && gexData?.symbol === sym ? gexData!.g : null,
       insiders,
       insidersAt,
       vwaps: active.auto_avwap ? autoVwaps(candles, earningsDates) : [],
@@ -1917,7 +1925,7 @@
   }
 
   function drawAuto(ctx: CanvasRenderingContext2D, g: Geo, v: (name: string) => string) {
-    const on = (["auto_sr", "auto_trend", "divergence", "em_cone", "insiders", "auto_avwap"] as const).filter((id) => studies[id]);
+    const on = (["auto_sr", "auto_trend", "divergence", "em_cone", "gex_levels", "insiders", "auto_avwap"] as const).filter((id) => studies[id]);
     if (g.n === 0 || !on.length) return;
     const at = hover != null && candles[hover] ? hover : g.i1;
     const right = width - PAD.r;
@@ -1944,7 +1952,7 @@
       ctx.textBaseline = "bottom";
       ctx.fillText(text, x, y);
     };
-    const names = { auto_sr: "Auto S/R", auto_trend: "Auto trendlines", divergence: "Divergence", em_cone: "Expected move", insiders: "Insiders", auto_avwap: "Auto AVWAP" };
+    const names = { auto_sr: "Auto S/R", auto_trend: "Auto trendlines", divergence: "Divergence", em_cone: "Expected move", gex_levels: "GEX levels", insiders: "Insiders", auto_avwap: "Auto AVWAP" };
     for (const id of on) {
       if (isHidden(id)) { legend(names[id], v("--muted"), id); continue; }
       ctx.lineWidth = 1;
@@ -2016,6 +2024,20 @@
         }
         const iv = auto.cone.some((s) => s.two != null);
         legend(auto.cone.length ? `${names[id]}  ${iv ? "1σ / 2σ from IV" : "straddle"}` : names[id], v(auto.cone.length ? "--accent" : "--muted"), id);
+      } else if (id === "gex_levels") {
+        const gx = auto.gex;
+        ctx.setLineDash([2, 3]);
+        for (const [text, p, col] of [["Gamma flip", gx?.flip, "--accent"], ["Call wall (GEX)", gx?.callWall, "--down"], ["Put wall (GEX)", gx?.putWall, "--up"]] as const) {
+          if (p == null) continue;
+          const y = Math.round(g.y(p)) + 0.5;
+          ctx.strokeStyle = v(col);
+          ctx.beginPath();
+          ctx.moveTo(PAD.l, y);
+          ctx.lineTo(right, y);
+          ctx.stroke();
+          label(`${text} ${num(p)}`, right - 4, y - 2, v(col));
+        }
+        legend(names[id], v(gx ? "--accent" : "--muted"), id);
       } else if (id === "insiders") {
         for (const m of auto.insiders) {
           if (m.i < g.from || m.i > g.to) continue;

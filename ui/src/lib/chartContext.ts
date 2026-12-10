@@ -12,6 +12,7 @@ export const AUTO_NOTES: Record<string, string> = {
   auto_trend: "The most recent rising line through swing lows and falling line through swing highs that later bars have respected.",
   divergence: "Regular RSI and MACD divergences between the last swing highs or lows, using the RSI and MACD settings.",
   em_cone: "Options implied move to the next two expirations: one and two standard deviations from at-the-money IV, or the straddle price when IV is missing. Only for symbols with options; hidden in replay.",
+  gex_levels: "Gamma flip, call wall and put wall from options gamma exposure over the nearest eight expirations, drawn as horizontal lines. Only for symbols with options; hidden in replay.",
   insiders: "Insider buys (green) and sells (red) from Ownership, sized by value. Hidden in replay.",
   auto_avwap: "VWAP anchored at the last earnings report and at the 52-week high, when the loaded bars reach that far.",
 };

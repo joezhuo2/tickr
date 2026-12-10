@@ -7,7 +7,7 @@
 
 <script lang="ts">
   import { invoke } from "@tauri-apps/api/core";
-  import { biasLabel, biasTone, direction, fullTime, num, price, signed, upside } from "./lib/format";
+  import { biasLabel, biasTone, direction, fullTime, num, price, signed, upside, volume } from "./lib/format";
   import type { Analysis, Direction, Target } from "./lib/types";
   import { alertLevels, type AlertLevel } from "./lib/indicators";
   import { openIndicators } from "./lib/indicatorStore.svelte";
@@ -16,6 +16,8 @@
   import { SWING_KINDS, patternHistory, type ChartPattern } from "./lib/chartPatterns";
   import { patternInfo } from "./lib/patternInfo";
   import FoldSection from "./FoldSection.svelte";
+  import type { Gex } from "./lib/gex";
+  import { loadPositioning } from "./lib/positioning";
 
   let {
     analysis,
@@ -76,7 +78,50 @@
     return () => clearInterval(tick);
   });
 
-  const levels = $derived(analysis ? alertLevels(analysis.series) : []);
+  let posData = $state.raw<{ symbol: string; g: Gex | null } | null>(null);
+  $effect(() => {
+    const sym = symbol;
+    if (!sym) return;
+    let alive = true;
+    void loadPositioning(sym).then((g) => { if (alive) posData = { symbol: sym, g }; });
+    return () => { alive = false; };
+  });
+  const pos = $derived(posData && posData.symbol === symbol ? posData.g : undefined);
+  const near = (a: number, b: number) => Math.abs(a - b) / b <= 0.01;
+  const gexMoney = (v: number) => `${v < 0 ? "−" : "+"}$${volume(Math.abs(v))}`;
+  const posSignals = $derived.by((): { direction: Direction; label: string }[] => {
+    if (!pos || !analysis) return [];
+    const close = analysis.close;
+    const out: { direction: Direction; label: string }[] = [];
+    const regime = pos.regime === "positive" ? "positive gamma, moves tend to be damped" : "negative gamma, moves can accelerate";
+    const where = pos.flip == null ? "" : `${close >= pos.flip ? "Above" : "Below"} gamma flip ${price(pos.flip, cur)}: `;
+    out.push({ direction: "neutral", label: where ? where + regime : regime[0].toUpperCase() + regime.slice(1) });
+    if (pos.callWall != null && near(close, pos.callWall)) out.push({ direction: "bearish", label: `Price near call wall ${price(pos.callWall, cur)} (resistance)` });
+    if (pos.putWall != null && near(close, pos.putWall)) out.push({ direction: "bullish", label: `Price near put wall ${price(pos.putWall, cur)} (support)` });
+    if (pos.pcOi != null && pos.pcOi >= 1.2) out.push({ direction: "neutral", label: `Put/call OI ${num(pos.pcOi, 2)}: heavy put positioning` });
+    if (pos.pcOi != null && pos.pcOi <= 0.5) out.push({ direction: "neutral", label: `Put/call OI ${num(pos.pcOi, 2)}: heavy call positioning` });
+    return out;
+  });
+  const capUp = $derived(pos?.callWall != null && analysis && analysis.close < pos.callWall && pos.callWall < analysis.targets.upside.price ? pos.callWall : null);
+  const capDown = $derived(pos?.putWall != null && analysis && analysis.close > pos.putWall && pos.putWall > analysis.targets.downside.price ? pos.putWall : null);
+  const confAdj = $derived.by(() => {
+    if (!pos || !analysis) return 0;
+    if (pos.regime === "negative") return analysis.bias === "neutral" ? 0 : 5;
+    const c = analysis.close;
+    return pos.putWall != null && pos.callWall != null && c > pos.putWall && c < pos.callWall ? -10 : 0;
+  });
+  const confNote = $derived(confAdj < 0
+    ? `Shown ${confAdj} points: positive gamma with price between the GEX put and call walls, so the range tends to hold and directional calls are less reliable. Score and bias are unchanged.`
+    : confAdj > 0
+      ? `Shown +${confAdj} points: negative gamma, so moves can accelerate in the signalled direction. Score and bias are unchanged.`
+      : "");
+  const gexLevels = $derived.by((): AlertLevel[] => {
+    if (!pos || !analysis) return [];
+    const close = analysis.close;
+    return ([["Gamma flip", pos.flip], ["Call wall (GEX)", pos.callWall], ["Put wall (GEX)", pos.putWall]] as [string, number | null][])
+      .flatMap(([label, level]) => (level == null ? [] : [{ label, level, direction: level > close ? ("above" as const) : ("below" as const) }]));
+  });
+  const levels = $derived([...(analysis ? alertLevels(analysis.series) : []), ...gexLevels]);
   let alerted = $state<string | null>(null);
 
   function addAlert(l: AlertLevel) {
@@ -141,7 +186,12 @@
         <div class="needle" style:left="{gauge}%"></div>
       </div>
       <span class="muted" title="Agreement between signals and score strength, reduced for short data">
-        Confidence <b class="conf-{a.confidence_label}">{a.confidence_label}</b> {a.confidence}%
+        Confidence <b class="conf-{a.confidence_label}">{a.confidence_label}</b>
+        {#if confAdj}
+          <span title={confNote} aria-label="{Math.min(100, Math.max(0, a.confidence + confAdj))}%, adjusted from {a.confidence}%. {confNote}">{Math.min(100, Math.max(0, a.confidence + confAdj))}%<small> {confAdj > 0 ? "+" : "−"}{Math.abs(confAdj)} gamma</small></span>
+        {:else}
+          {a.confidence}%
+        {/if}
       </span>
       <span class="grow"></span>
       <span class="muted asof">as of {fullTime(a.as_of, gmtoffset, a.interval)}</span>
@@ -160,10 +210,20 @@
         <h3>Targets · next {t.horizon} bars ({a.interval})</h3>
         <dl>
           <dt>Upside</dt>
-          <dd class="up">{price(t.upside.price, cur)} <small>{pct(t.upside)}</small></dd>
+          {#if capUp != null}
+            <dd class="up" title="Uncapped {price(t.upside.price, cur)}" aria-label="{price(capUp, cur)}, capped at call wall, uncapped {price(t.upside.price, cur)}">{price(capUp, cur)} <small>{pct({ ...t.upside, price: capUp })}</small></dd>
+            <dd class="fib">capped at call wall</dd>
+          {:else}
+            <dd class="up">{price(t.upside.price, cur)} <small>{pct(t.upside)}</small></dd>
+          {/if}
           {#if t.upside.fib}<dd class="fib">Fib {t.upside.fib}</dd>{/if}
           <dt>Downside</dt>
-          <dd class="down">{price(t.downside.price, cur)} <small>{pct(t.downside)}</small></dd>
+          {#if capDown != null}
+            <dd class="down" title="Uncapped {price(t.downside.price, cur)}" aria-label="{price(capDown, cur)}, capped at put wall, uncapped {price(t.downside.price, cur)}">{price(capDown, cur)} <small>{pct({ ...t.downside, price: capDown })}</small></dd>
+            <dd class="fib">capped at put wall</dd>
+          {:else}
+            <dd class="down">{price(t.downside.price, cur)} <small>{pct(t.downside)}</small></dd>
+          {/if}
           {#if t.downside.fib}<dd class="fib">Fib {t.downside.fib}</dd>{/if}
           {#if t.invalidation}
             <dt>Invalidation</dt>
@@ -232,6 +292,41 @@
           </FoldSection>
         {/if}
       </div>
+
+      {#if symbol}
+        <div class="col">
+          <h3>Options positioning</h3>
+          {#if pos === undefined}
+            <p class="muted" role="status">Loading options…</p>
+          {:else if pos === null}
+            <p class="muted">No options data</p>
+          {:else}
+            <dl>
+              <dt title="Put open interest divided by call open interest over the nearest expiries" aria-label="Put/call by open interest">Put/call (OI)</dt>
+              <dd>{pos.pcOi == null ? "—" : num(pos.pcOi, 2)}</dd>
+              <dt title="Put volume divided by call volume today over the nearest expiries" aria-label="Put/call by volume">Put/call (volume)</dt>
+              <dd>{pos.pcVolume == null ? "—" : num(pos.pcVolume, 2)}</dd>
+              <dt title="Net dealer gamma exposure in dollars per 1% move in the underlying, from open interest and Black-Scholes gamma (calls positive, puts negative)" aria-label="Net gamma exposure, dollars per 1% move">Net GEX</dt>
+              <dd class={pos.total >= 0 ? "up" : "down"}>{gexMoney(pos.total)}<small>/1%</small></dd>
+              <dt title="Positive gamma: dealer hedging tends to damp moves. Negative gamma: hedging can make moves accelerate." aria-label="Gamma regime">Regime</dt>
+              <dd>{pos.regime === "positive" ? "Positive gamma" : "Negative gamma"}</dd>
+              <dt title="Price where net GEX crosses zero, nearest the current price" aria-label="Gamma flip">Gamma flip</dt>
+              <dd>{pos.flip == null ? "—" : price(pos.flip, cur)}</dd>
+              <dt title="Strike with the largest positive net GEX" aria-label="Call wall by gamma exposure">Call wall (GEX)</dt>
+              <dd>{pos.callWall == null ? "—" : price(pos.callWall, cur)}</dd>
+              <dt title="Strike with the most negative net GEX" aria-label="Put wall by gamma exposure">Put wall (GEX)</dt>
+              <dd>{pos.putWall == null ? "—" : price(pos.putWall, cur)}</dd>
+            </dl>
+            {#if posSignals.length}
+              <ul class="pos-signals">
+                {#each posSignals as s, i (i)}
+                  <li><span class={tone(s.direction)} aria-label={s.direction}>{mark(s.direction)}</span> {s.label}</li>
+                {/each}
+              </ul>
+            {/if}
+          {/if}
+        </div>
+      {/if}
     </div>
 
     {#if onalert && levels.length}
@@ -478,6 +573,9 @@
   .lim {
     color: var(--warn-text);
     margin-left: 1px;
+  }
+  .pos-signals {
+    margin-top: 4px;
   }
   .pat {
     border: 0;

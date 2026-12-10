@@ -58,6 +58,7 @@ export const STUDIES = [
   { id: "auto_trend", label: "Auto trendlines", category: "Trend" },
   { id: "divergence", label: "RSI and MACD divergence", category: "Momentum" },
   { id: "em_cone", label: "Expected move cone", category: "Volatility" },
+  { id: "gex_levels", label: "GEX levels", category: "Levels" },
   { id: "insiders", label: "Insider trades", category: "Fundamentals" },
   { id: "auto_avwap", label: "Auto anchored VWAP", category: "Volume" },
   { id: "vdelta", label: "Volume delta", category: "Volume" },
