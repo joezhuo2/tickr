@@ -6,6 +6,20 @@ All notable changes to tickr are listed here. The format follows
 
 ## [Unreleased]
 
+## [0.12.21] - 2026-12-10
+
+### Added
+- **Options positioning in Technicals:** For symbols with options, Technicals
+  shows the put/call ratio by open interest and by volume, net gamma exposure
+  (GEX), the gamma regime, the gamma flip and the GEX call and put walls,
+  summed over the nearest eight expiries. It adds positioning signals and
+  alert buttons for the three levels, caps the upside or downside target at a
+  GEX wall that sits before it, and adjusts the confidence shown for the gamma
+  regime. The score and bias are unchanged.
+- **GEX levels study:** Draws the gamma flip and the GEX call and put walls
+  as labelled lines on the chart. Off by default; turn it on in Indicators
+  under Levels.
+
 ## [0.12.20] - 2026-12-07
 
 ### Added
