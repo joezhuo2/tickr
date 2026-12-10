@@ -623,6 +623,7 @@ it is instant.
 - Analyze results open in the right dock beside the chart.
 - Turn Analyze layers (Bollinger bands, VWAP, opening range, key levels, volume average and profile, Fibonacci, targets, patterns) on or off in the Indicators overlay; hover a pattern marker for what it means.
 - Technicals also shows the rating on 5m, 1h, 1D and 1W, loaded while the panel is open.
+- **Options positioning** (symbols with options) sums the nearest eight expiries: put/call ratio by open interest and by volume, net gamma exposure (GEX, dollars per 1% move, assuming dealers are long calls and short puts), the gamma regime, the gamma flip and the GEX call and put walls. Gamma is a Black-Scholes estimate from Yahoo's implied volatility. These never change the score or bias: they add signals, alert buttons, cap the upside or downside target at a wall that sits before it, and nudge the confidence shown (−10 in positive gamma between the walls, +5 in negative gamma with a directional bias).
 - **Chart patterns** are found from swing highs and lows in the analyzed candles: head and shoulders and its inverse, double and triple tops and bottoms, ascending, descending and symmetrical triangles, bull and bear flags and pennants, rising and falling wedges, rectangles, rising and falling channels, and cup and handle.
 - **Fair value gaps** (a gap of at least half the average candle range between the first and third of three candles) are drawn as two lines until price fills them; only the three most recent unfilled gaps on each side are shown.
 - A **liquidity sweep** is a wick past a swing high or low that closes back inside; its line marks the swept level.
@@ -754,11 +755,12 @@ remembers its state.
   Which studies are on and their settings are remembered on this computer and
   are in Backup and indicator templates.
 
-  Six more indicators are off by default. **Auto support and resistance**
+  Seven more indicators are off by default. **Auto support and resistance**
   comes from swing clusters with touch counts, and **auto trendlines** are
   ones price still respects. **Divergence** marks RSI and MACD divergences on
   the chart and on their panes. The **expected move cone** from options draws
-  1σ and 2σ from at-the-money IV, or the straddle price. **Insider trades**
+  1σ and 2σ from at-the-money IV, or the straddle price. **GEX levels** draw
+  the gamma flip and the GEX call and put walls. **Insider trades**
   show buys and sells as dots sized by value. **Anchored VWAPs** start at the
   last earnings report and the 52-week high.
 
