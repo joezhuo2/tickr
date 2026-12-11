@@ -101,7 +101,7 @@
   .hint, .muted { color: var(--muted); font-size: 12px; }
   .hint { max-width: 640px; line-height: 1.5; margin: 0; }
   .error { color: var(--down); font-size: 12px; }
-  .add { background: var(--accent); color: white; border-color: var(--accent); }
+  .add { background: var(--accent); color: var(--on-accent); border-color: var(--accent); }
   ul { list-style: none; margin: 8px 0 0; padding: 0; display: grid; gap: 4px; }
   li { display: flex; align-items: center; gap: 8px; font-size: 12px; }
   .details { flex: 1; display: flex; flex-wrap: wrap; gap: 6px; align-items: baseline; }

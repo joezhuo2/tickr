@@ -43,6 +43,11 @@ export function luminance(hex: string): number {
   return 0.2126 * r + 0.7152 * g + 0.0722 * b;
 }
 
+export function onColor(fill: string): string {
+  const l = luminance(fill);
+  return 1.05 / (l + 0.05) >= (l + 0.05) / (luminance("#111113") + 0.05) ? "#ffffff" : "#111113";
+}
+
 export function mix(a: string, b: string, amount: number): string {
   const [x, y] = [hexToRgb(a), hexToRgb(b)];
   return rgbToHex(x[0] + (y[0] - x[0]) * amount, x[1] + (y[1] - x[1]) * amount, x[2] + (y[2] - x[2]) * amount);

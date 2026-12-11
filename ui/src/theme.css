@@ -10,9 +10,15 @@
   --faint: #d2d2d7;
   --grid: rgba(0, 0, 0, 0.06);
   --accent: #0a66d8;
-  --up: #1a9e46;
-  --down: #e0342b;
-  --flat: #8e8e93;
+  --up: #158039;
+  --down: #d6281f;
+  --flat: #6e6e73;
+  --on-accent: #ffffff;
+  --on-up: #ffffff;
+  --on-down: #ffffff;
+  --on-flat: #ffffff;
+  --on-dividend: #111113;
+  --session: #c97900;
   --ext-shade: rgba(0, 0, 0, 0.035);
   --crosshair: rgba(0, 0, 0, 0.35);
   --tooltip-bg: rgba(255, 255, 255, 0.96);
@@ -56,6 +62,12 @@
   --dark-up: #34c759;
   --dark-down: #ff453a;
   --dark-flat: #8e8e93;
+  --dark-on-accent: #111113;
+  --dark-on-up: #111113;
+  --dark-on-down: #111113;
+  --dark-on-flat: #111113;
+  --dark-on-dividend: #111113;
+  --dark-session: #ffb340;
   --dark-ext-shade: rgba(255, 255, 255, 0.035);
   --dark-crosshair: rgba(255, 255, 255, 0.4);
   --dark-tooltip-bg: rgba(28, 28, 30, 0.96);
@@ -93,6 +105,12 @@
     --up: var(--dark-up);
     --down: var(--dark-down);
     --flat: var(--dark-flat);
+    --on-accent: var(--dark-on-accent);
+    --on-up: var(--dark-on-up);
+    --on-down: var(--dark-on-down);
+    --on-flat: var(--dark-on-flat);
+    --on-dividend: var(--dark-on-dividend);
+    --session: var(--dark-session);
     --ext-shade: var(--dark-ext-shade);
     --crosshair: var(--dark-crosshair);
     --tooltip-bg: var(--dark-tooltip-bg);
@@ -131,6 +149,12 @@
   --up: var(--dark-up);
   --down: var(--dark-down);
   --flat: var(--dark-flat);
+  --on-accent: var(--dark-on-accent);
+  --on-up: var(--dark-on-up);
+  --on-down: var(--dark-on-down);
+  --on-flat: var(--dark-on-flat);
+  --on-dividend: var(--dark-on-dividend);
+  --session: var(--dark-session);
   --ext-shade: var(--dark-ext-shade);
   --crosshair: var(--dark-crosshair);
   --tooltip-bg: var(--dark-tooltip-bg);
@@ -237,7 +261,7 @@ button {
 
 :root[data-palette="accessible"] {
   --up: #0072b2;
-  --down: #d55e00;
+  --down: #b75100;
   --accessible-dark-up: #56b4e9;
   --accessible-dark-down: #e69f00;
 }
@@ -338,7 +362,7 @@ select:not([multiple]) {
 :root ::-webkit-datetime-edit-ampm-field:focus {
   border-radius: 3px;
   background: var(--accent);
-  color: #fff;
+  color: var(--on-accent);
 }
 :root ::-webkit-calendar-picker-indicator {
   width: 12px;
@@ -514,7 +538,7 @@ select:disabled {
   content: "";
   width: 10px;
   height: 10px;
-  background: #fff;
+  background: var(--on-accent);
   -webkit-mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 10 10'%3E%3Cpath d='M1.5 5.2 4 7.7 8.5 2.6' fill='none' stroke='%23000' stroke-width='1.8' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E") center / contain no-repeat;
   mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 10 10'%3E%3Cpath d='M1.5 5.2 4 7.7 8.5 2.6' fill='none' stroke='%23000' stroke-width='1.8' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E") center / contain no-repeat;
   clip-path: inset(0 100% 0 0);
@@ -575,10 +599,10 @@ select:disabled {
 :root .btn.primary {
   background: var(--accent);
   border-color: var(--accent);
-  color: #fff;
+  color: var(--on-accent);
 }
 :root .btn.primary:hover:not(:disabled) {
-  background: color-mix(in srgb, var(--accent), #000 12%);
+  background: color-mix(in srgb, var(--accent), var(--text) 12%);
 }
 
 :root input[type="color"],

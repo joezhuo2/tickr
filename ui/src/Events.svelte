@@ -690,19 +690,23 @@
     font-weight: 650;
     line-height: 16px;
     vertical-align: 1px;
-    color: #fff;
+    color: var(--on-flat);
     background: var(--flat);
   }
   .pill.earnings {
+    color: var(--on-accent);
     background: var(--accent);
   }
   .pill.dividend {
+    color: var(--on-dividend);
     background: var(--dividend);
   }
   .pill.up {
+    color: var(--on-up);
     background: var(--up);
   }
   .pill.down {
+    color: var(--on-down);
     background: var(--down);
   }
   .detail {

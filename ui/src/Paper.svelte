@@ -615,17 +615,17 @@
   .side button.buy {
     background: var(--up);
     border-color: var(--up);
-    color: white;
+    color: var(--on-up);
   }
   .side button.sell {
     background: var(--down);
     border-color: var(--down);
-    color: white;
+    color: var(--on-down);
   }
   .place {
     background: var(--accent);
     border-color: var(--accent);
-    color: white;
+    color: var(--on-accent);
   }
   .danger {
     color: var(--down);
