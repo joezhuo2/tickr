@@ -2,6 +2,7 @@
   import { cubicOut } from "svelte/easing";
   import { fly } from "svelte/transition";
   import { backdrop, dialog, fadeOut, duration } from "./lib/motion";
+  import { modal } from "./lib/modal";
   import { BULK_LIMIT, INDICATOR_FILTERS, bulkConfig, filterIndicators, indicatorCatalog, type IndicatorFilter, type IndicatorItem } from "./lib/indicatorCatalog";
   import StudyIntervals from "./StudyIntervals.svelte";
   import { chartPatternStyles, indicatorPrefs, indicatorsPanel, patternMarkers, setChartPatternStyles, setHidden, setPatternMarkers, toggleFavorite } from "./lib/indicatorStore.svelte";
@@ -192,7 +193,7 @@
 <!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_static_element_interactions -->
 <div class="backdrop" onclick={onclose} transition:backdrop>
   <!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_static_element_interactions -->
-  <div class="panel" class:focused={!!focus} role="dialog" tabindex="-1" aria-modal="true" aria-label="Indicators" onclick={(e) => e.stopPropagation()} in:dialog out:fadeOut>
+  <div class="panel" class:focused={!!focus} role="dialog" tabindex="-1" aria-modal="true" use:modal aria-label="Indicators" onclick={(e) => e.stopPropagation()} in:dialog out:fadeOut>
     <header>
       <h2>{focus ? `${current?.label ?? "Indicator"} settings` : "Indicators"}</h2>
       {#if focus}
@@ -428,6 +429,7 @@
     border-radius: 10px;
     background: var(--bg);
     box-shadow: var(--shadow);
+    outline: none;
     font-size: 12px;
   }
   .panel.focused {

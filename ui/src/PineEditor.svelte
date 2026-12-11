@@ -1,6 +1,7 @@
 <script lang="ts">
   import { tick as flush, untrack } from "svelte";
   import { backdrop, dialog, fadeOut } from "./lib/motion";
+  import { modal } from "./lib/modal";
   import { checkPine, pineKind, pineLibraryName, runIndicator, runPine, type PineLog } from "./lib/pine";
   import { pineContextFor, pineLibraries } from "./lib/pineData";
   import { errorLine, filterLogs, lineStart, profileRows, type Level, type ProfileRow } from "./lib/pineConsole";
@@ -317,7 +318,7 @@
 <!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_static_element_interactions -->
 <div class="backdrop" onclick={onclose} transition:backdrop>
   <!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_static_element_interactions -->
-  <div class="panel" role="dialog" tabindex="-1" aria-modal="true" aria-label="Pine scripts" onclick={(e) => e.stopPropagation()} in:dialog out:fadeOut>
+  <div class="panel" role="dialog" tabindex="-1" aria-modal="true" use:modal aria-label="Pine scripts" onclick={(e) => e.stopPropagation()} in:dialog out:fadeOut>
     <header>
       <h2>Pine scripts</h2>
       <button class="close" aria-label="Close" onclick={onclose}>×</button>
@@ -514,6 +515,7 @@
     border-radius: 10px;
     background: var(--bg);
     box-shadow: var(--shadow);
+    outline: none;
     font-size: 12px;
   }
   header,
