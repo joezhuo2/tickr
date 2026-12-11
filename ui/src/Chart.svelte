@@ -348,7 +348,7 @@
     const merge = ss.srMergeUnit === "%" ? (last.c * ss.srMerge) / 100 : ss.srMerge;
     const first = candles[0].t;
     const history = isIntraday(chart.interval) && srHistory?.symbol === chart.meta.symbol ? srHistory.candles.filter((c) => c.t >= first - SR_HISTORY_SECS) : [];
-    return swingLevels(candles, ss.srMax, undefined, merge, history, ss.srDays, ss.srSort);
+    return swingLevels(candles, ss.srMax, undefined, merge, history, ss.srDays, ss.srSort, ss.srMin);
   });
   const auto = $derived.by(() => {
     const sym = chart?.meta.symbol;

@@ -390,6 +390,7 @@
             {#if studySettings.srMax > 0}
               <label title="Which levels Max levels keeps">Sort by <select value={studySettings.srSort} onchange={(e) => changeSettings((s) => (s.srSort = e.currentTarget.value as SrSort))}>{#each Object.entries(SR_SORTS) as [k, name] (k)}<option value={k}>{name}</option>{/each}</select></label>
             {/if}
+            <label title="Hides levels touched fewer times than this, the ×N on each label; 2 keeps every level">Min retests (×) <input type="number" min="2" max="50" step="1" value={studySettings.srMin} onchange={(e) => changeSettings((s) => (s.srMin = e.currentTarget.valueAsNumber))} /></label>
             <label title="Hides levels not touched in this many days before the last bar; their older touches still count. 0 keeps every level">Max age (days) <input type="number" min="0" max="3650" step="1" value={studySettings.srDays} onchange={(e) => changeSettings((s) => (s.srDays = e.currentTarget.valueAsNumber))} /></label>
             <div class="merge">
             <label title="Levels this close together become one band labeled with its price range and their combined touches; 0 never merges">Merge within <input type="number" min="0" step={studySettings.srMergeUnit === "%" ? 0.1 : 0.5} value={studySettings.srMerge} onchange={(e) => changeSettings((s) => (s.srMerge = e.currentTarget.valueAsNumber))} /></label>
