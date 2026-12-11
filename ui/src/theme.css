@@ -653,6 +653,7 @@ select:disabled {
   padding: 10px 0;
   overflow-y: auto;
   overscroll-behavior: contain;
+  scrollbar-width: none;
   border-left: 1px solid var(--faint);
   background: var(--surface);
 }
