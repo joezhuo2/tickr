@@ -1285,7 +1285,7 @@
   }
   .caret {
     float: right;
-    font-size: 9px;
+    font-size: 11px;
     line-height: 16px;
     transition: transform var(--motion-base) var(--ease-out);
   }

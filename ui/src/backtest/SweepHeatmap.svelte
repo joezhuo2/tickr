@@ -117,7 +117,7 @@
   }
   .compact th {
     padding: 0 4px 0 0;
-    font-size: 10px;
+    font-size: 11px;
     line-height: 12px;
   }
   .compact thead th {

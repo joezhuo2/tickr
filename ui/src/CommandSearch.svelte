@@ -353,7 +353,7 @@
     padding: 1px 6px;
     border: 1px solid var(--faint);
     border-radius: 5px;
-    font-size: 10px;
+    font-size: 11px;
     color: var(--muted);
   }
   .active .tag {

@@ -236,7 +236,7 @@
     width: 100%;
     height: auto;
     max-height: 260px;
-    font-size: 10px;
+    font-size: 11px;
     fill: var(--muted);
   }
   .line {

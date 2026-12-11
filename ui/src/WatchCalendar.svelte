@@ -210,7 +210,7 @@
   .pill {
     padding: 0 7px;
     border-radius: 999px;
-    font-size: 10.5px;
+    font-size: 11px;
     font-weight: 650;
     line-height: 16px;
     color: #fff;

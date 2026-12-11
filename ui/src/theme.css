@@ -648,10 +648,9 @@ select:disabled {
 }
 .rail-label {
   margin-bottom: 2px;
-  font-size: 9px;
-  font-weight: 700;
-  letter-spacing: 0.02em;
-  text-transform: uppercase;
+  font-size: 11px;
+  font-weight: 600;
+  white-space: nowrap;
   color: var(--muted);
 }
 .rail-group button {

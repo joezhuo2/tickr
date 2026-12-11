@@ -228,12 +228,12 @@
   .head, .confirm, li { display: flex; align-items: center; gap: 3px; }
   .head strong { flex: 1; color: var(--text); }
   .groups { flex-wrap: wrap; }
-  .groups select { font-size: 10px; max-width: 120px; }
+  .groups select { font-size: 11px; max-width: 120px; }
   button {
     border: 0;
     border-radius: 4px;
     padding: 2px 5px;
-    font-size: 10px;
+    font-size: 11px;
     background: var(--bg);
     color: var(--muted);
   }
@@ -246,12 +246,12 @@
   ul { margin: 0; padding: 0; list-style: none; overflow-y: auto; min-height: 0; }
   li { padding: 1px 0; box-sizing: border-box; }
   li.off .name { opacity: 0.5; }
-  li.root { color: var(--muted); font-size: 10px; padding: 1px 4px; }
+  li.root { color: var(--muted); font-size: 11px; padding: 1px 4px; }
   li.group .name span:first-child { font-weight: 600; }
   ul :global(.dragging) { opacity: 0.45; }
   ul :global(.drop-target) { outline: 1px dashed var(--accent); outline-offset: -1px; border-radius: 4px; }
   .fold { padding: 2px 3px; }
-  .count { display: inline-block; min-width: 14px; padding: 0 4px; border-radius: 7px; background: var(--surface); color: var(--muted); font-size: 9px; text-align: center; }
+  .count { display: inline-block; min-width: 14px; padding: 0 4px; border-radius: 7px; background: var(--surface); color: var(--muted); font-size: 11px; text-align: center; }
   .name { flex: 1; min-width: 0; overflow: hidden; text-align: left; white-space: nowrap; text-overflow: ellipsis; color: var(--text); }
   .sub { color: var(--muted); }
   li input:not([type="checkbox"]) { flex: 1; min-width: 0; font-size: 11px; }

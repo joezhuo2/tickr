@@ -216,7 +216,7 @@
     width: 100%;
     height: auto;
     max-height: 220px;
-    font-size: 10px;
+    font-size: 11px;
     fill: var(--muted);
   }
   .c {

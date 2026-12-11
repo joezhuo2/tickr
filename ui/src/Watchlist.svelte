@@ -538,12 +538,14 @@
     display: flex;
     align-items: center;
     gap: 2px;
-    margin-top: 6px;
+    margin-top: 5px;
+    padding-block: 1px;
     overflow-x: auto;
     overscroll-behavior: contain;
     flex: none;
   }
   .tabs button {
+    position: relative;
     border: 0;
     background: none;
     padding: 3px 9px;
@@ -556,6 +558,23 @@
   }
   .tabs button:hover {
     color: var(--text);
+  }
+  .tabs button::before,
+  .sort button::before,
+  .smode button::before,
+  .more::before {
+    content: "";
+    position: absolute;
+    inset: -1px 0;
+  }
+  .sort button::before {
+    inset: -3px 0;
+  }
+  .smode button::before {
+    inset: -2px 0;
+  }
+  .more::before {
+    inset: -3px -1px;
   }
   .new {
     width: 110px;
@@ -598,6 +617,7 @@
     flex: none;
   }
   .sort button {
+    position: relative;
     border: 0;
     background: none;
     padding: 2px 8px;
@@ -640,6 +660,7 @@
     gap: 4px;
   }
   .smode button {
+    position: relative;
     border: 1px solid var(--faint);
     border-radius: 6px;
     background: var(--surface);
