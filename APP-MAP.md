@@ -213,7 +213,7 @@ Not a webview: built in Rust.
 
 | Behaviour | File |
 |---|---|
-| Main window creation, size (800x420 default), position restore, theme background, chart-window open | `src-tauri/src/window.rs`, `src-tauri/src/chartwin.rs` |
+| Main window creation, size (1100x680 default), position restore, theme background, chart-window open | `src-tauri/src/window.rs`, `src-tauri/src/chartwin.rs` |
 | Quick quote window size (340x230), show/hide, hotkey | `src-tauri/src/quickquote.rs` |
 | Floating ticker window width/height, geometry persistence, row payload | `src-tauri/src/ticker.rs` |
 | Tray tooltip/title text and rotation | `src-tauri/src/tray.rs` |

@@ -277,7 +277,7 @@ taskbar to keep it visible.
 
 - The chart bar on the left edge of the chart places levels, trendlines, text, freehand pen strokes, boxes, rays, Fibonacci retracements, long / short positions and anchored VWAPs, saved per symbol.
 - Tools are grouped into Lines, Fibonacci and Gann, Patterns, Measure, Shapes and Text.
-- Each group shows its last-used tool; hold the button, click its corner or press Right arrow for the rest.
+- Each group shows its last-used tool; hold or right-click the button, or press Right arrow, for the rest.
 - Star a tool to pin it to a favorites row, which is kept in Backup.
 - Keys 1 to 5 pick the level, trendline, text, ruler and pen tools; `[` `]` `;` `'` `/` pick box, ray, Fibonacci, position (R:R) and anchored VWAP.
 - A position is drawn from the entry to the stop and shows the stop distance and the 2R target, and its stop and target drag separately with their distance in R; an anchored VWAP starts at the candle you click.
