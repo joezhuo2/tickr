@@ -188,7 +188,7 @@
   input[type="number"] { width: 70px; }
   button { cursor: pointer; }
   button:disabled, input:disabled { opacity: 0.5; cursor: default; }
-  .run { background: var(--accent); border-color: var(--accent); color: white; }
+  .run { background: var(--accent); border-color: var(--accent); color: var(--on-accent); }
   .muted { color: var(--muted); }
   .error { color: var(--down); }
 </style>

@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
-import { cssToHex, hexToHsv, hsvToHex, isHex, luminance, mix } from "./color";
-import { FONTS, customVars, sanitizeCustom } from "./display";
+import { cssToHex, hexToHsv, hsvToHex, isHex, luminance, mix, onColor } from "./color";
+import { FONTS, applyCustom, customVars, sanitizeCustom } from "./display";
 
 describe("color math", () => {
   it("validates six-digit hex colors only", () => {
@@ -65,5 +65,16 @@ describe("color overrides", () => {
     expect(vars["--up"]).toBe("#00ff00");
     expect(vars["--text"]).toBe("#ffffff");
     expect(vars["--down"]).toBeUndefined();
+  });
+
+  it("sets readable text for overridden fills and clears it with the fill", () => {
+    expect(onColor("#34c759")).toBe("#111113");
+    expect(onColor("#0a66d8")).toBe("#ffffff");
+    const set = new Map<string, string>();
+    const root = { dataset: {}, style: { setProperty: (k: string, v: string) => set.set(k, v), removeProperty: (k: string) => set.delete(k) } } as unknown as HTMLElement;
+    applyCustom(root, sanitizeCustom({ main: "#ffd60a", colors: { up: "#0b3d1a" } }));
+    expect([set.get("--on-accent"), set.get("--on-up"), set.has("--on-down")]).toEqual(["#111113", "#ffffff", false]);
+    applyCustom(root, sanitizeCustom({ colors: { up: "#0b3d1a" } }));
+    expect([set.has("--on-accent"), set.get("--on-up")]).toEqual([false, "#ffffff"]);
   });
 });

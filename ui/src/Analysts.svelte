@@ -223,13 +223,15 @@
     padding: 2px 8px;
     border-radius: 5px;
     font-weight: 650;
-    color: #fff;
+    color: var(--on-flat);
     background: var(--flat);
   }
   .badge.up {
+    color: var(--on-up);
     background: var(--up);
   }
   .badge.down {
+    color: var(--on-down);
     background: var(--down);
   }
   .rows {

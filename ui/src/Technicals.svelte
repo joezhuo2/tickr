@@ -417,7 +417,7 @@
   .primary {
     background: var(--accent);
     border-color: var(--accent);
-    color: #fff;
+    color: var(--on-accent);
     font-weight: 600;
     padding: 5px 16px;
   }
@@ -439,13 +439,15 @@
     padding: 1px 8px;
     border-radius: 5px;
     font-weight: 650;
-    color: #fff;
+    color: var(--on-flat);
     background: var(--flat);
   }
   .badge.up {
+    color: var(--on-up);
     background: var(--up);
   }
   .badge.down {
+    color: var(--on-down);
     background: var(--down);
   }
   .score {

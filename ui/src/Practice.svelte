@@ -411,8 +411,7 @@
     flex-wrap: wrap;
     gap: 8px;
     padding: 4px 8px;
-    border: 1px solid var(--faint);
-    border-left: 3px solid var(--accent);
+    border: 1px solid color-mix(in srgb, var(--accent) 50%, var(--faint));
     border-radius: 7px;
     background: var(--surface);
   }

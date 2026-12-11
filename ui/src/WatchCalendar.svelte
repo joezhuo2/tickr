@@ -213,10 +213,11 @@
     font-size: 10.5px;
     font-weight: 650;
     line-height: 16px;
-    color: #fff;
+    color: var(--on-accent);
     background: var(--accent);
   }
   .pill.dividend {
+    color: var(--on-dividend);
     background: var(--dividend);
   }
   .muted {

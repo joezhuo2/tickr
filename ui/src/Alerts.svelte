@@ -350,7 +350,7 @@
   input, select, button { font: inherit; color: var(--text); background: var(--surface); border: 1px solid var(--faint); border-radius: 6px; padding: 6px 9px; }
   button { cursor: pointer; }
   button:disabled { opacity: 0.5; cursor: default; }
-  .add { background: var(--accent); color: white; border-color: var(--accent); }
+  .add { background: var(--accent); color: var(--on-accent); border-color: var(--accent); }
   .hint { max-width: 640px; line-height: 1.5; }
   .error { color: var(--down); margin: 8px 0; }
   .empty { color: var(--muted); padding: 35px 0; text-align: center; }
@@ -360,7 +360,8 @@
   .details { font-variant-numeric: tabular-nums; }
   .filters { display: flex; flex-wrap: wrap; gap: 6px; margin: 16px 0 0; }
   .filters button { font-size: 12px; padding: 4px 10px; }
-  .filters button.on { background: var(--accent); color: white; border-color: var(--accent); }
+  .filters button.on { background: var(--accent); color: var(--on-accent); border-color: var(--accent); }
+  .filters button.on .count { opacity: 1; }
   .count { opacity: 0.75; font-variant-numeric: tabular-nums; }
   .ticker { font-weight: 600; padding: 2px 6px; background: none; border-color: transparent; color: var(--accent); }
   .ticker:hover { border-color: var(--faint); }

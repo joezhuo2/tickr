@@ -758,8 +758,15 @@
     gap: 4px;
     height: 22px;
   }
-  .flagged .card {
-    box-shadow: inset 3px 0 0 var(--flag);
+  .flagged .card::after {
+    content: "";
+    position: absolute;
+    top: 4px;
+    left: 4px;
+    width: 6px;
+    height: 6px;
+    border-radius: 50%;
+    background: var(--flag);
   }
   .note {
     flex: none;
@@ -854,7 +861,7 @@
   }
   .dot.pre,
   .dot.post {
-    background: #ffb340;
+    background: var(--session);
   }
   .name {
     color: var(--muted);

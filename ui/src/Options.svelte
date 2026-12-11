@@ -547,10 +547,11 @@
     border-radius: 4px;
     font-size: 10px;
     background: var(--up);
-    color: var(--bg, #000);
+    color: var(--on-up);
   }
   .badge.hot {
     background: var(--accent);
+    color: var(--on-accent);
   }
   .mid td {
     text-align: center;

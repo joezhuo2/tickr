@@ -283,13 +283,15 @@
     padding: 1px 6px;
     border-radius: 4px;
     font-weight: 650;
-    color: #fff;
+    color: var(--on-flat);
     background: var(--flat);
   }
   .badge.up {
+    color: var(--on-up);
     background: var(--up);
   }
   .badge.down {
+    color: var(--on-down);
     background: var(--down);
   }
   .price {
@@ -304,7 +306,7 @@
   .stale {
     margin-top: 4px;
     padding: 3px 6px;
-    border-left: 2px solid #ffb340;
+    border: 1px solid var(--session);
     border-radius: 3px;
     background: var(--bg);
     color: var(--muted);
@@ -330,7 +332,7 @@
   }
   .session i.pre,
   .session i.post {
-    background: #ffb340;
+    background: var(--session);
   }
   .session i.replay {
     background: var(--accent);

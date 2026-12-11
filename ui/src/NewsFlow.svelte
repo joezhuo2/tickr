@@ -200,7 +200,7 @@
     border: 0;
     border-radius: 999px;
     background: var(--accent);
-    color: #fff;
+    color: var(--on-accent);
     font: inherit;
     font-size: 11.5px;
     cursor: pointer;
@@ -244,7 +244,7 @@
     padding: 0 5px;
     border-radius: 4px;
     background: var(--accent);
-    color: #fff;
+    color: var(--on-accent);
     font-size: 10px;
     vertical-align: 1px;
   }

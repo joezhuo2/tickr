@@ -1,4 +1,4 @@
-﻿<script module lang="ts">
+<script module lang="ts">
   let clipboard: import("./lib/types").Drawing | null = null;
 </script>
 
@@ -4316,7 +4316,7 @@
     bottom: 30px;
     max-width: min(420px, calc(100% - 16px));
     padding: 3px 8px;
-    border-left: 2px solid #ffb340;
+    border: 1px solid var(--session);
     border-radius: 4px;
     background: var(--tooltip-bg);
     color: var(--muted);

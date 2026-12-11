@@ -223,8 +223,15 @@
     outline: 2px dashed var(--accent);
     outline-offset: -2px;
   }
-  tr.flagged th {
-    box-shadow: inset 3px 0 0 var(--flag);
+  tr.flagged th::before {
+    content: "";
+    position: absolute;
+    top: calc(50% - 3px);
+    left: 4px;
+    width: 6px;
+    height: 6px;
+    border-radius: 50%;
+    background: var(--flag);
   }
   .note {
     margin-left: 4px;
@@ -284,6 +291,10 @@
   thead th:first-child,
   tbody th {
     text-align: left;
+    padding-left: 14px;
+  }
+  tbody th {
+    position: relative;
   }
   tbody tr {
     border-top: 1px solid var(--faint);
