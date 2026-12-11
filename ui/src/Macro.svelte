@@ -333,6 +333,7 @@
   .grid {
     display: grid;
     gap: 2px;
+    container-type: inline-size;
   }
   .tile {
     aspect-ratio: 1;
@@ -342,7 +343,7 @@
     border-radius: 3px;
     color: var(--text);
     font: inherit;
-    font-size: 8px;
+    font-size: 11px;
     line-height: 1;
     overflow: hidden;
     cursor: pointer;
@@ -352,6 +353,9 @@
   }
   .tile:disabled {
     cursor: default;
+  }
+  @container (max-width: 880px) {
+    .tile { color: transparent; }
   }
   .tile.on,
   .tile:focus-visible {
@@ -375,7 +379,7 @@
     width: 100%;
     height: auto;
     max-height: 200px;
-    font-size: 10px;
+    font-size: 11px;
     fill: var(--muted);
   }
   .line {

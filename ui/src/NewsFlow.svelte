@@ -245,7 +245,7 @@
     border-radius: 4px;
     background: var(--accent);
     color: var(--on-accent);
-    font-size: 10px;
+    font-size: 11px;
     vertical-align: 1px;
   }
   .meta {
@@ -260,7 +260,7 @@
     padding: 0 4px;
     border: 1px solid var(--faint);
     border-radius: 4px;
-    font-size: 10.5px;
+    font-size: 11px;
   }
   .src {
     font-weight: 650;

@@ -107,14 +107,15 @@
           aria-pressed={tool === t}
           aria-haspopup="true"
           aria-expanded={open === g.id}
-          title="{toolTitle(t, keybinds)} · {g.label}: hold or press Right arrow for more"
-          onpointerdown={() => hold(g.id)}
+          title="{toolTitle(t, keybinds)} · {g.label}: hold, right-click or press Right arrow for more"
+          onpointerdown={(e) => e.button === 0 && hold(g.id)}
           onpointerup={() => clearTimeout(press)}
           onpointerleave={() => clearTimeout(press)}
+          oncontextmenu={(e) => { e.preventDefault(); clearTimeout(press); void show(g.id, false); }}
           onkeydown={(e) => groupKey(e, g.id)}
           onclick={() => { if (held) held = false; else pick(t); }}
         ><svg viewBox="0 0 24 24" aria-hidden="true"><path d={toolIcon(t)} /></svg></button>
-        <button class="more" tabindex="-1" aria-label="{g.label} tools" title="{g.label} tools" onclick={() => (open === g.id ? close(false) : void show(g.id, false))}></button>
+        <span class="more" aria-hidden="true"></span>
       </div>
     {/each}
     <button aria-label="Eraser" aria-pressed={tool === "eraser"} title={toolTitle("eraser", keybinds)} onclick={() => pick("eraser")}><svg viewBox="0 0 24 24" aria-hidden="true"><path d={toolIcon("eraser")} /></svg></button>
@@ -173,8 +174,8 @@
   .float .strip :global(button) {
     border: 0;
     border-radius: 4px;
-    padding: 3px 5px;
-    font-size: 10px;
+    padding: 4px 5px;
+    font-size: 11px;
     background: var(--bg);
     color: var(--muted);
   }
@@ -201,8 +202,9 @@
     border-radius: 0 0 4px 0;
     background: linear-gradient(135deg, transparent 50%, var(--muted) 50%);
     opacity: 0.6;
+    pointer-events: none;
   }
-  .strip .more:hover { opacity: 1; background: linear-gradient(135deg, transparent 50%, var(--muted) 50%); }
+  .group:hover .more { opacity: 1; }
   .sep { align-self: stretch; height: 1px; margin: 2px 3px; background: var(--faint); flex: none; }
   .docked .sep { margin: 4px 8px; }
   .docked .flyout { position: fixed; z-index: 40; max-height: calc(100vh - 8px); }
@@ -220,7 +222,7 @@
     pointer-events: auto;
     font-size: 11px;
   }
-  .head { padding: 2px 6px 4px; color: var(--muted); font-size: 10px; }
+  .head { padding: 2px 6px 4px; color: var(--muted); font-size: 11px; }
   .row { display: flex; align-items: center; }
   .row button {
     border: 0;
@@ -233,7 +235,7 @@
   .pick { flex: 1; display: flex; align-items: center; gap: 8px; padding: 4px 6px; text-align: left; }
   .pick span { flex: 1; }
   .pick[aria-pressed="true"], .row button:hover, .row button:focus-visible { background: var(--surface); }
-  kbd { font: inherit; font-size: 10px; color: var(--muted); }
-  .star { padding: 2px 6px; color: var(--muted); }
+  kbd { font: inherit; font-size: 11px; color: var(--muted); }
+  .star { align-self: stretch; padding: 2px 7px; color: var(--muted); }
   .star[aria-pressed="true"] { color: var(--accent); }
 </style>

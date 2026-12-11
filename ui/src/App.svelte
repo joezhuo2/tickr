@@ -66,6 +66,8 @@
   import Watchlist from "./Watchlist.svelte";
   import PanelRail from "./PanelRail.svelte";
   import { RAIL_GROUPS, railKey, type RailId } from "./lib/rail";
+  import { shownSides, type Side } from "./lib/sidePanels";
+  import { MediaQuery } from "svelte/reactivity";
   import { fitCount } from "./lib/overflow";
   import {
     RANGES,
@@ -2214,6 +2216,7 @@
   const docked = $derived(DOCKABLE.has(view));
   let watchOn = $state(stored("tickr.watchRail") !== "0");
   const watchShown = $derived(watchOn && !practice && view !== "watchlist");
+  let lastSide = $state<Side>("watch");
   let chartCompare = $state(false);
   let chartGoto = $state(false);
   const showSecond = $derived(split && view === "chart");
@@ -2224,6 +2227,7 @@
 
   function setWatchRail(on: boolean) {
     watchOn = on;
+    if (on) lastSide = "watch";
     store("tickr.watchRail", on ? "1" : "0");
   }
 
@@ -2231,7 +2235,7 @@
     if (view === "watchlist") {
       view = "chart";
       setWatchRail(true);
-    } else setWatchRail(!watchOn);
+    } else setWatchRail(!watchOn || (watchShown && !sides.watch));
   }
 
   const flip = (v: RefreshView) => (view = view === v ? "chart" : v);
@@ -2260,7 +2264,7 @@
 
   function railOn(id: RailId): boolean {
     if (id === "screener") return view === "watchlist";
-    if (id === "watchlist") return watchShown;
+    if (id === "watchlist") return sides.watch;
     if (id === "replay") return !!replay && !practice;
     if (id === "practice") return !!practice || practiceOpen;
     if (id === "backtest") return backtestOpen;
@@ -2281,7 +2285,7 @@
   function railTitle(id: RailId, title: string, key: string): string {
     if (id === "replay") return practice ? "Exit practice first" : replay ? `Exit bar replay (${keyLabel(keybinds.chart_replay)} or Esc)` : canStartReplay ? keyTip(title, key) : "Bar replay needs more candles";
     if (id === "practice" && practice) return `Exit practice (${keyLabel(keybinds.practice)} or Esc)`;
-    if (id === "watchlist") return keyTip(watchShown ? "Hide watchlist" : "Show watchlist", key);
+    if (id === "watchlist") return keyTip(sides.watch ? "Hide watchlist" : "Show watchlist", key);
     if (id === "search") return `${title} (${key ? `${keyLabel(key)} or ` : ""}${navigator.platform.startsWith("Mac") ? "Cmd" : "Ctrl"}+K)`;
     return keyTip(title, key);
   }
@@ -2335,9 +2339,18 @@
   let leftOn = $state(stored("tickr.left") !== "0");
   let leftWidth = $state(Math.min(LEFT_MAX, Math.max(LEFT_MIN, Number(stored("tickr.leftWidth")) || 230)));
   let leftDrag: { x: number; w: number } | null = null;
+  const crowded = new MediaQuery("max-width: 861px");
+  const crowdedDocked = new MediaQuery("max-width: 1152px");
+  const sides = $derived(shownSides(leftOn, watchShown, (docked ? crowdedDocked : crowded).current, lastSide));
+  let dockBox = $state(0);
 
   function toggleLeft() {
+    if (leftOn && !sides.left) {
+      lastSide = "left";
+      return;
+    }
     leftOn = !leftOn;
+    if (leftOn) lastSide = "left";
     store("tickr.left", leftOn ? "1" : "0");
   }
 
@@ -2981,7 +2994,7 @@
 {#if ready}
   <div class="app" class:zen>
     <main>
-      {#if leftOn}
+      {#if sides.left}
       <div class="left-wrap" transition:sideIn>
       <Left
         width={leftWidth}
@@ -3023,7 +3036,7 @@
       {/if}
       <div class="rail rail-left" role="toolbar" tabindex="-1" aria-label="Chart tools" aria-orientation="vertical" onkeydown={railKey}>
         <div class="rail-group">
-          <button title="{leftOn ? "Hide" : "Show"} stock overview ({keyLabel(keybinds.side_panel)})" aria-label="Stock overview" aria-pressed={leftOn} onclick={toggleLeft}>
+          <button title="{sides.left ? "Hide" : "Show"} stock overview ({keyLabel(keybinds.side_panel)})" aria-label="Stock overview" aria-pressed={sides.left} onclick={toggleLeft}>
             <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="4" y="5" width="16" height="14" rx="2" /><path d="M10 5v14" /></svg>
           </button>
         </div>
@@ -3042,7 +3055,7 @@
         </div>
         {#if chartView && !zen}{@render chartView.railTools()}{/if}
       </div>
-      <section>
+      <section class:docked>
         {#snippet barItem(id: string)}
           {#if id === "interval"}
             <IntervalPicker label="Candle interval" value={interval} recent={recentIntervals} disabled={!!practice} trades={tradeReason(symbol, dataProvider.has_keys)} onchange={changeInterval} />
@@ -3230,7 +3243,7 @@
             {/if}
             {/snippet}
           <div class="pane">
-            <div class="dock">
+            <div class="dock" class:narrow={dockBox < 651} bind:clientWidth={dockBox}>
               <div class="chart-col" class:docked>
               <div class="charts" class:docked class:stacked={showSecond && grid.grid === "stacked"} class:grid={!!gridStyle} style={gridStyle}>
                 {#if mainChart}
@@ -3446,7 +3459,7 @@
             </div>
           </div>
       </section>
-      {#if watchShown}
+      {#if sides.watch}
         <aside class="watch-rail" aria-label="Watchlist" transition:sideIn>
           <header>
             <h2>Watchlist</h2>
@@ -3525,11 +3538,14 @@
     display: flex;
   }
   section {
-    flex: 1;
+    flex: 1 0.001 386px;
     min-width: 0;
     display: flex;
     flex-direction: column;
     padding: 12px 12px 6px 14px;
+  }
+  section.docked {
+    flex-basis: 677px;
   }
   .pane {
     flex: 1;
@@ -3568,6 +3584,9 @@
     min-height: 0;
     display: flex;
     flex-direction: column;
+  }
+  .chart-col.docked {
+    min-width: 360px;
   }
   .foot-btn {
     flex: none;
@@ -3646,8 +3665,9 @@
     color: var(--text);
   }
   .watch-rail {
-    flex: none;
+    flex: 0 1 auto;
     width: 250px;
+    min-width: 200px;
     min-height: 0;
     display: flex;
     flex-direction: column;
@@ -3677,9 +3697,14 @@
     overflow: visible;
   }
   .left-wrap {
-    flex: none;
+    flex: 0 1 auto;
+    min-width: 180px;
     display: flex;
     min-height: 0;
+  }
+  .left-wrap > :global(aside) {
+    flex-shrink: 1;
+    min-width: 0;
   }
   .left-grip {
     flex: none;
@@ -3701,25 +3726,24 @@
     outline: none;
   }
   .dock-panel {
-    flex: none;
+    flex: 0 1 auto;
     max-width: 70%;
-    min-width: 0;
+    min-width: 280px;
     min-height: 0;
     display: flex;
     flex-direction: column;
     overflow: hidden;
     padding: 0 8px;
   }
-  @media (max-width: 860px) {
-    .chart-col.docked,
-    .dock-grip {
-      display: none;
-    }
-    .dock-panel {
-      flex: 1;
-      width: auto !important;
-      max-width: none;
-    }
+  .dock.narrow .chart-col.docked,
+  .dock.narrow .dock-grip {
+    display: none;
+  }
+  .dock.narrow .dock-panel {
+    flex: 1;
+    width: auto !important;
+    min-width: 0;
+    max-width: none;
   }
   .toolbar {
     display: flex;

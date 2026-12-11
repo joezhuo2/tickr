@@ -545,7 +545,7 @@
     margin-left: 6px;
     padding: 0 4px;
     border-radius: 4px;
-    font-size: 10px;
+    font-size: 11px;
     background: var(--up);
     color: var(--on-up);
   }

@@ -299,7 +299,7 @@
   .wd {
     padding: 2px 0;
     color: var(--muted);
-    font-size: 10px;
+    font-size: 11px;
     text-align: center;
   }
   .day {
