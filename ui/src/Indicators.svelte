@@ -2,6 +2,7 @@
   import { cubicOut } from "svelte/easing";
   import { fly } from "svelte/transition";
   import { backdrop, dialog, fadeOut, duration } from "./lib/motion";
+  import { modal } from "./lib/modal";
   import { BULK_LIMIT, INDICATOR_FILTERS, bulkConfig, filterIndicators, indicatorCatalog, type IndicatorFilter, type IndicatorItem } from "./lib/indicatorCatalog";
   import StudyIntervals from "./StudyIntervals.svelte";
   import { chartPatternStyles, indicatorPrefs, indicatorsPanel, patternMarkers, setChartPatternStyles, setHidden, setPatternMarkers, toggleFavorite } from "./lib/indicatorStore.svelte";
@@ -192,7 +193,7 @@
 <!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_static_element_interactions -->
 <div class="backdrop" onclick={onclose} transition:backdrop>
   <!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_static_element_interactions -->
-  <div class="panel" class:focused={!!focus} role="dialog" tabindex="-1" aria-modal="true" aria-label="Indicators" onclick={(e) => e.stopPropagation()} in:dialog out:fadeOut>
+  <div class="panel" class:focused={!!focus} role="dialog" tabindex="-1" aria-modal="true" use:modal aria-label="Indicators" onclick={(e) => e.stopPropagation()} in:dialog out:fadeOut>
     <header>
       <h2>{focus ? `${current?.label ?? "Indicator"} settings` : "Indicators"}</h2>
       {#if focus}
@@ -390,6 +391,7 @@
             {#if studySettings.srMax > 0}
               <label title="Which levels Max levels keeps">Sort by <select value={studySettings.srSort} onchange={(e) => changeSettings((s) => (s.srSort = e.currentTarget.value as SrSort))}>{#each Object.entries(SR_SORTS) as [k, name] (k)}<option value={k}>{name}</option>{/each}</select></label>
             {/if}
+            <label title="Hides levels touched fewer times than this, the ×N on each label; 2 keeps every level">Min retests (×) <input type="number" min="2" max="50" step="1" value={studySettings.srMin} onchange={(e) => changeSettings((s) => (s.srMin = e.currentTarget.valueAsNumber))} /></label>
             <label title="Hides levels not touched in this many days before the last bar; their older touches still count. 0 keeps every level">Max age (days) <input type="number" min="0" max="3650" step="1" value={studySettings.srDays} onchange={(e) => changeSettings((s) => (s.srDays = e.currentTarget.valueAsNumber))} /></label>
             <div class="merge">
             <label title="Levels this close together become one band labeled with its price range and their combined touches; 0 never merges">Merge within <input type="number" min="0" step={studySettings.srMergeUnit === "%" ? 0.1 : 0.5} value={studySettings.srMerge} onchange={(e) => changeSettings((s) => (s.srMerge = e.currentTarget.valueAsNumber))} /></label>
@@ -428,6 +430,7 @@
     border-radius: 10px;
     background: var(--bg);
     box-shadow: var(--shadow);
+    outline: none;
     font-size: 12px;
   }
   .panel.focused {

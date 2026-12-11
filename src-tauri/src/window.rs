@@ -127,7 +127,7 @@ fn build(app: &AppHandle, label: &str, title: &str, script: &str) -> tauri::Resu
     };
     let win = builder
         .title(title)
-        .inner_size(800.0, 420.0)
+        .inner_size(1100.0, 680.0)
         .min_inner_size(640.0, 360.0)
         .always_on_top(on_top)
         .background_color(bg)

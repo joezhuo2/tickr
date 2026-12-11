@@ -1,6 +1,7 @@
 <script lang="ts">
   import { onMount, tick } from "svelte";
   import { backdrop, dialog, fadeOut, duration, paneIn } from "./lib/motion";
+  import { modal } from "./lib/modal";
   import { inline, parseChangelog, searchReleases, type Release } from "./lib/changelog";
 
   let { version = "", onclose }: { version?: string; onclose: () => void } = $props();
@@ -80,7 +81,7 @@
 <!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_static_element_interactions -->
 <div class="backdrop" onclick={onclose} transition:backdrop>
   <!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_static_element_interactions -->
-  <div class="panel" bind:this={panel} role="dialog" tabindex="-1" aria-modal="true" aria-label="Changelog" onclick={(e) => e.stopPropagation()} in:dialog out:fadeOut>
+  <div class="panel" bind:this={panel} role="dialog" tabindex="-1" aria-modal="true" use:modal aria-label="Changelog" onclick={(e) => e.stopPropagation()} in:dialog out:fadeOut>
     <header>
       <h2>Changelog</h2>
       <input type="search" placeholder="Search the changelog…" aria-label="Search the changelog" spellcheck="false" autocomplete="off" bind:value={query} oninput={search} />

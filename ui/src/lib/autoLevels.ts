@@ -14,7 +14,7 @@ function tolerance(candles: readonly Candle[], k: number): number {
   return recent.length ? (recent.reduce((s, c) => s + c.h - c.l, 0) / recent.length) * k : 0;
 }
 
-export function swingLevels(candles: readonly Candle[], max = 4, span = SWING_SPAN, merge = 0, history: readonly Candle[] = [], days = 0, sort: SrSort = "touches"): SwingLevel[] {
+export function swingLevels(candles: readonly Candle[], max = 4, span = SWING_SPAN, merge = 0, history: readonly Candle[] = [], days = 0, sort: SrSort = "touches", minTouches = 2): SwingLevel[] {
   const tol = tolerance(candles, 0.5);
   if (!(tol > 0)) return [];
   const older = history.filter((c) => c.t < candles[0].t);
@@ -40,7 +40,7 @@ export function swingLevels(candles: readonly Candle[], max = 4, span = SWING_SP
   }
   const { c: close, t: now } = candles[candles.length - 1];
   const levels = bands
-    .filter((b) => b.n >= 2 && (days <= 0 || now - b.last <= days * 86_400))
+    .filter((b) => b.n >= Math.max(2, minTouches) && (days <= 0 || now - b.last <= days * 86_400))
     .map((b): SwingLevel => ({ price: b.sum / b.n, lo: b.lo, hi: b.hi, touches: b.n, last: b.last, resistance: b.sum / b.n > close }));
   const gap = (l: SwingLevel) => Math.max(l.lo - close, close - l.hi, 0);
   const rank = (l: SwingLevel) => levels.filter((x) => x.resistance === l.resistance && gap(x) < gap(l)).length;

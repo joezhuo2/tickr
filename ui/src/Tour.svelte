@@ -2,6 +2,7 @@
   import { onMount, tick } from "svelte";
   import { display } from "./lib/hotkey";
   import { place } from "./lib/micro";
+  import { modal } from "./lib/modal";
   import { TOUR_STEPS, availableSteps, move } from "./lib/tour";
 
   let { hotkey, onclose }: { hotkey: string; onclose: () => void } = $props();
@@ -46,12 +47,6 @@
     } else if (e.key === "ArrowLeft") {
       e.preventDefault();
       go(-1);
-    } else if (e.key === "Tab" && card) {
-      const focusable = [...card.querySelectorAll<HTMLElement>("button")];
-      const at = focusable.indexOf(document.activeElement as HTMLElement);
-      const next = e.shiftKey ? (at <= 0 ? focusable.length - 1 : at - 1) : at === focusable.length - 1 ? 0 : at + 1;
-      e.preventDefault();
-      focusable[next]?.focus();
     }
   }
 
@@ -69,7 +64,7 @@
   {:else}
     <div class="dim"></div>
   {/if}
-  <div class="card" bind:this={card} role="dialog" tabindex="-1" aria-modal="true" aria-labelledby="tour-title" aria-describedby="tour-body" style:left="{pos.left}px" style:top="{pos.top}px">
+  <div class="card" bind:this={card} role="dialog" tabindex="-1" aria-modal="true" use:modal aria-labelledby="tour-title" aria-describedby="tour-body" style:left="{pos.left}px" style:top="{pos.top}px">
     <h2 id="tour-title">{step.title}</h2>
     <p id="tour-body">{body}</p>
     <div class="actions">
@@ -157,6 +152,6 @@
   .primary {
     background: var(--accent);
     border-color: var(--accent);
-    color: #fff;
+    color: var(--on-accent);
   }
 </style>

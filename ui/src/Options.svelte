@@ -545,12 +545,13 @@
     margin-left: 6px;
     padding: 0 4px;
     border-radius: 4px;
-    font-size: 10px;
+    font-size: 11px;
     background: var(--up);
-    color: var(--bg, #000);
+    color: var(--on-up);
   }
   .badge.hot {
     background: var(--accent);
+    color: var(--on-accent);
   }
   .mid td {
     text-align: center;

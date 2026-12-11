@@ -1,4 +1,4 @@
-import { isHex, luminance, mix } from "./color";
+import { isHex, luminance, mix, onColor } from "./color";
 import type { Palette, Theme } from "./types";
 
 export function applyDisplay(root: { dataset: { theme?: string; palette?: string } }, theme: Theme, palette: Palette) {
@@ -72,7 +72,8 @@ export const MAIN_PRESETS = ["#4c8dff", "#0a66d8", "#7c4dff", "#bf5af2", "#ff375
 export const SUB_PRESETS = ["#111113", "#0b1220", "#161a1d", "#1e1b2e", "#ffffff", "#f5f1e8", "#eef3f8", "#f4f4f5"];
 
 const KEY = "tickr.custom";
-const VARS = [...TOKENS.map((t) => `--${t.name}`), "--font", "--font-mono"];
+const FILLS = ["accent", "up", "down", "flat", "dividend"];
+const VARS = [...TOKENS.map((t) => `--${t.name}`), ...FILLS.map((n) => `--on-${n}`), "--font", "--font-mono"];
 
 export function sanitizeCustom(value: unknown): Custom {
   const v = (value && typeof value === "object" ? value : {}) as Record<string, unknown>;
@@ -114,6 +115,7 @@ export function customVars(c: Custom): { vars: Record<string, string>; scheme: "
     vars["--tooltip-bg"] = mix(c.sub, ink, 0.04);
   }
   for (const [name, hex] of Object.entries(c.colors)) vars[`--${name}`] = hex;
+  for (const name of FILLS) if (vars[`--${name}`]) vars[`--on-${name}`] = onColor(vars[`--${name}`]);
   const font = FONTS.find((f) => f.id === c.font);
   const mono = MONO_FONTS.find((f) => f.id === c.mono);
   if (font) vars["--font"] = font.stack;

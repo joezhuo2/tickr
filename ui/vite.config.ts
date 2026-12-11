@@ -15,5 +15,5 @@ export default defineConfig({
     target: "es2022",
     rollupOptions: { input: { main: resolve(root, "index.html"), ticker: resolve(root, "ticker.html"), quote: resolve(root, "quote.html") } },
   },
-  test: { include: ["src/**/*.test.ts"] },
+  test: { include: ["src/**/*.test.ts"], css: { include: [/theme\.css/] } },
 });

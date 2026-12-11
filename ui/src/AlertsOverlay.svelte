@@ -8,6 +8,7 @@
   import { historyPrice, soloAlerts, type AlertCenter, type FiredAlert } from "./lib/alertCenter";
   import { fireTime } from "./lib/alerts";
   import { backdrop, dialog, fadeOut } from "./lib/motion";
+  import { modal } from "./lib/modal";
   import type { Group } from "./lib/types";
 
   let { groups, closeTitle, onclose, ...rest }: ComponentProps<typeof Alerts> & { groups: Group[]; closeTitle: string; onclose: () => void } = $props();
@@ -35,7 +36,7 @@
 <!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_static_element_interactions -->
 <div class="backdrop" onclick={onclose} transition:backdrop>
   <!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_static_element_interactions -->
-  <div class="panel" role="dialog" tabindex="-1" aria-modal="true" aria-label="Alerts" onclick={(e) => e.stopPropagation()} in:dialog out:fadeOut>
+  <div class="panel" role="dialog" tabindex="-1" aria-modal="true" use:modal aria-label="Alerts" onclick={(e) => e.stopPropagation()} in:dialog out:fadeOut>
     <header>
       <div class="seg" role="tablist" aria-label="Alerts sections">
         {#each TABS as t (t.key)}
@@ -97,6 +98,7 @@
     border-radius: 10px;
     background: var(--bg);
     box-shadow: var(--shadow);
+    outline: none;
   }
   header { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
   .body { flex: 1; min-height: 0; overflow: auto; overscroll-behavior: contain; display: flex; flex-direction: column; margin-top: 8px; }

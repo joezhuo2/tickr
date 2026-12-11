@@ -200,7 +200,7 @@
   .axis {
     display: grid;
     margin-top: 4px;
-    font-size: 10px;
+    font-size: 11px;
     color: var(--muted);
     text-align: center;
     font-variant-numeric: tabular-nums;

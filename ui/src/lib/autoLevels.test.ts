@@ -57,6 +57,12 @@ describe("swingLevels", () => {
     expect(swingLevels(zig, 0, 3, 0, [], 10).map((l) => [l.price, l.touches])).toEqual([[99.5, 4]]);
     expect(px(swingLevels(zig, 0, 3, 0, [], 16))).toEqual([112.5, 100.5, 99.5]);
   });
+
+  it("drops levels below the minimum retests before Max levels is applied", () => {
+    expect(px(swingLevels(zig, 0, 3, 0, [], 0, "touches", 3))).toEqual([120.5, 99.5]);
+    expect(px(swingLevels(zig, 2, 3, 0, [], 0, "recent", 3))).toEqual([120.5, 99.5]);
+    expect(swingLevels(zig, 0, 3, 0, [], 0, "touches", 5)).toEqual([]);
+  });
 });
 
 describe("autoTrendlines", () => {

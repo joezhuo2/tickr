@@ -131,6 +131,6 @@
   .run {
     background: var(--accent);
     border-color: var(--accent);
-    color: white;
+    color: var(--on-accent);
   }
 </style>

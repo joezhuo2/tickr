@@ -6,6 +6,37 @@ All notable changes to tickr are listed here. The format follows
 
 ## [Unreleased]
 
+## [0.12.22] - 2026-12-11
+
+### Added
+- **Auto S/R min retests:** A Min retests setting hides support and resistance
+  levels touched fewer times than the ×N you set. 2 keeps every level (#456).
+
+### Changed
+- **Readable badges:** Text on gain, loss, accent and unchanged color fills
+  (buy/sell badges, analyst ratings, event and news tags, primary buttons)
+  now switches to dark text where white was too faint, and custom colors pick
+  the more readable text color automatically (#452).
+- **Light-theme price colors:** Gain, loss and unchanged text is darker in
+  the light theme and the accessible palette so small labels meet WCAG AA.
+  The footer's stale-data note uses the warning text color (#453).
+- **Dialogs keep focus:** Tab and Shift+Tab stay inside the open dialog
+  (search, Settings, Indicators, Alerts, Pine editor and the rest), and
+  closing a dialog returns focus to where it was (#454).
+- **Bigger default window:** New windows open at 1100×680 instead of
+  800×420. On narrow windows the overview and watchlist shrink, then only the
+  panel you opened last stays, so the chart keeps at least about 360px (#455).
+- **Larger text and targets:** No interface text is smaller than 11px, and
+  small buttons (pane controls, watchlist options and sort tabs, drawing strip)
+  have 24px hit areas. Tool groups open their menu with hold, right-click or
+  Right arrow (#455).
+- **Pattern labels no longer pile up:** Chart pattern labels that would
+  overlap move up to two lines or are left out; the pattern under the cursor
+  and the most recent ones win (#455).
+- **Session color and flags:** The pre/after-hours color follows the theme,
+  and flagged watchlist rows show a small colored dot instead of a side
+  stripe (#455).
+
 ## [0.12.21] - 2026-12-10
 
 ### Added

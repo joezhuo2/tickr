@@ -201,7 +201,7 @@
   svg {
     width: 100%;
     height: auto;
-    font-size: 10px;
+    font-size: 11px;
     fill: var(--muted);
   }
   g {

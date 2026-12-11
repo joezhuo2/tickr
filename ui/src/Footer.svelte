@@ -186,7 +186,7 @@
     min-width: 0;
   }
   .source .stale {
-    color: #ffb340;
+    color: var(--warn-text);
   }
   .status {
     display: flex;
@@ -208,7 +208,7 @@
     background: var(--accent);
   }
   .stale i {
-    background: #ffb340;
+    background: var(--session);
   }
   .offline i {
     background: var(--down);

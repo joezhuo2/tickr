@@ -1,4 +1,4 @@
-﻿<script module lang="ts">
+<script module lang="ts">
   let clipboard: import("./lib/types").Drawing | null = null;
 </script>
 
@@ -50,6 +50,7 @@
   import type { Tool } from "./lib/drawTools";
   import DrawingStrip from "./DrawingStrip.svelte";
   import { patternInfo } from "./lib/patternInfo";
+  import { placeLabels, type LabelIn } from "./lib/labelPlace";
   import { MARKER_GAP, markerGeometry, markerHeight, markerStyle } from "./lib/patternMarkers";
   import { SWING_KINDS, ZONE_KINDS, type ChartPattern } from "./lib/chartPatterns";
   import ColorPicker from "./ColorPicker.svelte";
@@ -348,7 +349,7 @@
     const merge = ss.srMergeUnit === "%" ? (last.c * ss.srMerge) / 100 : ss.srMerge;
     const first = candles[0].t;
     const history = isIntraday(chart.interval) && srHistory?.symbol === chart.meta.symbol ? srHistory.candles.filter((c) => c.t >= first - SR_HISTORY_SECS) : [];
-    return swingLevels(candles, ss.srMax, undefined, merge, history, ss.srDays, ss.srSort);
+    return swingLevels(candles, ss.srMax, undefined, merge, history, ss.srDays, ss.srSort, ss.srMin);
   });
   const auto = $derived.by(() => {
     const sym = chart?.meta.symbol;
@@ -1569,6 +1570,9 @@
       ctx.font = `10px ${v("--font")}`;
       ctx.textAlign = "center";
       ctx.textBaseline = "bottom";
+      const labels: (LabelIn & { text: string; col: string })[] = [];
+      const label = (text: string, col: string, x: number, y: number, dir: 1 | -1, first: number, last: number) =>
+        labels.push({ text, col, x, y, w: ctx.measureText(text).width, h: 12, dir, rank: (hover != null && first <= hover && hover <= last ? candles.length : 0) + last });
       for (const p of chartPatterns) {
         const xs = p.points.map((q) => indexOf.get(q.t));
         if (xs.some((i) => i == null) || xs[xs.length - 1]! < g.from || xs[0]! > g.to) continue;
@@ -1584,9 +1588,8 @@
           ctx.beginPath();
           for (const poly of mk.polys) poly.forEach(([px, py], k) => (k ? ctx.lineTo(px, py) : ctx.moveTo(px, py)));
           ctx.fill();
-          ctx.textBaseline = high ? "bottom" : "top";
-          ctx.fillText(p.label ?? p.name, x, y + (high ? -1 : 1) * (markerHeight(0.75) + 1));
-          ctx.textBaseline = "bottom";
+          const ly = y + (high ? -1 : 1) * (markerHeight(0.75) + 1);
+          label(p.label ?? p.name, col, x, high ? ly - 12 : ly, high ? -1 : 1, xs[0]!, xs[0]!);
           continue;
         }
         const [z0, z1] = p.lines;
@@ -1621,8 +1624,14 @@
         ctx.setLineDash([]);
         ctx.lineWidth = 1;
         const k = p.points.reduce((best, q, n) => (q.price > p.points[best].price ? n : best), 0);
-        ctx.fillText(`${p.name}${p.confirmed ? "" : "?"}`, g.x(xs[k]!), g.y(p.points[k].price) - 6);
+        label(`${p.name}${p.confirmed ? "" : "?"}`, col, g.x(xs[k]!), g.y(p.points[k].price) - 18, -1, xs[0]!, xs[xs.length - 1]!);
       }
+      ctx.textBaseline = "top";
+      placeLabels(labels, { left: PAD.l, right, top: PAD.t, bottom: priceBottom }).forEach((at, n) => {
+        if (!at) return;
+        ctx.fillStyle = labels[n].col;
+        ctx.fillText(labels[n].text, at.x, at.y);
+      });
       ctx.textAlign = "left";
       ctx.textBaseline = "top";
     }
@@ -3717,7 +3726,7 @@
     const r = wrap!.getBoundingClientRect();
     const x = e.clientX - r.left;
     const ly = e.clientY - r.top;
-    legendHover = legendHits.find((h) => x >= h.x - 2 && x <= h.x + h.w + 64 && ly >= h.y - 3 && ly <= h.y + 13) ?? null;
+    legendHover = legendHits.find((h) => x >= h.x - 2 && x <= h.x + h.w + 76 && ly >= h.y - 3 && ly <= h.y + 13) ?? null;
     if (geo.n === 0 || x < PAD.l || x > width - PAD.r) {
       hover = null;
       return;
@@ -3979,7 +3988,7 @@
       {@const id = p.ids[0]}
       {@const name = p.ids.map((s) => paneName(s)).join(" + ")}
       {@const maxed = maxPane != null && p.ids.includes(maxPane)}
-      <div class="pane-tools" class:maxed role="toolbar" aria-label="{name} pane" style:top="{p.top + 2}px" style:right="{PAD.r + 4}px">
+      <div class="pane-tools" class:maxed role="toolbar" aria-label="{name} pane" style:top="{p.top + 6}px" style:right="{PAD.r + 4}px">
         {#if id !== "price" && !geo.hidePrice}
           <button title="Move {name} up" aria-label="Move {name} pane up" disabled={k <= 1} onclick={() => layoutPanes(movePane(layout, id, -1, paneOn))}>
             <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 15l6-6 6 6" /></svg>
@@ -4224,19 +4233,19 @@
     border: 0;
     border-radius: 4px;
     padding: 3px 5px;
-    font-size: 10px;
+    font-size: 11px;
     background: var(--bg);
     color: var(--muted);
   }
   .drawing-tools button[aria-pressed="true"] { background: var(--surface); color: var(--text); }
   .drawing-tools button:disabled { opacity: 0.4; }
-  .drawing-tools select { font-size: 10px; padding: 2px 4px; }
+  .drawing-tools select { font-size: 11px; padding: 2px 4px; }
   .drawing-style { align-items: center; }
   .drawing-style .swatch { width: 14px; height: 14px; padding: 0; background: var(--swatch); }
   .drawing-style .swatch[aria-pressed="true"] { background: var(--swatch); box-shadow: 0 0 0 2px var(--text); }
   .drawing-style .template { border-left: 3px solid var(--swatch); color: var(--text); }
-  .drawing-style input { width: 110px; font-size: 10px; padding: 1px 4px; }
-  .drawing-style .label { font-size: 10px; color: var(--muted); padding: 0 4px; }
+  .drawing-style input { width: 110px; font-size: 11px; padding: 1px 4px; }
+  .drawing-style .label { font-size: 11px; color: var(--muted); padding: 0 4px; }
   .drawing-input { position: absolute; width: 200px; z-index: 2; }
   .note-marker {
     position: absolute;
@@ -4316,7 +4325,7 @@
     bottom: 30px;
     max-width: min(420px, calc(100% - 16px));
     padding: 3px 8px;
-    border-left: 2px solid #ffb340;
+    border: 1px solid var(--session);
     border-radius: 4px;
     background: var(--tooltip-bg);
     color: var(--muted);
@@ -4351,7 +4360,7 @@
   .pane-tools {
     position: absolute;
     display: flex;
-    gap: 1px;
+    gap: 6px;
     z-index: 1;
     cursor: default;
     opacity: 0;
@@ -4397,6 +4406,7 @@
     stroke-width: 2;
   }
   .pane-tools button {
+    position: relative;
     width: 18px;
     height: 18px;
     padding: 2px;
@@ -4405,6 +4415,11 @@
     background: var(--bg);
     color: var(--muted);
     cursor: pointer;
+  }
+  .pane-tools button::before {
+    content: "";
+    position: absolute;
+    inset: -3px;
   }
   .pane-tools button:hover:not(:disabled) {
     background: var(--surface);
@@ -4473,7 +4488,7 @@
     align-items: center;
   }
   .ext {
-    font-size: 10px;
+    font-size: 11px;
     padding: 0 4px;
     border-radius: 3px;
     background: var(--surface);

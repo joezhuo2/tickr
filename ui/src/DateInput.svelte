@@ -299,7 +299,7 @@
   .wd {
     padding: 2px 0;
     color: var(--muted);
-    font-size: 10px;
+    font-size: 11px;
     text-align: center;
   }
   .day {
@@ -319,6 +319,6 @@
   }
   .day[aria-pressed="true"] {
     background: var(--accent);
-    color: var(--bg);
+    color: var(--on-accent);
   }
 </style>

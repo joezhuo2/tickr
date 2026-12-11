@@ -1,6 +1,7 @@
 <script lang="ts">
   import { onMount } from "svelte";
   import { backdrop, dialog, fadeOut } from "./lib/motion";
+  import { modal } from "./lib/modal";
   import { keyLabel } from "./lib/keybinds";
   import { shortcutGroups } from "./lib/shortcuts";
   import type { Keybinds } from "./lib/types";
@@ -12,13 +13,7 @@
   const groups = $derived(shortcutGroups(keybinds, q));
   const mod = navigator.platform.startsWith("Mac") ? "Cmd" : "Ctrl";
 
-  onMount(() => {
-    const before = document.activeElement;
-    input?.focus();
-    return () => {
-      if (before instanceof HTMLElement && before.isConnected) before.focus();
-    };
-  });
+  onMount(() => input?.focus());
 
   function onWindowKey(e: KeyboardEvent) {
     if (e.key !== "Escape" || e.defaultPrevented) return;
@@ -32,7 +27,7 @@
 <!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_static_element_interactions -->
 <div class="backdrop" onclick={onclose} transition:backdrop>
   <!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_static_element_interactions -->
-  <div class="panel" role="dialog" tabindex="-1" aria-modal="true" aria-label="Keyboard shortcuts" onclick={(e) => e.stopPropagation()} in:dialog out:fadeOut>
+  <div class="panel" role="dialog" tabindex="-1" aria-modal="true" use:modal aria-label="Keyboard shortcuts" onclick={(e) => e.stopPropagation()} in:dialog out:fadeOut>
     <header>
       <h2>Keyboard shortcuts</h2>
       <button class="close" aria-label="Close" title="Close (Esc)" onclick={onclose}>×</button>

@@ -4,6 +4,7 @@
   import type { SearchHit } from "./lib/types";
   import { econHits } from "./lib/econSeries";
   import { backdrop, dialog, fadeOut } from "./lib/motion";
+  import { modal } from "./lib/modal";
   import { MAX_RECENT } from "./lib/history";
   import { SEARCH_TYPES, exchangesOf, hitLabel, searchView, type SearchType } from "./lib/search";
   import { EXAMPLES, cleanCommandHistory, normalize, parse, recallKey, rememberCommand, runChain, searchable, type Command, type CommandRow } from "./lib/command";
@@ -34,7 +35,6 @@
   let timer: ReturnType<typeof setTimeout> | undefined;
   let input: HTMLInputElement | undefined = $state();
   let list: HTMLUListElement | undefined = $state();
-  let panel: HTMLDivElement | undefined = $state();
 
   const parsed = $derived(parse(q, { symbol: current, groups, layouts: chartLayouts.list.map((l) => l.name) }));
   const remote = $derived(searchable(q, parsed));
@@ -59,8 +59,6 @@
   });
 
   onMount(() => {
-    const before = document.activeElement;
-    const root = panel;
     input?.focus();
     if (q) {
       input?.setSelectionRange(q.length, q.length);
@@ -69,9 +67,6 @@
     return () => {
       clearTimeout(timer);
       seq++;
-      const now = document.activeElement;
-      const free = !now || now === document.body || !!root?.contains(now);
-      if (free && before instanceof HTMLElement && before.isConnected) before.focus();
     };
   });
 
@@ -145,7 +140,7 @@
 <!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_static_element_interactions -->
 <div class="backdrop" onclick={onclose} transition:backdrop>
   <!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_static_element_interactions -->
-  <div class="panel" bind:this={panel} role="dialog" tabindex="-1" aria-modal="true" aria-label="Search and commands" onclick={(e) => e.stopPropagation()} in:dialog out:fadeOut>
+  <div class="panel" role="dialog" tabindex="-1" aria-modal="true" use:modal aria-label="Search and commands" onclick={(e) => e.stopPropagation()} in:dialog out:fadeOut>
     <div class="field">
       <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="6.5" /><path d="M16 16l4.5 4.5" /></svg>
       <input
@@ -353,7 +348,7 @@
     padding: 1px 6px;
     border: 1px solid var(--faint);
     border-radius: 5px;
-    font-size: 10px;
+    font-size: 11px;
     color: var(--muted);
   }
   .active .tag {

@@ -265,7 +265,7 @@
     padding: 0 4px;
     border: 1px solid var(--faint);
     border-radius: 4px;
-    font-size: 10.5px;
+    font-size: 11px;
   }
   .list {
     flex: 1;
@@ -317,17 +317,19 @@
     margin-left: 6px;
     padding: 0 7px;
     border-radius: 999px;
-    font-size: 10.5px;
+    font-size: 11px;
     font-weight: 650;
     line-height: 16px;
     vertical-align: 1px;
-    color: #fff;
+    color: var(--on-flat);
     background: var(--flat);
   }
   .pill.up {
+    color: var(--on-up);
     background: var(--up);
   }
   .pill.down {
+    color: var(--on-down);
     background: var(--down);
   }
   .why {

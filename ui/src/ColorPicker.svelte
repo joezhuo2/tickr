@@ -1,6 +1,7 @@
 <script lang="ts">
   import { hexToHsv, hsvToHex, isHex, type Hsv } from "./lib/color";
   import { backdrop, dialog, fadeOut } from "./lib/motion";
+  import { modal } from "./lib/modal";
   import { untrack } from "svelte";
 
   let { label, value, presets, onchange, onreset, onclose }: {
@@ -65,7 +66,7 @@
 <!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_static_element_interactions -->
 <div class="veil" onclick={onclose} transition:backdrop>
   <!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_static_element_interactions -->
-  <div class="picker" role="dialog" tabindex="-1" aria-modal="true" aria-label={label} onclick={(e) => e.stopPropagation()} in:dialog out:fadeOut>
+  <div class="picker" role="dialog" tabindex="-1" aria-modal="true" use:modal aria-label={label} onclick={(e) => e.stopPropagation()} in:dialog out:fadeOut>
     <header>
       <strong>{label}</strong>
       <span class="chip" style:background={text}></span>
@@ -224,7 +225,7 @@
     border: 0;
     border-radius: 6px;
     background: var(--accent);
-    color: #fff;
+    color: var(--on-accent);
     font-weight: 600;
     cursor: pointer;
   }
