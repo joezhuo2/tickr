@@ -6,6 +6,9 @@ All notable changes to tickr are listed here. The format follows
 
 ## [Unreleased]
 
+### Fixed
+- The chart no longer squeezes for a moment while a docked panel closes (#461).
+
 ## [0.12.23] - 2026-12-15
 
 ### Added
