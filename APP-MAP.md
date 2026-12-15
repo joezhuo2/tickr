@@ -76,15 +76,17 @@ All layout markup is in `App.svelte` (`{#if ready}` block near the end of the fi
 |---|---|---|---|
 | Left overview | Symbol, star, name, price, change, session, extended price, analyst consensus, links | `ui/src/Left.svelte` | `Left` |
 | Left perf row | 1W/1M/YTD style performance strip | `ui/src/PerfStrip.svelte` | `PerfStrip` |
-| Left links | External links (Yahoo etc.) | `ui/src/ExternalLinks.svelte` | `ExternalLinks` |
+| Left links | Yahoo, TV and SEC links, opened as web tabs | `ui/src/ExternalLinks.svelte` | `ExternalLinks`, `openWeb` |
 | Left resize grip | Draggable divider | `ui/src/App.svelte` | `.left-grip`, `setLeftWidth` |
 | Left rail (chart tools) | Overview toggle, compare, extended hours, overnight, then drawing tools + export | `ui/src/App.svelte` | `.rail-left` markup; `chartView.railTools()` |
 | Left rail drawing tools | Drawing tool buttons | `ui/src/DrawingStrip.svelte` | `DrawingStrip` (docked), tool list `ui/src/lib/drawTools.ts` |
 | Left rail export | Copy image, save, CSV | `ui/src/Chart.svelte` | `exportButtons` snippet, `toolRail` snippet |
 | Toolbar nav | Back/forward, loading spinner | `ui/src/App.svelte` | `.toolbar .nav` |
+| Toolbar web tabs | "Chart" dropdown: chart, open web pages, sites for the symbol | `ui/src/WebTabs.svelte` | `WebTabs`, state in `ui/src/lib/webTabs.svelte.ts` |
+| Web page | Page that covers the chart, with back, forward, reload, open in browser, close | `ui/src/WebPane.svelte` + `src-tauri/src/web.rs` | `WebPane`; the page itself is a native child window, hidden while a menu or dialog covers it |
 | Toolbar interval | Candle interval picker | `ui/src/IntervalPicker.svelte` | `IntervalPicker` |
 | Toolbar type/scale | Chart type and price scale segs | `ui/src/App.svelte` | `barItem` snippet (`"type"`, `"scale"`) |
-| Toolbar layout | Split/grid, sync, new window, link symbol | `ui/src/App.svelte` + `ui/src/Layouts.svelte` | `barItem` snippet (`"layout"`), `Layouts` |
+| Toolbar layout | Single/side/stacked icons, grid, sync, new window, link symbol | `ui/src/App.svelte` + `ui/src/Layouts.svelte` | `barItem` snippet (`"layout"`), `Layouts` |
 | Toolbar overflow | "..." more menu when bar is narrow | `ui/src/App.svelte` | `BAR_ITEMS`, `.more`, `.more-menu` |
 | Chart canvas | Candles, indicators, legend, crosshair, drawings | `ui/src/Chart.svelte` | `draw`, `drawOverlays`, `drawStudies`, `drawPanes`, `drawDrawings` (canvas) |
 | Chart legend hover | Eye/settings/remove buttons on an indicator label | `ui/src/Chart.svelte` | `.legend-tools`, `legendEdit`, `legendRemove` |
@@ -132,7 +134,7 @@ Rendered in the `panel` snippet of `App.svelte`.
 | Region | What you see | File | Component/function |
 |---|---|---|---|
 | Group tabs | All / group tabs, "+" new group | `ui/src/Watchlist.svelte` | `role="tab"` buttons |
-| Sort / flag filter / import-export | Sort keys, flag select, export | `ui/src/Watchlist.svelte`, `ui/src/WatchIO.svelte` | `WatchIO` |
+| Sort / flag filter / view icons | Sort keys, flag select, then table, heatmap, filter and import-export icons | `ui/src/Watchlist.svelte`, `ui/src/WatchIO.svelte` | `.keys`, `.flagsel`, `WatchIO` |
 | List rows | Symbol, price, change, sparkline | `ui/src/Watchlist.svelte` | row loop; `Sparkline` |
 | Table view | Column table | `ui/src/WatchTable.svelte` | `WatchTable`; columns `ui/src/lib/watchColumns.ts` |
 | Group dividers | Drag headers | `ui/src/WatchDivider.svelte` | `WatchDivider` |
@@ -191,6 +193,8 @@ Not a webview: built in Rust.
 | Thing | Where |
 |---|---|
 | Global theme, colors, tokens (`--up`, `--down`, `--spring`), dialogs, menus, buttons | `ui/src/theme.css` (only global stylesheet; every other style is scoped in its `.svelte`) |
+| Shared button looks: `.btn`, `.btn.primary`, `.btn.danger`, `.btn.icon` (icon-only), `.btn-group` (related actions) | `ui/src/theme.css` |
+| Shared line icons for icon-only buttons | `ui/src/Icon.svelte` (`<Icon name="refresh" />`) |
 | Display customisation (user colors, text size) | `ui/src/lib/display.ts` |
 | Animations (`dialog`, `sideIn`, `expand`, `popIn`, `fadeOut`, `tint`) | `ui/src/lib/motion.ts` |
 | Custom selects, menus, jelly buttons, tooltips (DOM-level) | `ui/src/lib/micro.ts` (`install`) |
