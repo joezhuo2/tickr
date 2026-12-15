@@ -30,7 +30,7 @@
 > watchlist, add studies and drawings, and quiz yourself on candle and chart
 > patterns.
 
-<p align="center"><img src="assets/tickr-demo.webp" alt="Tickr demo showing linked chart crosshairs, candle-by-candle replay, a simulated order filling, and a historical practice result" width="100%"></p>
+<p align="center"><img src="assets/tickr-demo.webp" alt="Tickr demo: the crosshair moves across linked AAPL and NVDA charts, a typed command sets a price alert, the Technicals panel opens, and a simulated buy fills during bar replay" width="100%"></p>
 
 ## Download
 
