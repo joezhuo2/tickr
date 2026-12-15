@@ -1,5 +1,6 @@
 <script lang="ts">
   import { invoke } from "@tauri-apps/api/core";
+  import Icon from "./Icon.svelte";
   import { formatDay } from "./lib/calendar";
   import { volume } from "./lib/format";
   import { IPO_STATUSES, matches, monthLabel, monthOf, ROW_LIMIT, shiftMonth, type Ipo } from "./lib/marketCalendar";
@@ -40,14 +41,14 @@
 
 <div class="bar">
   <div class="row-ctl">
-    <button class="btn icon" aria-label="Previous month" title="Previous month" disabled={offset <= -REACH} onclick={() => offset--}>‹</button>
+    <button class="btn icon" aria-label="Previous month" title="Previous month" disabled={offset <= -REACH} onclick={() => offset--}><Icon name="back" /></button>
     <span class="range">{monthLabel(month)}</span>
-    <button class="btn icon" aria-label="Next month" title="Next month" disabled={offset >= REACH} onclick={() => offset++}>›</button>
+    <button class="btn icon" aria-label="Next month" title="Next month" disabled={offset >= REACH} onclick={() => offset++}><Icon name="next" /></button>
     <button class="btn" disabled={offset === 0} onclick={() => (offset = 0)}>This month</button>
   </div>
   <div class="row-ctl">
     <input class="filter" type="search" placeholder="Filter symbol or name" aria-label="Filter symbol or name" bind:value={query} />
-    <button class="btn" disabled={loading} onclick={() => load(month, true)}>{loading ? "Refreshing…" : "Refresh"}</button>
+    <button class="btn icon" title="Refresh" aria-label="Refresh" aria-busy={loading} disabled={loading} onclick={() => load(month, true)}><Icon name="refresh" /></button>
   </div>
 </div>
 {#if rows === undefined && error}
@@ -120,22 +121,6 @@
     text-align: center;
     font-weight: 600;
   }
-  .btn {
-    border: 1px solid var(--faint);
-    background: var(--surface);
-    border-radius: 6px;
-    padding: 3px 10px;
-    cursor: pointer;
-  }
-  .btn:disabled {
-    opacity: 0.6;
-    cursor: default;
-  }
-  .btn.icon {
-    padding: 0 9px;
-    font-size: 15px;
-    line-height: 20px;
-  }
   .filter {
     width: 160px;
     padding: 3px 8px;
@@ -145,7 +130,6 @@
     color: var(--text);
     font: inherit;
   }
-  .btn:focus-visible,
   .item:focus-visible,
   .filter:focus-visible {
     outline: 2px solid var(--accent);
@@ -236,8 +220,5 @@
     gap: 8px;
     color: var(--muted);
     text-align: center;
-  }
-  .msg .btn {
-    justify-self: center;
   }
 </style>

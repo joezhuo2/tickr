@@ -3,6 +3,7 @@
 </script>
 
 <script lang="ts">
+  import Icon from "./Icon.svelte";
   import { alignTimes, axisTime, candleAt, candlesCsv, fullTime, netSentiment, num, price, quarterLabel, volume } from "./lib/format";
   import { candleCountdown, classifyBars, displayOffset, futureTimes, isExtendedSession, isIntraday, sessionBreaks, zoneLabel, type Clock, type Session } from "./lib/session";
   import { isDerivativeMarket, hasVolume, priceDigits } from "./lib/instrument";
@@ -3929,15 +3930,18 @@
         <select aria-label="Line width" title="Line width" value={d.width || 1} disabled={drawingBusy} onchange={(e) => restyle({ width: clampWidth(Number(e.currentTarget.value)) })}>
           {#each WIDTHS as w}<option value={w}>{w}px</option>{/each}
         </select>
-        <button aria-label="Dashed" aria-pressed={!!d.dashed} disabled={drawingBusy} onclick={() => restyle({ dashed: !d.dashed })}>Dash</button>
-        <button aria-label="Lock" aria-pressed={!!d.locked} title="Locked drawings cannot be moved or deleted" disabled={drawingBusy} onclick={() => restyle({ locked: !d.locked })}>Lock</button>
-        {#if d.kind === "text" || d.kind === "callout"}
-          <button aria-label="Edit text" title="Edit text (double-click)" disabled={drawingBusy} onclick={() => editText(d)}>Edit</button>
-        {/if}
+        <button class="btn icon" title="Dashed line" aria-label="Dashed" aria-pressed={!!d.dashed} disabled={drawingBusy} onclick={() => restyle({ dashed: !d.dashed })}><Icon name="dash" /></button>
+        <span class="sep" aria-hidden="true"></span>
         <button aria-label="Save as default for this tool" aria-pressed={!!def && def.color === (d.color ?? "") && def.width === (d.width || 1) && def.dashed === !!d.dashed} title="New drawings of this tool start with this style" onclick={() => setDrawingStyles({ ...drawingStyles, defaults: { ...drawingStyles.defaults, [d.kind]: styleOf(d) } })}>Default</button>
-        <button aria-label="Style templates" aria-pressed={stylesOpen} aria-expanded={stylesOpen} onclick={() => (stylesOpen = !stylesOpen)}>Templates</button>
+        <button aria-label="Style templates" aria-pressed={stylesOpen} aria-expanded={stylesOpen} title="Style templates" onclick={() => (stylesOpen = !stylesOpen)}>Templates</button>
         <button aria-label="Visible on intervals" aria-pressed={!!d.visible?.length} aria-expanded={visibleOpen} title="Choose the candle intervals this drawing shows on" onclick={() => (visibleOpen = !visibleOpen)}>Intervals</button>
-        <button aria-label="Clone" title="Clone (Ctrl+D); copy and paste with Ctrl+C and Ctrl+V" disabled={drawingBusy || list.length >= 200} onclick={() => pasteDrawing(d)}>Clone</button>
+        <div class="btn-group">
+        {#if d.kind === "text" || d.kind === "callout"}
+          <button class="btn icon" aria-label="Edit text" title="Edit text (double-click)" disabled={drawingBusy} onclick={() => editText(d)}><Icon name="edit" /></button>
+        {/if}
+        <button class="btn icon" aria-label="Clone" title="Clone (Ctrl+D); copy and paste with Ctrl+C and Ctrl+V" disabled={drawingBusy || list.length >= 200} onclick={() => pasteDrawing(d)}><Icon name="copy" /></button>
+        <button class="btn icon" aria-label="Lock" aria-pressed={!!d.locked} title="Lock: locked drawings cannot be moved or deleted" disabled={drawingBusy} onclick={() => restyle({ locked: !d.locked })}><Icon name="lock" /></button>
+        </div>
       </div>
       {#if visibleOpen}
         <div class="drawing-tools drawing-style" role="group" aria-label="Visible on">
@@ -3953,7 +3957,7 @@
         <div class="drawing-tools drawing-style" role="group" aria-label="Style templates">
           {#each drawingStyles.templates as t (t.name)}
             <button class="template" aria-label="Apply template {t.name}" disabled={drawingBusy} style:--swatch={t.color || "var(--muted)"} onclick={() => restyle({ color: t.color, width: t.width, dashed: t.dashed })}>{t.name}</button>
-            <button aria-label="Delete template {t.name}" title="Delete template" onclick={() => setDrawingStyles({ ...drawingStyles, templates: drawingStyles.templates.filter((x) => x.name !== t.name) })}>×</button>
+            <button class="btn icon" aria-label="Delete template {t.name}" title="Delete template" onclick={() => setDrawingStyles({ ...drawingStyles, templates: drawingStyles.templates.filter((x) => x.name !== t.name) })}><Icon name="close" /></button>
           {/each}
           <input aria-label="Template name" placeholder="Template name" maxlength="40" bind:value={templateName} onkeydown={(e) => { if (e.key === "Enter") addTemplate(d); }} />
           <button disabled={!templateName.trim() || (drawingStyles.templates.length >= MAX_TEMPLATES && !drawingStyles.templates.some((x) => x.name === templateName.trim()))} title="Save the current style under this name" onclick={() => addTemplate(d)}>Save style</button>
@@ -4051,9 +4055,9 @@
       <textarea aria-label="Note text" rows="5" maxlength={NOTE_MAX} autofocus bind:value={noteEdit.text} onkeydown={(e) => { if (e.key === "Escape") { e.stopPropagation(); noteEdit = null; } }}></textarea>
       <div class="note-actions">
         <button aria-label="Note color" title="Note color" class="swatch color-box" style:--swatch={noteEdit.color || "var(--accent)"} onclick={() => (notePicking = true)}></button>
-        <button onclick={saveNote} disabled={drawingBusy || !noteEdit.text.trim()}>Save</button>
-        {#if noteEdit.id != null}<button onclick={deleteNote} disabled={drawingBusy}>Delete</button>{/if}
-        <button onclick={() => (noteEdit = null)}>Close</button>
+        <button class="btn" onclick={saveNote} disabled={drawingBusy || !noteEdit.text.trim()}>Save</button>
+        {#if noteEdit.id != null}<button class="btn icon danger" title="Delete note" aria-label="Delete note" onclick={deleteNote} disabled={drawingBusy}><Icon name="trash" /></button>{/if}
+        <button class="btn icon end" title="Close (Escape)" aria-label="Close note" onclick={() => (noteEdit = null)}><Icon name="close" /></button>
       </div>
     </div>
     {#if notePicking}
@@ -4240,7 +4244,9 @@
   .drawing-tools button[aria-pressed="true"] { background: var(--surface); color: var(--text); }
   .drawing-tools button:disabled { opacity: 0.4; }
   .drawing-tools select { font-size: 11px; padding: 2px 4px; }
-  .drawing-style { align-items: center; }
+  .drawing-style { align-items: center; padding: 2px 4px; border: 1px solid var(--faint); border-radius: 7px; }
+  .drawing-style .sep { width: 1px; height: 16px; margin: 0 4px; background: var(--faint); }
+  .drawing-style .btn-group { margin-left: 6px; }
   .drawing-style .swatch { width: 14px; height: 14px; padding: 0; background: var(--swatch); }
   .drawing-style .swatch[aria-pressed="true"] { background: var(--swatch); box-shadow: 0 0 0 2px var(--text); }
   .drawing-style .template { border-left: 3px solid var(--swatch); color: var(--text); }
@@ -4270,7 +4276,7 @@
   }
   .note-pop textarea { box-sizing: border-box; width: 100%; resize: none; font: inherit; font-size: 12px; }
   .note-actions { display: flex; align-items: center; gap: 4px; margin-top: 4px; }
-  .note-actions button { font-size: 11px; padding: 2px 8px; }
+  .note-actions .end { margin-left: auto; }
   .note-actions .swatch { width: 16px; height: 16px; padding: 0; border-radius: 50%; background: var(--swatch); }
   .compare-box { position: absolute; top: 34px; right: 8px; z-index: 2; display: flex; flex-wrap: wrap; gap: 4px; align-items: center; max-width: 260px; cursor: default; }
   .compare-box input { width: 100px; }

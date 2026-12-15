@@ -1,5 +1,6 @@
 <script lang="ts">
   import { invoke } from "@tauri-apps/api/core";
+  import Icon from "./Icon.svelte";
   import { canShift, formatDay, rangeLabel, weekRange } from "./lib/calendar";
   import { volume } from "./lib/format";
   import { byDay, matches, ROW_LIMIT, weekdays, type MarketDate, type MarketKind } from "./lib/marketCalendar";
@@ -45,9 +46,9 @@
 
 <div class="bar">
   <div class="weeks">
-    <button class="btn icon" aria-label="Previous week" title="Previous week" disabled={!canShift(week.start, today, -1)} onclick={() => offset--}>‹</button>
+    <button class="btn icon" aria-label="Previous week" title="Previous week" disabled={!canShift(week.start, today, -1)} onclick={() => offset--}><Icon name="back" /></button>
     <span class="range" title="Seven days from {week.start}">{rangeLabel(week)}</span>
-    <button class="btn icon" aria-label="Next week" title="Next week" disabled={!canShift(week.start, today, 1)} onclick={() => offset++}>›</button>
+    <button class="btn icon" aria-label="Next week" title="Next week" disabled={!canShift(week.start, today, 1)} onclick={() => offset++}><Icon name="next" /></button>
     <button class="btn" disabled={offset === 0} onclick={() => (offset = 0)}>Today</button>
   </div>
   <div class="weeks">
@@ -56,7 +57,7 @@
       <button class:on={kind === "dividends"} aria-pressed={kind === "dividends"} onclick={() => (kind = "dividends")}>Ex-dividend</button>
     </div>
     <input class="filter" type="search" placeholder="Filter symbol or name" aria-label="Filter symbol or name" bind:value={query} />
-    <button class="btn" disabled={loading} onclick={() => load(kind, week.start, true)}>{loading ? "Refreshing…" : "Refresh"}</button>
+    <button class="btn icon" title="Refresh" aria-label="Refresh" aria-busy={loading} disabled={loading} onclick={() => load(kind, week.start, true)}><Icon name="refresh" /></button>
   </div>
 </div>
 {#if rows === undefined && error}
@@ -130,22 +131,6 @@
     font-weight: 600;
     font-variant-numeric: tabular-nums;
   }
-  .btn {
-    border: 1px solid var(--faint);
-    background: var(--surface);
-    border-radius: 6px;
-    padding: 3px 10px;
-    cursor: pointer;
-  }
-  .btn:disabled {
-    opacity: 0.6;
-    cursor: default;
-  }
-  .btn.icon {
-    padding: 0 9px;
-    font-size: 15px;
-    line-height: 20px;
-  }
   .btn.more {
     margin: 8px;
   }
@@ -178,7 +163,6 @@
     color: var(--text);
     font: inherit;
   }
-  .btn:focus-visible,
   .seg button:focus-visible,
   .row:focus-visible,
   .filter:focus-visible {
@@ -270,8 +254,5 @@
     gap: 8px;
     color: var(--muted);
     text-align: center;
-  }
-  .msg .btn {
-    justify-self: center;
   }
 </style>

@@ -1,5 +1,6 @@
 <script lang="ts">
   import { tick as flush, untrack } from "svelte";
+  import Icon from "./Icon.svelte";
   import { backdrop, dialog, fadeOut } from "./lib/motion";
   import { modal } from "./lib/modal";
   import { checkPine, pineKind, pineLibraryName, runIndicator, runPine, type PineLog } from "./lib/pine";
@@ -321,15 +322,15 @@
   <div class="panel" role="dialog" tabindex="-1" aria-modal="true" use:modal aria-label="Pine scripts" onclick={(e) => e.stopPropagation()} in:dialog out:fadeOut>
     <header>
       <h2>Pine scripts</h2>
-      <button class="close" aria-label="Close" onclick={onclose}>×</button>
+      <button class="close" aria-label="Close" title="Close (Esc)" onclick={onclose}>×</button>
     </header>
     <div class="body">
       <nav aria-label="Saved scripts">
         <div class="tools">
-          <button type="button" class="btn" onclick={() => select(addPineScript())}>New</button>
-          <button type="button" class="btn" disabled={!current} onclick={() => current && select(duplicatePineScript(current.id))}>Duplicate</button>
-          <button type="button" class="btn" disabled={!current} onclick={() => (renaming = current?.id ?? null)}>Rename</button>
-          <button type="button" class="btn" class:danger={deleting === current?.id} disabled={!current} onclick={() => current && remove(current.id)}>{deleting === current?.id ? "Delete?" : "Delete"}</button>
+          <button type="button" class="btn icon" title="New script" aria-label="New script" onclick={() => select(addPineScript())}><Icon name="plus" /></button>
+          <button type="button" class="btn icon" title="Duplicate script" aria-label="Duplicate script" disabled={!current} onclick={() => current && select(duplicatePineScript(current.id))}><Icon name="copy" /></button>
+          <button type="button" class="btn icon" title="Rename script" aria-label="Rename script" disabled={!current} onclick={() => (renaming = current?.id ?? null)}><Icon name="edit" /></button>
+          <button type="button" class="btn danger" class:icon={deleting !== current?.id} title="Delete script" aria-label={deleting === current?.id ? "Confirm deleting the script" : "Delete script"} disabled={!current} onclick={() => current && remove(current.id)}>{#if deleting === current?.id}Delete?{:else}<Icon name="trash" />{/if}</button>
         </div>
         <ul>
           {#each pineScripts.list as s (s.id)}
@@ -343,7 +344,7 @@
               {/if}
             </li>
           {:else}
-            <li class="muted">No saved scripts. Press New.</li>
+            <li class="muted">No saved scripts. Press + to add one.</li>
           {/each}
         </ul>
       </nav>
@@ -351,8 +352,10 @@
         <section aria-label={current.name}>
           <div class="tools">
             {#if pineLibraryName(current.source)}<span class="muted">Library: import it from another script</span>{:else}<label><input type="checkbox" checked={current.on} onchange={(e) => updatePineScript(current.id, { on: e.currentTarget.checked })} /> Draw on the chart</label>{/if}
-            <button type="button" class="btn" disabled={!!error} title="Inputs and style of this script, as toggles and fields" onclick={() => (settings = true)}>Settings…{changed ? ` (${changed} changed)` : ""}</button>
-            <button type="button" class="btn" disabled={!unsaved} title="Save version (Ctrl+S)" onclick={saveVersion}>Save version</button>
+            <div class="btn-group">
+              <button type="button" class="btn icon" disabled={!!error} title={`Script settings: inputs and style${changed ? ` (${changed} changed)` : ""}`} aria-label={`Script settings${changed ? `, ${changed} changed` : ""}`} aria-pressed={changed ? true : undefined} onclick={() => (settings = true)}><Icon name="settings" /></button>
+              <button type="button" class="btn icon" disabled={!unsaved} title="Save version (Ctrl+S)" aria-label="Save version" onclick={saveVersion}><Icon name="save" /></button>
+            </div>
           </div>
           <div class="tabs" role="tablist" aria-label="Editor panels">
             {#each PANELS as p (p.id)}
@@ -410,7 +413,7 @@
                         <input class="name" aria-label="Version label" placeholder="Label" maxlength="60" value={sel.label} onchange={(e) => commit(setLabel(versions, sel.id, e.currentTarget.value))} />
                       {/key}
                       <button type="button" class="btn" class:danger={restoring} onclick={() => restore(sel)}>{restoring ? "Discard edits and restore?" : "Restore"}</button>
-                      <button type="button" class="btn" class:danger={removing === sel.id} onclick={() => dropVersion(sel)}>{removing === sel.id ? "Delete?" : "Delete"}</button>
+                      <button type="button" class="btn danger" class:icon={removing !== sel.id} title="Delete version" aria-label={removing === sel.id ? "Confirm deleting the version" : "Delete version"} onclick={() => dropVersion(sel)}>{#if removing === sel.id}Delete?{:else}<Icon name="trash" />{/if}</button>
                     </div>
                     <p class="muted">{unsaved ? "Changes since this version, including edits not saved as a version." : "Changes since this version."}</p>
                     <pre class="diff" aria-label="Changes since this version">{#each diff as d, i (i)}<span class={d.k === "+" ? "add" : d.k === "-" ? "del" : ""}>{d.k} {d.text}
@@ -524,6 +527,9 @@
     align-items: center;
     gap: 6px;
   }
+  nav .tools {
+    gap: 2px;
+  }
   header {
     justify-content: space-between;
   }
@@ -617,10 +623,6 @@
   button:disabled {
     opacity: 0.5;
     cursor: default;
-  }
-  .btn.danger {
-    color: var(--down);
-    border-color: var(--down);
   }
   input[type="checkbox"] {
     accent-color: var(--accent);

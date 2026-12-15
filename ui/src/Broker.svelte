@@ -112,7 +112,7 @@
             <td>{o.type}</td>
             <td>{o.price != null ? price(o.price, currency) : "—"}</td>
             <td>{o.status}</td>
-            <td><button class="ghost" aria-label={`Cancel ${o.side} ${o.qty} ${o.symbol} order`} onclick={() => cancel(o.id)}>Cancel</button></td>
+            <td><button class="btn" aria-label={`Cancel ${o.side} ${o.qty} ${o.symbol} order`} onclick={() => cancel(o.id)}>Cancel</button></td>
           </tr>
         {/each}
       </tbody>

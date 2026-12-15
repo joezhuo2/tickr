@@ -129,14 +129,6 @@
     color: var(--text);
     box-shadow: 0 1px 2px rgba(0, 0, 0, 0.15);
   }
-  .btn {
-    border: 1px solid var(--faint);
-    background: var(--surface);
-    border-radius: 6px;
-    padding: 3px 10px;
-    cursor: pointer;
-  }
-  .btn:focus-visible,
   .seg button:focus-visible,
   .row:focus-visible {
     outline: 2px solid var(--accent);
@@ -239,8 +231,5 @@
     gap: 8px;
     color: var(--muted);
     text-align: center;
-  }
-  .msg .btn {
-    justify-self: center;
   }
 </style>

@@ -1,4 +1,5 @@
 <script lang="ts">
+  import Icon from "./Icon.svelte";
   import { DRAWING_NAMES, drawingSummary, visibleOn } from "./lib/drawing";
   import { addGroup, canMove, deleteGroup, descendantDrawings, effectiveFlag, groupFlag, groupItems, moveItem, treeRows, ungroup, type GroupTree, type TreeItem } from "./lib/drawGroups";
   import { groupTree, setGroupTree } from "./lib/drawGroupStore.svelte";
@@ -123,17 +124,15 @@
 <div class="drawing-tools object-tree" role="dialog" aria-label="Drawings on this chart" tabindex="-1" onkeydown={onKey}>
   <div class="head">
     <strong>Drawings ({list.length})</strong>
-    <button disabled={busy || !list.length} onclick={() => onchange(list.map((d) => ({ ...d, hidden: !allHidden })))}>{allHidden ? "Show all" : "Hide all"}</button>
-    <button disabled={busy || !list.length} onclick={() => onchange(list.map((d) => ({ ...d, locked: !allLocked })))}>{allLocked ? "Unlock all" : "Lock all"}</button>
-    {#if !confirming}
-      <button disabled={busy || !removable.length} title="Delete every unlocked drawing" onclick={() => (confirming = true)}>Delete all…</button>
-    {/if}
-    <button class="close" aria-label="Close drawing list" title="Close (Escape)" onclick={onclose}>×</button>
+    <button class="btn icon" title={allHidden ? "Show all" : "Hide all"} aria-label={allHidden ? "Show all" : "Hide all"} aria-pressed={allHidden} disabled={busy || !list.length} onclick={() => onchange(list.map((d) => ({ ...d, hidden: !allHidden })))}><Icon name={allHidden ? "eyeOff" : "eye"} /></button>
+    <button class="btn icon" title={allLocked ? "Unlock all" : "Lock all"} aria-label={allLocked ? "Unlock all" : "Lock all"} aria-pressed={allLocked} disabled={busy || !list.length} onclick={() => onchange(list.map((d) => ({ ...d, locked: !allLocked })))}><Icon name="lock" /></button>
+    <button class="btn icon danger" title="Delete every unlocked drawing" aria-label="Delete every unlocked drawing" aria-expanded={confirming} disabled={busy || !removable.length} onclick={() => (confirming = !confirming)}><Icon name="trash" /></button>
+    <button class="btn icon" aria-label="Close drawing list" title="Close (Escape)" onclick={onclose}><Icon name="close" /></button>
   </div>
   <div class="head groups">
-    <button title={currentGroup ? `New group inside ${currentGroup.name}` : "New group at the top level"} disabled={busy} onclick={newGroup}>New group</button>
-    <button title="Wrap the ticked drawings and groups in a new group" disabled={busy || !picked.length} onclick={groupPicked}>Group{picked.length ? ` (${picked.length})` : ""}</button>
-    <button title={currentGroup ? `Lift the contents of ${currentGroup.name} up one level` : "Pick a group first"} disabled={busy || !currentGroup} onclick={ungroupCurrent}>Ungroup</button>
+    <button class="btn" title={currentGroup ? `New group inside ${currentGroup.name}` : "New group at the top level"} disabled={busy} onclick={newGroup}>New group</button>
+    <button class="btn" title="Wrap the ticked drawings and groups in a new group" disabled={busy || !picked.length} onclick={groupPicked}>Group{picked.length ? ` (${picked.length})` : ""}</button>
+    <button class="btn" title={currentGroup ? `Lift the contents of ${currentGroup.name} up one level` : "Pick a group first"} disabled={busy || !currentGroup} onclick={ungroupCurrent}>Ungroup</button>
     <select aria-label="Move ticked items to" disabled={busy || !picked.length} value="" onchange={(e) => { moveTo(e.currentTarget.value); e.currentTarget.value = ""; }}>
       <option value="" disabled>Move to…</option>
       {#each targets as t (t?.g.id ?? "root")}
@@ -144,16 +143,16 @@
   {#if confirming}
     <div class="confirm" role="alert">
       Delete {removable.length} unlocked drawing{removable.length === 1 ? "" : "s"}?
-      <button class="danger" disabled={busy} onclick={() => { confirming = false; onchange(list.filter((d) => effectiveFlag(tree, d, "locked"))); }}>Confirm delete</button>
-      <button onclick={() => (confirming = false)}>Cancel</button>
+      <button class="btn danger" disabled={busy} onclick={() => { confirming = false; onchange(list.filter((d) => effectiveFlag(tree, d, "locked"))); }}>Confirm delete</button>
+      <button class="btn" onclick={() => (confirming = false)}>Cancel</button>
     </div>
   {/if}
   {#if confirmGroup != null}
     {@const n = descendantDrawings(tree, confirmGroup, list).length}
     <div class="confirm" role="alert">
       Delete this group and its {n} drawing{n === 1 ? "" : "s"}? Ctrl+Z on the chart brings the drawings back.
-      <button class="danger" disabled={busy} onclick={() => removeGroup(confirmGroup!)}>Confirm delete</button>
-      <button onclick={() => (confirmGroup = null)}>Cancel</button>
+      <button class="btn danger" disabled={busy} onclick={() => removeGroup(confirmGroup!)}>Confirm delete</button>
+      <button class="btn" onclick={() => (confirmGroup = null)}>Cancel</button>
     </div>
   {/if}
   {#if rows.length || tree.groups.length}
@@ -174,10 +173,10 @@
                 <span>{g.name}</span> <span class="count" aria-label="{r.count} items inside">{r.count}</span>
               </button>
             {/if}
-            <button aria-label="Rename group {g.name}" disabled={busy} onclick={() => (renaming = { id: g.id, text: g.name, group: true })}>Rename</button>
-            <button aria-label="Hide group {g.name}" aria-pressed={!!g.hidden} disabled={busy} onclick={() => patchGroup(g.id, { hidden: !g.hidden })}>Hide</button>
-            <button aria-label="Lock group {g.name}" aria-pressed={!!g.locked} title="Locks every drawing inside" disabled={busy} onclick={() => patchGroup(g.id, { locked: !g.locked })}>Lock</button>
-            <button aria-label="Delete group {g.name} and its contents" disabled={busy || locked || descendantDrawings(tree, g.id, list).some((x) => list.find((d) => d.id === x)?.locked)} onclick={() => (descendantDrawings(tree, g.id, list).length ? (confirmGroup = g.id) : removeGroup(g.id))}>Delete</button>
+            <button class="btn icon" aria-label="Rename group {g.name}" disabled={busy} title="Rename group" onclick={() => (renaming = { id: g.id, text: g.name, group: true })}><Icon name="edit" /></button>
+            <button class="btn icon" title="Hide group" aria-label="Hide group {g.name}" aria-pressed={!!g.hidden} disabled={busy} onclick={() => patchGroup(g.id, { hidden: !g.hidden })}><Icon name={g.hidden ? "eyeOff" : "eye"} /></button>
+            <button class="btn icon" aria-label="Lock group {g.name}" aria-pressed={!!g.locked} title="Lock group: locks every drawing inside" disabled={busy} onclick={() => patchGroup(g.id, { locked: !g.locked })}><Icon name="lock" /></button>
+            <button class="btn icon danger" title="Delete group and its contents" aria-label="Delete group {g.name} and its contents" disabled={busy || locked || descendantDrawings(tree, g.id, list).some((x) => list.find((d) => d.id === x)?.locked)} onclick={() => (descendantDrawings(tree, g.id, list).length ? (confirmGroup = g.id) : removeGroup(g.id))}><Icon name="trash" /></button>
           </li>
         {:else}
           {@const d = r.d}
@@ -193,11 +192,11 @@
               </button>
             {/if}
             {#if d.kind === "text" || d.kind === "callout"}
-              <button aria-label="Rename {name}" disabled={busy} onclick={() => (renaming = { id: d.id, text: d.text })}>Rename</button>
+              <button class="btn icon" title="Rename" aria-label="Rename {name}" disabled={busy} onclick={() => (renaming = { id: d.id, text: d.text })}><Icon name="edit" /></button>
             {/if}
-            <button aria-label="Hide {name}" aria-pressed={!!d.hidden} disabled={busy} onclick={() => patch(d.id, { hidden: !d.hidden })}>Hide</button>
-            <button aria-label="Lock {name}" aria-pressed={!!d.locked} title="Locked drawings cannot be moved, resized or deleted on the chart" disabled={busy} onclick={() => patch(d.id, { locked: !d.locked })}>Lock</button>
-            <button aria-label="Delete {name}" disabled={busy || effectiveFlag(tree, d, "locked")} onclick={() => onchange(list.filter((x) => x.id !== d.id))}>Delete</button>
+            <button class="btn icon" title="Hide" aria-label="Hide {name}" aria-pressed={!!d.hidden} disabled={busy} onclick={() => patch(d.id, { hidden: !d.hidden })}><Icon name={d.hidden ? "eyeOff" : "eye"} /></button>
+            <button class="btn icon" aria-label="Lock {name}" aria-pressed={!!d.locked} title="Lock: locked drawings cannot be moved, resized or deleted on the chart" disabled={busy} onclick={() => patch(d.id, { locked: !d.locked })}><Icon name="lock" /></button>
+            <button class="btn icon danger" title="Delete" aria-label="Delete {name}" disabled={busy || effectiveFlag(tree, d, "locked")} onclick={() => onchange(list.filter((x) => x.id !== d.id))}><Icon name="trash" /></button>
           </li>
         {/if}
       {/each}
@@ -212,7 +211,7 @@
     display: flex;
     flex-direction: column;
     gap: 4px;
-    width: 340px;
+    width: 350px;
     max-width: 100%;
     max-height: 280px;
     padding: 6px;
@@ -240,8 +239,6 @@
   button:hover:not(:disabled) { background: var(--surface); color: var(--text); }
   button[aria-pressed="true"] { background: var(--surface); color: var(--text); }
   button:disabled { opacity: 0.4; }
-  .close { font-size: 13px; line-height: 1; }
-  .danger { color: var(--down); }
   .confirm { flex-wrap: wrap; color: var(--text); }
   ul { margin: 0; padding: 0; list-style: none; overflow-y: auto; min-height: 0; }
   li { padding: 1px 0; box-sizing: border-box; }

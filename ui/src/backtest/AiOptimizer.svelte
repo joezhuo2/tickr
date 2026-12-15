@@ -166,9 +166,9 @@
     <label>Max steps <input class="n" type="number" min="1" max="30" bind:value={maxSteps} disabled={running} /></label>
     <label title="Add every backtest the AI runs to the Runs list, tagged AI"><input type="checkbox" checked={saveRuns} disabled={running} onchange={(e) => toggleSave(e.currentTarget.checked)} />Save to Runs</label>
     {#if running}
-      <button type="button" disabled={stopping} onclick={() => (stopping = true)}>{stopping ? "Stopping…" : "Stop"}</button>
+      <button type="button" class="btn" disabled={stopping} onclick={() => (stopping = true)}>{stopping ? "Stopping…" : "Stop"}</button>
     {:else}
-      <button type="button" title={ready === false ? AI_OFF_HINT : "Let the AI tune the parameters step by step"} disabled={!ready || !candles.length || !Object.keys(weights).length} onclick={start}>Start</button>
+      <button type="button" class="btn" title={ready === false ? AI_OFF_HINT : "Let the AI tune the parameters step by step"} disabled={!ready || !candles.length || !Object.keys(weights).length} onclick={start}>Start</button>
     {/if}
     {#if ready === false}<span class="muted">{AI_OFF_HINT}</span>{/if}
     {#if running}<ThinkingOrb state="solving" label="Optimizing parameters" />{/if}
@@ -195,7 +195,7 @@
     {#if !running}
       <p class="note">
         {#if best}Best: step {best.step}, score {fmtScore(score(best.metrics, runWeights))} versus {fmtScore(score(log[0].metrics, runWeights))} for the baseline ({objective(runWeights)}).
-          {#if best.step}<button type="button" onclick={apply}>Apply best</button>{/if}
+          {#if best.step}<button type="button" class="btn" onclick={apply}>Apply best</button>{/if}
         {:else}No step produced a score to compare.{/if}
       </p>
       <p class="note">Parameters tuned on the same data can be overfit; check them in the Out-of-sample section.</p>
@@ -222,8 +222,7 @@
     gap: 4px;
     color: var(--muted);
   }
-  input,
-  button {
+  input {
     font: inherit;
     color: var(--text);
     background: var(--surface);
@@ -251,13 +250,6 @@
   }
   input[type="checkbox"] {
     padding: 0;
-  }
-  button {
-    cursor: pointer;
-  }
-  button:disabled {
-    opacity: 0.5;
-    cursor: default;
   }
   .muted,
   .note {

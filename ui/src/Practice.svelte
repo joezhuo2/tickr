@@ -1,4 +1,5 @@
 <script lang="ts">
+  import Icon from "./Icon.svelte";
   import { direction, newsDate, price, signed } from "./lib/format";
   import { localOffset } from "./lib/freshness";
   import { paneIn } from "./lib/motion";
@@ -172,9 +173,11 @@
           {/each}
         </select>
       </label>
-      <button class="primary" type="submit" disabled={busy || count === 0}>{busy ? "Finding a setup…" : "Start"}</button>
-      <button type="button" onclick={oncancel}>Cancel</button>
-      <button type="button" disabled={busy} title="Import 1m, 5m or 15m bars from CSVs (timestamp, open, high, low, close, volume), e.g. an Alpaca export named QQQ_5m.csv" onclick={() => csvInput?.click()}>Import CSV…</button>
+      <div class="actions">
+      <button class="btn primary" type="submit" disabled={busy || count === 0}>{busy ? "Finding a setup…" : "Start"}</button>
+      <button type="button" class="btn" onclick={oncancel}>Cancel</button>
+      <button type="button" class="btn" disabled={busy} title="Import 1m, 5m or 15m bars from CSVs (timestamp, open, high, low, close, volume), e.g. an Alpaca export named QQQ_5m.csv" onclick={() => csvInput?.click()}>Import CSV</button>
+      </div>
       <input
         bind:this={csvInput}
         type="file"
@@ -202,12 +205,12 @@
             {#if confirming === run.id}
               <span class="confirm" role="alert">
                 Delete this saved run and its drawings?
-                <button type="button" class="danger" onclick={() => { confirming = null; ondelete(run.id); }}>Confirm delete</button>
-                <button type="button" onclick={() => (confirming = null)}>Cancel</button>
+                <button type="button" class="btn danger" onclick={() => { confirming = null; ondelete(run.id); }}>Confirm delete</button>
+                <button type="button" class="btn" onclick={() => (confirming = null)}>Cancel</button>
               </span>
             {:else}
-              <button type="button" disabled={busy} onclick={() => onopen(run)}>Open</button>
-              <button type="button" class="danger" onclick={() => (confirming = run.id)}>Delete…</button>
+              <button type="button" class="btn" disabled={busy} onclick={() => onopen(run)}>Open</button>
+              <button type="button" class="btn icon danger" title="Delete saved run" aria-label="Delete saved run" onclick={() => (confirming = run.id)}><Icon name="trash" /></button>
             {/if}
           </div>
         {/each}
@@ -272,7 +275,7 @@
                 <td class={direction(t.pct)}>{pct(t.pct)}</td>
                 <td>{t.tags.join(", ")}</td>
                 <td class="note">{t.note}</td>
-                <td><button type="button" onclick={() => (editing === t.id ? (editing = null) : edit(t))}>{editing === t.id ? "Close" : "Edit"}</button></td>
+                <td><button type="button" class="btn icon" title="Edit tags and note" aria-label="Edit tags and note" aria-expanded={editing === t.id} onclick={() => (editing === t.id ? (editing = null) : edit(t))}><Icon name="edit" /></button></td>
               </tr>
               {#if editing === t.id}
                 <tr>
@@ -286,7 +289,7 @@
                     >
                       <input aria-label="Tags (comma separated, e.g. a setup name)" placeholder="Tags, e.g. breakout" maxlength="300" bind:value={tagDraft} />
                       <textarea aria-label="Note" placeholder="Note" rows="2" maxlength="2000" bind:value={noteDraft}></textarea>
-                      <button class="primary" type="submit">Save</button>
+                      <button class="btn primary" type="submit">Save</button>
                     </form>
                   </td>
                 </tr>
@@ -308,15 +311,15 @@
         <div id="quiz-question">Which pattern do the highlighted candles form?</div>
         <div class="decide" role="group" aria-labelledby="quiz-question">
           {#each quiz.choices as k (k)}
-            <button class:good={answered && k === quiz.kind} class:bad={answered && k === quizGuess && k !== quiz.kind} disabled={answered} onclick={() => onanswer(k)}>{quizInfo(k).name}</button>
+            <button class="btn" class:good={answered && k === quiz.kind} class:bad={answered && k === quizGuess && k !== quiz.kind} disabled={answered} onclick={() => onanswer(k)}>{quizInfo(k).name}</button>
           {/each}
         </div>
       {:else}
         <div id="quiz-question"><strong>{info.name}</strong> <span class="muted">({info.bias})</span> {info.text}</div>
         <div id="quiz-ask">Will the close {NEXT_BARS} candles after the highlighted pattern be higher or lower?</div>
         <div class="decide" role="group" aria-labelledby="quiz-ask">
-          <button class="long" class:good={answered && quizOutcome?.move === "up"} disabled={answered} onclick={() => onanswer("up")}>Higher</button>
-          <button class="short" class:good={answered && quizOutcome?.move === "down"} disabled={answered} onclick={() => onanswer("down")}>Lower</button>
+          <button class="btn long" class:good={answered && quizOutcome?.move === "up"} disabled={answered} onclick={() => onanswer("up")}>Higher</button>
+          <button class="btn short" class:good={answered && quizOutcome?.move === "down"} disabled={answered} onclick={() => onanswer("down")}>Lower</button>
         </div>
       {/if}
       {#if answered}
@@ -329,8 +332,8 @@
           {/if}
         </div>
         <div class="actions">
-          <button class="primary" disabled={busy} onclick={onnext}>{busy ? "Finding a question…" : "Next question"}</button>
-          <button disabled={busy} onclick={onchange}>Change setup</button>
+          <button class="btn primary" disabled={busy} onclick={onnext}>{busy ? "Finding a question…" : "Next question"}</button>
+          <button class="btn" disabled={busy} onclick={onchange}>Change setup</button>
           {#if error}<span class="error" role="alert">{error}</span>{/if}
         </div>
       {/if}
@@ -342,9 +345,9 @@
       <span class="muted">{INTERVAL_LABELS[exercise.setup.interval]} · {rangeLabel(exercise.setup.range)}</span>
       {#if !exercise.trade}
         <div class="decide" role="group" aria-label="Decision">
-          <button class="long" disabled={!canDecide} onclick={() => ondecide("long")}>Long</button>
-          <button class="short" disabled={!canDecide} onclick={() => ondecide("short")}>Short</button>
-          <button onclick={() => ondecide("skip")}>Skip</button>
+          <button class="btn long" disabled={!canDecide} onclick={() => ondecide("long")}>Long</button>
+          <button class="btn short" disabled={!canDecide} onclick={() => ondecide("short")}>Short</button>
+          <button class="btn" onclick={() => ondecide("skip")}>Skip</button>
         </div>
         <span class="muted">{canDecide ? "Decide at this candle's close; a trade fills at the next candle's open." : "No next candle to fill at; Skip or End."}</span>
       {:else if result?.status === "pending"}
@@ -355,9 +358,9 @@
           <span class={direction(result.return_pct)}>{pct(result.return_pct)}</span>
           · {result.bars_held} {result.bars_held === 1 ? "bar" : "bars"}
         </span>
-        <button class="primary" disabled={!canClose} onclick={onclose}>Close at this close</button>
+        <button class="btn primary" disabled={!canClose} onclick={onclose}>Close at this close</button>
       {/if}
-      <button class="end" title="End the exercise and reveal the rest" onclick={onend}>End</button>
+      <button class="btn end" title="End the exercise and reveal the rest" onclick={onend}>End</button>
     </div>
     {#if error}<div class="error" role="alert">{error}</div>{/if}
   {:else if summary}
@@ -390,9 +393,9 @@
         </dd>
       </dl>
       <div class="actions">
-        <button class="primary" disabled={busy} onclick={onnext}>{busy ? "Finding a setup…" : "Next setup"}</button>
-        <button disabled={busy} onclick={onchange}>Change setup</button>
-        <button disabled={saved || saving} title={saved ? "Drawing changes are saved with the run" : "Save this run and its drawings"} onclick={onsave}>{saved ? "Saved" : saving ? "Saving…" : "Save run"}</button>
+        <button class="btn primary" disabled={busy} onclick={onnext}>{busy ? "Finding a setup…" : "Next setup"}</button>
+        <button class="btn" disabled={busy} onclick={onchange}>Change setup</button>
+        <button class="btn" disabled={saved || saving} title={saved ? "Drawing changes are saved with the run" : "Save this run and its drawings"} onclick={onsave}>{saved ? "Saved" : saving ? "Saving…" : "Save run"}</button>
         {#if error}<span class="error" role="alert">{error}</span>{/if}
       </div>
     </div>
@@ -442,25 +445,13 @@
     gap: 4px;
     color: var(--muted);
   }
-  select,
-  button {
+  select {
     background: var(--bg);
     color: var(--text);
     border: 1px solid var(--faint);
     border-radius: 6px;
     padding: 2px 8px;
     font-size: 12px;
-  }
-  button {
-    cursor: pointer;
-  }
-  button:disabled {
-    opacity: 0.45;
-    cursor: default;
-  }
-  button.primary {
-    border-color: var(--accent);
-    color: var(--accent);
   }
   button.good {
     border-color: var(--up);
@@ -490,10 +481,6 @@
     margin-top: 4px;
     max-height: 180px;
     overflow-y: auto;
-  }
-  .danger {
-    color: var(--down);
-    border-color: var(--down);
   }
   .confirm {
     display: flex;

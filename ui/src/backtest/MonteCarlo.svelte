@@ -40,7 +40,7 @@
   <div class="bar">
     <label>Simulations <select bind:value={sims}>{#each [500, 1000, 5000] as n (n)}<option value={n}>{num(n, 0)}</option>{/each}</select></label>
     <label>Method <select bind:value={mode}><option value="bootstrap">Resample with replacement</option><option value="shuffle">Shuffle order</option></select></label>
-    <button type="button" disabled={running || !report.count} onclick={run}>{running ? "Running…" : "Run"}</button>
+    <button type="button" class="btn" disabled={running || !report.count} onclick={run}>{running ? "Running…" : "Run"}</button>
   </div>
   {#if report.count < MC_MIN_TRADES}<p class="warn">Only {num(report.count, 0)} trades; Monte Carlo needs about {MC_MIN_TRADES} or more to say much.</p>{/if}
   {#if result && fan}
@@ -107,21 +107,13 @@
     align-items: center;
     gap: 4px;
   }
-  select,
-  button {
+  select {
     font: inherit;
     color: var(--text);
     background: var(--surface);
     border: 1px solid var(--faint);
     border-radius: 6px;
     padding: 3px 7px;
-  }
-  button {
-    cursor: pointer;
-  }
-  button:disabled {
-    opacity: 0.5;
-    cursor: default;
   }
   .warn,
   .down {

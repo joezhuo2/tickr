@@ -202,7 +202,7 @@
     <Search onpick={pick} {recent} current={symbol} />
     <span class="sym" title={layout.symbol ? `${name} symbol` : "Follows the main chart symbol"}>{symbol}</span>
     {#if layout.symbol}
-      <button class="follow" title="Follow the main chart symbol" aria-label="Follow the main chart symbol" onclick={() => onlayout({ symbol: "" })}>Follow</button>
+      <button class="btn" title="Follow the main chart symbol" aria-label="Follow the main chart symbol" onclick={() => onlayout({ symbol: "" })}>Follow</button>
     {/if}
     <select aria-label="{name} range" value={range} onchange={(e) => setRange(e.currentTarget.value)}>
       {#each RANGES as r (r.id)}
@@ -219,7 +219,7 @@
   {:else if error}
     <div class="msg">
       {error}
-      <button class="retry" onclick={() => load(true)}>Retry</button>
+      <button class="btn" onclick={() => load(true)}>Retry</button>
     </div>
   {:else}
     <ChartSkeleton />
@@ -258,7 +258,7 @@
       display: none;
     }
     select,
-    .follow {
+    .btn {
       font-size: 11px;
       padding: 2px;
     }
@@ -267,23 +267,13 @@
     font-weight: 600;
     font-size: 12px;
   }
-  select,
-  .follow,
-  .retry {
+  select {
     background: var(--surface);
     color: var(--text);
     border: 1px solid var(--faint);
     border-radius: 6px;
     padding: 3px;
     font-size: 12px;
-  }
-  .follow {
-    padding: 3px 8px;
-    color: var(--muted);
-    cursor: pointer;
-  }
-  .follow:hover {
-    color: var(--text);
   }
   .spin {
     width: 12px;
@@ -305,10 +295,6 @@
     gap: 8px;
     color: var(--muted);
     text-align: center;
-  }
-  .retry {
-    padding: 3px 10px;
-    cursor: pointer;
   }
   @media (prefers-reduced-motion: reduce) {
     .spin {

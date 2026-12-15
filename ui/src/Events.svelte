@@ -1,5 +1,6 @@
 <script lang="ts">
   import { invoke } from "@tauri-apps/api/core";
+  import Icon from "./Icon.svelte";
   import { ago, direction, sentimentLabel, sentimentTone, signed, stamp } from "./lib/format";
   import {
     canShift,
@@ -203,11 +204,29 @@
   </button>
 {/snippet}
 
+{#snippet actions()}
+  {@const busy = (tab !== "watchlist" && loading) || (tab !== "economic" && watchLoading)}
+  <div class="btn-group end">
+    <button
+      class="btn icon"
+      title="Refresh"
+      aria-label="Refresh"
+      aria-busy={busy}
+      disabled={busy}
+      onclick={() => {
+        if (tab !== "watchlist") onrefresh();
+        if (tab !== "economic") onwatchrefresh();
+      }}><Icon name="refresh" /></button
+    >
+    <button class="btn icon" title="Export the listed events as an .ics calendar file" aria-label="Export the listed events as an .ics calendar file" onclick={exportIcs}><Icon name="download" /></button>
+  </div>
+{/snippet}
+
 {#if selected}
   {@const ev = selected}
   <div class="detail">
     <div class="bar">
-      <button class="btn" onclick={back}>← Back</button>
+      <button class="btn icon" title="Back to the calendar" aria-label="Back to the calendar" onclick={back}><Icon name="back" /></button>
     </div>
     <div class="scroll">
       <h2>{ev.name}</h2>
@@ -239,7 +258,7 @@
         <h3>Details</h3>
         <div class="bar">
           <span class="muted">AI{#if analysis.model} · {analysis.model}{/if} · generated {ago(analysis.generated, now)}</span>
-          <button class="btn" disabled={analyzing} onclick={() => analyze(ev, true)}>Regenerate</button>
+          <button class="btn icon" title="Regenerate" aria-label="Regenerate the analysis" disabled={analyzing} onclick={() => analyze(ev, true)}><Icon name="refresh" /></button>
         </div>
         <p class="summary" class:clamp={!summaryOpen}>{analysis.summary}</p>
         <button class="more" aria-expanded={summaryOpen} aria-label={summaryOpen ? "Show less" : "Show full details"} onclick={() => (summaryOpen = !summaryOpen)}>…</button>
@@ -280,27 +299,13 @@
       <button role="tab" class:on={!ipo && tab === "calendar"} aria-selected={!ipo && tab === "calendar"} onclick={() => pick("calendar")}>Calendar</button>
       <button role="tab" class:on={ipo} aria-selected={ipo} onclick={() => (ipo = true)}>IPOs</button>
     </div>
-    {#if !own}<button class="btn export" title="Export the listed events as an .ics calendar file" aria-label="Export the listed events as an .ics calendar file" onclick={exportIcs}>Export .ics</button>{/if}
     {#if !ipo && tab === "watchlist"}
       <div class="seg" role="group" aria-label="Scope">
         <button class:on={scope === "watchlist"} aria-pressed={scope === "watchlist"} title="Earnings and ex-dividend dates for your watchlist" onclick={() => setScope("watchlist")}>Watchlist</button>
         <button class:on={scope === "market"} aria-pressed={scope === "market"} title="Market-wide earnings and ex-dividend dates for a week" onclick={() => setScope("market")}>Market</button>
       </div>
     {/if}
-    {#if own}{:else if tab === "economic"}
-      <button class="btn" onclick={onrefresh} disabled={loading}>{loading ? "Refreshing…" : "Refresh"}</button>
-    {:else if tab === "calendar"}
-      <button
-        class="btn"
-        onclick={() => {
-          onrefresh();
-          onwatchrefresh();
-        }}
-        disabled={loading || watchLoading}>{loading || watchLoading ? "Refreshing…" : "Refresh"}</button
-      >
-    {:else}
-      <button class="btn" onclick={onwatchrefresh} disabled={watchLoading}>{watchLoading ? "Refreshing…" : "Refresh"}</button>
-    {/if}
+    {#if !own && tab === "watchlist"}{@render actions()}{/if}
   </div>
   {#if ipo}
     <IpoCalendar {today} onopen={onopensymbol} />
@@ -321,9 +326,9 @@
   {:else}
   <div class="bar">
     <div class="weeks">
-      <button class="btn icon" aria-label="Previous week" title="Previous week" disabled={!canShift(week.start, today, -1)} onclick={() => onweek(weekOffset - 1)}>‹</button>
+      <button class="btn icon" aria-label="Previous week" title="Previous week" disabled={!canShift(week.start, today, -1)} onclick={() => onweek(weekOffset - 1)}><Icon name="back" /></button>
       <span class="range" title="Seven days from {week.start}">{rangeLabel(week)}</span>
-      <button class="btn icon" aria-label="Next week" title="Next week" disabled={!canShift(week.start, today, 1)} onclick={() => onweek(weekOffset + 1)}>›</button>
+      <button class="btn icon" aria-label="Next week" title="Next week" disabled={!canShift(week.start, today, 1)} onclick={() => onweek(weekOffset + 1)}><Icon name="next" /></button>
       <button class="btn" disabled={weekOffset === 0} onclick={() => onweek(0)}>Today</button>
     </div>
     <div class="filters">
@@ -350,6 +355,7 @@
           <button class:on={filter.importance === o.value} aria-pressed={filter.importance === o.value} title={o.tip} onclick={() => onfilter(setImportance(filter, o.value))}>{o.label}</button>
         {/each}
       </div>
+      {@render actions()}
     </div>
   </div>
   {#if report}
@@ -443,7 +449,6 @@
     margin-top: 6px;
     font-size: 11.5px;
   }
-  .btn,
   .more {
     border: 1px solid var(--faint);
     background: var(--surface);
@@ -451,12 +456,8 @@
     padding: 3px 10px;
     cursor: pointer;
   }
-  .export {
+  .end {
     margin-left: auto;
-  }
-  .btn:disabled {
-    opacity: 0.6;
-    cursor: default;
   }
   .tabs,
   .seg {
@@ -499,11 +500,6 @@
     text-align: center;
     font-weight: 600;
     font-variant-numeric: tabular-nums;
-  }
-  .btn.icon {
-    padding: 0 9px;
-    font-size: 15px;
-    line-height: 20px;
   }
   .menu {
     position: relative;
@@ -573,7 +569,6 @@
     font-weight: 650;
     vertical-align: 1px;
   }
-  .btn:focus-visible,
   .more:focus-visible,
   .row:focus-visible {
     outline: 2px solid var(--accent);
@@ -791,8 +786,5 @@
     gap: 8px;
     color: var(--muted);
     text-align: center;
-  }
-  .msg .btn {
-    justify-self: center;
   }
 </style>

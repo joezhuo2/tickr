@@ -41,16 +41,16 @@
       <div><span>Trades</span><strong>{num(best.count, 0)}</strong></div>
     </div>
     <div class="actions">
-      <button type="button" class="run" onclick={() => onapply(best)}>Apply best</button>
+      <button type="button" class="btn primary" onclick={() => onapply(best)}>Apply best</button>
       {#if naming}
         <form onsubmit={save}>
           <!-- svelte-ignore a11y_autofocus -->
           <input aria-label="Variant name" bind:value={name} maxlength="80" placeholder="Variant name" autofocus />
-          <button type="submit" disabled={!name.trim()}>Save</button>
-          <button type="button" onclick={() => (naming = false)}>Cancel</button>
+          <button type="submit" class="btn" disabled={!name.trim()}>Save</button>
+          <button type="button" class="btn" onclick={() => (naming = false)}>Cancel</button>
         </form>
       {:else}
-        <button type="button" onclick={() => ((naming = true), (saved = ""))}>Save as variant…</button>
+        <button type="button" class="btn" onclick={() => ((naming = true), (saved = ""))}>Save as variant…</button>
       {/if}
       {#if saved}<span class="muted" role="status">Saved as {saved}</span>{/if}
     </div>
@@ -109,8 +109,7 @@
   form {
     margin: 0;
   }
-  input,
-  button {
+  input {
     font: inherit;
     color: var(--text);
     background: var(--surface);
@@ -120,17 +119,5 @@
   }
   input {
     width: 160px;
-  }
-  button {
-    cursor: pointer;
-  }
-  button:disabled {
-    opacity: 0.5;
-    cursor: default;
-  }
-  .run {
-    background: var(--accent);
-    border-color: var(--accent);
-    color: var(--on-accent);
   }
 </style>

@@ -72,7 +72,7 @@
 <section aria-label="Audit">
   <h3>Audit</h3>
   <div class="bar">
-    <button type="button" disabled={running || !report.count} onclick={run}>{running ? "Auditing…" : "Run audit"}</button>
+    <button type="button" class="btn" disabled={running || !report.count} onclick={run}>{running ? "Auditing…" : "Run audit"}</button>
     <span class="note">Runs a 70/30 out-of-sample split, lookahead-bias checks and 1,000 Monte Carlo simulations, then grades the strategy{sweep?.length ? " using the latest sweep for parameter sensitivity" : ""}.</span>
   </div>
   {#if result}
@@ -94,7 +94,7 @@
     <section aria-label="AI review">
       <h3>AI review</h3>
       <div class="bar">
-        <button type="button" title={ready === false ? AI_OFF_HINT : "Ask the AI to explain this audit and suggest next steps"} disabled={!ready || asking} onclick={ask}>{asking ? "Reviewing…" : "Review with AI"}</button>
+        <button type="button" class="btn" title={ready === false ? AI_OFF_HINT : "Ask the AI to explain this audit and suggest next steps"} disabled={!ready || asking} onclick={ask}>{asking ? "Reviewing…" : "Review with AI"}</button>
         {#if ready === false}<span class="note">{AI_OFF_HINT}</span>{/if}
         {#if asking}<span class="note wait"><ThinkingOrb state="searching" label="Reviewing the audit" /> Sent the {result.grade} grade and {result.checks.length} checks with the report metrics; waiting on the model's review…</span>{/if}
       </div>
@@ -127,19 +127,6 @@
   .note,
   th {
     color: var(--muted);
-  }
-  button {
-    font: inherit;
-    color: var(--text);
-    background: var(--surface);
-    border: 1px solid var(--faint);
-    border-radius: 6px;
-    padding: 3px 7px;
-    cursor: pointer;
-  }
-  button:disabled {
-    opacity: 0.5;
-    cursor: default;
   }
   .grade {
     display: flex;

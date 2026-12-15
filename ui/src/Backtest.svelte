@@ -1,5 +1,6 @@
 <script lang="ts">
   import { tick, untrack } from "svelte";
+  import Icon from "./Icon.svelte";
   import { duration } from "./lib/motion";
   import { num, price, signed } from "./lib/format";
   import { buildCondition, check, DEFAULT_CLOCK, type Condition, type Operand, type SessionClock } from "./lib/strategy";
@@ -700,7 +701,7 @@ if ta.crossunder(fast, slow)
     <SavedVariants onload={loadVariant} />
     <span class="save" role="group" aria-label="Save strategy">
       <input aria-label="Strategy name" title={saveName.trim() || "Name for the saved strategy"} placeholder="Strategy name" maxlength="80" bind:value={saveName} onkeydown={(e) => e.key === "Enter" && saveNamed()} />
-      <button type="button" class="icon" class:done={justSaved} aria-label="Save strategy" title={justSaved ? "Saved" : "Save strategy (Enter)"} disabled={!saveName.trim()} onclick={saveNamed}><svg bind:this={saveIcon} viewBox="0 0 24 24" aria-hidden="true"><path d={justSaved ? "M5 12.5l4.5 4.5L19 7.5" : "M5 4a1 1 0 0 1 1-1h10l4 4v12a1 1 0 0 1-1 1H6a1 1 0 0 1-1-1zM8 3v5h7V3M8 20v-6h8v6"} /></svg></button>
+      <button type="button" class="btn icon" aria-label="Save strategy" title={justSaved ? "Saved" : "Save strategy (Enter)"} disabled={!saveName.trim()} onclick={saveNamed}><svg bind:this={saveIcon} class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d={justSaved ? "M5 12.5l4.5 4.5L19 7.5" : "M5 4a1 1 0 0 1 1-1h10l4 4v12a1 1 0 0 1-1 1H6a1 1 0 0 1-1-1zM8 3v5h7V3M8 20v-6h8v6"} /></svg></button>
     </span>
     <span class="dates">
       <label title="First day to test, in exchange time. Empty starts at the first candle on the chart."><DateInput aria-label="From" bind:value={from} max={to || undefined} /></label>
@@ -742,14 +743,16 @@ if ta.crossunder(fast, slow)
   {#if pine}
   <form class="pine" onsubmit={runScript} aria-label="Pine Script strategy">
     <textarea aria-label="Pine Script" class:bad={!!scriptError} bind:value={script} rows="14" spellcheck="false" autocapitalize="off" autocomplete="off" aria-invalid={!!scriptError} aria-describedby="pine-error"></textarea>
-    <button type="submit" class="run" disabled={busy || !!scriptError}>Run backtest</button>
-    <button type="button" disabled={!!scriptError} title="Inputs of this script, as toggles and fields" onclick={() => (settings = true)}>Settings…{Object.keys(inputs).length ? ` (${Object.keys(inputs).length} changed)` : ""}</button>
-    <button type="button" onclick={() => { script = PINE_EXAMPLE; inputs = {}; }}>Load example</button>
+    <button type="submit" class="btn primary" disabled={busy || !!scriptError}>Run backtest</button>
+    <div class="btn-group">
+      <button type="button" class="btn icon" disabled={!!scriptError} title={`Script settings${Object.keys(inputs).length ? ` (${Object.keys(inputs).length} changed)` : ""}`} aria-label={`Script settings${Object.keys(inputs).length ? `, ${Object.keys(inputs).length} changed` : ""}`} aria-pressed={Object.keys(inputs).length ? true : undefined} onclick={() => (settings = true)}><Icon name="settings" /></button>
+      <button type="button" class="btn icon" disabled={!!scriptError} title="Add this strategy to the saved Pine scripts" aria-label="Save to the Pine scripts" onclick={() => { const id = addPineScript({ source: script, inputs }); savedAs = pineScripts.list.find((s) => s.id === id)?.name ?? ""; }}><Icon name="save" /></button>
+    </div>
+    <button type="button" class="btn" onclick={() => { script = PINE_EXAMPLE; inputs = {}; }}>Load example</button>
     <select aria-label="Load a saved Pine script" value="" onchange={(e) => { const s = pineScripts.list.find((x) => x.id === Number(e.currentTarget.value)); if (s) { script = s.source; inputs = { ...s.inputs }; savedAs = ""; } e.currentTarget.value = ""; }}>
       <option value="">Load saved script…</option>
       {#each pineScripts.list.filter((s) => pineKind(s.source) === "strategy") as s (s.id)}<option value={s.id}>{s.name}</option>{/each}
     </select>
-    <button type="button" disabled={!!scriptError} title="Add this strategy to the saved Pine scripts" onclick={() => { const id = addPineScript({ source: script, inputs }); savedAs = pineScripts.list.find((s) => s.id === id)?.name ?? ""; }}>Save to list</button>
     {#if savedAs}<span class="note" role="status">Saved as {savedAs}</span>{/if}
   </form>
   <p id="pine-error" class="error" role="status">{scriptError ?? ""}</p>
@@ -764,10 +767,14 @@ if ta.crossunder(fast, slow)
     </select>
     {@render operand(right, (o) => (right = o), "Right")}
     <code>{condition}</code>
-    <button type="button" onclick={() => use("entry", false)}>Set entry</button>
-    <button type="button" onclick={() => use("entry", true)}>And entry</button>
-    <button type="button" onclick={() => use("exit", false)}>Set exit</button>
-    <button type="button" onclick={() => use("exit", true)}>And exit</button>
+    <div class="btn-group">
+      <button type="button" class="btn" onclick={() => use("entry", false)}>Set entry</button>
+      <button type="button" class="btn" onclick={() => use("entry", true)}>And entry</button>
+    </div>
+    <div class="btn-group">
+      <button type="button" class="btn" onclick={() => use("exit", false)}>Set exit</button>
+      <button type="button" class="btn" onclick={() => use("exit", true)}>And exit</button>
+    </div>
   </div>
 
   <form onsubmit={run} aria-label="Strategy rules">
@@ -782,7 +789,6 @@ if ta.crossunder(fast, slow)
     <Filters bind:filters {ran} {report} {unfiltered} />
     <label>Stop-loss % <input type="number" min="0" max="100" step="any" placeholder="none" bind:value={stop} /></label>
     <label>Take-profit % <input type="number" min="0" max="100" step="any" placeholder="none" bind:value={target} /></label>
-    <button type="submit" class="run" disabled={busy}>Run backtest</button>
     <div class="account" role="group" aria-label="Account, sizing and costs">
       <label>Capital <input type="number" min={LIMITS.minCash} max={LIMITS.maxCash} step="any" bind:value={capital} /></label>
       <label>
@@ -794,6 +800,7 @@ if ta.crossunder(fast, slow)
       <label title="Commission in basis points of the traded value">bps <input type="number" min="0" max={LIMITS.maxBps} step="any" bind:value={costs.commission_bps} /></label>
       <label>Slippage bps <input type="number" min="0" max={LIMITS.maxBps} step="any" bind:value={costs.slippage_bps} /></label>
     </div>
+    <button type="submit" class="btn primary" disabled={busy}>Run backtest</button>
   </form>
   <Futures bind:setup={fut} {symbol} />
   {#if side === "both" && entryStop.trim()}<p class="note">With long and short, the entry stop price applies to long entries only.</p>{/if}
@@ -819,9 +826,9 @@ if ta.crossunder(fast, slow)
 
   {#if opened.report}
   <div role="tabpanel" aria-label="Report" class="report" hidden={tab !== "report"}>
-  <div class="sweep" role="group" aria-label="Report actions">
-    <button type="button" disabled={!report || skeleton} title={report && !skeleton ? "Save the report as an Excel workbook: summary, trades and equity" : "Run a backtest first"} onclick={exportXlsx}>Export XLSX</button>
-    <button type="button" disabled={!report || skeleton} title={report && !skeleton ? "Save the report as one self-contained HTML file; nothing is uploaded" : "Run a backtest first"} onclick={shareReport}>Share report</button>
+  <div class="btn-group" role="group" aria-label="Report actions">
+    <button type="button" class="btn icon" aria-label="Export XLSX" disabled={!report || skeleton} title={report && !skeleton ? "Export XLSX: summary, trades and equity as an Excel workbook" : "Run a backtest first"} onclick={exportXlsx}><Icon name="download" /></button>
+    <button type="button" class="btn icon" aria-label="Share report" disabled={!report || skeleton} title={report && !skeleton ? "Share report: save it as one self-contained HTML file; nothing is uploaded" : "Run a backtest first"} onclick={shareReport}><Icon name="share" /></button>
   </div>
   {#if skeleton}
     <div class="skeleton" aria-busy="true" aria-label="Running backtest">
@@ -886,7 +893,7 @@ if ta.crossunder(fast, slow)
     <section aria-label="Backtest trades">
       {#if report.trades.length}
         <FoldSection id="backtest-trades" label="Trades" count={report.trades.length} storageKey="tickr.backtestTradesOpen">
-        <button type="button" class="link" onclick={exportTrades}>Export CSV</button>
+        <button type="button" class="btn icon" title="Export trades as CSV" aria-label="Export trades as CSV" onclick={exportTrades}><Icon name="download" /></button>
         <table>
           <thead><tr>{#if mixed}<th>Side</th>{/if}<th>{report.side === "short" ? "Sell" : "Entry"}</th><th>Price</th><th>{report.side === "short" ? "Buy back" : "Exit"}</th><th>Price</th><th>Return</th><th>Reason</th></tr></thead>
           <tbody>
@@ -938,7 +945,7 @@ if ta.crossunder(fast, slow)
         <div class="sweep">
           {@render picker("A", pickA, rangeA, (r) => (rangeA = r))}
           {@render picker("B", pickB, rangeB, (r) => (rangeB = r))}
-          <button type="button" disabled={sweeping || !plan.points.length || !bars} onclick={sweep}>{sweeping ? `Sweeping ${num(sweepDone, 0)} of ${num(plan.points.length, 0)}…` : `Run sweep${plan.points.length ? ` (${num(plan.points.length, 0)})` : ""}`}</button>
+          <button type="button" class="btn primary" disabled={sweeping || !plan.points.length || !bars} onclick={sweep}>{sweeping ? `Sweeping ${num(sweepDone, 0)} of ${num(plan.points.length, 0)}…` : `Run sweep${plan.points.length ? ` (${num(plan.points.length, 0)})` : ""}`}</button>
           {#if chosen.length === 2}<button type="button" class="link" disabled={sweeping} title="Spread each numeric range over 32 values: 1,024 combinations for two numeric parameters" onclick={spread32}>32 × 32 grid</button>{/if}
         </div>
         {#if plan.capped}<p class="error" role="alert">That grid is {num(plan.total, 0)} runs; the limit is {num(prefs.sweep_runs, 0)}. Narrow a range, raise a step, or raise the limit{#if raise}: <button type="button" class="link" onclick={() => setPref("sweep_runs", raise)}>raise it to {num(raise, 0)}</button>{:else} in Settings{/if}.</p>{/if}
@@ -1010,10 +1017,10 @@ if ta.crossunder(fast, slow)
       <h3>Run on several symbols</h3>
       <div class="sweep">
         <label class="expr">Symbols <input bind:value={symbolText} spellcheck="false" autocapitalize="characters" placeholder="AAPL, MSFT, NVDA" /></label>
-        {#if watchlist.length}<button type="button" onclick={() => (symbolText = watchlist.slice(0, MAX_SYMBOLS).join(", "))}>Use watchlist</button>{/if}
-        <button type="button" disabled={multiBusy || busy || !multiSymbols.length} onclick={runMulti}>{multiBusy ? `Running ${multiDone + 1} of ${multiSymbols.length}…` : `Run on ${multiSymbols.length} symbol${multiSymbols.length === 1 ? "" : "s"}`}</button>
-        {#if multi?.some((r) => r.report?.trades.length) && !multiBusy}<button type="button" class="link" onclick={exportMulti}>Export trades CSV</button>{/if}
-        {#if multi?.some((r) => r.report) && !multiBusy}<button type="button" class="link" onclick={exportMultiXlsx}>Export XLSX</button>{/if}
+        {#if watchlist.length}<button type="button" class="btn" onclick={() => (symbolText = watchlist.slice(0, MAX_SYMBOLS).join(", "))}>Use watchlist</button>{/if}
+        <button type="button" class="btn primary" disabled={multiBusy || busy || !multiSymbols.length} onclick={runMulti}>{multiBusy ? `Running ${multiDone + 1} of ${multiSymbols.length}…` : `Run on ${multiSymbols.length} symbol${multiSymbols.length === 1 ? "" : "s"}`}</button>
+        {#if multi?.some((r) => r.report?.trades.length) && !multiBusy}<button type="button" class="btn" onclick={exportMulti}>Export trades CSV</button>{/if}
+        {#if multi?.some((r) => r.report) && !multiBusy}<button type="button" class="btn" onclick={exportMultiXlsx}>Export XLSX</button>{/if}
       </div>
       <p class="note">Each symbol loads candles at the chart's interval for the same dates (or the chart's span with no dates) and runs the strategy above with its own capital. The total averages the symbols' returns as equal slices and pools their trades; its drawdown is the worst symbol's. Up to {MAX_SYMBOLS} symbols.</p>
       {#if multiTable}
@@ -1127,36 +1134,6 @@ if ta.crossunder(fast, slow)
   .save input {
     width: 140px;
     text-overflow: ellipsis;
-  }
-  .save .icon {
-    display: grid;
-    place-items: center;
-    width: 26px;
-    height: 26px;
-    padding: 5px;
-    border: 0;
-    border-radius: 6px;
-    background: none;
-    color: var(--muted);
-    cursor: pointer;
-    transition: background-color var(--motion-fast) var(--ease-out), color var(--motion-fast) var(--ease-out);
-  }
-  .save .icon:hover:not(:disabled) {
-    background: var(--bg);
-    color: var(--text);
-  }
-  .save .icon:disabled:not(.done) {
-    opacity: 0.4;
-    cursor: default;
-  }
-  .save svg {
-    width: 100%;
-    height: 100%;
-    fill: none;
-    stroke: currentColor;
-    stroke-width: 2;
-    stroke-linecap: round;
-    stroke-linejoin: round;
   }
   .dates {
     display: flex;
@@ -1293,11 +1270,6 @@ if ta.crossunder(fast, slow)
   button:disabled {
     opacity: 0.5;
     cursor: default;
-  }
-  .run {
-    background: var(--accent);
-    border-color: var(--accent);
-    color: var(--on-accent);
   }
   .stats {
     display: flex;

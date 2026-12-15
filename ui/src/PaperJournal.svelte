@@ -1,6 +1,7 @@
 <script lang="ts">
   import { untrack } from "svelte";
   import { invoke } from "@tauri-apps/api/core";
+  import Icon from "./Icon.svelte";
   import { num, signed } from "./lib/format";
   import { parseTags } from "./lib/practiceStats";
   import { allTags, filterByTag, journalKey, journalPrefix, journalRows, newPositionKeys, tagStats, type Journal, type JournalRow } from "./lib/paperJournal";
@@ -126,7 +127,7 @@
 
 <section class="journal" aria-label="Paper trading journal">
   <h3>
-    <button type="button" class="ghost" aria-expanded={open} title="Tags, notes and chart snapshots for each paper trade" aria-label="Journal" onclick={() => (open = !open)}>{open ? "▾" : "▸"} Journal</button>
+    <button type="button" aria-expanded={open} title="Tags, notes and chart snapshots for each paper trade" aria-label="Journal" onclick={() => (open = !open)}>{open ? "▾" : "▸"} Journal</button>
   </h3>
   {#if open}
     {#if stats.length}
@@ -161,7 +162,7 @@
               <td>{r.tags.join(", ")}</td>
               <td class="text">{r.note}</td>
               <td>{r.snapshots.length || ""}</td>
-              <td><button type="button" aria-expanded={editing === r.id} title={editing === r.id ? "Close" : "Edit tags, note and charts"} aria-label={`${editing === r.id ? "Close" : "Edit"} journal for ${what}`} onclick={() => (editing === r.id ? (editing = null) : edit(r))}>{editing === r.id ? "Close" : "Edit"}</button></td>
+              <td><button type="button" class="btn icon" aria-expanded={editing === r.id} title={editing === r.id ? "Close" : "Edit tags, note and charts"} aria-label={`${editing === r.id ? "Close" : "Edit"} journal for ${what}`} onclick={() => (editing === r.id ? (editing = null) : edit(r))}><Icon name="edit" /></button></td>
             </tr>
             {#if editing === r.id}
               <tr>
@@ -169,8 +170,8 @@
                   <form class="edit" onsubmit={(e) => { e.preventDefault(); void save(r); }}>
                     <input class="tags" aria-label="Tags (comma separated, e.g. a setup name)" placeholder="Tags, e.g. breakout" maxlength="300" bind:value={tagDraft} />
                     <textarea aria-label="Note" placeholder="Note" rows="2" maxlength="2000" bind:value={noteDraft}></textarea>
-                    <button type="submit" title="Save tags and note" aria-label={`Save journal for ${what}`} disabled={busy}>Save</button>
-                    <button type="button" title={r.symbol === symbol ? "Save the chart as it looks now with this trade" : `Open ${r.symbol} on the chart to capture it`} aria-label={`Capture the chart for ${what}`} disabled={busy || r.symbol !== symbol} onclick={() => capture(r.key, "manual")}>Capture chart</button>
+                    <button type="submit" class="btn" title="Save tags and note" aria-label={`Save journal for ${what}`} disabled={busy}>Save</button>
+                    <button type="button" class="btn" title={r.symbol === symbol ? "Save the chart as it looks now with this trade" : `Open ${r.symbol} on the chart to capture it`} aria-label={`Capture the chart for ${what}`} disabled={busy || r.symbol !== symbol} onclick={() => capture(r.key, "manual")}>Capture chart</button>
                   </form>
                   {#if r.snapshots.length}
                     <div class="shots">
@@ -181,10 +182,10 @@
                           <figcaption>
                             {caption}
                             {#if confirmShot === s.file}
-                              <button type="button" class="danger" title="Delete this chart snapshot" aria-label={`Confirm deleting the ${r.symbol} chart: ${caption}`} disabled={busy} onclick={() => removeShot(r, s.file)}>Delete</button>
-                              <button type="button" title="Keep it" aria-label="Keep the snapshot" onclick={() => (confirmShot = null)}>Keep</button>
+                              <button type="button" class="btn danger" title="Delete this chart snapshot" aria-label={`Confirm deleting the ${r.symbol} chart: ${caption}`} disabled={busy} onclick={() => removeShot(r, s.file)}>Delete</button>
+                              <button type="button" class="btn" title="Keep it" aria-label="Keep the snapshot" onclick={() => (confirmShot = null)}>Keep</button>
                             {:else}
-                              <button type="button" class="ghost" title="Delete this chart snapshot" aria-label={`Delete the ${r.symbol} chart: ${caption}`} onclick={() => (confirmShot = s.file)}>Delete…</button>
+                              <button type="button" class="btn icon danger" title="Delete this chart snapshot" aria-label={`Delete the ${r.symbol} chart: ${caption}`} onclick={() => (confirmShot = s.file)}><Icon name="trash" /></button>
                             {/if}
                           </figcaption>
                         </figure>
@@ -207,15 +208,13 @@
 
 <style>
   h3 { margin: 10px 0 4px; font-size: 12px; font-weight: 600; }
-  h3 button { font-weight: 600; padding: 0; border: 0; }
+  h3 button { font-weight: 600; padding: 0; border: 0; background: none; }
   p { margin: 2px 0; }
   .muted, .note, label { color: var(--muted); }
   label { display: flex; align-items: center; gap: 4px; margin: 6px 0; }
   input, select, button, textarea { font: inherit; color: var(--text); background: var(--surface); border: 1px solid var(--faint); border-radius: 6px; padding: 3px 7px; }
   button { cursor: pointer; }
   button:disabled { opacity: 0.5; cursor: default; }
-  .ghost { background: none; }
-  .danger { color: var(--down); border-color: var(--down); }
   .error { color: var(--down); }
   .up { color: var(--up); }
   .down { color: var(--down); }

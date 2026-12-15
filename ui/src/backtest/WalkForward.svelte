@@ -122,7 +122,7 @@
 <div class="row">
   <label>In-sample <input type="range" min="10" max="90" step="5" bind:value={pct} aria-label="In-sample share of candles" /></label>
   <label><input class="n" type="number" min="10" max="90" step="1" bind:value={pct} aria-label="In-sample percent" />%</label>
-  <button type="button" disabled={busy || candles.length < 4 || !(pct >= 10 && pct <= 90)} onclick={runSplit}>Run split</button>
+  <button type="button" class="btn" disabled={busy || candles.length < 4 || !(pct >= 10 && pct <= 90)} onclick={runSplit}>Run split</button>
 </div>
 <p class="note">The first {pct}% of candles is in-sample and the rest out-of-sample. The out-of-sample run starts up to {WARMUP} candles early so indicators warm up, then counts equity and trades only from the split on; a position already open at the split carries its gains into the out-of-sample curve but is not listed as a trade.</p>
 {#if error}<p class="error" role="alert">{error}</p>{/if}
@@ -147,7 +147,7 @@
 <div class="row">
   <label>Folds <input class="n" type="number" min="2" max="20" step="1" bind:value={folds} /></label>
   <label><select bind:value={anchored} aria-label="In-sample window"><option value={false}>Rolling</option><option value={true}>Anchored</option></select></label>
-  <button type="button" disabled={busy || !wins.length || over || empty} onclick={runWalk}>{walking ? `Running ${done} of ${total}…` : `Run walk-forward (${total})`}</button>
+  <button type="button" class="btn" disabled={busy || !wins.length || over || empty} onclick={runWalk}>{walking ? `Running ${done} of ${total}…` : `Run walk-forward (${total})`}</button>
 </div>
 <p class="note">
   The last {100 - pct}% of candles is cut into {folds} out-of-sample windows, each tested after {anchored ? "all candles before it" : "an in-sample window of the same length"}.
@@ -213,8 +213,7 @@
     color: var(--muted);
   }
   input,
-  select,
-  button {
+  select {
     font: inherit;
     color: var(--text);
     background: var(--surface);
@@ -230,13 +229,6 @@
   }
   .n {
     width: 56px;
-  }
-  button {
-    cursor: pointer;
-  }
-  button:disabled {
-    opacity: 0.5;
-    cursor: default;
   }
   .muted,
   .note,

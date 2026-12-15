@@ -1,5 +1,6 @@
 <script lang="ts">
   import { invoke } from "@tauri-apps/api/core";
+  import Icon from "./Icon.svelte";
   import { groupProgress, type GroupAlert } from "./lib/alertCenter";
   import { kindLevelError, levelNoun, levelUnit, usesLevel, isEventKind } from "./lib/alerts";
   import { alertSummary } from "./lib/format";
@@ -77,7 +78,7 @@
         {#if levelUnit(kind)}<span class="muted">{levelUnit(kind)}</span>{/if}
       {/if}
       <label class="muted"><input type="checkbox" bind:checked={recurring} disabled={busy} /> Recurring</label>
-      <button class="add" type="submit" disabled={busy}>Add group alert</button>
+      <button class="btn primary" type="submit" disabled={busy}>Add group alert</button>
     </form>
   {/if}
   {#if error}<p class="error" role="alert">{error}</p>{/if}
@@ -94,8 +95,10 @@
             {#if g.recurring}<span class="muted">Recurring</span>{/if}
             <span class="muted">{groups.some((x) => x.name === g.group) ? `${p.armed} of ${p.total} symbols armed${p.fired ? `, ${p.fired} fired` : ""}` : "Group not found"}</span>
           </div>
-          <button type="button" disabled={busy} aria-label={`${g.enabled ? "Pause" : "Rearm"} ${label}`} onclick={() => run("set_group_alert_enabled", { id: g.id, enabled: !g.enabled })}>{g.enabled ? "Pause" : "Rearm"}</button>
-          <button type="button" disabled={busy} aria-label={`Delete ${label}`} onclick={() => run("delete_group_alert", { id: g.id })}>Delete</button>
+          <div class="btn-group">
+            <button type="button" class="btn icon" title={g.enabled ? "Pause" : "Rearm"} disabled={busy} aria-label={`${g.enabled ? "Pause" : "Rearm"} ${label}`} onclick={() => run("set_group_alert_enabled", { id: g.id, enabled: !g.enabled })}><Icon name={g.enabled ? "pause" : "play"} /></button>
+            <button type="button" class="btn icon danger" title="Delete" disabled={busy} aria-label={`Delete ${label}`} onclick={() => run("delete_group_alert", { id: g.id })}><Icon name="trash" /></button>
+          </div>
         </li>
       {/each}
     </ul>
@@ -110,7 +113,8 @@
   .hint, .muted { color: var(--muted); font-size: 12px; }
   label.muted { display: flex; align-items: center; gap: 4px; }
   .error { color: var(--down); font-size: 12px; }
-  .add { background: var(--accent); color: var(--on-accent); border-color: var(--accent); }
+  input:not([type="checkbox"]), button { font: inherit; color: var(--text); background: var(--surface); border: 1px solid var(--faint); border-radius: 6px; padding: 6px 9px; cursor: pointer; }
+  button:disabled { opacity: 0.5; cursor: default; }
   ul { list-style: none; margin: 8px 0 0; padding: 0; display: grid; gap: 4px; }
   li { display: flex; align-items: center; gap: 8px; font-size: 12px; }
   .details { flex: 1; display: flex; flex-wrap: wrap; gap: 6px; align-items: baseline; }

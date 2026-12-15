@@ -36,7 +36,7 @@
 {#if financials === undefined && error}
   <div class="msg">
     Could not load financials: {error}
-    <button class="retry" onclick={onretry}>Retry</button>
+    <button class="btn" onclick={onretry}>Retry</button>
   </div>
 {:else if financials === undefined}
   <div class="panel" aria-busy="true" aria-label="Loading financials">
@@ -320,12 +320,5 @@
   }
   .none {
     padding: 20px 0;
-  }
-  .retry {
-    border: 1px solid var(--faint);
-    background: var(--surface);
-    border-radius: 6px;
-    padding: 3px 10px;
-    cursor: pointer;
   }
 </style>

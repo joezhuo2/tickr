@@ -1,6 +1,7 @@
 <script lang="ts">
   import { tick } from "svelte";
   import { invoke } from "@tauri-apps/api/core";
+  import Icon from "./Icon.svelte";
   import { change, direction, num, stamp, volume } from "./lib/format";
   import { greeks, yearsTo } from "./lib/greeks";
   import { BASE_SCENARIO, addLeg, daysLeft, entryPrice, makeLeg, occSymbol, parseSaved, type Leg, type LegSide, type PriceMode, type SavedStrategy, type Scenario } from "./lib/payoff";
@@ -275,7 +276,7 @@
 {#if options === undefined && error}
   <div class="msg">
     Could not load options: {error}
-    <button class="retry" onclick={onretry}>Retry</button>
+    <button class="btn" onclick={onretry}>Retry</button>
   </div>
 {:else if options === undefined}
   <div class="wrap" aria-busy="true" aria-label="Loading options">
@@ -314,7 +315,7 @@
     <datalist id="expiries">
       {#each dates.keys() as d (d)}<option value={d}></option>{/each}
     </datalist>
-    {#if error}<span class="err">{error} <button class="retry" onclick={onretry}>Retry</button></span>{/if}
+    {#if error}<span class="err">{error} <button class="btn" onclick={onretry}>Retry</button></span>{/if}
   </div>
   {#if picked && tab === "chain"}
     <div class="picked" aria-label="Selected contract">
@@ -322,8 +323,8 @@
       {#if pickedCloses == null}<span class="sk" style="width: 120px; height: 24px"></span>
       {:else if pickedCloses.length > 1}<Sparkline values={pickedCloses} width={120} height={24} /><span>{num(pickedCloses[pickedCloses.length - 1])} · 1 month, daily</span>
       {:else}<span>No price history from Yahoo for this contract.</span>{/if}
-      {#if onopen}<button class="retry" onclick={() => picked && onopen(picked)} title="Open this contract in the chart">Chart</button>{/if}
-      <button class="retry" onclick={() => (picked = null)} aria-label="Close contract history">×</button>
+      {#if onopen}<button class="btn" onclick={() => picked && onopen(picked)} title="Open this contract in the chart">Chart</button>{/if}
+      <button class="btn icon" title="Close contract history" aria-label="Close contract history" onclick={() => (picked = null)}><Icon name="close" /></button>
     </div>
   {/if}
   <div class="body">
@@ -579,13 +580,5 @@
     gap: 8px;
     color: var(--muted);
     text-align: center;
-  }
-  .retry {
-    justify-self: center;
-    border: 1px solid var(--faint);
-    background: var(--surface);
-    border-radius: 6px;
-    padding: 3px 10px;
-    cursor: pointer;
   }
 </style>

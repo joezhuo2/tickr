@@ -124,13 +124,6 @@
   p {
     margin: 0;
   }
-  .btn {
-    border: 1px solid var(--faint);
-    background: var(--surface);
-    border-radius: 6px;
-    padding: 1px 8px;
-    cursor: pointer;
-  }
   .rs {
     display: grid;
     grid-template-columns: repeat(4, minmax(0, 120px));

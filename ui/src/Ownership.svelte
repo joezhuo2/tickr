@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { openWeb } from "./lib/webTabs.svelte";
   import { invoke } from "@tauri-apps/api/core";
   import { direction, fullTime, num, signed, volume } from "./lib/format";
   import type { Filing, Holder, Ownership } from "./lib/types";
@@ -78,7 +79,7 @@
   });
 
   function open(url: string) {
-    invoke("open_news", { url }).catch(console.warn);
+    openWeb(url);
   }
 </script>
 
@@ -120,12 +121,12 @@
       <div class="msg">
         <div>SEC filings are off until you add a contact email.</div>
         <div class="sub">The SEC requires every automated client to identify itself. Set "SEC contact email" under Settings, Market data. It is only sent to sec.gov.</div>
-        <button class="retry" onclick={() => loadFilings()}>Check again</button>
+        <button class="btn" onclick={() => loadFilings()}>Check again</button>
       </div>
     {:else if filings === undefined && !filingsError}
       {#each [0, 1, 2, 3, 4] as i (i)}<span class="sk" style="width: 100%; height: 14px; margin-bottom: 10px"></span>{/each}
     {:else if filingsError}
-      <div class="msg">Could not load filings: {filingsError}<button class="retry" onclick={() => loadFilings(true)}>Retry</button></div>
+      <div class="msg">Could not load filings: {filingsError}<button class="btn" onclick={() => loadFilings(true)}>Retry</button></div>
     {:else if !filings?.length}
       <div class="msg">No SEC filings for {symbol}</div>
     {:else}
@@ -147,7 +148,7 @@
   {:else if data === null}
     <div class="msg">
       {#if dataError}
-        Could not load ownership: {dataError}<button class="retry" onclick={loadData}>Retry</button>
+        Could not load ownership: {dataError}<button class="btn" onclick={loadData}>Retry</button>
       {:else}
         No ownership data for {symbol}
       {/if}
@@ -314,14 +315,5 @@
     text-align: center;
     max-width: 420px;
     margin: 0 auto;
-  }
-  .retry {
-    justify-self: center;
-    border: 1px solid var(--faint);
-    background: var(--surface);
-    border-radius: 6px;
-    padding: 3px 10px;
-    cursor: pointer;
-    color: inherit;
   }
 </style>

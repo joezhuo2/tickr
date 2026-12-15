@@ -52,7 +52,7 @@
       {:else if tab === "history"}
         <div class="bar">
           <p class="hint">The last 200 alerts that fired, newest first.</p>
-          <button type="button" disabled={!center.history.length} onclick={clearHistory}>Clear history</button>
+          <button type="button" class="btn" disabled={!center.history.length} onclick={clearHistory}>Clear history</button>
         </div>
         {#if center.history.length}
           <table>

@@ -7,6 +7,7 @@
 
 <script lang="ts">
   import { invoke } from "@tauri-apps/api/core";
+  import Icon from "./Icon.svelte";
   import { biasLabel, biasTone, direction, fullTime, num, price, signed, upside, volume } from "./lib/format";
   import type { Analysis, Direction, Target } from "./lib/types";
   import { alertLevels, type AlertLevel } from "./lib/indicators";
@@ -169,7 +170,7 @@
         Runs RSI, moving averages, candlestick and chart patterns and volatility/Fibonacci targets on the {bars} candles in this chart.
         Computed locally; refreshes with the chart once enabled.
       </p>
-      <button class="primary" onclick={onanalyze} disabled={loading || bars === 0}>
+      <button class="btn primary" onclick={onanalyze} disabled={loading || bars === 0}>
         {loading ? "Analyzing…" : "Analyze"}
       </button>
       {#if error}<p class="err" role="alert">{error}</p>{/if}
@@ -195,7 +196,7 @@
       </span>
       <span class="grow"></span>
       <span class="muted asof">as of {fullTime(a.as_of, gmtoffset, a.interval)}</span>
-      <button onclick={onanalyze} disabled={loading}>{loading ? "Analyzing…" : "Re-analyze"}</button>
+      <button class="btn icon" title="Re-analyze" aria-label="Re-analyze" aria-busy={loading} onclick={onanalyze} disabled={loading}><Icon name="refresh" /></button>
     </div>
     {#if error}<p class="err" role="alert">{error}</p>{/if}
     {#if a.limited}
@@ -333,7 +334,7 @@
       <div class="indicator-row" role="group" aria-label="Alerts at key levels">
         <span class="muted">Alert when price crosses</span>
         {#each levels as l (l.label)}
-          <button disabled={saving} title={`Price alert when ${analysis.symbol} is at or ${l.direction} ${price(l.level, cur)} (regular session, fires once)`} onclick={() => addAlert(l)}>{l.label} {price(l.level, cur)}</button>
+          <button class="btn" disabled={saving} title={`Price alert when ${analysis.symbol} is at or ${l.direction} ${price(l.level, cur)} (regular session, fires once)`} onclick={() => addAlert(l)}>{l.label} {price(l.level, cur)}</button>
         {/each}
         {#if alerted}<span class="muted" role="status">{alerted}</span>{/if}
       </div>
@@ -365,8 +366,8 @@
     </table>
   {/if}
   <div class="indicator-row">
-    <button type="button" title="Turn on and set up indicators, studies, Pine scripts and templates" onclick={() => openIndicators()}>Indicators…</button>
-    <button type="button" title="Auto analyze and the analysis overlays are set in Indicators" onclick={() => openIndicators(ANALYSIS_HOME)}>Auto analyze…</button>
+    <button type="button" class="btn" title="Turn on and set up indicators, studies, Pine scripts and templates" onclick={() => openIndicators()}>Indicators…</button>
+    <button type="button" class="btn" title="Auto analyze and the analysis overlays are set in Indicators" onclick={() => openIndicators(ANALYSIS_HOME)}>Auto analyze…</button>
   </div>
   {#if settingsError}<p class="err" role="alert">{settingsError}</p>{/if}
 </div>
@@ -413,13 +414,6 @@
   button:focus-visible {
     outline: 2px solid var(--accent);
     outline-offset: 1px;
-  }
-  .primary {
-    background: var(--accent);
-    border-color: var(--accent);
-    color: var(--on-accent);
-    font-weight: 600;
-    padding: 5px 16px;
   }
   .err {
     margin: 4px 0;

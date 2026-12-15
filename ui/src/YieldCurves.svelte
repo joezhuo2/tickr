@@ -127,7 +127,7 @@
   {#if data?.errors.length}
     <div class="warn">
       {#each data.errors as e (e)}<span>{e}</span>{/each}
-      <button class="retry" disabled={loading} onclick={() => load(true)}>Retry</button>
+      <button class="btn" disabled={loading} onclick={() => load(true)}>Retry</button>
     </div>
   {/if}
   {#if !data && loading}
@@ -181,7 +181,7 @@
               <td class={row.spread == null ? "" : row.spread < 0 ? "down" : "up"}>{row.spread == null ? "—" : `${row.spread >= 0 ? "+" : "−"}${num(Math.abs(row.spread), 2)}`}</td>
               <td>{row.inverted ? "Yes" : ""}</td>
               <td class="muted">{row.asOf ? isoDay(row.asOf) : "—"}</td>
-              <td>{#if row.symbol}<button class="retry" title="Chart the 10-year yield" onclick={() => onopen(row.symbol)}>Chart</button>{/if}</td>
+              <td>{#if row.symbol}<button class="btn" title="Chart the 10-year yield" onclick={() => onopen(row.symbol)}>Chart</button>{/if}</td>
             </tr>
           {/each}
         </tbody>
@@ -190,7 +190,7 @@
   {:else if !loading}
     <div class="msg">
       <span>No yield data could be loaded.</span>
-      <button class="retry" onclick={() => load(true)}>Retry</button>
+      <button class="btn" onclick={() => load(true)}>Retry</button>
     </div>
   {/if}
 </div>
@@ -307,15 +307,5 @@
     padding: 16px 0;
     color: var(--muted);
     text-align: center;
-  }
-  .retry {
-    border: 1px solid var(--faint);
-    background: var(--surface);
-    border-radius: 6px;
-    padding: 2px 8px;
-    cursor: pointer;
-    color: var(--text);
-    font: inherit;
-    font-size: 11px;
   }
 </style>

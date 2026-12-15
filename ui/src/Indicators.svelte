@@ -1,6 +1,7 @@
 <script lang="ts">
   import { cubicOut } from "svelte/easing";
   import { fly } from "svelte/transition";
+  import Icon from "./Icon.svelte";
   import { backdrop, dialog, fadeOut, duration } from "./lib/motion";
   import { modal } from "./lib/modal";
   import { BULK_LIMIT, INDICATOR_FILTERS, bulkConfig, filterIndicators, indicatorCatalog, type IndicatorFilter, type IndicatorItem } from "./lib/indicatorCatalog";
@@ -199,7 +200,7 @@
       {#if focus}
         <button type="button" class="btn" onclick={() => (indicatorsPanel.focus = null)}>All indicators…</button>
       {/if}
-      <button class="close" aria-label="Close" onclick={onclose}>×</button>
+      <button class="close" aria-label="Close" title="Close (Esc)" onclick={onclose}>×</button>
     </header>
     {#if !focus}
       <div class="toolbar" role="group" aria-label="Templates">
@@ -210,19 +211,19 @@
         {#if editing === "save" || editing === "rename"}
           <form class="edit" onsubmit={(e) => { e.preventDefault(); commitName(); }}>
             <input aria-label={editing === "save" ? "Template name" : `New name for ${template}`} placeholder="Template name" maxlength="40" bind:value={templateName} {@attach (n: HTMLInputElement) => { n.focus(); n.select(); }} />
-            <button type="submit" class="icon accent" aria-label={saveVerb} disabled={busy || !templateName.trim()} title={editing === "save" ? `${saveVerb}: the indicators, studies, their settings and which Pine scripts are on (Enter)` : "Rename (Enter)"}><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12l5 5L20 7" /></svg></button>
-            <button type="button" class="icon" aria-label="Cancel" title="Cancel (Escape)" onclick={() => (editing = null)}><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18" /></svg></button>
+            <button type="submit" class="btn icon accent" aria-label={saveVerb} disabled={busy || !templateName.trim()} title={editing === "save" ? `${saveVerb}: the indicators, studies, their settings and which Pine scripts are on (Enter)` : "Rename (Enter)"}><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12l5 5L20 7" /></svg></button>
+            <button type="button" class="btn icon" aria-label="Cancel" title="Cancel (Escape)" onclick={() => (editing = null)}><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18" /></svg></button>
           </form>
         {:else if editing === "delete"}
           <div class="edit" role="alert">
             <span class="ask">Delete {template}?</span>
             <button type="button" class="btn danger" disabled={busy} onclick={() => run(async () => { await ondeletepreset(template); template = ""; editing = null; })}>Delete</button>
-            <button type="button" class="icon" aria-label="Cancel" title="Cancel (Escape)" {@attach (n: HTMLButtonElement) => n.focus()} onclick={() => (editing = null)}><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18" /></svg></button>
+            <button type="button" class="btn icon" aria-label="Cancel" title="Cancel (Escape)" {@attach (n: HTMLButtonElement) => n.focus()} onclick={() => (editing = null)}><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18" /></svg></button>
           </div>
         {:else}
-          <button type="button" class="icon" title="Save as template" aria-label="Save as template" disabled={busy} onclick={() => startEdit("save")}><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 3h11l3 3v13a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2zM7 3v5h8V3M12 12v6M9 15h6" /></svg></button>
-          <button type="button" class="icon" title="Rename template" aria-label="Rename template" disabled={busy || !template} onclick={() => startEdit("rename")}><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 20h4L19 9l-4-4L4 16v4zM13.5 6.5l4 4" /></svg></button>
-          <button type="button" class="icon" title="Delete template" aria-label="Delete template" disabled={busy || !template} onclick={() => startEdit("delete")}><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h16M10 11v6M14 11v6M6 7l1 13h10l1-13M9 7V4h6v3" /></svg></button>
+          <button type="button" class="btn icon" title="Save as template" aria-label="Save as template" disabled={busy} onclick={() => startEdit("save")}><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 3h11l3 3v13a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2zM7 3v5h8V3M12 12v6M9 15h6" /></svg></button>
+          <button type="button" class="btn icon" title="Rename template" aria-label="Rename template" disabled={busy || !template} onclick={() => startEdit("rename")}><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 20h4L19 9l-4-4L4 16v4zM13.5 6.5l4 4" /></svg></button>
+          <button type="button" class="btn icon" title="Delete template" aria-label="Delete template" disabled={busy || !template} onclick={() => startEdit("delete")}><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h16M10 11v6M14 11v6M6 7l1 13h10l1-13M9 7V4h6v3" /></svg></button>
         {/if}
       </div>
     {/if}
@@ -239,8 +240,8 @@
           <input type="search" aria-label="Search indicators" placeholder="Search" bind:value={query} />
           <div class="meta">
             <span class="muted" role="status">{shown.length} shown · {onCount} on</span>
-            <button type="button" class="icon" disabled={busy || !toEnable.length || heavy > BULK_LIMIT} title={heavy > BULK_LIMIT ? `Enable all: switches on at most ${BULK_LIMIT} studies and scripts at once (${heavy} here), so a slip cannot bury the chart: pick a category or search` : toEnable.length ? `Enable all: turn on ${plural(toEnable.length)}` : "Enable all: every listed indicator is on"} aria-label="Enable all" onclick={() => bulk(toEnable, true)}><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 4h16v16H4zM8 12l3 3 5-6" /></svg></button>
-            <button type="button" class="icon" disabled={busy || !toDisable.length} title={toDisable.length ? `Disable all: turn off ${plural(toDisable.length)}` : "Disable all: no listed indicator is on"} aria-label="Disable all" onclick={() => bulk(toDisable, false)}><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 4h16v16H4zM8 12h8" /></svg></button>
+            <button type="button" class="btn icon" disabled={busy || !toEnable.length || heavy > BULK_LIMIT} title={heavy > BULK_LIMIT ? `Enable all: switches on at most ${BULK_LIMIT} studies and scripts at once (${heavy} here), so a slip cannot bury the chart: pick a category or search` : toEnable.length ? `Enable all: turn on ${plural(toEnable.length)}` : "Enable all: every listed indicator is on"} aria-label="Enable all" onclick={() => bulk(toEnable, true)}><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 4h16v16H4zM8 12l3 3 5-6" /></svg></button>
+            <button type="button" class="btn icon" disabled={busy || !toDisable.length} title={toDisable.length ? `Disable all: turn off ${plural(toDisable.length)}` : "Disable all: no listed indicator is on"} aria-label="Disable all" onclick={() => bulk(toDisable, false)}><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 4h16v16H4zM8 12h8" /></svg></button>
           </div>
         </div>
         {#key filter}
@@ -319,7 +320,7 @@
                 <b>Marker</b>
                 <div class="shapes" role="group" aria-label="Shape">
                   {#each MARKER_SHAPES as s (s)}
-                    <button type="button" class="icon" aria-label={SHAPE_NAMES[s]} title={SHAPE_NAMES[s]} aria-pressed={style.shape === s} onclick={() => setPatternMarkers(withMarker(patternMarkers.map, id, { ...style, shape: s }))}><svg viewBox="0 0 24 24" aria-hidden="true"><path d={shapeIcon(s)} /></svg></button>
+                    <button type="button" class="btn icon" aria-label={SHAPE_NAMES[s]} title={SHAPE_NAMES[s]} aria-pressed={style.shape === s} onclick={() => setPatternMarkers(withMarker(patternMarkers.map, id, { ...style, shape: s }))}><svg viewBox="0 0 24 24" aria-hidden="true"><path d={shapeIcon(s)} /></svg></button>
                   {/each}
                 </div>
                 <div class="seg" role="group" aria-label="Size">
@@ -374,7 +375,7 @@
                 {/if}
                 <StudyIntervals key={inst.key} />
                 {#if inst.key !== group}
-                  <button type="button" class="btn" aria-label={`Remove ${inst.label}`} onclick={() => { setHidden(inst.key, false); removeInstance(inst.key); }}>Remove</button>
+                  <button type="button" class="btn icon danger" title="Remove this copy" aria-label={`Remove ${inst.label}`} onclick={() => { setHidden(inst.key, false); removeInstance(inst.key); }}><Icon name="trash" /></button>
                 {/if}
               </fieldset>
             {/each}
@@ -455,17 +456,13 @@
     background: var(--surface);
   }
   .toolbar select,
-  .toolbar input,
-  .toolbar .btn {
+  .toolbar input {
     height: 26px;
   }
   .toolbar select {
     flex: 0 1 240px;
     min-width: 90px;
     background: var(--bg);
-  }
-  .toolbar .btn {
-    padding: 0 10px;
   }
   .tag {
     color: var(--muted);
@@ -496,51 +493,12 @@
     text-overflow: ellipsis;
     white-space: nowrap;
   }
-  .btn.danger {
-    color: var(--down);
-    border-color: var(--down);
-  }
-  .icon {
-    display: grid;
-    place-items: center;
-    width: 26px;
-    height: 26px;
-    padding: 0;
-    border: 0;
-    background: none;
-    color: var(--muted);
-    transition:
-      background-color var(--motion-fast) var(--ease-out),
-      color var(--motion-fast) var(--ease-out);
-  }
-  .icon:hover:not(:disabled) {
-    background: var(--bg);
-    color: var(--text);
-  }
-  .icon.accent {
+  .btn.icon.accent {
     color: var(--accent);
-  }
-  .icon:focus-visible {
-    outline: 2px solid var(--accent);
-    outline-offset: 1px;
-  }
-  .icon svg {
-    width: 14px;
-    height: 14px;
-    fill: none;
-    stroke: currentColor;
-    stroke-width: 2;
-    stroke-linecap: round;
-    stroke-linejoin: round;
   }
   .shapes {
     display: flex;
     gap: 2px;
-  }
-  .shapes .icon[aria-pressed="true"] {
-    background: var(--surface);
-    color: var(--accent);
-    box-shadow: inset 0 0 0 1px var(--faint);
   }
   .seg {
     display: flex;
@@ -592,13 +550,6 @@
     display: flex;
     align-items: center;
     gap: 6px;
-  }
-  .meta .icon {
-    width: 24px;
-    height: 22px;
-  }
-  .meta .icon:hover:not(:disabled) {
-    background: var(--surface);
   }
   header h2 {
     flex: 1;
@@ -658,6 +609,8 @@
     gap: 4px;
     padding: 2px 4px;
     border-radius: 6px;
+    content-visibility: auto;
+    contain-intrinsic-size: auto 30px;
   }
   li.on {
     background: var(--surface);
