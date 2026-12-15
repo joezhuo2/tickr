@@ -3071,7 +3071,7 @@
         </div>
         {#if chartView && !zen}{@render chartView.railTools()}{/if}
       </div>
-      <section class:docked>
+      <section>
         {#snippet barItem(id: string)}
           {#if id === "interval"}
             <IntervalPicker label="Candle interval" value={interval} recent={recentIntervals} disabled={!!practice} trades={tradeReason(symbol, dataProvider.has_keys)} onchange={changeInterval} />
@@ -3261,9 +3261,9 @@
             {/snippet}
           <div class="pane">
             <div class="dock" class:narrow={dockBox < 651} class:web={web.state.active != null} bind:clientWidth={dockBox}>
-              <div class="chart-col" class:docked>
+              <div class="chart-col">
               {#if web.state.active != null}<WebPane />{/if}
-              <div class="charts" class:docked class:stacked={showSecond && grid.grid === "stacked"} class:grid={!!gridStyle} style={gridStyle}>
+              <div class="charts" class:stacked={showSecond && grid.grid === "stacked"} class:grid={!!gridStyle} style={gridStyle}>
                 {#if mainChart}
                   <ChartView
                     bind:this={chartView}
@@ -3564,7 +3564,7 @@
     flex-direction: column;
     padding: 12px 12px 6px 14px;
   }
-  section.docked {
+  section:has(.dock-panel) {
     flex-basis: 677px;
   }
   .pane {
@@ -3595,7 +3595,7 @@
     min-height: 0;
     display: flex;
   }
-  .charts.docked {
+  .dock:has(.dock-panel) .charts {
     overflow: hidden;
   }
   .chart-col {
@@ -3606,7 +3606,7 @@
     display: flex;
     flex-direction: column;
   }
-  .chart-col.docked {
+  .dock:has(.dock-panel) .chart-col {
     min-width: 360px;
   }
   .foot-btn {
@@ -3756,11 +3756,11 @@
     overflow: hidden;
     padding: 0 8px;
   }
-  .dock.narrow .chart-col.docked,
+  .dock.narrow:has(.dock-panel) .chart-col,
   .dock.narrow .dock-grip {
     display: none;
   }
-  .dock.narrow.web .chart-col.docked {
+  .dock.narrow.web:has(.dock-panel) .chart-col {
     display: flex;
   }
   .dock.narrow.web .dock-panel {
