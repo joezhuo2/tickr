@@ -14,7 +14,7 @@
   import { backdrop, dialog, fadeOut, expand, paneIn } from "./lib/motion";
   import { modal } from "./lib/modal";
   import { onMount, tick } from "svelte";
-  import { ANALYSIS_HOME, CHART_GROUPS, matchSettings, type ChartGroup, type SettingEntry } from "./lib/settingsSearch";
+  import { CHART_GROUPS, matchSettings, type ChartGroup, type SettingEntry } from "./lib/settingsSearch";
   import { HOME_CURRENCIES, PREF_OPTIONS, STREAM_MS_OPTIONS } from "./lib/prefs";
   import { prefs, setPref, stream } from "./lib/prefsStore.svelte";
   import { loadQuoteHotkey, quoteKey, recordQuoteKey, saveQuoteHotkey } from "./lib/quoteHotkey.svelte";
@@ -482,7 +482,10 @@
     if (key) saveKeybinds(rebind(keybinds, recording, key));
   }
   let quiet = $state<Quiet | null>(null);
-  invoke<Quiet>("get_quiet").then((q) => (quiet = q)).catch(console.warn);
+  let quietError = $state("");
+  invoke<Quiet>("get_quiet")
+    .then((q) => (quiet = q))
+    .catch((e) => (quietError = String(e)));
 
   function saveQuiet(change: Partial<Quiet>) {
     if (!quiet) return;
@@ -623,7 +626,7 @@
           </ul>
         {/if}
       </div>
-      <button class="close" aria-label="Close" onclick={onclose}>×</button>
+      <button class="close" aria-label="Close" title="Close (Esc)" onclick={onclose}>×</button>
     </header>
 
     {#if picking && picking !== "main" && picking !== "sub"}
@@ -979,20 +982,13 @@
         <input type="checkbox" checked={dots[d.id]} onchange={() => toggleDot(d.id)} />
       </label>
     {/each}
-    {:else if chartGroup === "alerts"}
+    {:else}
     <h3>Chart alerts</h3>
     <label class="row">
       <span>Check indicator and drawing alerts in the background</span>
       <input type="checkbox" checked={chartAlerts.background} onchange={(e) => { chartAlerts.background = e.currentTarget.checked; invoke("set_background_chart_alerts", { enabled: chartAlerts.background }).catch(console.warn); }} />
     </label>
     <p class="hint">Downloads candles for each symbol and interval with an armed alert about once per bar (at most every 15 minutes) while tickr runs, and keeps the window loaded in memory when it is minimized or closed to the tray.</p>
-    {:else}
-      <h3>Technical analysis</h3>
-      <p class="hint">Auto analyze and the analysis overlays (Bollinger bands, VWAP, key levels, Fibonacci, targets, patterns and the rest) live in Indicators, next to their colors and lengths. Auto analyze runs the local analysis whenever a chart loads or refreshes; it never calls the AI.</p>
-      <div class="row">
-        <span>Analysis overlays and Auto analyze</span>
-        <button class="link" onclick={() => openAnalysis(ANALYSIS_HOME)}>Open Indicators</button>
-      </div>
     {/if}
 
     {/if}
@@ -1025,6 +1021,8 @@
         </label>
       {/if}
       <p class="hint">One notification with the top watchlist movers, watchlist earnings in the next 5 days and alerts triggered in the last 24 hours. It uses your computer's time zone and follows Do not disturb.</p>
+    {:else}
+      <p class="hint" class:error={!!quietError} role="status">{quietError || "Loading…"}</p>
     {/if}
     {/if}
     {#if tab === "data"}

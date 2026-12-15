@@ -1,5 +1,22 @@
 import { describe, expect, it } from "vitest";
-import { place } from "./micro";
+import { labelledSelect, place } from "./micro";
+
+const select = { tagName: "SELECT", multiple: false, size: 0 };
+const probe = (own: boolean, control: unknown) => ({ closest: (s: string) => (s.startsWith("input") ? (own ? {} : null) : { control }) });
+
+describe("labelledSelect", () => {
+  it("finds the select behind a label click", () => {
+    expect(labelledSelect(probe(false, select))).toBe(select);
+  });
+  it("leaves checkbox and input labels alone", () => {
+    expect(labelledSelect(probe(false, { tagName: "INPUT" }))).toBeNull();
+  });
+  it("ignores clicks on controls inside the label and multi-selects", () => {
+    expect(labelledSelect(probe(true, select))).toBeNull();
+    expect(labelledSelect(probe(false, { ...select, multiple: true }))).toBeNull();
+    expect(labelledSelect(null)).toBeNull();
+  });
+});
 
 const anchor = { left: 100, top: 100, width: 40, height: 20 };
 
