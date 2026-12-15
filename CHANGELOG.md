@@ -6,6 +6,41 @@ All notable changes to tickr are listed here. The format follows
 
 ## [Unreleased]
 
+## [0.12.23] - 2026-12-15
+
+### Added
+- **Web pages in tickr:** Yahoo, TradingView, SEC, news and filing links open
+  inside tickr instead of your browser. A dropdown in the top toolbar lists the
+  open pages; the one you pick replaces the chart, and **Chart** brings it
+  back. Only the page on screen is loaded, and nothing extra runs while no page
+  is shown (#459).
+
+### Changed
+- **Buttons:** Related buttons now sit together with one height and shape, and
+  common actions (refresh, export, import, add, edit, delete, close and more)
+  are icons with a tooltip. Words stay where an icon would be a guess (#462).
+- **Panel animation:** The right-hand panel slides in and out when you open or
+  close it from any button (#461).
+- **Faster overlays:** Search, Indicators, Settings and every other dialog open
+  in 120 ms, without the blur that made them stutter (#461).
+- **Settings:** Chart no longer has an Analysis page. Auto analyze and the
+  overlays are in Indicators, and settings search still finds them (#460).
+- **Docs:** The README is a short overview. Details moved to features.md,
+  hotkeys.md, screenshots.md, market-data.md and project-structure.md, and the
+  demo is now 60 fps.
+
+### Fixed
+- **TV and SEC buttons:** They opened a File Explorer window instead of the
+  page. Links that go to your browser now always reach it (#458).
+- **Themed dropdowns:** Clicking a setting's label, such as Chart times, opens
+  the themed menu instead of the system one, and so do F4 and Alt+Down (#460).
+- **Notifications settings:** The tab shows a loading or error message instead
+  of staying blank when its settings can't be read (#460).
+- **Group alerts:** The Add button and its fields have rounded corners like the
+  rest of the app (#460).
+- **Missing quote at launch:** The stock overview could stay on its loading
+  placeholder until the next refresh.
+
 ## [0.12.22] - 2026-12-11
 
 ### Added
