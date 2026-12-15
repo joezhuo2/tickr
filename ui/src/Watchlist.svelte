@@ -1,6 +1,7 @@
 <script lang="ts">
   import { invoke } from "@tauri-apps/api/core";
   import { untrack } from "svelte";
+  import Icon from "./Icon.svelte";
   import { direction, price, sessionMove, signed, volume } from "./lib/format";
   import { WATCHLIST_SORT_KEYS, nextSort, sortSymbols } from "./lib/watchlistSort";
   import { heatColor, heatWeights, layoutHeatmap, tileDetail } from "./lib/heatmap";
@@ -338,7 +339,7 @@
         }}
       />
     {:else}
-      <button class="add" title="New group" aria-label="New group" onclick={() => (draft = "")}>+</button>
+      <button class="btn icon" title="New group" aria-label="New group" onclick={() => (draft = "")}><Icon name="plus" /></button>
     {/if}
     {#if group && editing}
       <input
@@ -349,16 +350,16 @@
         onchange={rename}
         onkeydown={(e) => e.key === "Enter" && e.currentTarget.blur()}
       />
-      <button class="delete" onclick={remove}>Delete</button>
+      <button class="btn icon danger" title="Delete group" aria-label="Delete group" onclick={remove}><Icon name="trash" /></button>
     {/if}
     {#if group}
-      <button class="edit" class:on={editing} aria-pressed={editing} onclick={() => (editing = !editing)}>{editing ? "Done" : "Edit"}</button>
+      <button class="btn edit" class:icon={!editing} title={editing ? "Finish editing the group" : "Edit group"} aria-label={editing ? "Done" : "Edit group"} aria-pressed={editing} onclick={() => (editing = !editing)}>{#if editing}Done{:else}<Icon name="edit" />{/if}</button>
     {/if}
   </div>
   {#if !shown.length}
     <div class="empty" in:paneIn>
       <p>No stocks in {group?.name} yet.</p>
-      <p class="hint">Click Edit to pick some from your starred stocks, or import a list.</p>
+      <p class="hint">Click the pencil to pick some from your starred stocks, or import a list.</p>
       <WatchIO symbols={[]} {meta} label={group?.name ?? "Watchlist"} onimport={importList} />
     </div>
   {:else}
@@ -375,20 +376,20 @@
               onclick={() => onsort(nextSort(sort, k.key))}
             >{k.label}{on && k.key !== "manual" ? (sort.dir === "desc" ? " ↓" : " ↑") : ""}</button>
           {/each}
-          {#if flagFilter || Object.keys(meta.flags).length}
-            <select class="flagsel" aria-label="Filter by flag" title="Filter by flag" bind:value={flagFilter}>
-              <option value="">All flags</option>
-              {#each FLAGS as f (f.id)}<option value={f.id}>{f.label}</option>{/each}
-            </select>
-          {/if}
         </span>
+        {#if flagFilter || Object.keys(meta.flags).length}
+          <select class="flagsel" aria-label="Filter by flag" title="Filter by flag" bind:value={flagFilter}>
+            <option value="">All flags</option>
+            {#each FLAGS as f (f.id)}<option value={f.id}>{f.label}</option>{/each}
+          </select>
+        {/if}
       {/if}
       {#if !editing}
         <span class="tools">
-          <button class:on={tableOn} aria-pressed={tableOn} onclick={() => toggleView("table")}>Table</button>
-          <button class:on={mapOn} aria-pressed={mapOn} onclick={() => toggleView("heatmap")}>Heatmap</button>
-          <button class:on={screening} aria-pressed={screening} title={keyTip("Screen the watchlist", screenKey)} onclick={() => (screening = !screening)}>Screen</button>
-          <button class:on={io} aria-pressed={io} title="Import or export symbols as text or CSV" onclick={() => (io = !io)}>Import</button>
+          <button class="btn icon" title="Table view" aria-label="Table view" aria-pressed={tableOn} onclick={() => toggleView("table")}><Icon name="table" /></button>
+          <button class="btn icon" title="Heatmap view" aria-label="Heatmap view" aria-pressed={mapOn} onclick={() => toggleView("heatmap")}><Icon name="heatmap" /></button>
+          <button class="btn icon" title={keyTip("Screen the watchlist", screenKey)} aria-label="Screen the watchlist" aria-pressed={screening} onclick={() => (screening = !screening)}><Icon name="filter" /></button>
+          <button class="btn icon" title="Import or export symbols as text or CSV" aria-label="Import or export symbols" aria-pressed={io} onclick={() => (io = !io)}><Icon name="transfer" /></button>
         </span>
       {/if}
     </div>
@@ -397,13 +398,13 @@
     {/if}
     {#if screening && !editing}
       <div class="screenbox">
-        <div class="smode" role="group" aria-label="Asset class">
+        <div class="seg" role="group" aria-label="Asset class">
           {#each SCREEN_KINDS as k (k.id)}<button class:on={screenKind === k.id} aria-pressed={screenKind === k.id} onclick={() => (screenKind = k.id)}>{k.label}</button>{/each}
         </div>
         {#if screenKind !== "stocks"}
           {#key screenKind}<AssetScreener kind={screenKind} {onopen} />{/key}
         {:else}
-        <div class="smode" role="group" aria-label="Screener type">
+        <div class="seg" role="group" aria-label="Screener type">
           <button class:on={screenMode === "rules"} aria-pressed={screenMode === "rules"} onclick={() => (screenMode = "rules")}>Rules</button>
           <button class:on={screenMode === "pine"} aria-pressed={screenMode === "pine"} title="Scan a list with a Pine indicator script" onclick={() => (screenMode = "pine")}>Pine</button>
         </div>
@@ -561,7 +562,6 @@
   }
   .tabs button::before,
   .sort button::before,
-  .smode button::before,
   .more::before {
     content: "";
     position: absolute;
@@ -569,9 +569,6 @@
   }
   .sort button::before {
     inset: -3px 0;
-  }
-  .smode button::before {
-    inset: -2px 0;
   }
   .more::before {
     inset: -3px -1px;
@@ -595,9 +592,6 @@
   .rename ~ .edit {
     margin-left: 0;
   }
-  .tabs .delete:hover {
-    color: var(--down);
-  }
   .editing .card:not(.in) {
     opacity: 0.55;
   }
@@ -620,7 +614,7 @@
     position: relative;
     border: 0;
     background: none;
-    padding: 2px 8px;
+    padding: 2px 6px;
     border-radius: 6px;
     cursor: pointer;
     color: var(--muted);
@@ -655,28 +649,35 @@
   .screenbox :global(.screener) {
     margin-top: 0;
   }
-  .smode {
+  .seg {
+    align-self: flex-start;
     display: flex;
-    gap: 4px;
-  }
-  .smode button {
-    position: relative;
+    max-width: 100%;
+    padding: 2px;
     border: 1px solid var(--faint);
-    border-radius: 6px;
+    border-radius: 7px;
     background: var(--surface);
+  }
+  .seg button {
+    border: 0;
+    background: none;
     padding: 2px 8px;
+    border-radius: 5px;
     color: var(--muted);
     cursor: pointer;
-    font: inherit;
     font-size: 11px;
     font-weight: 600;
   }
-  .smode button.on {
-    border-color: var(--accent);
+  .seg button:hover {
     color: var(--text);
   }
-  .smode button:hover {
+  .seg button.on {
+    background: var(--bg);
     color: var(--text);
+  }
+  .seg button:focus-visible {
+    outline: 2px solid var(--accent);
+    outline-offset: 1px;
   }
   .pinebox {
     flex: 1;

@@ -86,6 +86,18 @@ function tooltips() {
   document.addEventListener("scroll", dismiss, true);
 }
 
+type Probe = { closest?: (selector: string) => { control?: unknown } | null };
+
+export function themedSelect(t: unknown): HTMLSelectElement | null {
+  const s = t as HTMLSelectElement | null;
+  return s?.tagName === "SELECT" && !s.multiple && s.size <= 1 ? s : null;
+}
+
+export function labelledSelect(t: Probe | null): HTMLSelectElement | null {
+  if (!t?.closest || t.closest("input, select, textarea, button")) return null;
+  return themedSelect(t.closest("label")?.control);
+}
+
 function selects() {
   let sel: HTMLSelectElement | null = null;
   let menu: HTMLElement | null = null;
@@ -173,9 +185,16 @@ function selects() {
     if (m.offsetWidth) m.classList.add("in");
   }
 
-  const themed = (t: EventTarget | null) => (t instanceof HTMLSelectElement && !t.multiple && t.size <= 1 ? t : null);
+  const themed = (t: EventTarget | null) => themedSelect(t) ?? labelledSelect(t as Probe | null);
 
   // Cancelling mousedown is what stops the OS-drawn popup from opening.
+  document.addEventListener(
+    "click",
+    (e) => {
+      if (labelledSelect(e.target as Probe | null)) e.preventDefault();
+    },
+    true,
+  );
   document.addEventListener(
     "mousedown",
     (e) => {
@@ -194,10 +213,10 @@ function selects() {
   document.addEventListener(
     "keydown",
     (e) => {
-      const s = themed(e.target);
-      if (!s || e.ctrlKey || e.metaKey || e.altKey) return;
+      const s = themedSelect(e.target);
+      if (!s || e.ctrlKey || e.metaKey || (e.altKey && e.key !== "ArrowDown")) return;
       if (!sel) {
-        if (!["Enter", " ", "ArrowDown", "ArrowUp"].includes(e.key)) return;
+        if (!["Enter", " ", "ArrowDown", "ArrowUp", "F4"].includes(e.key)) return;
         e.preventDefault();
         return open(s);
       }

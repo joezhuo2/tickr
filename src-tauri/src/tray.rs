@@ -395,7 +395,7 @@ pub fn set_tray_mode(app: AppHandle, shared: State<'_, Arc<Shared>>, mode: TrayM
 /// Opens a URL in the default browser without pulling in an opener plugin.
 pub fn open_url(url: &str) {
     #[cfg(target_os = "windows")]
-    let res = std::process::Command::new("explorer").arg(url).spawn();
+    let res = std::process::Command::new("rundll32").args(["url.dll,FileProtocolHandler", url]).spawn();
     #[cfg(target_os = "macos")]
     let res = std::process::Command::new("open").arg(url).spawn();
     #[cfg(not(any(target_os = "windows", target_os = "macos")))]

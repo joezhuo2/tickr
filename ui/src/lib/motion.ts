@@ -1,5 +1,5 @@
 import { cubicOut } from "svelte/easing";
-import { fade, fly, scale, slide } from "svelte/transition";
+import { fade, fly, slide } from "svelte/transition";
 
 export type Speed = "fast" | "base" | "slow";
 
@@ -34,11 +34,31 @@ export function openedByKey() {
 }
 
 export function backdrop(node: Element) {
-  return fade(node, { duration: byKey ? 0 : duration("base") });
+  return fade(node, { duration: byKey ? 0 : duration("fast") });
 }
 
-export function dialog(node: Element) {
-  return scale(node, { start: 0.96, duration: byKey ? 0 : duration("base"), easing: cubicOut });
+export function dialog(_node: Element) {
+  return {
+    duration: byKey ? 0 : duration("fast"),
+    easing: cubicOut,
+    css: (t: number, u: number) => `opacity: ${t}; translate: 0 ${6 * u}px`,
+  };
+}
+
+export function dockIn(_node: Element) {
+  return {
+    duration: duration("base"),
+    easing: cubicOut,
+    css: (t: number, u: number) => `opacity: ${t}; translate: ${16 * u}px 0`,
+  };
+}
+
+export function dockOut(_node: Element) {
+  return {
+    duration: duration("fast"),
+    easing: cubicOut,
+    css: (t: number, u: number) => `opacity: ${t}; translate: ${10 * u}px 0`,
+  };
 }
 
 export function fadeOut(node: Element) {

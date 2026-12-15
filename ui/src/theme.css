@@ -565,6 +565,7 @@ select:disabled {
 }
 
 :root .btn {
+  min-height: 26px;
   padding: 2px 8px;
   border: 1px solid var(--faint);
   border-radius: 6px;
@@ -603,6 +604,59 @@ select:disabled {
 }
 :root .btn.primary:hover:not(:disabled) {
   background: color-mix(in srgb, var(--accent), var(--text) 12%);
+}
+:root .btn.danger {
+  color: var(--down);
+}
+:root .btn.icon {
+  flex: none;
+  display: inline-grid;
+  place-items: center;
+  width: 26px;
+  height: 26px;
+  padding: 0;
+  border-color: transparent;
+  background: none;
+  color: var(--muted);
+}
+:root .btn.icon:hover:not(:disabled) {
+  background: color-mix(in srgb, transparent, var(--text) 10%);
+  color: var(--text);
+}
+:root .btn.icon[aria-pressed="true"],
+:root .btn.icon[aria-expanded="true"] {
+  background: color-mix(in srgb, transparent, var(--accent) 14%);
+  color: var(--accent);
+}
+:root .btn.icon.danger:hover:not(:disabled) {
+  color: var(--down);
+}
+.btn.icon[aria-busy="true"] .ic {
+  animation: ic-spin 0.8s linear infinite;
+}
+@keyframes ic-spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+.msg > .btn {
+  justify-self: center;
+}
+.btn-group {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+}
+.ic,
+.btn.icon > svg {
+  display: block;
+  width: 14px;
+  height: 14px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 2;
+  stroke-linecap: round;
+  stroke-linejoin: round;
 }
 
 :root input[type="color"],
@@ -724,6 +778,7 @@ select:disabled {
   .mi-thumb,
   .mi-thumb::before,
   .jelly > button,
+  .btn.icon .ic,
   input[type="checkbox"],
   input[type="checkbox"]::after {
     animation: none !important;

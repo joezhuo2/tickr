@@ -93,7 +93,7 @@
 <section class="strategist" aria-label="AI Strategist">
   <div class="top">
     <h3>AI Strategist</h3>
-    {#if msgs.length}<button type="button" onclick={reset} disabled={asking}>New chat</button>{/if}
+    {#if msgs.length}<button type="button" class="btn" onclick={reset} disabled={asking}>New chat</button>{/if}
   </div>
   {#if msgs.length}
     <div class="thread" bind:this={thread} role="log" aria-label="Strategist chat" aria-live="polite">
@@ -141,9 +141,9 @@
                 </dl>
                 {#if c.rationale}<p class="muted">{c.rationale}</p>{/if}
                 <div class="actions">
-                  <button type="button" class="run" disabled={busy} onclick={() => run(i, c)}>Run backtest</button>
-                  <button type="button" aria-pressed={edit} onclick={() => (editing = edit ? null : i)}>{edit ? "Done" : "Edit params"}</button>
-                  <button type="button" onclick={() => save(i, c)}>Save</button>
+                  <button type="button" class="btn primary" disabled={busy} onclick={() => run(i, c)}>Run backtest</button>
+                  <button type="button" class="btn" aria-pressed={edit} onclick={() => (editing = edit ? null : i)}>{edit ? "Done" : "Edit params"}</button>
+                  <button type="button" class="btn" onclick={() => save(i, c)}>Save</button>
                   {#if notes[i]}<span class="muted" role="status">{notes[i]}</span>{/if}
                 </div>
               </div>
@@ -156,7 +156,7 @@
   {/if}
   <form onsubmit={send} aria-label="Ask the AI Strategist">
     <input aria-label="Message the AI Strategist" title={ready === false ? AI_OFF_HINT : "Describe a strategy or ask for changes"} placeholder="e.g. mean reversion on RSI with a 2:1 reward, 5% per trade" maxlength={MAX_MESSAGE} bind:value={text} disabled={!ready || asking} />
-    <button type="submit" disabled={!ready || asking || !text.trim()}>{asking ? "Asking…" : "Send"}</button>
+    <button type="submit" class="btn" disabled={!ready || asking || !text.trim()}>{asking ? "Asking…" : "Send"}</button>
     {#if ready === false}<span class="muted">{AI_OFF_HINT}</span>{/if}
     {#if error}<span class="error" role="alert">{error}</span>{/if}
   </form>
@@ -184,11 +184,9 @@
   form { margin: 6px 0 0; }
   form input { flex: 1; min-width: 200px; max-width: 460px; }
   label { display: flex; align-items: center; gap: 4px; color: var(--muted); }
-  input, button { font: inherit; color: var(--text); background: var(--surface); border: 1px solid var(--faint); border-radius: 6px; padding: 3px 7px; }
+  input { font: inherit; color: var(--text); background: var(--surface); border: 1px solid var(--faint); border-radius: 6px; padding: 3px 7px; }
   input[type="number"] { width: 70px; }
-  button { cursor: pointer; }
-  button:disabled, input:disabled { opacity: 0.5; cursor: default; }
-  .run { background: var(--accent); border-color: var(--accent); color: var(--on-accent); }
+  input:disabled { opacity: 0.5; cursor: default; }
   .muted { color: var(--muted); }
   .error { color: var(--down); }
 </style>

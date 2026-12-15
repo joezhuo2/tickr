@@ -40,13 +40,11 @@
 </select>
 {#if picking}
   <input type="datetime-local" aria-label="Snooze until" aria-invalid={invalid} bind:value={custom} />
-  <button type="button" {disabled} onclick={apply}>Set</button>
-  <button type="button" onclick={() => { picking = false; invalid = false; }}>Cancel</button>
+  <button type="button" class="btn" {disabled} onclick={apply}>Set</button>
+  <button type="button" class="btn" onclick={() => { picking = false; invalid = false; }}>Cancel</button>
 {/if}
 
 <style>
-  select, input, button { font: inherit; color: var(--text); background: var(--surface); border: 1px solid var(--faint); border-radius: 6px; padding: 6px 9px; }
-  button { cursor: pointer; }
-  button:disabled { opacity: 0.5; cursor: default; }
+  select, input { font: inherit; color: var(--text); background: var(--surface); border: 1px solid var(--faint); border-radius: 6px; padding: 3px 9px; }
   input[aria-invalid="true"] { border-color: var(--down); }
 </style>

@@ -2,6 +2,7 @@
   import { untrack } from "svelte";
   import { SvelteSet } from "svelte/reactivity";
   import { invoke } from "@tauri-apps/api/core";
+  import Icon from "./Icon.svelte";
   import { ago, newsDate } from "./lib/format";
   import { fetchPublic } from "./lib/webFetch";
   import { WIRE_EVERY, WIRE_SOURCES, companyName, filterWire, googleReuters, mergeWire, wireItems, type WireItem, type WirePrefs, type WireSourceId } from "./lib/newswire";
@@ -103,15 +104,17 @@
 <svelte:document onvisibilitychange={() => (visible = document.visibilityState === "visible")} />
 
 <div class="controls">
-  {#each WIRE_SOURCES as s (s.id)}
-    <button class="btn" class:on={!prefs.off.includes(s.id)} aria-pressed={!prefs.off.includes(s.id)} title={s.label} onclick={() => toggle(s.id)}>{s.badge}</button>
-  {/each}
-  <button class="btn" class:on={mine} aria-pressed={mine} disabled={!watchlist.length} title={watchlist.length ? "Only headlines that mention a watchlist ticker or company" : "Your watchlist is empty"} onclick={() => (mine = !mine)}>My symbols</button>
+  <div class="btn-group" role="group" aria-label="Sources">
+    {#each WIRE_SOURCES as s (s.id)}
+      <button class="btn" aria-pressed={!prefs.off.includes(s.id)} title={s.label} onclick={() => toggle(s.id)}>{s.badge}</button>
+    {/each}
+  </div>
+  <button class="btn" aria-pressed={mine} disabled={!watchlist.length} title={watchlist.length ? "Only headlines that mention a watchlist ticker or company" : "Your watchlist is empty"} onclick={() => (mine = !mine)}>My symbols</button>
   <input type="search" placeholder="Filter headlines…" aria-label="Filter headlines" spellcheck="false" autocomplete="off" maxlength="60" bind:value={text} />
   <select aria-label="Refresh every" title="Refresh every" bind:value={prefs.every}>
     {#each WIRE_EVERY as s (s)}<option value={s}>{s < 60 ? `${s} s` : `${s / 60} min`}</option>{/each}
   </select>
-  <button class="btn" aria-pressed={prefs.paused} title={prefs.paused ? "Resume auto-refresh" : "Pause auto-refresh"} onclick={() => (prefs.paused = !prefs.paused)}>{prefs.paused ? "Resume" : "Pause"}</button>
+  <button class="btn icon" title={prefs.paused ? "Resume auto-refresh" : "Pause auto-refresh"} aria-label={prefs.paused ? "Resume auto-refresh" : "Pause auto-refresh"} onclick={() => (prefs.paused = !prefs.paused)}><Icon name={prefs.paused ? "play" : "pause"} /></button>
 </div>
 <p class="status" aria-live="polite">
   Public RSS feeds, not the licensed Reuters or Dow Jones terminal wires.
@@ -151,16 +154,9 @@
   .controls {
     display: flex;
     flex-wrap: wrap;
+    align-items: center;
     gap: 6px;
     padding: 6px 0 0;
-  }
-  .btn.on {
-    border-color: var(--accent);
-    color: var(--accent);
-  }
-  .btn:disabled {
-    opacity: 0.5;
-    cursor: default;
   }
   input,
   select {

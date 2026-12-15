@@ -1,4 +1,5 @@
 <script lang="ts">
+  import Icon from "./Icon.svelte";
   import { chartLayouts, setChartLayouts } from "./lib/layoutStore.svelte";
   import { MAX_NAME, deleteNamed, findNamed, renameNamed, saveNamed, type ChartSetup } from "./lib/layouts";
   import { keyTip } from "./lib/keybinds";
@@ -79,7 +80,7 @@
     <div class="panel" role="dialog" aria-label="Chart layouts" tabindex="-1" onkeydown={(e) => { if (e.key === "Escape") open = false; }}>
       <form onsubmit={(e) => { e.preventDefault(); save(name); }}>
         <input aria-label="Layout name" placeholder="Layout name" maxlength={MAX_NAME} bind:value={name} />
-        <button type="submit" disabled={!name.trim()}>Save</button>
+        <button type="submit" class="btn" disabled={!name.trim()}>Save</button>
       </form>
       {#if chartLayouts.list.length}
         <ul>
@@ -88,14 +89,14 @@
               {#if renaming === l.name}
                 <form onsubmit={(e) => { e.preventDefault(); rename(l.name); }}>
                   <input aria-label="New name for {l.name}" maxlength={MAX_NAME} bind:value={renameTo} />
-                  <button type="submit">OK</button>
-                  <button type="button" onclick={() => (renaming = null)}>Cancel</button>
+                  <button type="submit" class="btn">OK</button>
+                  <button type="button" class="btn" onclick={() => (renaming = null)}>Cancel</button>
                 </form>
               {:else}
                 <button class="name" title="Load {l.name}: {l.symbol}" disabled={busy} onclick={() => load(l.name)}>{l.name}<span>{l.symbol}</span></button>
-                <button title="Overwrite {l.name} with the current setup" aria-label="Overwrite {l.name}" onclick={() => save(l.name)}>Overwrite</button>
-                <button title="Rename {l.name}" aria-label="Rename {l.name}" onclick={() => { renaming = l.name; renameTo = l.name; }}>Rename</button>
-                <button title="Delete {l.name}" aria-label="Delete {l.name}" onclick={() => remove(l.name)}>Delete</button>
+                <button class="btn icon" title="Overwrite {l.name} with the current setup" aria-label="Overwrite {l.name}" onclick={() => save(l.name)}><Icon name="save" /></button>
+                <button class="btn icon" title="Rename {l.name}" aria-label="Rename {l.name}" onclick={() => { renaming = l.name; renameTo = l.name; }}><Icon name="edit" /></button>
+                <button class="btn icon danger" title="Delete {l.name}" aria-label="Delete {l.name}" onclick={() => remove(l.name)}><Icon name="trash" /></button>
               {/if}
             </li>
           {/each}

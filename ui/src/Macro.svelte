@@ -7,6 +7,7 @@
 </script>
 
 <script lang="ts">
+  import Icon from "./Icon.svelte";
   import { num, volume } from "./lib/format";
   import { colorScale, COUNTRIES_URL, GRID_COLS, GRID_ROWS, latestUrl, MACRO_INDICATORS, parseCountries, parseLatest, seqColor, TILES } from "./lib/macro";
   import { heatColor } from "./lib/heatmap";
@@ -168,7 +169,7 @@
   {:else if error}
     <div class="msg">
       <span>Could not load World Bank data: {error}</span>
-      <button class="retry" onclick={() => load(indicatorId)}>Retry</button>
+      <button class="btn" onclick={() => load(indicatorId)}>Retry</button>
     </div>
   {:else}
     <p class="note muted">{indicator.label}, latest year reported per country. Source: World Bank open data (free, annual, can lag a year or two).</p>
@@ -204,13 +205,13 @@
       <section class="hist">
         <div class="head">
           <h2>{pickedRow?.name ?? picked} · {indicator.label}</h2>
-          <button class="retry" title="Open as a chart" onclick={() => onopen(`WB:${picked}:${indicator.id}`)}>Chart</button>
-          <button class="retry" title="Close" aria-label="Close history" onclick={() => (picked = null)}>×</button>
+          <button class="btn" title="Open as a chart" onclick={() => onopen(`WB:${picked}:${indicator.id}`)}>Chart</button>
+          <button class="btn icon" title="Close history" aria-label="Close history" onclick={() => (picked = null)}><Icon name="close" /></button>
         </div>
         {#if historyError}
           <div class="msg">
             <span>{historyError}</span>
-            <button class="retry" onclick={() => picked && loadHistory(picked, indicatorId)}>Retry</button>
+            <button class="btn" onclick={() => picked && loadHistory(picked, indicatorId)}>Retry</button>
           </div>
         {:else if history.length > 1}
           <svg viewBox="0 0 {W} {H}" role="img" aria-label="{indicator.label} history for {pickedRow?.name ?? picked}">
@@ -456,14 +457,5 @@
     padding: 16px 0;
     color: var(--muted);
     text-align: center;
-  }
-  .retry {
-    justify-self: center;
-    border: 1px solid var(--faint);
-    background: var(--surface);
-    border-radius: 6px;
-    padding: 3px 10px;
-    cursor: pointer;
-    color: var(--text);
   }
 </style>

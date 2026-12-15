@@ -1,4 +1,6 @@
 <script lang="ts">
+  import Icon from "./Icon.svelte";
+  import { openWeb } from "./lib/webTabs.svelte";
   import { invoke } from "@tauri-apps/api/core";
   import { untrack } from "svelte";
   import { direction, num, signed, stamp, volume } from "./lib/format";
@@ -87,7 +89,7 @@
 
   function open(r: AssetRow) {
     if (r.symbol) onopen(r.symbol);
-    else if (r.url) invoke("open_news", { url: r.url }).catch(console.warn);
+    else if (r.url) openWeb(r.url);
   }
 </script>
 
@@ -131,13 +133,13 @@
     {:else}
       {shown.length} of {rows.length} shown
       {#if at} · as of {stamp(at, { hour: "numeric", minute: "2-digit" })}{/if}
-      <button class="link" title="Refresh" disabled={loading} onclick={() => load(true)}>{loading ? "Refreshing…" : "Refresh"}</button>
+      <button class="btn icon" title="Refresh" aria-label="Refresh" aria-busy={loading} disabled={loading} onclick={() => load(true)}><Icon name="refresh" /></button>
     {/if}
   </p>
   {#if errors.length && !loading}
     <p class="error" role="alert">
       Could not load {errors.join("; ")}
-      <button class="link" onclick={() => load(true)}>Retry</button>
+      <button class="btn" onclick={() => load(true)}>Retry</button>
     </p>
   {/if}
 
@@ -237,25 +239,6 @@
   }
   input.q {
     width: 160px;
-  }
-  .link {
-    margin-left: 4px;
-    border: 1px solid var(--faint);
-    border-radius: 6px;
-    background: var(--surface);
-    padding: 2px 8px;
-    color: var(--muted);
-    cursor: pointer;
-    font: inherit;
-    font-size: 11px;
-    font-weight: 600;
-  }
-  .link:hover:not(:disabled) {
-    color: var(--text);
-  }
-  .link:disabled {
-    opacity: 0.5;
-    cursor: default;
   }
   .wrap {
     overflow-x: auto;

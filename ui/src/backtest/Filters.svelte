@@ -1,4 +1,5 @@
 <script lang="ts">
+  import Icon from "../Icon.svelte";
   import type { Report, Rules } from "../lib/backtest";
   import { addFilter, filterError, PRESETS, type Applies, type Filter } from "../lib/filters";
   import { num } from "../lib/format";
@@ -39,7 +40,7 @@
         <option value="long">Long entries</option>
         <option value="short">Short entries</option>
       </select>
-      <button type="button" title="Remove filter" aria-label="Remove {f.label || 'filter'}" onclick={() => (filters = filters.filter((x) => x.id !== f.id))}>×</button>
+      <button type="button" class="btn icon" title="Remove filter" aria-label="Remove {f.label || 'filter'}" onclick={() => (filters = filters.filter((x) => x.id !== f.id))}><Icon name="close" /></button>
       {#if err}<span class="error">{err}</span>{/if}
     </div>
   {/each}
@@ -84,8 +85,7 @@
     font-family: ui-monospace, monospace;
   }
   input:not([type="checkbox"]),
-  select,
-  button {
+  select {
     font: inherit;
     color: var(--text);
     background: var(--surface);
@@ -95,9 +95,6 @@
   }
   input.bad {
     border-color: var(--down);
-  }
-  button {
-    cursor: pointer;
   }
   .error {
     flex: 1 1 100%;

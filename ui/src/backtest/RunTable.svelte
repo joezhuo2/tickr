@@ -1,4 +1,5 @@
 <script lang="ts">
+  import Icon from "../Icon.svelte";
   import { num, signed, stamp } from "../lib/format";
   import { baselineOf, compareValues, MAX_COMPARE, metricDelta, paramDiff, RUN_METRICS, sortValue, type RunEntry, type RunMetric, type RunSort } from "../lib/runLog";
   import { clearRuns, deleteRun, labelRun, pinLoggedRun, runLog } from "../lib/runLog.svelte";
@@ -97,9 +98,9 @@
                 </td>
               {/each}
               <td class="actions">
-                <button type="button" disabled={r.pinned} title="Compare other runs with this one" onclick={() => pinLoggedRun(r.id)}>{r.pinned ? "Baseline" : "Pin"}</button>
-                <button type="button" disabled={!!blocked(r)} title={blocked(r) || "Put this run's parameters back in the form"} onclick={() => onload(r)}>Load</button>
-                <button type="button" title="Delete this run" aria-label="Delete this run" onclick={() => deleteRun(r.id)}>×</button>
+                <button type="button" class="btn" disabled={r.pinned} title="Compare other runs with this one" onclick={() => pinLoggedRun(r.id)}>{r.pinned ? "Baseline" : "Pin"}</button>
+                <button type="button" class="btn" disabled={!!blocked(r)} title={blocked(r) || "Put this run's parameters back in the form"} onclick={() => onload(r)}>Load</button>
+                <button type="button" class="btn icon danger" title="Delete this run" aria-label="Delete this run" onclick={() => deleteRun(r.id)}><Icon name="trash" /></button>
               </td>
             </tr>
           {/each}
@@ -163,8 +164,7 @@
   tr.base td {
     background: var(--grid);
   }
-  input,
-  button {
+  input {
     font: inherit;
     color: var(--text);
     background: var(--surface);
@@ -177,13 +177,6 @@
   }
   .label {
     width: 90px;
-  }
-  button {
-    cursor: pointer;
-  }
-  button:disabled {
-    opacity: 0.5;
-    cursor: default;
   }
   .changes {
     white-space: normal;

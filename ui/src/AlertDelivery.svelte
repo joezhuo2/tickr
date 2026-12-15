@@ -1,5 +1,6 @@
 <script lang="ts">
   import { invoke } from "@tauri-apps/api/core";
+  import Icon from "./Icon.svelte";
   import { ALERT_SOUNDS, playAlertSound } from "./lib/alertSound";
   import { WEBHOOK_KINDS, type Webhook, type WebhookKind } from "./lib/alertCenter";
 
@@ -60,7 +61,7 @@
     <select aria-label="Alert sound" value={sound} onchange={(e) => pickSound(e.currentTarget.value)}>
       {#each ALERT_SOUNDS as s (s.key)}<option value={s.key}>{s.label}</option>{/each}
     </select>
-    <button type="button" title="Preview the sound" disabled={sound === "none"} onclick={() => playAlertSound(sound)}>Preview</button>
+    <button type="button" class="btn icon" title="Preview the sound" aria-label="Preview the sound" disabled={sound === "none"} onclick={() => playAlertSound(sound)}><Icon name="play" /></button>
   </div>
   <p class="hint">Played by tickr when an alert fires, on top of the system notification. Silent during Do not disturb.</p>
 </section>
@@ -74,7 +75,7 @@
     <input class="name" aria-label="Webhook name" placeholder="Name (optional)" maxlength="40" bind:value={name} disabled={busy} />
     <input class="target" type="password" autocomplete="off" spellcheck="false" aria-label={spec.target} placeholder={spec.target} bind:value={target} disabled={busy} />
     {#if spec.chat}<input class="name" aria-label="Telegram chat id" placeholder="Chat id or @channel" spellcheck="false" bind:value={chatId} disabled={busy} />{/if}
-    <button class="add" type="submit" disabled={busy || !target.trim()}>Add webhook</button>
+    <button class="btn primary" type="submit" disabled={busy || !target.trim()}>Add webhook</button>
   </form>
   {#if error}<p class="error" role="alert">{error}</p>{/if}
   <p class="hint">Every alert that fires is also posted to these. URLs and tokens are kept in tickr's private .env.local file next to your Alpaca keys, not in settings or backups. A failed post never blocks the desktop notification.</p>
@@ -84,8 +85,8 @@
         <li>
           <span class="details"><strong>{w.name}</strong> <span class="muted">{WEBHOOK_KINDS.find((k) => k.key === w.kind)?.label}{w.chat_id ? ` · ${w.chat_id}` : ""}</span>
             {#if tested[w.id]}<span class="muted" role="status">{tested[w.id]}</span>{/if}</span>
-          <button type="button" onclick={() => test(w.id)}>Send test</button>
-          <button type="button" aria-label={`Remove ${w.name} webhook`} onclick={() => remove(w.id)}>Remove</button>
+          <button type="button" class="btn" onclick={() => test(w.id)}>Send test</button>
+          <button type="button" class="btn icon danger" title="Remove webhook" aria-label={`Remove ${w.name} webhook`} onclick={() => remove(w.id)}><Icon name="trash" /></button>
         </li>
       {/each}
     </ul>
@@ -101,7 +102,6 @@
   .hint, .muted { color: var(--muted); font-size: 12px; }
   .hint { max-width: 640px; line-height: 1.5; margin: 0; }
   .error { color: var(--down); font-size: 12px; }
-  .add { background: var(--accent); color: var(--on-accent); border-color: var(--accent); }
   ul { list-style: none; margin: 8px 0 0; padding: 0; display: grid; gap: 4px; }
   li { display: flex; align-items: center; gap: 8px; font-size: 12px; }
   .details { flex: 1; display: flex; flex-wrap: wrap; gap: 6px; align-items: baseline; }

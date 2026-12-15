@@ -1,5 +1,6 @@
 <script lang="ts">
   import { untrack } from "svelte";
+  import Icon from "../Icon.svelte";
   import { num, price, signed } from "../lib/format";
   import { backtest, thin, type CurvePoint } from "../lib/backtest";
   import { DEFAULT_CLOCK, type SessionClock } from "../lib/strategy";
@@ -132,7 +133,8 @@
 <div class="dashboard" aria-label="Strategy dashboard">
   <div class="head">
     <h2>Strategy dashboard</h2>
-    <button type="button" disabled={busy || !active.length} onclick={() => run(active)}>{busy ? `Running ${Math.min(done + 1, total)} of ${total}…` : "Refresh"}</button>
+    <button type="button" class="btn icon" title="Refresh" aria-label="Refresh" aria-busy={busy} disabled={busy || !active.length} onclick={() => run(active)}><Icon name="refresh" /></button>
+    {#if busy}<span class="muted" role="status">Running {Math.min(done + 1, total)} of {total}…</span>{/if}
     <span class="muted" role="status">{#if ranAt}Last refresh {ranAt.toLocaleTimeString()}{/if}</span>
   </div>
 

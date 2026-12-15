@@ -2,6 +2,7 @@
   import { onMount } from "svelte";
   import AlertModeControls from "./AlertModeControls.svelte";
   import ChartAlerts from "./ChartAlerts.svelte";
+  import Icon from "./Icon.svelte";
   import SnoozeMenu from "./SnoozeMenu.svelte";
   import AiAsk from "./AiAsk.svelte";
   import { alertPrompt, parseAlerts, type AiAlert } from "./lib/aiAssist";
@@ -218,7 +219,7 @@
       <label class="check"><input type="checkbox" bind:checked={regularOnly} disabled={busy} /> Regular session only</label>
     {/if}
     <label class="check">Expires <input class="when" type="datetime-local" aria-label="Alert expiry" bind:value={expires} disabled={busy} /></label>
-    <button class="add" type="submit" disabled={busy}>Add alert</button>
+    <button class="btn primary" type="submit" disabled={busy}>Add alert</button>
   </form>
   {/if}
   {#if !blocked}
@@ -229,7 +230,7 @@
           {@const what = `${a.symbol ?? symbol}: ${a.type === "condition" ? a.expr : alertSummary({ kind: a.kind, direction: a.direction, level: a.level, reference: null })}`}
           <li>
             <span>{what}{a.type === "condition" ? " (indicator alert)" : a.kind === "price" ? ` (${a.direction === "above" ? "at or above" : "at or below"})` : ""}</span>
-            <button type="button" title="Fill the alert form with this; nothing is added until you press Add" aria-label={`Fill the form with ${what}`} onclick={() => useAi(a)}>Fill form</button>
+            <button type="button" class="btn" title="Fill the alert form with this; nothing is added until you press Add" aria-label={`Fill the form with ${what}`} onclick={() => useAi(a)}>Fill form</button>
           </li>
         {/each}
       </ul>
@@ -240,7 +241,7 @@
   {#if alerts.length}
     <div class="filters jelly" role="group" aria-label="Filter alerts">
       {#each ALERT_FILTERS as f (f.key)}
-        <button type="button" class:on={filter === f.key} aria-pressed={filter === f.key} onclick={() => (filter = f.key)}>
+        <button type="button" class="btn" aria-pressed={filter === f.key} onclick={() => (filter = f.key)}>
           {f.label} <span class="count">{counts[f.key]}</span>
         </button>
       {/each}
@@ -278,8 +279,8 @@
                   <input type="number" min="0" step="any" required bind:value={editLevel} disabled={busy} />
                 </label>
                 {#if levelUnit(alert.kind)}<span class="currency">{levelUnit(alert.kind)}</span>{/if}
-                <button class="add" type="submit" disabled={busy}>Save</button>
-                <button type="button" disabled={busy} onclick={cancelEdit}>Cancel</button>
+                <button class="btn primary" type="submit" disabled={busy}>Save</button>
+                <button type="button" class="btn" disabled={busy} onclick={cancelEdit}>Cancel</button>
               </form>
             {:else}
               <span>{alertSummary(alert)}</span>
@@ -296,19 +297,19 @@
             {/if}
           </div>
           <div class="actions">
-            {#if usesLevel(alert.kind)}
-              <button disabled={busy || editingId === alert.id} onclick={() => startEdit(alert)} aria-label={`Edit ${label}`}>Edit</button>
-            {/if}
             {#if alert.enabled}
               <SnoozeMenu until={alert.snooze_until} disabled={busy} label={`Snooze ${label}`} onsnooze={(until) => save("snooze_alert", { id: alert.id, until })} />
             {/if}
-            <button disabled={busy} onclick={() => duplicate(alert)} aria-label={`Duplicate ${label}`}>Duplicate</button>
-            <button disabled={busy} onclick={() => save("set_alert_enabled", { id: alert.id, enabled: !alert.enabled })}
-              aria-label={`${toggleLabel(status)} ${label}`}>
-              {toggleLabel(status)}
-            </button>
-            <button disabled={busy} onclick={() => save("delete_alert", { id: alert.id })}
-              aria-label={`Delete ${label}`}>Delete</button>
+            <div class="btn-group">
+              <button class="btn icon" title={toggleLabel(status)} disabled={busy} onclick={() => save("set_alert_enabled", { id: alert.id, enabled: !alert.enabled })}
+                aria-label={`${toggleLabel(status)} ${label}`}><Icon name={status === "armed" ? "pause" : "play"} /></button>
+              {#if usesLevel(alert.kind)}
+                <button class="btn icon" title="Edit" disabled={busy || editingId === alert.id} onclick={() => startEdit(alert)} aria-label={`Edit ${label}`}><Icon name="edit" /></button>
+              {/if}
+              <button class="btn icon" title="Duplicate" disabled={busy} onclick={() => duplicate(alert)} aria-label={`Duplicate ${label}`}><Icon name="copy" /></button>
+              <button class="btn icon danger" title="Delete" disabled={busy} onclick={() => save("delete_alert", { id: alert.id })}
+                aria-label={`Delete ${label}`}><Icon name="trash" /></button>
+            </div>
           </div>
         </li>
       {/each}
@@ -347,10 +348,9 @@
   .when { width: auto; }
   .level { flex: 1; min-width: 90px; max-width: 180px; }
   input { width: 100%; }
-  input, select, button { font: inherit; color: var(--text); background: var(--surface); border: 1px solid var(--faint); border-radius: 6px; padding: 6px 9px; }
+  input, select, button { font: inherit; color: var(--text); background: var(--surface); border: 1px solid var(--faint); border-radius: 6px; padding: 3px 9px; }
   button { cursor: pointer; }
   button:disabled { opacity: 0.5; cursor: default; }
-  .add { background: var(--accent); color: var(--on-accent); border-color: var(--accent); }
   .hint { max-width: 640px; line-height: 1.5; }
   .error { color: var(--down); margin: 8px 0; }
   .empty { color: var(--muted); padding: 35px 0; text-align: center; }
@@ -359,9 +359,6 @@
   .details, .actions { display: flex; align-items: center; flex-wrap: wrap; gap: 10px; }
   .details { font-variant-numeric: tabular-nums; }
   .filters { display: flex; flex-wrap: wrap; gap: 6px; margin: 16px 0 0; }
-  .filters button { font-size: 12px; padding: 4px 10px; }
-  .filters button.on { background: var(--accent); color: var(--on-accent); border-color: var(--accent); }
-  .filters button.on .count { opacity: 1; }
   .count { opacity: 0.75; font-variant-numeric: tabular-nums; }
   .ticker { font-weight: 600; padding: 2px 6px; background: none; border-color: transparent; color: var(--accent); }
   .ticker:hover { border-color: var(--faint); }

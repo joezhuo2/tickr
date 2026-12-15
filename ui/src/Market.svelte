@@ -1,5 +1,6 @@
 <script lang="ts">
   import { invoke } from "@tauri-apps/api/core";
+  import Icon from "./Icon.svelte";
   import { direction, num, signed, volume } from "./lib/format";
   import { priceDigits } from "./lib/instrument";
   import { untrack } from "svelte";
@@ -277,7 +278,7 @@
 {#if market === undefined && error}
   <div class="msg">
     Could not load the market: {error}
-    <button class="retry" onclick={onretry}>Retry</button>
+    <button class="btn" onclick={onretry}>Retry</button>
   </div>
 {:else if market === undefined}
   <div class="grid" aria-busy="true" aria-label="Loading market">
@@ -318,11 +319,6 @@
           </select>
         </label>
       {/if}
-      <button class="btn" title="Build a heatmap from your own symbols or import a code" onclick={newHeatmap}>New…</button>
-      {#if custom}
-        <button class="btn" title="Rename, edit or delete this heatmap" onclick={editHeatmap}>Edit</button>
-        <button class="btn" title="Copy a share code for this heatmap" onclick={copyCode}>{copied ? "Copied" : "Copy code"}</button>
-      {/if}
       <label class="pick">
         Size
         <select aria-label="Tile size" value={sizeBy} onchange={(e) => setHeat({ size: e.currentTarget.value as HeatSizeBy })}>
@@ -335,7 +331,14 @@
           {#each COLOR_BY as c (c.id)}<option value={c.id}>{c.label}</option>{/each}
         </select>
       </label>
-      <button class="btn" title="Save the heatmap as a PNG image" disabled={!rows} onclick={shareImage}>Save image</button>
+      <div class="btn-group">
+        <button class="btn icon" title="New heatmap from your own symbols or a code" aria-label="New heatmap" onclick={newHeatmap}><Icon name="plus" /></button>
+        {#if custom}
+          <button class="btn icon" title="Rename, edit or delete this heatmap" aria-label="Edit heatmap" onclick={editHeatmap}><Icon name="edit" /></button>
+          <button class="btn icon" title={copied ? "Copied" : "Copy a share code for this heatmap"} aria-label={copied ? "Copied" : "Copy share code"} onclick={copyCode}><Icon name={copied ? "check" : "copy"} /></button>
+        {/if}
+        <button class="btn icon" title="Save the heatmap as a PNG image" aria-label="Save heatmap image" disabled={!rows} onclick={shareImage}><Icon name="download" /></button>
+      </div>
     </div>
     {#if editing}
       <div class="editor" role="group" aria-label="Custom heatmap editor">
@@ -369,9 +372,9 @@
           <input class="field code" aria-label="Heatmap code" placeholder="Paste a tickrhm1: code" bind:value={importText} />
           <button class="btn" disabled={!importText.trim()} onclick={importCode}>Import code</button>
           <span class="spacer"></span>
-          {#if editing.id}<button class="btn" onclick={removeHeatmap}>Delete</button>{/if}
+          {#if editing.id}<button class="btn danger" onclick={removeHeatmap}>Delete</button>{/if}
           <button class="btn" onclick={() => (editing = null)}>Cancel</button>
-          <button class="btn" onclick={saveEdit}>Save</button>
+          <button class="btn primary" onclick={saveEdit}>Save</button>
         </div>
         {#if editError}<div class="note err" role="alert">{editError}</div>{/if}
       </div>
@@ -385,7 +388,7 @@
     {#if rows === undefined && mapError}
       <div class="msg">
         Could not load the heatmap: {mapError}
-        <button class="retry" onclick={loadMap}>Retry</button>
+        <button class="btn" onclick={loadMap}>Retry</button>
       </div>
     {:else if rows === undefined}
       <div class="sk mapsk" aria-busy="true" aria-label="Loading heatmap"></div>
@@ -486,19 +489,6 @@
     color: var(--text);
     font: inherit;
     font-size: 12px;
-  }
-  .btn {
-    border: 1px solid var(--faint);
-    background: var(--surface);
-    border-radius: 6px;
-    padding: 2px 10px;
-    color: var(--text);
-    font-size: 12px;
-    cursor: pointer;
-  }
-  .btn:disabled {
-    opacity: 0.5;
-    cursor: default;
   }
   .editor {
     display: flex;
@@ -718,13 +708,5 @@
     gap: 8px;
     color: var(--muted);
     text-align: center;
-  }
-  .retry {
-    justify-self: center;
-    border: 1px solid var(--faint);
-    background: var(--surface);
-    border-radius: 6px;
-    padding: 3px 10px;
-    cursor: pointer;
   }
 </style>

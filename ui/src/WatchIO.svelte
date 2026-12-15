@@ -1,4 +1,5 @@
 <script lang="ts">
+  import Icon from "./Icon.svelte";
   import { saveBlob } from "./lib/download";
   import { exportCsv, exportText, type WatchMeta } from "./lib/watchMeta";
 
@@ -34,14 +35,14 @@
 <div class="io">
   <div class="row">
     <span class="lbl">Export {symbols.length}</span>
-    <button title="Export as text, one symbol per line" disabled={!symbols.length} onclick={() => saveBlob(new Blob([exportText(symbols)], { type: "text/plain" }), `${base}.txt`)}>Text</button>
-    <button title="Export as CSV with flags and notes" disabled={!symbols.length} onclick={() => saveBlob(new Blob([exportCsv(symbols, meta)], { type: "text/csv" }), `${base}.csv`)}>CSV</button>
-    <button title="Import a text or CSV file" onclick={() => file?.click()}>Import file</button>
+    <button class="btn" title="Export as text, one symbol per line" disabled={!symbols.length} onclick={() => saveBlob(new Blob([exportText(symbols)], { type: "text/plain" }), `${base}.txt`)}>Text</button>
+    <button class="btn" title="Export as CSV with flags and notes" disabled={!symbols.length} onclick={() => saveBlob(new Blob([exportCsv(symbols, meta)], { type: "text/csv" }), `${base}.csv`)}>CSV</button>
     <input type="file" hidden accept=".txt,.csv,text/plain,text/csv" bind:this={file} onchange={pickFile} />
   </div>
   <textarea aria-label="Symbols to import" placeholder="Paste symbols, one per line or separated by commas, or CSV with a Symbol column" rows="3" bind:value={text}></textarea>
   <div class="row">
-    <button disabled={!text.trim() || busy} onclick={() => run(text)}>Import into {label}</button>
+    <button class="btn" disabled={!text.trim() || busy} onclick={() => run(text)}>Import into {label}</button>
+    <button class="btn icon" title="Import a text or CSV file" aria-label="Import a text or CSV file" onclick={() => file?.click()}><Icon name="upload" /></button>
     {#if message}<span class="msg" role="status">{message}</span>{/if}
   </div>
 </div>
@@ -71,20 +72,6 @@
   }
   .lbl {
     margin-right: 2px;
-  }
-  button {
-    border: 1px solid var(--faint);
-    background: var(--bg);
-    padding: 2px 9px;
-    border-radius: 6px;
-    color: var(--text);
-    font: inherit;
-    font-weight: 600;
-    cursor: pointer;
-  }
-  button:disabled {
-    color: var(--muted);
-    cursor: default;
   }
   textarea {
     resize: vertical;

@@ -1,4 +1,5 @@
 <script lang="ts">
+  import Icon from "./Icon.svelte";
   import { SPEEDS, isAtEnd, isSpeed, type ReplayState, type Speed } from "./lib/replay";
   import DateInput from "./DateInput.svelte";
 
@@ -83,9 +84,11 @@
       <option value={s}>{s}x</option>
     {/each}
   </select>
-  <span class="when" role="status">{when}{#if end} · end of data{/if}{#if note} · {note}{/if}</span>
-  <span class="count">{state.cursor - state.start + 1} / {state.total - state.start}</span>
-  <button class="exit" title={practice ? "Exit practice (Esc)" : "Exit replay (Esc)"} onclick={onexit}>Exit</button>
+  <div class="at">
+    <span class="when" role="status">{when}{#if end} · end of data{/if}{#if note} · {note}{/if}</span>
+    <span class="count">{state.cursor - state.start + 1} / {state.total - state.start}</span>
+  </div>
+  <button class="btn icon" title={practice ? "Exit practice (Esc)" : "Exit replay (Esc)"} aria-label={practice ? "Exit practice" : "Exit replay"} onclick={onexit}><Icon name="close" /></button>
 </div>
 
 <style>
@@ -124,9 +127,9 @@
     gap: 2px;
   }
   .controls button {
-    width: 24px;
-    height: 24px;
-    padding: 4px;
+    width: 26px;
+    height: 26px;
+    padding: 5px;
     border: 0;
     border-radius: 6px;
     background: none;
@@ -153,6 +156,12 @@
     stroke-linecap: round;
     stroke-linejoin: round;
   }
+  .at {
+    display: flex;
+    flex: 1 1 90px;
+    flex-wrap: wrap;
+    column-gap: 8px;
+  }
   .when {
     color: var(--text);
     font-variant-numeric: tabular-nums;
@@ -160,14 +169,5 @@
   .count {
     color: var(--muted);
     font-variant-numeric: tabular-nums;
-  }
-  .exit {
-    margin-left: auto;
-    border: 1px solid var(--faint);
-    background: var(--bg);
-    color: var(--text);
-    border-radius: 6px;
-    padding: 2px 10px;
-    cursor: pointer;
   }
 </style>

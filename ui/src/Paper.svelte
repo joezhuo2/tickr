@@ -1,4 +1,5 @@
 <script lang="ts">
+  import Icon from "./Icon.svelte";
   import { num, price, signed } from "./lib/format";
   import { expand } from "./lib/motion";
   import { accountStats } from "./lib/paperStats";
@@ -251,9 +252,11 @@
           {/each}
         </select>
       </label>
-      <button type="button" class="ghost" disabled={replay} aria-expanded={acctMode === "new"} onclick={() => openAcct("new")}>New…</button>
-      <button type="button" class="ghost" disabled={replay} aria-expanded={acctMode === "rename"} onclick={() => openAcct("rename")}>Rename…</button>
-      <button type="button" class="ghost" disabled={replay || accounts.accounts.length < 2} aria-expanded={acctMode === "delete"} title={accounts.accounts.length < 2 ? "The last account cannot be deleted" : undefined} onclick={() => openAcct("delete")}>Delete…</button>
+      <div class="btn-group">
+        <button type="button" class="btn icon" title="New account" aria-label="New account" disabled={replay} aria-expanded={acctMode === "new"} onclick={() => openAcct("new")}><Icon name="plus" /></button>
+        <button type="button" class="btn icon" title="Rename account" aria-label="Rename account" disabled={replay} aria-expanded={acctMode === "rename"} onclick={() => openAcct("rename")}><Icon name="edit" /></button>
+        <button type="button" class="btn icon danger" title={accounts.accounts.length < 2 ? "The last account cannot be deleted" : "Delete account"} aria-label="Delete account" disabled={replay || accounts.accounts.length < 2} aria-expanded={acctMode === "delete"} onclick={() => openAcct("delete")}><Icon name="trash" /></button>
+      </div>
     </div>
     {#if acctMode === "new" || acctMode === "rename"}
       <form class="settings" transition:expand onsubmit={submitAcct} aria-label={acctMode === "new" ? "New paper account" : "Rename paper account"}>
@@ -263,15 +266,15 @@
           <label>Starting cash <input type="number" min={LIMITS.minCash} max={LIMITS.maxCash} step="any" bind:value={acctCash} /></label>
           <label>Leverage <select bind:value={acctLev}>{#each LEVERAGES as l (l)}<option value={l}>{l}x</option>{/each}</select></label>
         {/if}
-        <button type="submit">{acctMode === "new" ? "Create account" : "Rename"}</button>
-        <button type="button" onclick={() => (acctMode = null)}>Cancel</button>
+        <button type="submit" class="btn">{acctMode === "new" ? "Create account" : "Rename"}</button>
+        <button type="button" class="btn" onclick={() => (acctMode = null)}>Cancel</button>
         {#if acctError}<span class="error" role="alert">{acctError}</span>{/if}
       </form>
     {:else if acctMode === "delete"}
       <span class="confirm" role="alert">
         Delete {account.name ?? "this account"} with all its positions, orders and history?
-        <button type="button" class="danger" onclick={confirmDelete}>Confirm delete</button>
-        <button type="button" onclick={() => (acctMode = null)}>Cancel</button>
+        <button type="button" class="btn danger" onclick={confirmDelete}>Confirm delete</button>
+        <button type="button" class="btn" onclick={() => (acctMode = null)}>Cancel</button>
       </span>
     {/if}
   {/if}
@@ -285,7 +288,7 @@
       </select>
     {/if}
     <span class="scope">{viaAlpaca ? "Orders go to your Alpaca paper trading account (paper-api.alpaca.markets); no real money" : replay ? "Replay session account: not saved, discarded when replay exits" : "Live simulated account: saved on this computer"}</span>
-    {#if !viaAlpaca}<button class="ghost" aria-expanded={showSettings} onclick={openSettings}>Settings</button>{/if}
+    {#if !viaAlpaca}<button class="btn icon" title="Simulation settings" aria-label="Simulation settings" aria-expanded={showSettings} onclick={openSettings}><Icon name="settings" /></button>{/if}
   </div>
 
   {#if viaAlpaca}
@@ -313,16 +316,16 @@
       <label>Slippage (bps) <input type="number" min="0" max={LIMITS.maxBps} step="any" bind:value={slippageBps} /></label>
       <label>Leverage <select bind:value={leverage}>{#each LEVERAGES as l (l)}<option value={l}>{l}x</option>{/each}</select></label>
       <label title="A margin call closes positions when equity falls below this share of the used margin">Maintenance margin (%) <input type="number" min="1" max="100" step="any" bind:value={maintenance} /></label>
-      <button type="submit">Save settings</button>
+      <button type="submit" class="btn">Save settings</button>
       <label>Starting cash <input type="number" min={LIMITS.minCash} max={LIMITS.maxCash} step="any" bind:value={startCash} /></label>
       {#if confirming}
         <span class="confirm" role="alert">
           Reset the {replay ? "replay session" : "simulated"} account to {money(Number(startCash ?? account.starting_cash))}? Positions, orders and history are cleared.
-          <button type="button" class="danger" onclick={doReset}>Confirm reset</button>
-          <button type="button" onclick={() => (confirming = false)}>Cancel</button>
+          <button type="button" class="btn danger" onclick={doReset}>Confirm reset</button>
+          <button type="button" class="btn" onclick={() => (confirming = false)}>Cancel</button>
         </span>
       {:else}
-        <button type="button" class="danger" onclick={askReset}>Reset…</button>
+        <button type="button" class="btn danger" onclick={askReset}>Reset…</button>
       {/if}
     </form>
   {/if}
@@ -340,7 +343,7 @@
         <strong class={sizing.side === "buy" ? "up" : "down"}>{sizing.side === "buy" ? "Buy" : "Short"} {num(sizing.shares, 0)} shares</strong>
         · risk {money(sizing.risk * rate)} ({price(sizing.per_share, currency)}{tag} a share) · cost {money(sizing.cost * rate)} · 2R target {price(sizing.target, currency)}{tag}
       </span>
-      <button type="button" disabled={sizing.shares < 1} onclick={useSizing}>Use in ticket</button>
+      <button type="button" class="btn" disabled={sizing.shares < 1} onclick={useSizing}>Use in ticket</button>
     {:else}
       <span class="muted">Enter a stop to size the trade.</span>
     {/if}
@@ -395,7 +398,7 @@
       <label title="Optional. Placed as a stop order when the entry fills.">Stop-loss <input class="px" type="number" min="0" step="any" placeholder="none" bind:value={stopLoss} /></label>
       <label title="Optional. Placed as a limit order when the entry fills; filling one exit cancels the other.">Take-profit <input class="px" type="number" min="0" step="any" placeholder="none" bind:value={takeProfit} /></label>
       {/if}
-      <button type="submit" class="place" disabled={ticketOff} title={disabled ?? (marketOff && !viaAlpaca ? marketBlock : undefined) ?? undefined}>{viaAlpaca ? (sending ? "Sending…" : "Send to Alpaca paper") : "Place simulated order"}</button>
+      <button type="submit" class="btn primary" disabled={ticketOff} title={disabled ?? (marketOff && !viaAlpaca ? marketBlock : undefined) ?? undefined}>{viaAlpaca ? (sending ? "Sending…" : "Send to Alpaca paper") : "Place simulated order"}</button>
     </form>
   </div>
   {#if disabled}
@@ -424,7 +427,7 @@
               <td>{num(o.qty, 0)}</td>
               <td>{o.kind === "market" ? "Market (next open)" : KIND_LABEL[o.kind]}{o.kind === "stop_limit" && o.limit != null ? ` · limit ${price(o.limit, currency)}${o.triggered ? " · triggered" : ""}` : ""}{o.kind === "trailing_stop" ? ` · trail ${o.trail_pct != null ? `${num(o.trail_pct, 2)}%` : price(o.trail_amount ?? 0, currency)}` : ""}{o.oco != null ? " · OCO" : ""}{o.bracket ? ` · bracket ${[o.bracket.stop, o.bracket.target].map((p) => (p != null ? price(p, currency) : "—")).join(" / ")}` : ""}</td>
               <td>{o.price != null ? `${price(o.price, currency)}${tag}` : "—"}</td>
-              <td><button class="ghost" aria-label={`Cancel ${o.side} ${o.qty} ${o.kind} order`} onclick={() => oncancel(o.id)}>Cancel</button></td>
+              <td><button class="btn" aria-label={`Cancel ${o.side} ${o.qty} ${o.kind} order`} onclick={() => oncancel(o.id)}>Cancel</button></td>
             </tr>
           {/each}
         </tbody>
@@ -543,8 +546,9 @@
   .name {
     width: 150px;
   }
-  .head .ghost {
-    margin-left: auto;
+  .head .scope {
+    flex: 1;
+    min-width: 160px;
   }
   .stats {
     display: flex;
@@ -605,9 +609,6 @@
     opacity: 0.5;
     cursor: default;
   }
-  .ghost {
-    background: none;
-  }
   .side {
     display: flex;
     gap: 2px;
@@ -621,15 +622,6 @@
     background: var(--down);
     border-color: var(--down);
     color: var(--on-down);
-  }
-  .place {
-    background: var(--accent);
-    border-color: var(--accent);
-    color: var(--on-accent);
-  }
-  .danger {
-    color: var(--down);
-    border-color: var(--down);
   }
   .confirm {
     display: flex;

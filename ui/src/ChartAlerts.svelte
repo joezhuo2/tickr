@@ -1,4 +1,5 @@
 <script lang="ts">
+  import Icon from "./Icon.svelte";
   import SnoozeMenu from "./SnoozeMenu.svelte";
   import { PRESETS, combine, live, type ChartAlert, type LineSpec, type ZoneSpec } from "./lib/chartAlerts";
   import { check } from "./lib/strategy";
@@ -67,20 +68,20 @@
       {#each PRESETS as p}<option value={p.expr}>{p.label}</option>{/each}
     </select>
     <input class="expr" aria-label="Condition" maxlength="200" spellcheck="false" bind:value={expr} />
-    <button type="submit">Add for {symbol} {interval}</button>
+    <button type="submit" class="btn">Add for {symbol} {interval}</button>
   </form>
   <form onsubmit={(e) => { e.preventDefault(); addCondition(); }}>
     <select aria-label="Join conditions with" bind:value={join}>
       <option value="and">All conditions (AND)</option>
       <option value="or">Any condition (OR)</option>
     </select>
-    <button type="submit">Add another condition</button>
+    <button type="submit" class="btn">Add another condition</button>
     <label class="muted">Expires <input type="datetime-local" aria-label="Chart alert expiry" bind:value={expires} /></label>
   </form>
   {#if parts.length}
     <ul aria-label="Conditions so far">
       {#each parts as p, i (i)}
-        <li><code>{p}</code><button type="button" aria-label={`Remove condition ${p}`} onclick={() => (parts = parts.filter((_, j) => j !== i))}>Remove</button></li>
+        <li><code>{p}</code><button type="button" class="btn icon" title="Remove condition" aria-label={`Remove condition ${p}`} onclick={() => (parts = parts.filter((_, j) => j !== i))}><Icon name="close" /></button></li>
       {/each}
     </ul>
   {/if}
@@ -93,7 +94,7 @@
       <option value="above">Close crosses above</option>
       <option value="below">Close crosses below</option>
     </select>
-    <button type="submit" disabled={!lines.length}>Add line alert</button>
+    <button type="submit" class="btn" disabled={!lines.length}>Add line alert</button>
   </form>
   <form onsubmit={(e) => { e.preventDefault(); addZone(); }}>
     <select aria-label="Box or channel" bind:value={zoneId} disabled={!zones.length}>
@@ -104,7 +105,7 @@
       <option value="enter">Close enters</option>
       <option value="exit">Close exits</option>
     </select>
-    <button type="submit" disabled={!zones.length}>Add zone alert</button>
+    <button type="submit" class="btn" disabled={!zones.length}>Add zone alert</button>
   </form>
   {#if error}<p class="error" role="alert">{error}</p>{/if}
   <p class="hint">Conditions use the Strategy syntax (sma, ema, rsi, atr, vwap, crosses_above, crosses_below, and comparisons such as close > 200). Use Add another condition to join several with AND or OR. They are checked each time the chart refreshes while this symbol and candle interval are on the main chart, and fire once. Turn on Settings, Chart, "Check indicator and drawing alerts in the background" to check every symbol and interval while tickr runs, even with the window hidden. A line alert follows its drawing: moving or editing the line updates the alert, and deleting the drawing pauses the alert at its last line and marks it "drawing deleted". A zone alert fires when a candle closes inside a box's price range or a channel after closing outside it (enters), or the reverse (exits), and follows its drawing the same way. Line alerts saved before this version keep their fixed line.</p>
@@ -112,6 +113,7 @@
     <ul aria-label="Saved chart alerts">
       {#each chartAlerts.list as a (a.id)}
         {@const now = Date.now() / 1000}
+        {@const armed = a.enabled && !(a.expires_at != null && a.expires_at <= now)}
         <li>
           <div class="details">
             <strong>{a.symbol}</strong> <span class="muted">{a.interval}</span> {a.label}
@@ -120,8 +122,8 @@
             {#if a.enabled}<span class="muted">{chartAlerts.background && inBackground(a) ? "Checked in the background" : "Checked only on screen"}</span>{/if}
           </div>
           {#if a.enabled}<SnoozeMenu until={a.snooze_until ?? null} label={`Snooze ${a.symbol} ${a.label}`} onsnooze={(until) => patch(a.id, { snooze_until: until })} />{/if}
-          <button type="button" onclick={() => patch(a.id, a.enabled && !(a.expires_at != null && a.expires_at <= now) ? { enabled: false } : { enabled: true, snooze_until: null, expires_at: a.expires_at != null && a.expires_at <= now ? null : a.expires_at })}>{a.enabled && !(a.expires_at != null && a.expires_at <= now) ? "Pause" : "Rearm"}</button>
-          <button type="button" aria-label={`Delete ${a.symbol} ${a.label}`} onclick={() => setChartAlerts(chartAlerts.list.filter((x) => x.id !== a.id))}>Delete</button>
+          <button type="button" class="btn icon" title={armed ? "Pause" : "Rearm"} aria-label={`${armed ? "Pause" : "Rearm"} ${a.symbol} ${a.label}`} onclick={() => patch(a.id, armed ? { enabled: false } : { enabled: true, snooze_until: null, expires_at: a.expires_at != null && a.expires_at <= now ? null : a.expires_at })}><Icon name={armed ? "pause" : "play"} /></button>
+          <button type="button" class="btn icon danger" title="Delete" aria-label={`Delete ${a.symbol} ${a.label}`} onclick={() => setChartAlerts(chartAlerts.list.filter((x) => x.id !== a.id))}><Icon name="trash" /></button>
         </li>
       {/each}
     </ul>
@@ -131,7 +133,7 @@
 <style>
   section { margin-top: 16px; padding-top: 12px; border-top: 1px solid var(--faint); }
   h3 { margin: 0 0 8px; font-size: 13px; }
-  form { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 6px; }
+  form { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin-bottom: 6px; }
   .expr { flex: 1; min-width: 220px; font-family: var(--font-mono); }
   .hint, .muted { color: var(--muted); font-size: 12px; }
   .error { color: var(--down); font-size: 12px; }

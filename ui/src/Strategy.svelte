@@ -197,7 +197,7 @@
             <input type="number" min="0" step="0.01" bind:value={l.price} aria-label="Entry price" />
           </label>
           {#if onchart && l.kind !== "stock"}<button class="chip" onclick={() => onchart(l)} title="Open this contract in the chart">Chart</button>{/if}
-          <button class="x" onclick={() => removeLeg(l.id)} aria-label="Remove leg">×</button>
+          <button class="x" onclick={() => removeLeg(l.id)} aria-label="Remove leg" title="Remove leg">×</button>
         </li>
       {/each}
     </ul>
@@ -340,7 +340,7 @@
             <td>{evensText(a.breakEvens)}</td>
             <td class="acts">
               <button class="chip" onclick={() => load(s)}>Load</button>
-              <button class="x" onclick={() => drop(s.slot)} aria-label="Remove {s.name}">×</button>
+              <button class="x" onclick={() => drop(s.slot)} aria-label="Remove {s.name}" title="Remove {s.name}">×</button>
             </td>
           </tr>
         {/each}

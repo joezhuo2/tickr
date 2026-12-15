@@ -1,4 +1,5 @@
 <script lang="ts">
+  import Icon from "../Icon.svelte";
   import { deleteStrategy, strategies } from "../lib/strategyLib.svelte";
   import type { SavedStrategy } from "../lib/strategyLib";
 
@@ -13,7 +14,7 @@
       <option value="">Saved variants…</option>
       {#each strategies.list as s (s.id)}<option value={String(s.id)}>{s.name}{s.symbol ? ` · ${s.symbol}` : ""}{s.mode === "pine" ? " · Pine" : ""} · {s.stage}{s.grade ? ` ${s.grade}` : ""}</option>{/each}
     </select>
-    {#if chosen}<button type="button" title="Delete this saved variant" onclick={() => { deleteStrategy(chosen.id); picked = ""; }}>Delete</button>{/if}
+    {#if chosen}<button type="button" class="btn icon danger" title="Delete this saved variant" aria-label="Delete this saved variant" onclick={() => { deleteStrategy(chosen.id); picked = ""; }}><Icon name="trash" /></button>{/if}
   </span>
 {/if}
 
@@ -23,8 +24,7 @@
     align-items: center;
     gap: 4px;
   }
-  select,
-  button {
+  select {
     font: inherit;
     color: var(--text);
     background: var(--surface);

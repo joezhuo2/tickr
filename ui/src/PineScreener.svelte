@@ -245,13 +245,15 @@
       </label>
     </div>
     <div class="row" role="group" aria-label="Timeframe">
+      <div class="seg">
       {#each TIMEFRAMES as t (t.id)}
-        <button class="pick" class:on={interval === t.id} aria-pressed={interval === t.id} aria-label={`Scan ${t.bars}`} onclick={() => setFrame(t.id)}>{t.label}</button>
+        <button class:on={interval === t.id} aria-pressed={interval === t.id} aria-label={`Scan ${t.bars}`} onclick={() => setFrame(t.id)}>{t.label}</button>
       {/each}
+      </div>
       {#if scanning}
-        <button class="pick" onclick={cancel} title="Cancel the scan">Cancel</button>
+        <button class="btn" onclick={cancel} title="Cancel the scan">Cancel</button>
       {:else}
-        <button class="pick go" onclick={scan} title="Scan the list with this script">{rows.length || cancelled ? "Scan again" : "Scan"}</button>
+        <button class="btn primary" onclick={scan} title="Scan the list with this script">{rows.length || cancelled ? "Scan again" : "Scan"}</button>
       {/if}
     </div>
 
@@ -279,7 +281,7 @@
       {/each}
       {#if filters.length < MAX_FILTERS}
         <div>
-          <button class="pick" onclick={addFilter} disabled={!columns.length} title={columns.length ? "Add a filter" : "Scan first to see the script's columns"}>Add filter</button>
+          <button class="btn" onclick={addFilter} disabled={!columns.length} title={columns.length ? "Add a filter" : "Scan first to see the script's columns"}>Add filter</button>
         </div>
       {/if}
     </div>
@@ -358,6 +360,28 @@
     align-items: center;
     gap: 4px;
   }
+  .seg {
+    display: flex;
+    background: var(--surface);
+    border: 1px solid var(--faint);
+    border-radius: 7px;
+    padding: 2px;
+  }
+  .seg button {
+    border: 0;
+    background: none;
+    padding: 3px 8px;
+    border-radius: 5px;
+    cursor: pointer;
+    color: var(--muted);
+    font: inherit;
+    font-size: 11px;
+  }
+  .seg button.on {
+    background: var(--bg);
+    color: var(--text);
+    box-shadow: 0 1px 2px rgba(0, 0, 0, 0.15);
+  }
   .opt {
     display: inline-flex;
     align-items: center;
@@ -366,32 +390,6 @@
     color: var(--muted);
     font-size: 11px;
     font-weight: 600;
-  }
-  .pick {
-    border: 1px solid var(--faint);
-    border-radius: 6px;
-    background: var(--surface);
-    padding: 2px 8px;
-    color: var(--muted);
-    cursor: pointer;
-    font: inherit;
-    font-size: 11px;
-    font-weight: 600;
-  }
-  .pick.on,
-  .pick.go {
-    border-color: var(--accent);
-    color: var(--text);
-  }
-  .pick:hover:not(:disabled) {
-    color: var(--text);
-  }
-  .pick:disabled {
-    opacity: 0.5;
-    cursor: default;
-  }
-  .pick.go {
-    margin-left: 6px;
   }
   .filters {
     display: flex;

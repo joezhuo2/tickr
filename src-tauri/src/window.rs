@@ -249,6 +249,12 @@ fn visibility_changed(shared: &Shared, visible: bool) {
 }
 
 pub fn on_event(win: &Window, ev: &WindowEvent) {
+    if win.label().starts_with(crate::web::PREFIX) {
+        return;
+    }
+    if matches!(ev, WindowEvent::Destroyed) {
+        crate::web::close(win.app_handle(), win.label());
+    }
     if win.label() == crate::ticker::LABEL {
         crate::ticker::on_event(win, ev);
         return;

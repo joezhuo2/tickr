@@ -3,6 +3,7 @@
   import { untrack } from "svelte";
   import AnimatedNumber from "./AnimatedNumber.svelte";
   import DateInput from "./DateInput.svelte";
+  import Icon from "./Icon.svelte";
   import { direction, num, price, signed } from "./lib/format";
   import { dividendHistory, wantDividends } from "./lib/dividendStore.svelte";
   import { holdings, lotError, removeLot, totals, upsertLot, type Lot } from "./lib/portfolio";
@@ -145,12 +146,12 @@
 
 <div class="bar">
   <h2>Portfolio</h2>
-  {#if lots}<button class="add" onclick={() => startAdd()} title="Add a lot">Add lot</button>{/if}
+  {#if lots}<button class="btn primary" onclick={() => startAdd()} title="Add a lot">Add lot</button>{/if}
 </div>
 
 <div class="panel">
   {#if loadError}
-    <div class="msg">Could not load the portfolio: {loadError}<button class="retry" onclick={loadLots}>Retry</button></div>
+    <div class="msg">Could not load the portfolio: {loadError}<button class="btn" onclick={loadLots}>Retry</button></div>
   {:else if lots === undefined}
     {#each [0, 1, 2, 3] as i (i)}<span class="sk" style="width: 100%; height: 14px; margin-bottom: 10px"></span>{/each}
   {:else}
@@ -164,8 +165,8 @@
         <label>Purchase date <DateInput bind:value={form.date} max={today()} /></label>
         <div class="actions">
           {#if formError}<span class="error" role="alert">{formError}</span>{/if}
-          <button type="button" onclick={() => (form = null)} title="Cancel (Esc)">Cancel</button>
-          <button type="submit" class="add" title="Save lot (Enter)">{form.id == null ? "Add" : "Save"}</button>
+          <button type="button" class="btn" onclick={() => (form = null)} title="Cancel (Esc)">Cancel</button>
+          <button type="submit" class="btn primary" title="Save lot (Enter)">{form.id == null ? "Add" : "Save"}</button>
         </div>
       </form>
     {/if}
@@ -174,7 +175,7 @@
         <div class="msg">
           <div>Track what you really own.</div>
           <div class="sub">Add each purchase as a lot to see market value, day and unrealized P&amp;L, and dividends received.</div>
-          <button class="retry" onclick={() => startAdd()}>Add lot</button>
+          <button class="btn" onclick={() => startAdd()}>Add lot</button>
         </div>
       {/if}
     {:else}
@@ -220,8 +221,10 @@
                       <span>Bought {l.date}</span>
                       <span>{shares(l.shares)} sh @ {price(l.cost, r.currency)}</span>
                       <span class="sub">basis {price(l.shares * l.cost, r.currency)}</span>
-                      <button class="link" onclick={() => startEdit(l)} title="Edit lot">Edit</button>
-                      <button class="link danger" onclick={() => remove(l)} title="Remove lot">Remove</button>
+                      <span class="btn-group">
+                        <button class="btn icon" onclick={() => startEdit(l)} title="Edit lot" aria-label="Edit lot"><Icon name="edit" /></button>
+                        <button class="btn icon danger" onclick={() => remove(l)} title="Remove lot" aria-label="Remove lot"><Icon name="trash" /></button>
+                      </span>
                     </td>
                   </tr>
                 {/each}
@@ -299,11 +302,6 @@
   input:focus-visible {
     outline: 2px solid var(--accent);
     outline-offset: 1px;
-  }
-  .add {
-    background: var(--accent);
-    border-color: var(--accent);
-    color: var(--on-accent);
   }
   .lot-form {
     display: grid;
@@ -418,6 +416,9 @@
   .lot td > * + * {
     margin-left: 10px;
   }
+  .lot .btn-group {
+    vertical-align: middle;
+  }
   .link {
     border: 0;
     background: none;
@@ -426,9 +427,6 @@
   }
   .link:hover {
     text-decoration: underline;
-  }
-  .danger {
-    color: var(--down);
   }
   .pct {
     font-size: 11px;
@@ -457,8 +455,5 @@
     text-align: center;
     max-width: 420px;
     margin: 0 auto;
-  }
-  .retry {
-    justify-self: center;
   }
 </style>

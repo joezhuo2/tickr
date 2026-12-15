@@ -69,7 +69,7 @@
   <form onsubmit={(e) => { e.preventDefault(); onapply($state.snapshot(draft), $state.snapshot(look)); }}>
     <header>
       <strong>{title}</strong>
-      <button type="button" class="x" aria-label="Close" onclick={onclose}>×</button>
+      <button type="button" class="x" aria-label="Close" title="Close (Esc)" onclick={onclose}>×</button>
     </header>
     {#if styles}
       <div class="tabs" role="tablist">

@@ -57,6 +57,7 @@ pub mod trayicon;
 pub mod universe;
 pub mod updater;
 pub mod watchmeta;
+pub mod web;
 pub mod webfetch;
 pub mod window;
 
@@ -112,7 +113,7 @@ pub fn run() {
         .plugin(tauri_plugin_updater::Builder::new().build())
         .plugin(tauri_plugin_notification::init())
         .manage(shared.clone())
-        .invoke_handler(tauri::generate_handler![
+        .invoke_handler(web::guard(tauri::generate_handler![
             commands::get_init,
             connections::get_connections,
             connections::retry_connection,
@@ -269,7 +270,11 @@ pub fn run() {
             stream::chart_quote,
             chartwin::set_chart_view,
             webfetch::fetch_public,
-        ])
+            web::web_open,
+            web::web_place,
+            web::web_act,
+            web::web_close,
+        ]))
         .on_window_event(window::on_event)
         .setup(move |app| {
             #[cfg(target_os = "macos")]

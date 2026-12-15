@@ -224,9 +224,7 @@
     justify-content: center;
     align-items: flex-start;
     padding-top: 12vh;
-    background: color-mix(in srgb, var(--bg) 25%, transparent);
-    backdrop-filter: blur(3px);
-    -webkit-backdrop-filter: blur(3px);
+    background: color-mix(in srgb, var(--bg) 45%, transparent);
   }
   .panel {
     width: min(560px, 90vw);

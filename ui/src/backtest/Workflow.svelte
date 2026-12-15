@@ -89,15 +89,15 @@
       {#if s.grade}<span class="muted">· {s.grade}</span>{/if}
       {#if s.stage === "ready"}
         <span class="badge">Ready</span>
-        <button type="button" onclick={() => patchStrategy(s.id, { stage: "audit", active: false })}>Reopen</button>
+        <button type="button" class="btn" onclick={() => patchStrategy(s.id, { stage: "audit", active: false })}>Reopen</button>
       {:else if s.stage === "backtest"}
-        <button type="button" onclick={onbacktest}>Run backtest</button>
+        <button type="button" class="btn" onclick={onbacktest}>Run backtest</button>
       {:else if s.stage === "optimize"}
-        <button type="button" onclick={toSweep}>Go to sweep</button>
-        <button type="button" onclick={() => patchStrategy(s.id, { stage: "audit" })}>Skip optimize</button>
+        <button type="button" class="btn" onclick={toSweep}>Go to sweep</button>
+        <button type="button" class="btn" onclick={() => patchStrategy(s.id, { stage: "audit" })}>Skip optimize</button>
       {:else if s.stage === "audit"}
-        <button type="button" disabled={!report?.count} onclick={onaudit}>Run audit</button>
-        <button type="button" disabled={!canAdvance("audit", facts)} onclick={ready}>{confirming ? "Mark ready anyway" : "Mark ready"}</button>
+        <button type="button" class="btn" disabled={!report?.count} onclick={onaudit}>Run audit</button>
+        <button type="button" class="btn" disabled={!canAdvance("audit", facts)} onclick={ready}>{confirming ? "Mark ready anyway" : "Mark ready"}</button>
         {#if confirming}<button type="button" class="link" onclick={() => (confirming = false)}>Cancel</button>{/if}
       {/if}
       <button type="button" class="link" title="Stop tracking this strategy; save the form as a new one" onclick={() => trackStrategy(null)}>Start new</button>
