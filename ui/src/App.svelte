@@ -1,4 +1,5 @@
 <script lang="ts">
+  import Icon from "./Icon.svelte";
   import { applyCustom, loadCustom } from "./lib/display";
   import * as Scrollback from "./lib/scrollback";
   import { rangeChange } from "./lib/performance";
@@ -64,6 +65,9 @@
   import { LINK_EVENT, frameThrottle, readLink } from "./lib/windowLink";
   import Technicals from "./Technicals.svelte";
   import Watchlist from "./Watchlist.svelte";
+  import WebPane from "./WebPane.svelte";
+  import WebTabs from "./WebTabs.svelte";
+  import { openWeb, showWeb, web } from "./lib/webTabs.svelte";
   import PanelRail from "./PanelRail.svelte";
   import { RAIL_GROUPS, railKey, type RailId } from "./lib/rail";
   import { shownSides, type Side } from "./lib/sidePanels";
@@ -148,7 +152,7 @@
   import { refreshOutcome, type RefreshView } from "./lib/refresh";
   import { nextOffsetChange } from "./lib/quiet";
   import { chartNote, chartSegment, chartTime, classifyChart, classifyQuote, delayLabel, localOffset, quoteNote, quoteSegment, quoteStatus, quoteTime, sourceName } from "./lib/freshness";
-  import { expand, openedByKey, paneIn, sideIn } from "./lib/motion";
+  import { dockIn, dockOut, expand, openedByKey, paneIn, sideIn } from "./lib/motion";
   import { displayOffset, isIntraday } from "./lib/session";
   import { emptyHistory, goBack, goForward, previous, pushRecent, visit, type History, type Move } from "./lib/history";
   import { DEFAULT_EVENT_FILTER, localDay, weekRange, type EventsTab } from "./lib/calendar";
@@ -2343,6 +2347,12 @@
   const crowdedDocked = new MediaQuery("max-width: 1152px");
   const sides = $derived(shownSides(leftOn, watchShown, (docked ? crowdedDocked : crowded).current, lastSide));
   let dockBox = $state(0);
+  $effect(() => {
+    void view;
+    untrack(() => {
+      if (docked && dockBox < 651) showWeb(null);
+    });
+  });
 
   function toggleLeft() {
     if (leftOn && !sides.left) {
@@ -2602,7 +2612,8 @@
         return () => save(key, before);
       }
       case "link":
-        return invoke("open_news", { url: c.url }).then(() => null, (e) => String(e));
+        openWeb(c.url);
+        return null;
       case "order": {
         if (practice) return "Exit practice first";
         if (c.symbol !== symbol) return `Open ${c.symbol} first`;
@@ -2916,6 +2927,11 @@
       // Keep intraday-candle charts (1D, 5D, 1M) current; daily ones barely move.
       refreshChart();
     });
+    void un.then(async () => {
+      if (!persist || csv || qs.updated_at) return;
+      const init = await invoke<Init>("get_init");
+      if (!qs.updated_at && init.symbol === symbol) qs = init.quote;
+    }).catch(console.warn);
     const tick = setInterval(() => {
       now = Date.now() / 1000;
       syncOffset();
@@ -3091,9 +3107,9 @@
           {:else if id === "layout"}
             <div class="bar-group">
               <div class="seg" role="group" aria-label="Chart layout">
-                {#each [{ id: "single", label: "1", title: "One chart" }, { id: "side", label: "Side", title: "Two charts side by side" }, { id: "stacked", label: "Stack", title: "Two charts stacked" }] as l (l.id)}
+                {#each [{ id: "single", title: "One chart" }, { id: "side", title: "Two charts side by side" }, { id: "stacked", title: "Two charts stacked" }] as const as l (l.id)}
                   {@const on = view === "chart" && (l.id === "single" ? !layout.split : layout.split && grid.grid === l.id)}
-                  <button class:on aria-pressed={on} title={l.id === "single" ? l.title : keyTip(l.title, keybinds.chart_split)} aria-label={l.title} disabled={!!practice} onclick={() => (l.id === "single" ? saveLayout({ split: false }) : chooseGrid(l.id))}>{l.label}</button>
+                  <button class="icon" class:on aria-pressed={on} title={l.id === "single" ? l.title : keyTip(l.title, keybinds.chart_split)} aria-label={l.title} disabled={!!practice} onclick={() => (l.id === "single" ? saveLayout({ split: false }) : chooseGrid(l.id))}><Icon name={l.id} /></button>
                 {/each}
                 <select class="grid-pick" class:on={manyCharts} aria-label="Chart grid" title="Show three to {MAX_CHARTS} charts" disabled={!!practice} value={manyCharts ? grid.grid : ""} onchange={(e) => { if (e.currentTarget.value) chooseGrid(e.currentTarget.value); }}>
                   <option value="" disabled>Grid</option>
@@ -3121,7 +3137,7 @@
             </div>
           {/if}
         {/snippet}
-        <div class="toolbar" role="toolbar" tabindex="-1" aria-label="Chart controls">
+        <div class="toolbar" class:web={web.state.active != null} role="toolbar" tabindex="-1" aria-label="Chart controls">
           <div class="nav">
             <button title="Back (Alt+←)" aria-label="Back (Alt+←)" disabled={!history.back.length} onclick={() => navigate(goBack)}>
               <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15 5l-7 7 7 7" /></svg>
@@ -3131,6 +3147,7 @@
             </button>
             <span class="spin" style:visibility={(view === "news" ? (newsScope === "symbol" ? newsLoading : feedLoading) : view === "market" ? marketLoading : view === "events" ? (eventsTab === "watchlist" ? watchCalLoading : eventsTab === "calendar" ? eventsLoading || watchCalLoading : eventsLoading) : view === "options" ? optionsLoading : loading || (view === "technicals" && analyzing)) ? "visible" : "hidden"} aria-label="Loading"></span>
           </div>
+          <WebTabs symbol={practice?.symbol ?? symbol} currency={quote?.currency ?? null} />
           <div class="bar-fit" bind:this={barWrap}>
             <div class="bar-items">
               {#each BAR_ITEMS.slice(0, barFit) as id (id)}
@@ -3243,8 +3260,9 @@
             {/if}
             {/snippet}
           <div class="pane">
-            <div class="dock" class:narrow={dockBox < 651} bind:clientWidth={dockBox}>
+            <div class="dock" class:narrow={dockBox < 651} class:web={web.state.active != null} bind:clientWidth={dockBox}>
               <div class="chart-col" class:docked>
+              {#if web.state.active != null}<WebPane />{/if}
               <div class="charts" class:docked class:stacked={showSecond && grid.grid === "stacked"} class:grid={!!gridStyle} style={gridStyle}>
                 {#if mainChart}
                   <ChartView
@@ -3290,7 +3308,7 @@
                 {:else if chartError}
                   <div class="msg">
                     {chartError}
-                    <button class="retry" onclick={() => loadChart(true)}>Retry</button>
+                    <button class="btn" onclick={() => loadChart(true)}>Retry</button>
                   </div>
                 {:else}
                   <ChartSkeleton />
@@ -3335,6 +3353,8 @@
                   aria-label="Resize panel"
                   aria-valuenow={dockWidth}
                   tabindex="0"
+                  in:dockIn
+                  out:dockOut
                   onpointerdown={(e) => { dockDrag = { x: e.clientX, w: dockWidth }; e.currentTarget.setPointerCapture(e.pointerId); }}
                   onpointermove={(e) => { if (dockDrag) setDockWidth(dockDrag.w + dockDrag.x - e.clientX); }}
                   onpointerup={() => (dockDrag = null)}
@@ -3346,7 +3366,7 @@
                     setDockWidth(dockWidth + (e.key === "ArrowLeft" ? 24 : -24));
                   }}
                 ></div>
-                <div class="dock-panel" style:width="{dockWidth}px">
+                <div class="dock-panel" style:width="{dockWidth}px" in:dockIn out:dockOut>
                   {#key view}
                     <div class="pane" in:paneIn={{}}>{@render panel()}</div>
                   {/key}
@@ -3579,6 +3599,7 @@
     overflow: hidden;
   }
   .chart-col {
+    position: relative;
     flex: 1;
     min-width: 0;
     min-height: 0;
@@ -3739,6 +3760,12 @@
   .dock.narrow .dock-grip {
     display: none;
   }
+  .dock.narrow.web .chart-col.docked {
+    display: flex;
+  }
+  .dock.narrow.web .dock-panel {
+    display: none;
+  }
   .dock.narrow .dock-panel {
     flex: 1;
     width: auto !important;
@@ -3779,6 +3806,9 @@
     padding: 0 9px;
     font-size: 12px;
   }
+  .toolbar .ranges button {
+    padding: 0 7px;
+  }
   .toolbar .seg button.icon {
     padding: 0 6px;
   }
@@ -3814,9 +3844,12 @@
     width: 1px;
     background: var(--faint);
   }
+  .toolbar.web :is(.bar-fit, .ranges, .foot-btn) {
+    display: none;
+  }
   .bar-fit {
     flex: 1;
-    min-width: 0;
+    min-width: 26px;
     display: flex;
     align-items: center;
     gap: 6px;
@@ -3992,13 +4025,6 @@
     gap: 8px;
     color: var(--muted);
     text-align: center;
-  }
-  .retry {
-    border: 1px solid var(--faint);
-    background: var(--surface);
-    border-radius: 6px;
-    padding: 3px 10px;
-    cursor: pointer;
   }
   @media (prefers-reduced-motion: reduce) {
     .spin {

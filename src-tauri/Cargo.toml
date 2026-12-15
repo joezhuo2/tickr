@@ -1,6 +1,6 @@
 [package]
 name = "tickr"
-version = "0.12.22"
+version = "0.12.23"
 edition = "2021"
 license = "MIT"
 description = "Stock watcher for the Windows tray and the macOS menu bar"
@@ -46,4 +46,4 @@ codegen-units = 1
 panic = "abort"
 
 [target.'cfg(windows)'.dependencies]
-windows-sys = { version = "0.61", features = ["Win32_System_Registry"] }
+windows-sys = { version = "0.61", features = ["Win32_Foundation", "Win32_System_Registry", "Win32_UI_WindowsAndMessaging"] }
