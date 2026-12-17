@@ -42,7 +42,7 @@
   import { chartPatternStyles, isHidden, openIndicators, patternMarkers, setHidden } from "./lib/indicatorStore.svelte";
   import { chartStyle, lineDash } from "./lib/chartPatternStyles";
   import { paneOf } from "./lib/pineScripts";
-  import { SETTING_LABELS, paramText, studyInstances, type StudyInstance } from "./lib/studySettings";
+  import { DEFAULT_LOOK, SETTING_LABELS, paramText, studyInstances, type StudyInstance } from "./lib/studySettings";
   import { displayCandles, isOhlc, isReshaped, type Brick } from "./lib/charttypes";
   import { initialBalance, nakedPocs, singlePrints, tpoProfiles, tpoTick, type TpoProfile } from "./lib/tpo";
   import { typeSettings } from "./lib/typeStore.svelte";
@@ -232,8 +232,14 @@
   });
   const pineIn = (id: PaneId) => pineOuts.find((p) => p.pane === id && !p.out.overlay);
   const layout = $derived(withPanes(panes, [...byKey.keys(), ...pineOuts.map((p) => p.pane)] as PaneId[]));
-  const studyLegend = (inst: StudyInstance) => `${SETTING_LABELS[inst.study]} ${paramText(inst)}${inst.tf !== "chart" && studyTimeframe(inst.tf, chart?.interval) ? ` ${inst.tf}` : ""}`;
+  const studyLegend = (inst: StudyInstance) => `${[SETTING_LABELS[inst.study], paramText(inst)].filter(Boolean).join(" ")}${inst.tf !== "chart" && studyTimeframe(inst.tf, chart?.interval) ? ` ${inst.tf}` : ""}`;
   const TINTS = ["--ma-1", "--ma-2", "--accent", "--rsi"];
+  function studyPen(ctx: CanvasRenderingContext2D, v: (name: string) => string, inst: StudyInstance, fallback: string): string {
+    const look = ss.styles[inst.key] ?? DEFAULT_LOOK;
+    if (look.width > 1) ctx.lineWidth = look.width;
+    ctx.setLineDash(lineDash(look.line, look.width));
+    return look.color || v(fallback);
+  }
   const tint = (inst: StudyInstance, base: number) => TINTS[(base + Math.max(0, Number(inst.key.split("-")[1] ?? 1) - 1)) % TINTS.length];
   const active = $derived(activeStudies(studies, ss, intervalCls));
   const onBalance = $derived(active.obv ? obv(candles) : null);
@@ -1857,6 +1863,36 @@
       } else if (inst.study === "tpo_ib" || inst.study === "tpo_singles" || inst.study === "tpo_npoc") {
         drawTpoStudy(ctx, g, v, inst);
         legend(name, v("--accent"), inst.key);
+      } else if (inst.study === "vwap_study") {
+        ctx.save();
+        ctx.strokeStyle = ctx.fillStyle = ss.styles[inst.key]?.color || v("--vwap");
+        ctx.lineWidth = 1;
+        for (const n of [1, 2, 3]) {
+          const upper = r[`upper${n}`];
+          const lower = r[`lower${n}`];
+          if (!upper) continue;
+          ctx.beginPath();
+          for (let i = Math.max(1, g.i0); i <= Math.min(upper.length - 1, g.j1 + 1); i++) {
+            const a0 = upper[i - 1], a1 = upper[i], b0 = lower[i - 1], b1 = lower[i];
+            if (a0 == null || a1 == null || b0 == null || b1 == null) continue;
+            ctx.moveTo(g.x(i - 1), g.y(a0));
+            ctx.lineTo(g.x(i), g.y(a1));
+            ctx.lineTo(g.x(i), g.y(b1));
+            ctx.lineTo(g.x(i - 1), g.y(b0));
+            ctx.closePath();
+          }
+          ctx.globalAlpha = 0.05;
+          ctx.fill();
+          ctx.globalAlpha = 0.6;
+          plot(ctx, g, upper, g.y);
+          plot(ctx, g, lower, g.y);
+          ctx.globalAlpha = 1;
+        }
+        ctx.lineWidth = 1.2;
+        const col = studyPen(ctx, v, inst, "--vwap");
+        plot(ctx, g, r.value, g.y);
+        ctx.restore();
+        legend(legendText(name, [r.value, r.upper1, r.lower1, r.upper2, r.lower2, r.upper3, r.lower3].filter(Boolean).map((s) => s[at])), col, inst.key);
       } else if (inst.study === "ribbon") {
         Object.values(r).forEach((values, k) => line(values, TINTS[k % TINTS.length]));
         legend(name, v(TINTS[0]), inst.key);
@@ -1918,9 +1954,12 @@
         ctx.stroke();
         legend(`${name}%`, v("--accent"), inst.key);
       } else {
-        const col = tint(inst, Math.max(0, ["wma", "hma", "vwma", "sma", "ema"].indexOf(inst.study)));
-        line(r.value, col);
-        legend(legendText(name, [r.value[at]]), v(col), inst.key);
+        ctx.save();
+        const col = studyPen(ctx, v, inst, tint(inst, Math.max(0, ["wma", "hma", "vwma", "sma", "ema"].indexOf(inst.study))));
+        ctx.strokeStyle = col;
+        plot(ctx, g, r.value, g.y, htf);
+        ctx.restore();
+        legend(legendText(name, [r.value[at]]), col, inst.key);
       }
     }
     for (const p of pineOuts) {
@@ -2512,7 +2551,9 @@
       paneDivergence(ctx, g, v, inst.key, r.line ?? r.value, y);
       for (const c of computed) {
         if (c.parent?.key !== inst.key) continue;
-        line(c.r.value, v(tint(c.inst, 1)));
+        ctx.save();
+        line(c.r.value, studyPen(ctx, v, c.inst, tint(c.inst, 1)));
+        ctx.restore();
         legend += `  ${legendText(studyLegend(c.inst), [c.r.value[at]], 2)}`;
       }
     } else if (pineIn(id)) {

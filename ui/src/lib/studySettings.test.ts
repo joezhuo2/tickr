@@ -79,4 +79,15 @@ describe("study settings", () => {
     expect(paramText(studyInstances({ cci: true }, s)[0])).toBe("20");
     expect(instanceLabel("bogus")).toBe("bogus");
   });
+
+  it("keeps line styles only for EMA and VWAP copies that exist", () => {
+    const styles = { ema: { color: "#FF0000", line: "dashed", width: 2 }, "ema-2": { color: "red", line: "wavy", width: 9 }, "ema-3": { color: "#00ff00" }, "vwap_study-2": { width: 3 }, sma: { color: "#00ff00" } };
+    const s = cleanSettings({ styles, extras: [{ key: "ema-2", study: "ema", params: {} }, { key: "vwap_study-2", study: "vwap_study", params: {} }] });
+    expect(s.styles).toEqual({ ema: { color: "#ff0000", line: "dashed", width: 2 }, "vwap_study-2": { color: "", line: "solid", width: 3 } });
+  });
+
+  it("names only the VWAP options that differ from the defaults", () => {
+    expect(studyInstances({ vwap_study: true }, defaultSettings()).map(paramText)).toEqual([""]);
+    expect(studyInstances({ vwap_study: true }, cleanSettings({ vwap_study: { anchor: 1, source: 0, offset: 3, band2: 2 } })).map(paramText)).toEqual(["week close"]);
+  });
 });

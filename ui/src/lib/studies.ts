@@ -21,6 +21,7 @@ export const STUDIES = [
   { id: "mfi", label: "MFI", category: "Volume" },
   { id: "sma", label: "SMA", category: "Trend" },
   { id: "ema", label: "EMA", category: "Trend" },
+  { id: "vwap_study", label: "VWAP", category: "Volume" },
   { id: "wma", label: "WMA", category: "Trend" },
   { id: "hma", label: "Hull MA", category: "Trend" },
   { id: "vwma", label: "VWMA", category: "Trend" },
@@ -319,6 +320,37 @@ function hull(closes: Series, length: number): Series {
   const half = weighted(closes, Math.max(1, Math.floor(length / 2)));
   const full = weighted(closes, length);
   return weighted(half.map((h, i) => (h == null || full[i] == null ? null : 2 * h - full[i]!)), Math.max(1, Math.floor(Math.sqrt(length))));
+}
+
+const VWAP_PERIODS = ["1d", "1wk", "1mo", "3mo", "12mo"];
+
+export function vwap(candles: readonly Candle[], p: Record<string, number>, period?: Series | null): Record<string, Series> {
+  const price = source(candles, p.source);
+  const bands = [p.band1, p.band2, p.band3];
+  const out: Record<string, Series> = { value: [] };
+  bands.forEach((m, k) => { if (m > 0) { out[`upper${k + 1}`] = []; out[`lower${k + 1}`] = []; } });
+  let vol = 0;
+  let mean = 0;
+  let spread = 0;
+  candles.forEach((c, i) => {
+    if (i > 0 && period && period[i] !== period[i - 1]) vol = mean = spread = 0;
+    if (c.v > 0) {
+      vol += c.v;
+      const d = price[i] - mean;
+      mean += (d * c.v) / vol;
+      spread += c.v * d * (price[i] - mean);
+    }
+    const unit = p.mode ? mean / 100 : vol ? Math.sqrt(spread / vol) : 0;
+    out.value.push(vol ? mean : null);
+    bands.forEach((m, k) => {
+      if (!(m > 0)) return;
+      out[`upper${k + 1}`].push(vol ? mean + m * unit : null);
+      out[`lower${k + 1}`].push(vol ? mean - m * unit : null);
+    });
+  });
+  const shift = p.offset;
+  if (!shift) return out;
+  return Object.fromEntries(Object.entries(out).map(([key, s]) => [key, Array.from({ length: s.length + Math.max(0, shift) }, (_, i) => s[i - shift] ?? null)]));
 }
 
 export function vwma(candles: readonly Candle[], length = 20, values: readonly number[] = source(candles)): Series {
@@ -1002,6 +1034,7 @@ export function computeStudy(study: SettingGroup, candles: readonly Candle[], p:
     case "ema": return { value: ema(series, p.length) };
     case "wma": return { value: weighted(series, p.length) };
     case "hma": return { value: hull(series, p.length) };
+    case "vwap_study": return vwap(candles, p, other);
     case "vwma": return { value: vwma(candles, p.length, price) };
     case "zigzag": return { value: zigzag(candles, p.percent) };
     case "cmf": return { value: cmf(candles, p.length) };
@@ -1090,7 +1123,7 @@ const mainSeries = (r: Record<string, Series>): Series => r.value ?? r.mid ?? r.
 
 export function instanceOutputs(insts: readonly StudyInstance[], candles: readonly Candle[], interval?: string, frame?: Frame, others: readonly (Series | null)[] = [], delta: Series | null = null) {
   const base = new Map<string, { inst: StudyInstance; r: Record<string, Series> }>();
-  const other = (inst: StudyInstance) => (inst.study === "correl" || inst.study === "rs" ? others[inst.params.symbol - 1] : inst.study === "vdelta" || inst.study === "cvd" ? delta : null);
+  const other = (inst: StudyInstance) => (inst.study === "correl" || inst.study === "rs" ? others[inst.params.symbol - 1] : inst.study === "vdelta" || inst.study === "cvd" ? delta : inst.study === "vwap_study" && frame ? bucketIndex(candles, VWAP_PERIODS[inst.params.anchor], frame) : null);
   for (const inst of insts) if (!inst.input) base.set(inst.key, { inst, r: instanceOutput(inst, candles, interval, frame, other(inst)) });
   return insts.map((inst): { inst: StudyInstance; r: Record<string, Series>; parent?: StudyInstance } => {
     const done = base.get(inst.key);
