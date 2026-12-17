@@ -18,7 +18,7 @@
   import { pineLibraryName } from "./lib/pine";
   import type { StudyId } from "./lib/studies";
   import { addInstance, chainTargets, changeSettings, removeInstance, setSource, setStudies, studies, studySettings, toggleStudy } from "./lib/studyStore.svelte";
-  import { MAX_EXTRAS, NO_TIMEFRAME, PIVOT_TYPES, SETTING_FIELDS, SETTING_LABELS, SR_SORTS, STUDY_TIMEFRAMES, type PivotType, type SettingGroup, type SrSort } from "./lib/studySettings";
+  import { DEFAULT_LOOK, MAX_EXTRAS, NO_TIMEFRAME, PIVOT_TYPES, SETTING_FIELDS, SETTING_LABELS, SR_SORTS, STUDY_TIMEFRAMES, STYLED, type LineLook, type PivotType, type SettingGroup, type SrSort } from "./lib/studySettings";
   import { applyTemplate, captureTemplate } from "./lib/templates";
   import { AUTO_NOTES } from "./lib/chartContext";
   import type { IndicatorConfig, IndicatorPreset, Overlays } from "./lib/types";
@@ -338,16 +338,7 @@
                 <label>Color <input type="color" value={st.color || "#808080"} onchange={(e) => restyle(id, { color: e.currentTarget.value })} /></label>
                 <button type="button" class="btn" disabled={!st.color} title="Green for bullish, red for bearish, grey for neutral" onclick={() => restyle(id, { color: "" })}>Theme color</button>
                 {#if !SWING_KINDS.has(id)}
-                  <div class="seg" role="group" aria-label="Line style">
-                    {#each LINE_STYLES as l (l)}
-                      <button type="button" class:on={st.line === l} aria-pressed={st.line === l} onclick={() => restyle(id, { line: l })}>{LINE_NAMES[l]}</button>
-                    {/each}
-                  </div>
-                  <div class="seg" role="group" aria-label="Line width">
-                    {#each LINE_WIDTHS as w (w)}
-                      <button type="button" class:on={st.width === w} aria-pressed={st.width === w} title={`${w}px lines`} onclick={() => restyle(id, { width: w })}>{w}px</button>
-                    {/each}
-                  </div>
+                  {@render linePicker(st, (x) => restyle(id, x))}
                 {/if}
                 {#if ZONE_KINDS.has(id)}
                   <label title="Fill the zone between the pattern's two boundary lines"><input type="checkbox" checked={st.shade} onchange={(e) => restyle(id, { shade: e.currentTarget.checked })} /> Shade zone</label>
@@ -364,14 +355,23 @@
               <fieldset class="inst" aria-label={inst.label}>
                 {#if !focus || inst.key !== group}<b>{inst.label}</b>{/if}
                 {#each Object.entries(SETTING_FIELDS[group]) as [k, f] (k)}
-                  {#if "options" in f}
+                  {#if "options" in f && k !== "source"}
+                    <label title={f.hint}>{f.label} <select value={String(inst.params[k])} onchange={(e) => edit((p) => (p[k] = Number(e.currentTarget.value)))}>{#each f.options ?? [] as o, i (o)}<option value={String(i)}>{o}</option>{/each}</select></label>
+                  {:else if "options" in f}
                     <label>{f.label} <select value={inst.input ? `study:${inst.input}` : String(inst.params[k])} onchange={(e) => setSource(group, inst.key, e.currentTarget.value)}>{#each f.options as o, i (o)}<option value={String(i)}>{o}</option>{/each}{#each chainTargets(group, inst.key) as t (t.value)}<option value={t.value}>{t.label}</option>{/each}</select></label>
                   {:else}
-                    <label>{f.label} <input type="number" min={f.min} max={f.max} step={f.step} value={inst.params[k]} onchange={(e) => edit((p) => (p[k] = e.currentTarget.valueAsNumber))} /></label>
+                    <label title={f.hint}>{f.label} <input type="number" min={f.min} max={f.max} step={f.step} value={inst.params[k]} onchange={(e) => edit((p) => (p[k] = e.currentTarget.valueAsNumber))} /></label>
                   {/if}
                 {/each}
                 {#if !NO_TIMEFRAME.includes(group)}
                   <label title="Compute on a higher timeframe built from the chart's bars">Timeframe <select value={inst.tf} onchange={(e) => { const tf = e.currentTarget.value; changeSettings((s) => { if (inst.key === group) s.timeframes[group] = tf; else s.extras.find((x) => x.key === inst.key)!.tf = tf; }); }}><option value="chart">Chart</option>{#each STUDY_TIMEFRAMES as t (t)}<option value={t}>{t}</option>{/each}</select></label>
+                {/if}
+                {#if STYLED.includes(group)}
+                  {@const st = studySettings.styles[inst.key] ?? DEFAULT_LOOK}
+                  {@const restyleLine = (x: Partial<LineLook>) => changeSettings((s) => (s.styles[inst.key] = { ...st, ...x }))}
+                  <label>Color <input type="color" value={st.color || "#808080"} onchange={(e) => restyleLine({ color: e.currentTarget.value })} /></label>
+                  <button type="button" class="btn" disabled={!st.color} onclick={() => restyleLine({ color: "" })}>Theme color</button>
+                  {@render linePicker(st, restyleLine)}
                 {/if}
                 <StudyIntervals key={inst.key} />
                 {#if inst.key !== group}
@@ -410,6 +410,19 @@
     </div>
   </div>
 </div>
+
+{#snippet linePicker(st: { line: LineStyle; width: number }, set: (x: { line?: LineStyle; width?: number }) => void)}
+  <div class="seg" role="group" aria-label="Line style">
+    {#each LINE_STYLES as l (l)}
+      <button type="button" class:on={st.line === l} aria-pressed={st.line === l} onclick={() => set({ line: l })}>{LINE_NAMES[l]}</button>
+    {/each}
+  </div>
+  <div class="seg" role="group" aria-label="Line width">
+    {#each LINE_WIDTHS as w (w)}
+      <button type="button" class:on={st.width === w} aria-pressed={st.width === w} title={`${w}px lines`} onclick={() => set({ width: w })}>{w}px</button>
+    {/each}
+  </div>
+{/snippet}
 
 <style>
   .backdrop {

@@ -579,7 +579,8 @@ remembers its state.
   latest bar is still forming on a live chart, so its relative volume reads low
   until the bar closes.
   **VWAP bands** (Bands σ in the Indicators overlay, 0 to 5, off at 0) draw lines
-  that many volume-weighted standard deviations above and below VWAP.
+  that many volume-weighted standard deviations above and below VWAP. This is
+  the **VWAP (Analyze)** layer; the **VWAP** study below needs no analysis.
   **Volume profile** (off by default) shows volume by price for the candles on
   screen as bars along the right edge, with the busiest price band darker. A
   solid line marks the point of control (the price band with the most volume)
@@ -651,6 +652,15 @@ remembers its state.
   joins swing highs and lows that reversed by at least the set percent; only
   its last leg moves as new bars arrive, so confirmed swings stay put in
   replay. The regression channel covers the latest bars only.
+  **VWAP** (a study, off by default) works like TradingView's. **Anchor
+  period** restarts it each session, week, month, quarter or year; **Source**
+  defaults to hlc3; **Offset** shifts it by bars. Bands 1, 2 and 3 are pairs of
+  lines that many standard deviations, or percent, from VWAP (1, 0 and 0 by
+  default; 0 hides a pair). A session is a calendar day in the exchange's time
+  zone, premarket included, so on daily and longer bars pick a longer anchor.
+  It only sees loaded bars: if a period began earlier, VWAP starts at the first
+  loaded one. EMA and VWAP, and each copy of them, have a **Color**, a line
+  style (solid, dashed or dotted) and a width.
   In the Indicators overlay, **Add a copy** next to a study puts
   another copy of it on the chart (for example two RSIs with different
   lengths), each with its own settings, pane or line, legend entry and
@@ -659,7 +669,7 @@ remembers its state.
   60m, 1d or 1wk built from the chart's own bars and drawn as steps. A bar
   only sees the longer bar formed up to and including it, so replay never
   shows a value from later bars. ZigZag, the regression channel, Ichimoku,
-  Alligator, fractals and Correlation always use the chart's bars. Pivots come from the previous day on intraday
+  Alligator, fractals, VWAP and Correlation always use the chart's bars. Pivots come from the previous day on intraday
   charts, the previous month on daily charts and the previous year on longer
   ones. The Ichimoku cloud is projected by the displacement past the latest bar
   into the empty space on the right, and the lagging line sits that far back.

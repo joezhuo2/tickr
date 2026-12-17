@@ -356,4 +356,18 @@ describe("added studies", () => {
     const bars: Candle[] = [0, 1, 2].flatMap((d) => [0, 1].map((slot) => ({ t: d * 86400 + slot * 3600, o: 1, h: 1, l: 1, c: 1, v: slot ? 10 : (d + 1) * 100 })));
     expect(relativeVolume(bars, 10)).toEqual([null, null, 2, 1, 2, 1]);
   });
+
+  it("restarts VWAP each anchor period, with bands and an offset", () => {
+    const flat = (t: number, p: number, v: number): Candle => ({ t, o: p, h: p, l: p, c: p, v });
+    const day = 86400;
+    const bars = [flat(0, 10, 1), flat(3600, 20, 1), flat(day, 40, 0), flat(day + 3600, 40, 2)];
+    const p = { anchor: 0, source: 5, offset: 0, mode: 0, band1: 2, band2: 0, band3: 0 };
+    const frame = { clock: { timezone: "UTC", gmtoffset: 0 } };
+    const run = (x: Partial<typeof p>) => instanceOutputs([{ key: "vwap_study", study: "vwap_study", params: { ...p, ...x }, tf: "chart" }], bars, "60m", frame)[0].r;
+    expect(run({})).toEqual({ value: [10, 15, null, 40], upper1: [10, 25, null, 40], lower1: [10, 5, null, 40] });
+    expect(run({ anchor: 2 }).value).toEqual([10, 15, 15, 27.5]);
+    expect(run({ mode: 1, band1: 0, band3: 10 }).upper3).toEqual([11, 16.5, null, 44]);
+    expect(run({ offset: 1 }).value).toEqual([null, 10, 15, null, 40]);
+    expect(run({ offset: -1 }).value).toEqual([15, null, 40, null]);
+  });
 });

@@ -6,6 +6,19 @@ All notable changes to tickr are listed here. The format follows
 
 ## [Unreleased]
 
+## [0.12.24] - 2026-12-16
+
+### Added
+- **VWAP study:** A VWAP you set up like TradingView's, with no need to press
+  Analyze: anchor period (session, week, month, quarter or year), source,
+  offset, and three pairs of bands in standard deviations or percent. Off by
+  default, under Indicators (#465).
+- **EMA and VWAP styling:** Pick the color, line style and width of each EMA
+  and VWAP, copies included (#465).
+
+### Changed
+- The VWAP layer drawn by Analyze is now called **VWAP (Analyze)**.
+
 ### Fixed
 - The chart no longer squeezes for a moment while a docked panel closes (#461).
 

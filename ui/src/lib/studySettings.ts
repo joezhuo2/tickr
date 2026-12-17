@@ -1,3 +1,4 @@
+import { LINE_STYLES, LINE_WIDTHS, type LineStyle } from "./chartPatternStyles";
 import { cleanVisible } from "./studyVisibility";
 import type { IntervalClass } from "./types";
 
@@ -8,10 +9,13 @@ export type SrSort = keyof typeof SR_SORTS;
 
 export const SOURCES = ["close", "open", "high", "low", "hl2", "hlc3", "ohlc4"] as const;
 
-interface Field { label: string; def: number; min: number; max: number; step: number; options?: readonly string[] }
+interface Field { label: string; def: number; min: number; max: number; step: number; options?: readonly string[]; hint?: string; quiet?: boolean }
 
 const len = (def: number, label = "Length"): Field => ({ label, def, min: 1, max: 500, step: 1 });
 const source: Field = { label: "Source", def: 0, min: 0, max: SOURCES.length - 1, step: 1, options: SOURCES };
+
+export const VWAP_ANCHORS = ["session", "week", "month", "quarter", "year"] as const;
+const band = (n: number, def: number): Field => ({ label: `Band ${n}`, def, min: 0, max: 20, step: 0.1, hint: "Distance of this pair of bands from VWAP; 0 hides it", quiet: true });
 
 export const SETTING_FIELDS = {
   stoch: { k: len(14, "%K"), smooth: len(3, "Smoothing"), d: len(3, "%D") },
@@ -24,6 +28,15 @@ export const SETTING_FIELDS = {
   mfi: { length: len(14) },
   sma: { length: len(20), source },
   ema: { length: len(20), source },
+  vwap_study: {
+    anchor: { label: "Anchor period", def: 0, min: 0, max: VWAP_ANCHORS.length - 1, step: 1, options: VWAP_ANCHORS, hint: "VWAP starts again at the first bar of each period" },
+    source: { ...source, def: SOURCES.indexOf("hlc3") },
+    offset: { label: "Offset", def: 0, min: -500, max: 500, step: 1, hint: "Bars to shift the lines right, or left when negative", quiet: true },
+    mode: { label: "Bands in", def: 0, min: 0, max: 1, step: 1, options: ["standard deviations", "percent"] },
+    band1: band(1, 1),
+    band2: band(2, 0),
+    band3: band(3, 0),
+  },
   wma: { length: len(20), source },
   hma: { length: len(20), source },
   vwma: { length: len(20), source },
@@ -94,15 +107,19 @@ export const SETTING_FIELDS = {
 export type SettingGroup = keyof typeof SETTING_FIELDS;
 
 export const STUDY_TIMEFRAMES = ["5m", "15m", "30m", "60m", "4h", "1d", "1wk", "1mo"] as const;
-export const NO_TIMEFRAME: readonly SettingGroup[] = ["ichimoku", "zigzag", "linreg", "alligator", "fractals", "correl", "vdelta", "cvd", "nvi", "pvi", "pvt", "rvol", "rs", "tpo_ib", "tpo_singles", "tpo_npoc"];
+export const NO_TIMEFRAME: readonly SettingGroup[] = ["ichimoku", "zigzag", "linreg", "alligator", "fractals", "correl", "vdelta", "cvd", "nvi", "pvi", "pvt", "rvol", "rs", "tpo_ib", "tpo_singles", "tpo_npoc", "vwap_study"];
 export const CHAINABLE: readonly SettingGroup[] = ["sma", "ema", "wma", "hma", "dema", "tema", "kama"];
+export const STYLED: readonly SettingGroup[] = ["ema", "vwap_study"];
 export const MAX_EXTRAS = 24;
+
+export interface LineLook { color: string; line: LineStyle; width: number }
+export const DEFAULT_LOOK: LineLook = { color: "", line: "solid", width: 1 };
 
 export interface StudyInstance { key: string; study: SettingGroup; params: Record<string, number>; tf: string; input?: string }
 
 export type StudySettings = {
   [G in SettingGroup]: { [F in keyof (typeof SETTING_FIELDS)[G]]: number };
-} & { pivotType: PivotType; timeframes: Partial<Record<SettingGroup, string>>; inputs: Partial<Record<SettingGroup, string>>; extras: StudyInstance[]; showPoc: boolean; vpArea: number; srMax: number; srMin: number; srDays: number; srSort: SrSort; srMerge: number; srMergeUnit: "%" | "$"; visible: Record<string, IntervalClass[]> };
+} & { pivotType: PivotType; timeframes: Partial<Record<SettingGroup, string>>; inputs: Partial<Record<SettingGroup, string>>; extras: StudyInstance[]; showPoc: boolean; vpArea: number; srMax: number; srMin: number; srDays: number; srSort: SrSort; srMerge: number; srMergeUnit: "%" | "$"; visible: Record<string, IntervalClass[]>; styles: Record<string, LineLook> };
 
 export const SETTING_LABELS: Record<SettingGroup, string> = {
   stoch: "Stochastic",
@@ -115,6 +132,7 @@ export const SETTING_LABELS: Record<SettingGroup, string> = {
   mfi: "MFI",
   sma: "SMA",
   ema: "EMA",
+  vwap_study: "VWAP",
   wma: "WMA",
   hma: "Hull MA",
   vwma: "VWMA",
@@ -206,6 +224,19 @@ function cleanTimeframe(group: SettingGroup, tf: unknown): string {
   return !NO_TIMEFRAME.includes(group) && STUDY_TIMEFRAMES.includes(tf as (typeof STUDY_TIMEFRAMES)[number]) ? (tf as string) : "chart";
 }
 
+function cleanStyles(v: unknown, extras: ReadonlySet<string>): Record<string, LineLook> {
+  return Object.fromEntries(Object.entries(v && typeof v === "object" ? v : {}).flatMap(([key, raw]) => {
+    if (!STYLED.some((g) => key === g || (key.startsWith(`${g}-`) && extras.has(key))) || !raw || typeof raw !== "object") return [];
+    const { color, line, width } = raw as Partial<LineLook>;
+    const look: LineLook = {
+      color: typeof color === "string" && /^#[0-9a-f]{6}$/i.test(color) ? color.toLowerCase() : "",
+      line: LINE_STYLES.find((x) => x === line) ?? DEFAULT_LOOK.line,
+      width: LINE_WIDTHS.find((x) => x === width) ?? DEFAULT_LOOK.width,
+    };
+    return look.color || look.line !== DEFAULT_LOOK.line || look.width !== DEFAULT_LOOK.width ? [[key, look]] : [];
+  }));
+}
+
 export function cleanSettings(v: unknown): StudySettings {
   const o = (v && typeof v === "object" ? v : {}) as Record<string, unknown>;
   const out: Record<string, unknown> = {};
@@ -234,6 +265,7 @@ export function cleanSettings(v: unknown): StudySettings {
   out.srMerge = typeof o.srMerge === "number" && Number.isFinite(o.srMerge) ? Math.round(Math.min(10_000, Math.max(0, o.srMerge)) * 1000) / 1000 : 0.5;
   out.srMergeUnit = o.srMergeUnit === "$" ? "$" : "%";
   out.visible = cleanVisible(o.visible, seen);
+  out.styles = cleanStyles(o.styles, seen);
   return out as StudySettings;
 }
 
@@ -256,6 +288,6 @@ export function instanceLabel(key: string): string {
 }
 
 export function paramText(inst: StudyInstance): string {
-  const parts = Object.entries(SETTING_FIELDS[inst.study]).map(([k, f]: [string, Field]) => (f.options ? (inst.params[k] ? f.options[inst.params[k]] : "") : String(inst.params[k])));
+  const parts = Object.entries(SETTING_FIELDS[inst.study]).map(([k, f]: [string, Field]) => (f.options ? (inst.params[k] !== f.def ? f.options[inst.params[k]] : "") : f.quiet ? "" : String(inst.params[k])));
   return [...parts, inst.input ? `on ${instanceLabel(inst.input)}` : ""].filter(Boolean).join(" ");
 }

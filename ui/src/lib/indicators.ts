@@ -18,7 +18,7 @@ export function toggleOverlay(c: IndicatorConfig, key: keyof Overlays, visible: 
 
 export const OVERLAY_TOGGLES: { key: keyof Overlays; label: string }[] = [
   { key: "bollinger", label: "Bollinger bands" },
-  { key: "vwap", label: "VWAP" },
+  { key: "vwap", label: "VWAP (Analyze)" },
   { key: "opening_range", label: "Opening range" },
   { key: "levels", label: "Key levels" },
   { key: "volume_ma", label: "Volume average" },
