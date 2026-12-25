@@ -16,7 +16,7 @@
 
   let metric = $state<"volume" | "open_interest">("open_interest");
   let scope = $state<"one" | "all">("one");
-  let chains = $state<Options[]>([]);
+  let chains = $state.raw<Options[]>([]);
   let loading = $state(false);
   let active = $state<number | null>(null);
 

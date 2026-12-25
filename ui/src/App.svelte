@@ -264,18 +264,18 @@
   // undefined while loading (skeleton), null when there is no logo.
   let logo = $state<string | null | undefined>(undefined);
   // undefined while loading, null when there is no coverage (or it failed).
-  let analyst = $state<Consensus | null | undefined>(undefined);
-  let earnings = $state<Earnings | null | undefined>(undefined);
-  let ratingChanges = $state<RatingChange[]>([]);
-  let stats = $state<StatSection[] | null | undefined>(undefined);
-  let financials = $state<Financials | null | undefined>(undefined);
+  let analyst = $state.raw<Consensus | null | undefined>(undefined);
+  let earnings = $state.raw<Earnings | null | undefined>(undefined);
+  let ratingChanges = $state.raw<RatingChange[]>([]);
+  let stats = $state.raw<StatSection[] | null | undefined>(undefined);
+  let financials = $state.raw<Financials | null | undefined>(undefined);
   let financialsError = $state<string | null>(null);
   let financialsSym = "";
   let financialsSeq = 0;
-  let market = $state<Market | undefined>(undefined);
+  let market = $state.raw<Market | undefined>(undefined);
   let marketError = $state<string | null>(null);
   let marketLoading = $state(false);
-  let events = $state<EventsReport | undefined>(undefined);
+  let events = $state.raw<EventsReport | undefined>(undefined);
   let eventsError = $state<string | null>(null);
   let eventsLoading = $state(false);
   let eventsSeq = 0;
@@ -285,12 +285,12 @@
   let eventFilter = $state<EventFilter>(DEFAULT_EVENT_FILTER);
   let savedEventFilter = DEFAULT_EVENT_FILTER;
   let eventFilterWrite = Promise.resolve();
-  let watchCal = $state<WatchDates[] | undefined>(undefined);
+  let watchCal = $state.raw<WatchDates[] | undefined>(undefined);
   let watchCalError = $state<string | null>(null);
   let watchCalLoading = $state(false);
   let watchCalAt = $state(0);
   let watchCalSeq = 0;
-  let options = $state<Options | undefined>(undefined);
+  let options = $state.raw<Options | undefined>(undefined);
   let optionsError = $state<string | null>(null);
   let optionsLoading = $state(false);
   let optionsSeq = 0;
@@ -298,7 +298,7 @@
 
   $effect(() => store("tickr.optionsSide", optionsSide));
   let view = $state<RefreshView>("chart");
-  let analysis = $state<Analysis | null>(null);
+  let analysis = $state.raw<Analysis | null>(null);
   /** cacheKey() the analysis belongs to. */
   let analysisKey = $state("");
   let analyzing = $state(false);
@@ -308,12 +308,12 @@
   const overlays = $derived(indicators ? overlayVisibility(indicators) : null);
   let analysisSeq = 0;
   // undefined while loading with nothing cached for the symbol.
-  let news = $state<Article[] | undefined>(undefined);
+  let news = $state.raw<Article[] | undefined>(undefined);
   let newsError = $state<string | null>(null);
   let newsLoading = $state(false);
   let newsScope = $state("symbol");
   let whyAsk = $state(0);
-  let feed = $state<FeedArticle[] | undefined>(undefined);
+  let feed = $state.raw<FeedArticle[] | undefined>(undefined);
   let feedError = $state<string | null>(null);
   let feedLoading = $state(false);
   const feedCache = new Map<string, { members: string; articles: FeedArticle[] }>();

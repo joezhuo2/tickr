@@ -80,7 +80,7 @@
   const interval = $derived(validInterval(range, layout.range ? layout.interval : defaults.interval));
   const key = $derived(`${symbol}|${range}|${interval}|${extended && range === "1d"}`);
 
-  let chart = $state<Chart | null>(null);
+  let chart = $state.raw<Chart | null>(null);
   const shown = $derived(chart && replayAt != null ? chartAt(chart, replayAt, layout.symbol ? [] : finer) : chart);
   let error = $state<string | null>(null);
   let loading = $state(false);

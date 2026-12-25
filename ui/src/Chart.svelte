@@ -1280,13 +1280,15 @@
 
   /** Strokes a series in two parts: dashed during warm-up, solid after. */
   function strokeLine(ctx: CanvasRenderingContext2D, line: Line, y: (v: number) => number, g: Geo) {
+    const at = align;
+    const { values } = line;
     for (const warm of [true, false]) {
       ctx.setLineDash(warm ? [3, 3] : []);
       ctx.beginPath();
       const pen = linePen(ctx);
       for (let i = g.from; i <= g.to; i++) {
-        const k = align[i];
-        const val = valueAt(line, i);
+        const k = at[i];
+        const val = k == null || k < 0 ? null : (values[k] ?? null);
         if (val == null || (y === g.y && g.scale === "log" && val <= 0) || (warm ? k > line.full_from : k < line.full_from)) pen.lift();
         else pen.to(g.x(i), y(val));
       }

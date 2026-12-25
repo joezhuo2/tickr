@@ -61,7 +61,7 @@
   let interval = $state<Timeframe>(start.interval);
   let nextId = 0;
   let filters = $state<PineFilter[]>(start.filters.map((f) => ({ ...f, id: nextId++ })));
-  let rows = $state<PineRow[]>([]);
+  let rows = $state.raw<PineRow[]>([]);
   let columns = $state<PineColumn[]>([]);
   let scanning = $state(false);
   let cancelled = $state(false);

@@ -78,7 +78,7 @@
 
   const REFRESH_MS = 60_000;
 
-  let quotes = $state<Record<string, WatchQuote>>({});
+  let quotes = $state.raw<Record<string, WatchQuote>>({});
   const moves = $derived(
     Object.fromEntries(Object.values(quotes).flatMap((w) => (w.quote ? [[w.symbol, sessionMove(w.quote)]] : []))),
   );
