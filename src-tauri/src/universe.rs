@@ -80,7 +80,7 @@ pub async fn get_region_universe(shared: State<'_, Arc<Shared>>, region: String,
 fn change_over(points: &[(i64, f64)], days: i64) -> Option<f64> {
     let &(t, last) = points.last()?;
     let &(_, base) = points.iter().rfind(|(at, _)| *at <= t - days * DAY)?;
-    (base > 0.0).then(|| (last / base - 1.0) * 100.0)
+    (base > 0.0).then_some((last / base - 1.0) * 100.0)
 }
 
 fn parse_spark(body: &[u8]) -> Result<HashMap<String, Perf>, String> {
