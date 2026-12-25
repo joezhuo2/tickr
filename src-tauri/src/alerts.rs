@@ -469,21 +469,24 @@ pub fn observe_selected(app: &AppHandle, shared: &Shared, symbol: &str) {
 
 /// Reuse the selected symbol's fresh quote; fetch other alert symbols once each,
 /// at most four at a time. Failed requests leave crossing baselines untouched.
-pub async fn poll(app: &AppHandle, shared: &Shared, selected: &str, fresh: Option<&Quote>) {
+pub async fn poll(app: &AppHandle, shared: &Shared, selected: &str, fresh: Option<&Quote>) -> bool {
     crate::alert_center::sync_settings(app, shared);
     let symbols: HashSet<_> = {
         let settings = lock(&shared.settings);
         if settings.alert_mode.paused {
-            return;
+            return false;
         }
         settings.alerts.iter().filter(|a| a.enabled && !a.kind.is_event()).map(|a| a.symbol.clone()).collect()
     };
+    let mut trading = false;
     if symbols.contains(selected) {
+        trading = fresh.is_none_or(|q| q.session != Session::Closed);
         if let Some(q) = fresh {
             observe(app, shared, selected, q);
         }
     }
     let others: Vec<_> = symbols.into_iter().filter(|s| s != selected).collect();
+    let wanted = others.len();
     let mut quotes = Vec::new();
     for batch in others.chunks(4) {
         let tasks: Vec<_> = batch
@@ -509,6 +512,7 @@ pub async fn poll(app: &AppHandle, shared: &Shared, selected: &str, fresh: Optio
     for (symbol, q) in &quotes {
         observe(app, shared, symbol, q);
     }
+    trading || quotes.len() < wanted || quotes.iter().any(|(_, q)| q.session != Session::Closed)
 }
 
 #[cfg(test)]

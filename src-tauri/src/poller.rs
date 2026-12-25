@@ -9,7 +9,7 @@ use crate::quote::{self, Session};
 use crate::settings::RefreshMode;
 use crate::state::{lock, now_secs, QuoteState, Shared};
 
-fn next_delay(mode: RefreshMode, session: Option<Session>, visible: bool, alerts_armed: bool, failures: u32) -> Duration {
+fn next_delay(mode: RefreshMode, session: Option<Session>, visible: bool, alerts: Option<bool>, failures: u32) -> Duration {
     let low_power = mode == RefreshMode::LowPower && !visible;
     let seconds = if failures > 0 {
         (15u64 << failures.min(5)).min(300)
@@ -24,7 +24,10 @@ fn next_delay(mode: RefreshMode, session: Option<Session>, visible: bool, alerts
             (None, _) => 60,
         }
     };
-    Duration::from_secs(if alerts_armed { seconds.min(15) } else { seconds })
+    Duration::from_secs(match alerts {
+        Some(trading) => seconds.min(if trading { 15 } else { 60 }),
+        None => seconds,
+    })
 }
 
 fn woke_from_sleep(now: i64, expected: i64) -> bool {
@@ -119,13 +122,13 @@ pub fn spawn(app: AppHandle, shared: Arc<Shared>) {
             refresh_logo(&shared, &symbol).await;
             crate::tray::update(&app, &shared);
             emit(&app, &shared);
-            crate::alerts::poll(&app, &shared, &symbol, fresh.as_ref()).await;
+            let trading = crate::alerts::poll(&app, &shared, &symbol, fresh.as_ref()).await;
             crate::alert_events::poll(&app, &shared).await;
 
             let visible = crate::window::get(&app).is_some_and(|w| crate::window::shown(&w));
             let delay = {
                 let settings = lock(&shared.settings);
-                next_delay(settings.refresh_mode, session, visible, settings.alerts.iter().any(|a| a.enabled), failures)
+                next_delay(settings.refresh_mode, session, visible, settings.alerts.iter().any(|a| a.enabled).then_some(trading), failures)
             };
             wait(&shared, delay, failures).await;
         }
@@ -161,8 +164,9 @@ mod tests {
                     for (failures, backoff) in [(0, 0), (1, 30), (2, 60), (3, 120), (4, 240), (5, 300), (10, 300), (u32::MAX, 300)] {
                         let expected = if failures > 0 { backoff }
                             else if mode == RefreshMode::LowPower && !visible { low } else { balanced };
-                        assert_eq!(next_delay(mode, session, visible, false, failures), Duration::from_secs(expected));
-                        assert_eq!(next_delay(mode, session, visible, true, failures), Duration::from_secs(15));
+                        assert_eq!(next_delay(mode, session, visible, None, failures), Duration::from_secs(expected));
+                        assert_eq!(next_delay(mode, session, visible, Some(true), failures), Duration::from_secs(15));
+                        assert_eq!(next_delay(mode, session, visible, Some(false), failures), Duration::from_secs(expected.min(60)));
                     }
                 }
             }
