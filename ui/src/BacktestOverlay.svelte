@@ -1,6 +1,6 @@
 <script lang="ts">
   import { tick, type ComponentProps } from "svelte";
-  import BacktestView from "./Backtest.svelte";
+  import type BacktestView from "./Backtest.svelte";
   import { modal } from "./lib/modal";
 
   let { open, closeTitle, onclose, ...rest }: ComponentProps<typeof BacktestView> & { open: boolean; closeTitle: string; onclose: () => void } = $props();
@@ -23,7 +23,9 @@
     <!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_static_element_interactions -->
     <div class="panel" bind:this={panel} role="dialog" tabindex="-1" aria-modal="true" use:modal={open} aria-label="Strategy backtest" onclick={(e) => e.stopPropagation()}>
       <button class="close" aria-label="Close backtest" title={closeTitle} onclick={onclose}>×</button>
-      <BacktestView {...rest} />
+      {#await import("./Backtest.svelte") then { default: View }}
+        <View {...rest} />
+      {/await}
     </div>
   </div>
 {/if}
