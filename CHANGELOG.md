@@ -6,6 +6,8 @@ All notable changes to tickr are listed here. The format follows
 
 ## [Unreleased]
 
+## [0.12.25] - 2026-12-25
+
 ### Changed
 - **Lighter in the tray:** On Windows, a window that is hidden or minimized but
   kept loaded for chart alerts stops drawing and pauses its chart and watchlist
