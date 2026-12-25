@@ -5,16 +5,20 @@ on:
     branches: [main]
   pull_request:
 
+permissions:
+  contents: read
+
 concurrency:
-  group: ci-${{ github.ref }}
+  group: ci-${{ github.event_name == 'pull_request' && github.ref || github.run_id }}
   cancel-in-progress: true
 
 jobs:
   frontend:
     runs-on: ubuntu-latest
+    timeout-minutes: 15
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
         with:
           node-version: 22
           cache: npm
@@ -28,9 +32,10 @@ jobs:
       matrix:
         os: [windows-latest, macos-latest]
     runs-on: ${{ matrix.os }}
+    timeout-minutes: 30
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
         with:
           node-version: 22
           cache: npm
@@ -40,6 +45,7 @@ jobs:
       - uses: Swatinem/rust-cache@v2
         with:
           workspaces: src-tauri -> target
+          save-if: ${{ github.ref == 'refs/heads/main' }}
       # tauri-build checks that frontendDist exists at compile time.
       - run: npm ci
       - run: npm run build
@@ -50,16 +56,19 @@ jobs:
 
   # After CI passes on main, tag the version in package.json if it has no tag
   # yet and start the Release workflow for it. A tag pushed with GITHUB_TOKEN
-  # does not trigger workflows, so the release is dispatched explicitly.
+  # does not trigger workflows, so the release is dispatched explicitly. It runs
+  # on main and not on the tag: a cache saved on a tag is only visible to that
+  # tag, so every release would compile all dependencies again.
   release:
     if: github.event_name == 'push' && github.ref == 'refs/heads/main'
     needs: [frontend, rust]
     runs-on: ubuntu-latest
+    timeout-minutes: 10
     permissions:
       contents: write
       actions: write
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       - env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
@@ -69,4 +78,4 @@ jobs:
             exit 0
           fi
           gh api "repos/${{ github.repository }}/git/refs" -f ref="refs/tags/$tag" -f sha="${{ github.sha }}"
-          gh workflow run release.yml --repo "${{ github.repository }}" --ref "$tag"
+          gh workflow run release.yml --repo "${{ github.repository }}" --ref main -f tag="$tag"

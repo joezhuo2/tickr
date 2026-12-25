@@ -52,7 +52,7 @@ pub fn vwap(c: &[Candle], session: impl Fn(i64) -> i64) -> Vec<Option<f64>> {
             }
             pv += (k.h + k.l + k.c) / 3.0 * k.v;
             vol += k.v;
-            (vol > 0.0).then(|| pv / vol)
+            (vol > 0.0).then_some(pv / vol)
         })
         .collect()
 }
