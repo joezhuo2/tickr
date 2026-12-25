@@ -166,11 +166,16 @@
 
   $effect(() => {
     const every = refreshMode === "low_power" ? 600_000 : 300_000;
-    const timer = setInterval(() => {
+    const poll = () => {
       if (document.hidden || loading || !isIntraday(chart?.interval ?? "")) return;
       if (Date.now() - at >= every) void load(true);
-    }, 60_000);
-    return () => clearInterval(timer);
+    };
+    const timer = setInterval(poll, 60_000);
+    document.addEventListener("visibilitychange", poll);
+    return () => {
+      clearInterval(timer);
+      document.removeEventListener("visibilitychange", poll);
+    };
   });
 
   async function pick(next: string): Promise<string | null> {

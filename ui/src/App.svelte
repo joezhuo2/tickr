@@ -144,7 +144,7 @@
   import { pineContextFor } from "./lib/pineData";
   import { fullTime } from "./lib/format";
   import { collectLocal } from "./lib/backupLocal";
-  import { shouldPoll } from "./lib/ticker";
+  import { chartDue, shouldPoll } from "./lib/ticker";
   import { chartPatternKinds, overlayVisibility, patternPicked, shouldAnalyze, toggleOverlay } from "./lib/indicators";
   import { detectChartPatterns } from "./lib/chartPatterns";
   import { applyDisplay } from "./lib/display";
@@ -392,6 +392,7 @@
   let chartSeq = 0;
   let chartSettingsWrite = Promise.resolve();
   let chartAt = 0;
+  let chartSession: NonNullable<QuoteState["quote"]>["session"] | undefined;
   /** Charts fetched this session, keyed "SYMBOL|range|interval". */
   const cache = new Map<string, { chart: Chart; at: number }>();
   const cacheKey = () => chartCacheKey(symbol, range, interval, chartExtended, chartOvernight);
@@ -681,6 +682,7 @@
     if (hit && !force && !shouldAnalyze(!!analysis, indicators?.keep_analysis ?? false) && Date.now() - hit.at < prefs.refresh_secs * 1000) {
       loading = false;
       chartAt = hit.at;
+      chartSession = undefined;
       return;
     }
     loading = true;
@@ -692,6 +694,7 @@
       chart = aggregateChart(merged, interval);
       if (retime) retimeReplay(chart);
       chartAt = Date.now();
+      chartSession = qs.quote?.session;
       loading = false;
       if (shouldAnalyze(!!analysis, indicators?.keep_analysis ?? false)) void runAnalysis(true);
     } catch (e) {
@@ -2889,11 +2892,20 @@
   }
 
   function refreshChart() {
-    if (refreshMode === "low_power" && (document.hidden || loading)) return;
-    if (isIntraday(chart?.interval ?? "") && Date.now() - chartAt > prefs.refresh_secs * 1000) loadChart(true);
+    if (document.hidden || loading || !isIntraday(chart?.interval ?? "")) return;
+    const settled = qs.quote?.session === "closed" && chartSession === "closed" && (!chart?.overnight || !!chart.overnight_note);
+    if (chartDue(Date.now() - chartAt, prefs.refresh_secs, settled)) loadChart(true);
   }
 
   if (boot) apply(boot);
+
+  $effect(() => {
+    if (!isTradeInterval(interval)) return;
+    const tradePoll = setInterval(() => {
+      if (!document.hidden && !replay && !practice && !loading) void loadChart(true, true);
+    }, 2_000);
+    return () => clearInterval(tradePoll);
+  });
 
   $effect(() => {
     if (!persist && symbol) getCurrentWindow().setTitle(`tickr · ${symbol}`).catch(console.warn);
@@ -2905,7 +2917,9 @@
 
   onMount(() => {
     const onVisible = () => {
-      if (refreshMode === "low_power" && !document.hidden) refreshChart();
+      if (document.hidden) return;
+      now = Date.now() / 1000;
+      refreshChart();
     };
     document.addEventListener("visibilitychange", onVisible);
     let sentOffset: number | null = null;
@@ -2933,12 +2947,9 @@
       if (!qs.updated_at && init.symbol === symbol) qs = init.quote;
     }).catch(console.warn);
     const tick = setInterval(() => {
-      now = Date.now() / 1000;
+      if (!document.hidden) now = Date.now() / 1000;
       syncOffset();
     }, 15_000);
-    const tradePoll = setInterval(() => {
-      if (isTradeInterval(interval) && !document.hidden && !replay && !practice && !loading) void loadChart(true, true);
-    }, 2_000);
     const unProvider = listen<DataProvider>("data-provider", (e) => {
       dataProvider = e.payload;
       exitReplay();
@@ -2997,7 +3008,6 @@
       unStream.then((f) => f());
       unAlerts.then((f) => f());
       clearInterval(tick);
-      clearInterval(tradePoll);
       clearTimeout(refreshTimer);
       clearTimeout(statusTimer);
       document.removeEventListener("visibilitychange", onVisible);

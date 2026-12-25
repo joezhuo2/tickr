@@ -7,6 +7,7 @@
   import { direction, num, price, signed } from "./lib/format";
   import { dividendHistory, wantDividends } from "./lib/dividendStore.svelte";
   import { holdings, lotError, removeLot, totals, upsertLot, type Lot } from "./lib/portfolio";
+  import { closedRest } from "./lib/ticker";
   import type { Quote, RefreshMode, WatchQuote } from "./lib/types";
 
   let { refreshMode, onopen }: { refreshMode: RefreshMode; onopen: (symbol: string) => void } = $props();
@@ -121,14 +122,14 @@
     const list = untrack(() => symbols);
     for (const s of list) wantDividends(s);
     const tick = () => {
-      if (refreshMode === "low_power" && document.hidden) return;
+      if (document.hidden || closedRest(list.map((s) => quotes[s]), Date.now() - loadedAt)) return;
       if (refreshMode === "balanced" || !loading) loadQuotes(list);
     };
     const onVisible = () => {
-      if (refreshMode === "low_power" && !document.hidden && Date.now() - loadedAt > REFRESH_MS) tick();
+      if (!document.hidden && Date.now() - loadedAt > REFRESH_MS) tick();
     };
     untrack(() => {
-      if (refreshMode !== "low_power" || !document.hidden) loadQuotes(list);
+      if (!document.hidden) loadQuotes(list);
     });
     const t = setInterval(tick, REFRESH_MS);
     document.addEventListener("visibilitychange", onVisible);

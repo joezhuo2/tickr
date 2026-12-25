@@ -172,11 +172,21 @@
   const PAD = $derived.by(() => ({ l: (leftAxis ? 62 : 6) + (barControls ? 0 : 32), r: 62, t: 38, b: 22 }));
 
   let nowSec = $state(Date.now() / 1000);
-  const countdown = $derived(chart && !replay ? candleCountdown(chart.interval, chart.candles[chart.candles.length - 1]?.t, nowSec) : null);
+  const lastBar = $derived(chart?.candles[chart.candles.length - 1]?.t);
+  const barSecs = $derived(chart && !replay && isIntraday(chart.interval) ? intervalSpec(chart.interval)?.seconds : undefined);
+  const countdown = $derived(chart && !replay ? candleCountdown(chart.interval, lastBar, nowSec) : null);
   $effect(() => {
-    if (!chart || replay || !isIntraday(chart.interval)) return;
-    const tick = setInterval(() => (nowSec = Date.now() / 1000), 1000);
-    return () => clearInterval(tick);
+    if (lastBar == null || !barSecs) return;
+    const closes = lastBar + barSecs;
+    let timer: ReturnType<typeof setInterval> | undefined;
+    const tick = () => {
+      if (document.hidden) return;
+      nowSec = Date.now() / 1000;
+      if (nowSec > closes) clearInterval(timer);
+    };
+    timer = setInterval(tick, 1000);
+    tick();
+    return () => clearInterval(timer);
   });
 
   const intervalCls = $derived(intervalClass(chart?.interval ?? ""));

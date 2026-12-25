@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
-import { shouldPoll, tickerCell } from "./ticker";
+import { chartDue, closedRest, shouldPoll, tickerCell } from "./ticker";
+import type { Quote } from "./types";
 
 describe("mini ticker cells", () => {
   const row = { symbol: "AAPL", price: 190.5, change: -1.25, change_pct: -0.65, currency: "USD" };
@@ -24,5 +25,23 @@ describe("chart window polling", () => {
     expect(shouldPoll(true, now - 5_000, now - 15_000, now)).toBe(false);
     expect(shouldPoll(true, now - 61_000, now - 15_000, now)).toBe(true);
     expect(shouldPoll(true, now - 5_000, now - 301_000, now)).toBe(true);
+  });
+});
+
+describe("closed market refresh", () => {
+  const q = (session: string) => ({ session }) as Quote;
+
+  it("reloads a settled chart every 15 minutes, not every refresh", () => {
+    expect(chartDue(61_000, 60, false)).toBe(true);
+    expect(chartDue(61_000, 60, true)).toBe(false);
+    expect(chartDue(901_000, 60, true)).toBe(true);
+  });
+
+  it("rests a list only while everything in it is closed", () => {
+    expect(closedRest([q("closed"), null], 120_000)).toBe(true);
+    expect(closedRest([q("closed"), q("closed")], 900_000)).toBe(false);
+    expect(closedRest([q("closed"), q("regular")], 120_000)).toBe(false);
+    expect(closedRest([null], 120_000)).toBe(false);
+    expect(closedRest([], 120_000)).toBe(false);
   });
 });

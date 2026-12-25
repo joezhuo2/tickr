@@ -21,6 +21,7 @@
   import WatchIO from "./WatchIO.svelte";
   import WatchRowMenu from "./WatchRowMenu.svelte";
   import { reorder } from "./lib/reorder";
+  import { closedRest } from "./lib/ticker";
   import { FLAGS, composeRows, decomposeRows, flagColor, flagLabel, flagRank, importMessage, mergeImported, moveItem, nextDividerId, planImport, renameList, rowKey, withDividers, withFlag, withNote, type WatchDivider as Divider, type WatchFlag, type WatchRow } from "./lib/watchMeta";
   import { loadWatchMeta, saveWatchMeta, sparks, wantSparks, watchMeta } from "./lib/watchMetaStore.svelte";
 
@@ -290,15 +291,15 @@
   $effect(() => {
     key;
     const refresh = () => {
-      if (refreshMode === "low_power" && document.hidden) return;
+      if (document.hidden || closedRest(symbols.map((s) => quotes[s]?.quote), Date.now() - loadedAt)) return;
       if (refreshMode === "balanced" || !loading) load(symbols);
       void wantSparks(symbols);
     };
     const onVisible = () => {
-      if (refreshMode === "low_power" && !document.hidden && Date.now() - loadedAt > REFRESH_MS) refresh();
+      if (!document.hidden && Date.now() - loadedAt > REFRESH_MS) refresh();
     };
     untrack(() => {
-      if (refreshMode !== "low_power" || !document.hidden) load(symbols);
+      if (!document.hidden) load(symbols);
       void wantSparks(symbols);
     });
     const t = setInterval(refresh, REFRESH_MS);
