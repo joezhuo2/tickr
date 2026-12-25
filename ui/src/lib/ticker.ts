@@ -13,14 +13,15 @@ export function tickerCell(row: TickerRow, percent: boolean): { price: string; c
 export const LIVE_STALE_MS = 60_000;
 export const LIVE_REFRESH_MS = 300_000;
 
-const CLOSED_REFRESH_SECS = 900;
+const QUARTER_HOUR_MS = 900_000;
+const sameQuarter = (a: number, b: number) => Math.floor(a / QUARTER_HOUR_MS) === Math.floor(b / QUARTER_HOUR_MS);
 
-export function chartDue(ageMs: number, everySecs: number, settled: boolean): boolean {
-  return ageMs > (settled ? Math.max(everySecs, CLOSED_REFRESH_SECS) : everySecs) * 1000;
+export function chartDue(loadedAt: number, now: number, everySecs: number, settled: boolean): boolean {
+  return now - loadedAt > everySecs * 1000 && !(settled && sameQuarter(loadedAt, now));
 }
 
-export function closedRest(quotes: (Quote | null | undefined)[], ageMs: number): boolean {
-  return quotes.some((q) => q) && quotes.every((q) => !q || q.session === "closed") && ageMs < CLOSED_REFRESH_SECS * 1000;
+export function closedRest(quotes: (Quote | null | undefined)[], loadedAt: number, now: number): boolean {
+  return quotes.some((q) => q) && quotes.every((q) => !q || q.session === "closed") && sameQuarter(loadedAt, now);
 }
 
 /** Chart windows poll only while the stream is not feeding them, plus a slow refresh for day stats. */

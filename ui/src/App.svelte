@@ -4,6 +4,7 @@
   import * as Scrollback from "./lib/scrollback";
   import { rangeChange } from "./lib/performance";
   import * as ChartAlertRules from "./lib/chartAlerts";
+  import { inBackground } from "./lib/chartAlertSchedule";
   import { addChartAlert, chartAlerts, fireChartAlerts, setChartAlerts, startBackgroundChartAlerts } from "./lib/chartAlertStore.svelte";
   import { syncLinked } from "./lib/lineAlertLink";
   import { startAlertMode } from "./lib/alertMode.svelte";
@@ -2893,10 +2894,12 @@
     }
   }
 
+  const alertsNeedChart = () => refreshMode !== "low_power" && chartAlerts.list.some((a) => a.enabled && a.symbol === symbol && a.interval === interval && !(chartAlerts.background && inBackground(a)));
+
   function refreshChart() {
-    if (document.hidden || loading || !isIntraday(chart?.interval ?? "")) return;
+    if ((document.hidden && !alertsNeedChart()) || loading || !isIntraday(chart?.interval ?? "")) return;
     const settled = qs.quote?.session === "closed" && chartSession === "closed" && (!chart?.overnight || !!chart.overnight_note);
-    if (chartDue(Date.now() - chartAt, prefs.refresh_secs, settled)) loadChart(true);
+    if (chartDue(chartAt, Date.now(), prefs.refresh_secs, settled)) loadChart(true);
   }
 
   if (boot) apply(boot);

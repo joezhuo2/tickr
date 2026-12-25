@@ -31,17 +31,19 @@ describe("chart window polling", () => {
 describe("closed market refresh", () => {
   const q = (session: string) => ({ session }) as Quote;
 
-  it("reloads a settled chart every 15 minutes, not every refresh", () => {
-    expect(chartDue(61_000, 60, false)).toBe(true);
-    expect(chartDue(61_000, 60, true)).toBe(false);
-    expect(chartDue(901_000, 60, true)).toBe(true);
+  it("reloads a settled chart on the quarter hour, not every refresh", () => {
+    expect(chartDue(0, 61_000, 60, false)).toBe(true);
+    expect(chartDue(0, 61_000, 60, true)).toBe(false);
+    expect(chartDue(0, 901_000, 60, true)).toBe(true);
+    expect(chartDue(800_000, 901_000, 60, true)).toBe(true);
+    expect(chartDue(899_000, 901_000, 60, true)).toBe(false);
   });
 
   it("rests a list only while everything in it is closed", () => {
-    expect(closedRest([q("closed"), null], 120_000)).toBe(true);
-    expect(closedRest([q("closed"), q("closed")], 900_000)).toBe(false);
-    expect(closedRest([q("closed"), q("regular")], 120_000)).toBe(false);
-    expect(closedRest([null], 120_000)).toBe(false);
-    expect(closedRest([], 120_000)).toBe(false);
+    expect(closedRest([q("closed"), null], 0, 120_000)).toBe(true);
+    expect(closedRest([q("closed"), q("closed")], 899_000, 900_000)).toBe(false);
+    expect(closedRest([q("closed"), q("regular")], 0, 120_000)).toBe(false);
+    expect(closedRest([null], 0, 120_000)).toBe(false);
+    expect(closedRest([], 0, 120_000)).toBe(false);
   });
 });

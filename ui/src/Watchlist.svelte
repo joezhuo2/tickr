@@ -291,7 +291,7 @@
   $effect(() => {
     key;
     const refresh = () => {
-      if (document.hidden || closedRest(symbols.map((s) => quotes[s]?.quote), Date.now() - loadedAt)) return;
+      if (document.hidden || closedRest(symbols.map((s) => quotes[s]?.quote), loadedAt, Date.now())) return;
       if (refreshMode === "balanced" || !loading) load(symbols);
       void wantSparks(symbols);
     };

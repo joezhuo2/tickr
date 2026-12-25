@@ -9,7 +9,7 @@ use crate::quote::{self, Session};
 use crate::settings::RefreshMode;
 use crate::state::{lock, now_secs, QuoteState, Shared};
 
-fn next_delay(mode: RefreshMode, session: Option<Session>, visible: bool, alerts: Option<bool>, failures: u32) -> Duration {
+fn next_delay(mode: RefreshMode, session: Option<Session>, visible: bool, alerts: Option<bool>, failures: u32, now: i64) -> Duration {
     let low_power = mode == RefreshMode::LowPower && !visible;
     let seconds = if failures > 0 {
         (15u64 << failures.min(5)).min(300)
@@ -19,8 +19,10 @@ fn next_delay(mode: RefreshMode, session: Option<Session>, visible: bool, alerts
             (Some(Session::Regular), true) => 60,
             (Some(Session::Pre | Session::Post), false) => 60,
             (Some(Session::Pre | Session::Post), true) => 300,
-            (Some(Session::Closed), false) => 900,
-            (Some(Session::Closed), true) => 1800,
+            (Some(Session::Closed), low) => {
+                let every = if low { 1800 } else { 900 };
+                every - now.rem_euclid(every as i64) as u64
+            }
             (None, _) => 60,
         }
     };
@@ -128,7 +130,7 @@ pub fn spawn(app: AppHandle, shared: Arc<Shared>) {
             let visible = crate::window::get(&app).is_some_and(|w| crate::window::shown(&w));
             let delay = {
                 let settings = lock(&shared.settings);
-                next_delay(settings.refresh_mode, session, visible, settings.alerts.iter().any(|a| a.enabled).then_some(trading), failures)
+                next_delay(settings.refresh_mode, session, visible, settings.alerts.iter().any(|a| a.enabled).then_some(trading), failures, now_secs())
             };
             wait(&shared, delay, failures).await;
         }
@@ -164,13 +166,15 @@ mod tests {
                     for (failures, backoff) in [(0, 0), (1, 30), (2, 60), (3, 120), (4, 240), (5, 300), (10, 300), (u32::MAX, 300)] {
                         let expected = if failures > 0 { backoff }
                             else if mode == RefreshMode::LowPower && !visible { low } else { balanced };
-                        assert_eq!(next_delay(mode, session, visible, None, failures), Duration::from_secs(expected));
-                        assert_eq!(next_delay(mode, session, visible, Some(true), failures), Duration::from_secs(15));
-                        assert_eq!(next_delay(mode, session, visible, Some(false), failures), Duration::from_secs(expected.min(60)));
+                        assert_eq!(next_delay(mode, session, visible, None, failures, 0), Duration::from_secs(expected));
+                        assert_eq!(next_delay(mode, session, visible, Some(true), failures, 0), Duration::from_secs(15));
+                        assert_eq!(next_delay(mode, session, visible, Some(false), failures, 0), Duration::from_secs(expected.min(60)));
                     }
                 }
             }
         }
+        assert_eq!(next_delay(RefreshMode::Balanced, Some(Session::Closed), true, None, 0, 1000), Duration::from_secs(800));
+        assert_eq!(next_delay(RefreshMode::LowPower, Some(Session::Closed), false, None, 0, 1000), Duration::from_secs(800));
     }
 
     #[test]

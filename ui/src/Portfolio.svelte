@@ -122,7 +122,7 @@
     const list = untrack(() => symbols);
     for (const s of list) wantDividends(s);
     const tick = () => {
-      if (document.hidden || closedRest(list.map((s) => quotes[s]), Date.now() - loadedAt)) return;
+      if (document.hidden || closedRest(list.map((s) => quotes[s]), loadedAt, Date.now())) return;
       if (refreshMode === "balanced" || !loading) loadQuotes(list);
     };
     const onVisible = () => {
