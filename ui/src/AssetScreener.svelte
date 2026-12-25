@@ -19,7 +19,7 @@
   const spec = $derived(SPECS[kind]);
   let f = $state<AssetFilter>(stored());
   let draft = $state(f.q);
-  let rows = $state<AssetRow[]>([]);
+  let rows = $state.raw<AssetRow[]>([]);
   let errors = $state<string[]>([]);
   let loading = $state(false);
   let at = $state<number | null>(null);

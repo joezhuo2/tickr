@@ -422,3 +422,14 @@ describe("sessionBreaks", () => {
     expect(sessionBreaks([], NY)).toEqual([]);
   });
 });
+
+it("reads the same offset as Intl on both sides of every clock change", async () => {
+  const { offsetAt } = await import("./session");
+  for (const zone of ["America/New_York", "Europe/London", "Asia/Tokyo", "Asia/Kolkata", "Australia/Lord_Howe", "Africa/Casablanca"]) {
+    const f = new Intl.DateTimeFormat("en-US", { timeZone: zone, timeZoneName: "longOffset" });
+    for (let t = Date.UTC(2025, 0, 1) / 1000 + 137; t < Date.UTC(2026, 0, 1) / 1000; t += 1700) {
+      const [, sign, h, m] = /GMT(?:([+-])(\d+):(\d+))?/.exec(f.format(t * 1000))!;
+      expect(offsetAt(t, zone, 1)).toBe(sign ? (sign === "-" ? -1 : 1) * (Number(h) * 3600 + Number(m) * 60) : 0);
+    }
+  }
+});

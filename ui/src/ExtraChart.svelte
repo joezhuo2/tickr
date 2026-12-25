@@ -6,7 +6,7 @@
 
 <script lang="ts">
   import { prefs } from "./lib/prefsStore.svelte";
-  import { mergeOlder, olderWindow, rangeFor } from "./lib/scrollback";
+  import { keepRecent, mergeOlder, olderWindow, rangeFor } from "./lib/scrollback";
   import { untrack } from "svelte";
   import ChartView from "./Chart.svelte";
   import ChartSkeleton from "./ChartSkeleton.svelte";
@@ -80,7 +80,7 @@
   const interval = $derived(validInterval(range, layout.range ? layout.interval : defaults.interval));
   const key = $derived(`${symbol}|${range}|${interval}|${extended && range === "1d"}`);
 
-  let chart = $state<Chart | null>(null);
+  let chart = $state.raw<Chart | null>(null);
   const shown = $derived(chart && replayAt != null ? chartAt(chart, replayAt, layout.symbol ? [] : finer) : chart);
   let error = $state<string | null>(null);
   let loading = $state(false);
@@ -90,6 +90,7 @@
   const older = new Map<string, Candle[]>();
   const olderDone = new Set<string>();
   let olderBusy = $state(false);
+  const keepChart = (k: string, hit: { chart: Chart; at: number }) => keepRecent(cache, k, hit, [older, olderDone]);
 
   function fetchChart(sym: string) {
     const args = { range, interval: baseFor(interval, range) ?? interval, extended, secondary: true };
@@ -105,6 +106,7 @@
     const mine = ++seq;
     const k = key;
     const hit = cache.get(k);
+    if (hit) keepChart(k, hit);
     if (!force) chart = hit ? aggregateChart(hit.chart, interval) : null;
     error = null;
     if (hit && !force && Date.now() - hit.at < prefs.refresh_secs * 1000) {
@@ -116,7 +118,7 @@
     try {
       const c = withOlder(k, await fetchChart(symbol));
       if (mine !== seq) return;
-      cache.set(k, { chart: c, at: Date.now() });
+      keepChart(k, { chart: c, at: Date.now() });
       chart = aggregateChart(c, interval);
       at = Date.now();
     } catch (e) {
@@ -144,7 +146,7 @@
       older.set(k, [...add, ...(older.get(k) ?? [])]);
       const hit = cache.get(k);
       if (!hit) return;
-      cache.set(k, { chart: withOlder(k, hit.chart), at: hit.at });
+      keepChart(k, { chart: withOlder(k, hit.chart), at: hit.at });
       if (key === k) chart = aggregateChart(cache.get(k)!.chart, interval);
     } catch {
       olderDone.add(k);
@@ -166,11 +168,16 @@
 
   $effect(() => {
     const every = refreshMode === "low_power" ? 600_000 : 300_000;
-    const timer = setInterval(() => {
+    const poll = () => {
       if (document.hidden || loading || !isIntraday(chart?.interval ?? "")) return;
       if (Date.now() - at >= every) void load(true);
-    }, 60_000);
-    return () => clearInterval(timer);
+    };
+    const timer = setInterval(poll, 60_000);
+    document.addEventListener("visibilitychange", poll);
+    return () => {
+      clearInterval(timer);
+      document.removeEventListener("visibilitychange", poll);
+    };
   });
 
   async function pick(next: string): Promise<string | null> {
@@ -179,7 +186,7 @@
     if (sym === symbol) return null;
     try {
       const c = await fetchChart(sym);
-      cache.set(`${sym}|${range}|${interval}|${extended && range === "1d"}`, { chart: c, at: Date.now() });
+      keepChart(`${sym}|${range}|${interval}|${extended && range === "1d"}`, { chart: c, at: Date.now() });
       onlayout({ symbol: sym === mainSymbol.toUpperCase() ? "" : sym });
       return null;
     } catch (e) {

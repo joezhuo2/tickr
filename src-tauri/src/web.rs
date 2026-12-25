@@ -40,7 +40,7 @@ fn label(host: &str) -> String {
     format!("{PREFIX}{host}")
 }
 
-fn find(app: &AppHandle, host: &str) -> Option<WebviewWindow> {
+pub fn find(app: &AppHandle, host: &str) -> Option<WebviewWindow> {
     app.get_webview_window(&label(host))
 }
 

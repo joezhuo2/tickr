@@ -200,9 +200,13 @@ pub fn overnight_bar(t: i64) -> bool {
     !(14_400..72_000).contains(&(t + new_york_offset(t)).rem_euclid(86_400))
 }
 
+const BOATS_DELAY_SECS: i64 = 16 * 60;
+
 pub async fn overnight_bars(client: &reqwest::Client, keys: &AlpacaCreds, symbol: &str, interval: &str, start: i64) -> Result<Vec<Candle>, String> {
-    let from = format_time(start);
-    fetch_bars(client, keys, "overnight", symbol, timeframe(interval)?, &[("start", from.as_str())], overnight_bar).await
+    let end = crate::state::now_secs() - BOATS_DELAY_SECS;
+    if end <= start { return Ok(Vec::new()); }
+    let (from, to) = (format_time(start), format_time(end));
+    fetch_bars(client, keys, "boats", symbol, timeframe(interval)?, &[("start", from.as_str()), ("end", to.as_str())], overnight_bar).await
 }
 
 pub fn merge_bars(candles: &mut Vec<Candle>, extra: Vec<Candle>) {

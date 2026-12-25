@@ -39,6 +39,7 @@ pub fn open(app: &AppHandle) {
     if let Some(w) = get(app) {
         let _ = w.unminimize();
         let _ = w.show();
+        sync_page(&w);
         let _ = w.set_focus();
         visibility_changed(&w.state::<Arc<Shared>>(), shown(&w));
         return;
@@ -160,6 +161,7 @@ fn create(app: &AppHandle, show: bool) -> tauri::Result<()> {
         visibility_changed(&shared, shown(&win));
         win.set_focus()?;
     }
+    sync_page(&win);
     Ok(())
 }
 
@@ -248,12 +250,39 @@ fn visibility_changed(shared: &Shared, visible: bool) {
     }
 }
 
+#[cfg(windows)]
+fn sync_page(w: &WebviewWindow) {
+    static HIDDEN: Mutex<Vec<String>> = Mutex::new(Vec::new());
+    let hide = if w.label() == LABEL { !shown(w) } else { w.is_minimized().unwrap_or(false) };
+    let mut hidden = lock(&HIDDEN);
+    if hide == hidden.iter().any(|l| l == w.label()) {
+        return;
+    }
+    if hide {
+        hidden.push(w.label().to_string());
+    } else {
+        hidden.retain(|l| l != w.label());
+    }
+    drop(hidden);
+    for page in [Some(w.clone()), crate::web::find(w.app_handle(), w.label())].into_iter().flatten() {
+        let page: &tauri::Webview = page.as_ref();
+        if let Err(e) = if hide { page.hide() } else { page.show() } {
+            log::warn!("page visibility: {e}");
+        }
+    }
+}
+
+#[cfg(not(windows))]
+fn sync_page(_w: &WebviewWindow) {}
+
 pub fn on_event(win: &Window, ev: &WindowEvent) {
     if win.label().starts_with(crate::web::PREFIX) {
         return;
     }
     if matches!(ev, WindowEvent::Destroyed) {
         crate::web::close(win.app_handle(), win.label());
+    } else if let Some(w) = win.app_handle().get_webview_window(win.label()) {
+        sync_page(&w);
     }
     if win.label() == crate::ticker::LABEL {
         crate::ticker::on_event(win, ev);
@@ -297,6 +326,9 @@ pub fn on_event(win: &Window, ev: &WindowEvent) {
                 api.prevent_close();
                 let _ = win.hide();
                 visibility_changed(&shared, false);
+                if let Some(w) = get(win.app_handle()) {
+                    sync_page(&w);
+                }
             }
         }
         WindowEvent::Destroyed => persist_geometry(&shared),

@@ -52,16 +52,32 @@ function wallClock(zone: string): Intl.DateTimeFormat | null {
   return f;
 }
 
-export function offsetAt(t: number, timezone: string | null | undefined, fallback: number): number {
-  const f = timezone ? wallClock(timezone) : null;
-  if (!f || !Number.isFinite(t)) return fallback;
-  const whole = Math.floor(t);
+function readOffset(f: Intl.DateTimeFormat, whole: number): number {
   const parts: Record<string, number> = {};
   for (const part of f.formatToParts(new Date(whole * 1000))) {
     if (part.type !== "literal") parts[part.type] = Number(part.value);
   }
-  const wall = Date.UTC(parts.year, parts.month - 1, parts.day, parts.hour % 24, parts.minute, parts.second) / 1000;
-  return Number.isFinite(wall) ? wall - whole : fallback;
+  return Date.UTC(parts.year, parts.month - 1, parts.day, parts.hour % 24, parts.minute, parts.second) / 1000 - whole;
+}
+
+const WEEK = 604_800;
+const QUARTER = 900;
+const offsets = new Map<string, Map<number, number>>();
+
+export function offsetAt(t: number, timezone: string | null | undefined, fallback: number): number {
+  const f = timezone ? wallClock(timezone) : null;
+  if (!f || !Number.isFinite(t)) return fallback;
+  let known = offsets.get(timezone!);
+  if (!known) offsets.set(timezone!, (known = new Map()));
+  const at = (start: number) => {
+    let o = known.get(start);
+    if (o === undefined) known.set(start, (o = readOffset(f, start)));
+    return o;
+  };
+  const week = Math.floor(t / WEEK) * WEEK;
+  let offset = at(week);
+  if (offset !== at(week + WEEK)) offset = at(Math.floor(t / QUARTER) * QUARTER);
+  return Number.isFinite(offset) ? offset : fallback;
 }
 
 export function exchangeOffset(t: number, clock: Clock): number {

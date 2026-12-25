@@ -228,7 +228,7 @@ taskbar to keep it visible.
 ### Overnight
 
 - On the 1D range with extended hours on, the **Overnight** toggle next to extended hours adds US overnight session candles (8 pm to 4 am Eastern, Sunday to Thursday nights) for US stocks on intraday intervals.
-- Yahoo has no overnight data, so these come from Alpaca's `overnight` feed (derived from Blue Ocean ATS, 15 minutes delayed) and need Alpaca keys in Settings, whichever data source is chosen.
+- Yahoo has no overnight data, so these come from Alpaca's `boats` feed (Blue Ocean ATS, about 15 minutes delayed) and need Alpaca keys in Settings, whichever data source is chosen.
 - Overnight candles are shaded like extended hours and never count toward the regular session, so the opening range, key levels and `day_high` / `day_low` ignore them.
 - When the keys are missing or Alpaca refuses the request (the feed may need a market data subscription), the chart loads without them and says why.
 - Crypto, forex, futures, CSV charts and daily or longer intervals never get them.
@@ -339,8 +339,9 @@ taskbar to keep it visible.
 - The bar says "<Panel> refreshed" or shows the error, and a failed refresh keeps what was already shown.
 - **Background refresh** in Settings defaults to **Balanced**: quotes update every 15 seconds during regular trading, 60 seconds pre/post-market, and 15 minutes when closed.
 - **Low-power** keeps that cadence while visible and slows it to 60 seconds, 5 minutes, and 30 minutes while hidden or minimized.
-- Armed alerts keep their usual 15-second cadence in either mode.
-- Low-power pauses automatic minute chart and watchlist refreshes while hidden and refreshes stale data when shown.
+- Armed alerts keep their usual 15-second cadence in either mode, and slow to 60 seconds while every symbol with an alert is closed.
+- Both modes pause automatic chart, watchlist and portfolio refreshes while hidden and refresh stale data when shown. Balanced keeps refreshing the chart while an armed chart alert on it is not checked in the background.
+- While the market is closed, the chart, watchlist and portfolio refresh every 15 minutes. Crypto and live overnight candles keep the normal pace.
 - Quotes also refresh promptly after system wake or network recovery.
 
 ## Replay and trading practice

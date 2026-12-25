@@ -12,8 +12,8 @@
   const W = 300;
   const H = 90;
 
-  let daily = $state<Chart | null | undefined>(undefined);
-  let hourly = $state<Chart | null>(null);
+  let daily = $state.raw<Chart | null | undefined>(undefined);
+  let hourly = $state.raw<Chart | null>(null);
   $effect(() => {
     const sym = symbol;
     daily = undefined;

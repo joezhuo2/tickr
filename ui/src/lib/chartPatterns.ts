@@ -491,7 +491,7 @@ function finish(f: Found, sign: number): ChartPattern {
 }
 
 export function detectChartPatterns(candles: readonly Candle[], kinds: readonly ChartPatternKind[] = DEFAULT_CHART_PATTERN_KINDS, minBars = MIN_BARS): ChartPattern[] {
-  if (candles.length < minBars) return [];
+  if (!kinds.length || candles.length < minBars) return [];
   const tol = candles.reduce((s, c) => s + c.h - c.l, 0) / candles.length;
   if (!(tol > 0)) return [];
   const flipped = candles.map((c) => ({ ...c, o: -c.o, h: -c.l, l: -c.h, c: -c.c }));

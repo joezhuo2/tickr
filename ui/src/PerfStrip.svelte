@@ -6,7 +6,7 @@
 
   let { symbol, price }: { symbol: string; price: number | null } = $props();
 
-  let chart = $state<Chart | null>(null);
+  let chart = $state.raw<Chart | null>(null);
   $effect(() => {
     const sym = symbol;
     chart = null;

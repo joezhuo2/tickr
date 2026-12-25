@@ -4,6 +4,7 @@
   import * as Scrollback from "./lib/scrollback";
   import { rangeChange } from "./lib/performance";
   import * as ChartAlertRules from "./lib/chartAlerts";
+  import { inBackground } from "./lib/chartAlertSchedule";
   import { addChartAlert, chartAlerts, fireChartAlerts, setChartAlerts, startBackgroundChartAlerts } from "./lib/chartAlertStore.svelte";
   import { syncLinked } from "./lib/lineAlertLink";
   import { startAlertMode } from "./lib/alertMode.svelte";
@@ -144,7 +145,7 @@
   import { pineContextFor } from "./lib/pineData";
   import { fullTime } from "./lib/format";
   import { collectLocal } from "./lib/backupLocal";
-  import { shouldPoll } from "./lib/ticker";
+  import { chartDue, shouldPoll } from "./lib/ticker";
   import { chartPatternKinds, overlayVisibility, patternPicked, shouldAnalyze, toggleOverlay } from "./lib/indicators";
   import { detectChartPatterns } from "./lib/chartPatterns";
   import { applyDisplay } from "./lib/display";
@@ -264,18 +265,18 @@
   // undefined while loading (skeleton), null when there is no logo.
   let logo = $state<string | null | undefined>(undefined);
   // undefined while loading, null when there is no coverage (or it failed).
-  let analyst = $state<Consensus | null | undefined>(undefined);
-  let earnings = $state<Earnings | null | undefined>(undefined);
-  let ratingChanges = $state<RatingChange[]>([]);
-  let stats = $state<StatSection[] | null | undefined>(undefined);
-  let financials = $state<Financials | null | undefined>(undefined);
+  let analyst = $state.raw<Consensus | null | undefined>(undefined);
+  let earnings = $state.raw<Earnings | null | undefined>(undefined);
+  let ratingChanges = $state.raw<RatingChange[]>([]);
+  let stats = $state.raw<StatSection[] | null | undefined>(undefined);
+  let financials = $state.raw<Financials | null | undefined>(undefined);
   let financialsError = $state<string | null>(null);
   let financialsSym = "";
   let financialsSeq = 0;
-  let market = $state<Market | undefined>(undefined);
+  let market = $state.raw<Market | undefined>(undefined);
   let marketError = $state<string | null>(null);
   let marketLoading = $state(false);
-  let events = $state<EventsReport | undefined>(undefined);
+  let events = $state.raw<EventsReport | undefined>(undefined);
   let eventsError = $state<string | null>(null);
   let eventsLoading = $state(false);
   let eventsSeq = 0;
@@ -285,12 +286,12 @@
   let eventFilter = $state<EventFilter>(DEFAULT_EVENT_FILTER);
   let savedEventFilter = DEFAULT_EVENT_FILTER;
   let eventFilterWrite = Promise.resolve();
-  let watchCal = $state<WatchDates[] | undefined>(undefined);
+  let watchCal = $state.raw<WatchDates[] | undefined>(undefined);
   let watchCalError = $state<string | null>(null);
   let watchCalLoading = $state(false);
   let watchCalAt = $state(0);
   let watchCalSeq = 0;
-  let options = $state<Options | undefined>(undefined);
+  let options = $state.raw<Options | undefined>(undefined);
   let optionsError = $state<string | null>(null);
   let optionsLoading = $state(false);
   let optionsSeq = 0;
@@ -298,7 +299,7 @@
 
   $effect(() => store("tickr.optionsSide", optionsSide));
   let view = $state<RefreshView>("chart");
-  let analysis = $state<Analysis | null>(null);
+  let analysis = $state.raw<Analysis | null>(null);
   /** cacheKey() the analysis belongs to. */
   let analysisKey = $state("");
   let analyzing = $state(false);
@@ -308,12 +309,12 @@
   const overlays = $derived(indicators ? overlayVisibility(indicators) : null);
   let analysisSeq = 0;
   // undefined while loading with nothing cached for the symbol.
-  let news = $state<Article[] | undefined>(undefined);
+  let news = $state.raw<Article[] | undefined>(undefined);
   let newsError = $state<string | null>(null);
   let newsLoading = $state(false);
   let newsScope = $state("symbol");
   let whyAsk = $state(0);
-  let feed = $state<FeedArticle[] | undefined>(undefined);
+  let feed = $state.raw<FeedArticle[] | undefined>(undefined);
   let feedError = $state<string | null>(null);
   let feedLoading = $state(false);
   const feedCache = new Map<string, { members: string; articles: FeedArticle[] }>();
@@ -392,6 +393,7 @@
   let chartSeq = 0;
   let chartSettingsWrite = Promise.resolve();
   let chartAt = 0;
+  let chartSession: NonNullable<QuoteState["quote"]>["session"] | undefined;
   /** Charts fetched this session, keyed "SYMBOL|range|interval". */
   const cache = new Map<string, { chart: Chart; at: number }>();
   const cacheKey = () => chartCacheKey(symbol, range, interval, chartExtended, chartOvernight);
@@ -614,6 +616,7 @@
   const olderDone = new Set<string>();
   const olderKept = new Map<string, Candle[]>();
   const olderOwn = new Map<string, number>();
+  const keepChart = (key: string, hit: { chart: Chart; at: number }) => Scrollback.keepRecent(cache, key, hit, [olderKept, olderOwn, olderDone]);
 
   function withOlder(key: string, c: Chart): Chart {
     const candles = Scrollback.mergeOlder(olderKept.get(key) ?? [], c.candles);
@@ -655,7 +658,7 @@
       olderKept.set(key, [...add, ...(olderKept.get(key) ?? [])]);
       if (chart === c && cacheKey() === key) {
         const merged = withOlder(key, cache.get(key)?.chart ?? base);
-        cache.set(key, { chart: merged, at: cache.get(key)?.at ?? Date.now() });
+        keepChart(key, { chart: merged, at: cache.get(key)?.at ?? Date.now() });
         chart = aggregateChart(merged, interval);
         analyzeLater();
       }
@@ -676,11 +679,13 @@
     const mine = ++chartSeq;
     const key = cacheKey();
     const hit = cache.get(key);
+    if (hit) keepChart(key, hit);
     if (!manual) chart = hit ? aggregateChart(hit.chart, interval) : null;
     chartError = null;
     if (hit && !force && !shouldAnalyze(!!analysis, indicators?.keep_analysis ?? false) && Date.now() - hit.at < prefs.refresh_secs * 1000) {
       loading = false;
       chartAt = hit.at;
+      chartSession = undefined;
       return;
     }
     loading = true;
@@ -688,10 +693,11 @@
       const c = await fetchChart(symbol, { range, interval: baseFor(interval, range) ?? interval, extended: chartExtended, overnight: chartOvernight });
       if (mine !== chartSeq) return;
       const merged = withOlder(key, c);
-      cache.set(key, { chart: merged, at: Date.now() });
+      keepChart(key, { chart: merged, at: Date.now() });
       chart = aggregateChart(merged, interval);
       if (retime) retimeReplay(chart);
       chartAt = Date.now();
+      chartSession = qs.quote?.session;
       loading = false;
       if (shouldAnalyze(!!analysis, indicators?.keep_analysis ?? false)) void runAnalysis(true);
     } catch (e) {
@@ -2888,12 +2894,23 @@
     }
   }
 
+  const alertsNeedChart = () => refreshMode !== "low_power" && chartAlerts.list.some((a) => a.enabled && a.symbol === symbol && a.interval === interval && !(chartAlerts.background && inBackground(a)));
+
   function refreshChart() {
-    if (refreshMode === "low_power" && (document.hidden || loading)) return;
-    if (isIntraday(chart?.interval ?? "") && Date.now() - chartAt > prefs.refresh_secs * 1000) loadChart(true);
+    if ((document.hidden && !alertsNeedChart()) || loading || !isIntraday(chart?.interval ?? "")) return;
+    const settled = qs.quote?.session === "closed" && chartSession === "closed" && (!chart?.overnight || !!chart.overnight_note);
+    if (chartDue(chartAt, Date.now(), prefs.refresh_secs, settled)) loadChart(true);
   }
 
   if (boot) apply(boot);
+
+  $effect(() => {
+    if (!isTradeInterval(interval)) return;
+    const tradePoll = setInterval(() => {
+      if (!document.hidden && !replay && !practice && !loading) void loadChart(true, true);
+    }, 2_000);
+    return () => clearInterval(tradePoll);
+  });
 
   $effect(() => {
     if (!persist && symbol) getCurrentWindow().setTitle(`tickr · ${symbol}`).catch(console.warn);
@@ -2905,7 +2922,9 @@
 
   onMount(() => {
     const onVisible = () => {
-      if (refreshMode === "low_power" && !document.hidden) refreshChart();
+      if (document.hidden) return;
+      now = Date.now() / 1000;
+      refreshChart();
     };
     document.addEventListener("visibilitychange", onVisible);
     let sentOffset: number | null = null;
@@ -2933,12 +2952,9 @@
       if (!qs.updated_at && init.symbol === symbol) qs = init.quote;
     }).catch(console.warn);
     const tick = setInterval(() => {
-      now = Date.now() / 1000;
+      if (!document.hidden) now = Date.now() / 1000;
       syncOffset();
     }, 15_000);
-    const tradePoll = setInterval(() => {
-      if (isTradeInterval(interval) && !document.hidden && !replay && !practice && !loading) void loadChart(true, true);
-    }, 2_000);
     const unProvider = listen<DataProvider>("data-provider", (e) => {
       dataProvider = e.payload;
       exitReplay();
@@ -2997,7 +3013,6 @@
       unStream.then((f) => f());
       unAlerts.then((f) => f());
       clearInterval(tick);
-      clearInterval(tradePoll);
       clearTimeout(refreshTimer);
       clearTimeout(statusTimer);
       document.removeEventListener("visibilitychange", onVisible);

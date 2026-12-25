@@ -172,11 +172,21 @@
   const PAD = $derived.by(() => ({ l: (leftAxis ? 62 : 6) + (barControls ? 0 : 32), r: 62, t: 38, b: 22 }));
 
   let nowSec = $state(Date.now() / 1000);
-  const countdown = $derived(chart && !replay ? candleCountdown(chart.interval, chart.candles[chart.candles.length - 1]?.t, nowSec) : null);
+  const lastBar = $derived(chart?.candles[chart.candles.length - 1]?.t);
+  const barSecs = $derived(chart && !replay && isIntraday(chart.interval) ? intervalSpec(chart.interval)?.seconds : undefined);
+  const countdown = $derived(chart && !replay ? candleCountdown(chart.interval, lastBar, nowSec) : null);
   $effect(() => {
-    if (!chart || replay || !isIntraday(chart.interval)) return;
-    const tick = setInterval(() => (nowSec = Date.now() / 1000), 1000);
-    return () => clearInterval(tick);
+    if (lastBar == null || !barSecs) return;
+    const closes = lastBar + barSecs;
+    let timer: ReturnType<typeof setInterval> | undefined;
+    const tick = () => {
+      if (document.hidden) return;
+      nowSec = Date.now() / 1000;
+      if (nowSec > closes) clearInterval(timer);
+    };
+    timer = setInterval(tick, 1000);
+    tick();
+    return () => clearInterval(timer);
   });
 
   const intervalCls = $derived(intervalClass(chart?.interval ?? ""));
@@ -1270,13 +1280,15 @@
 
   /** Strokes a series in two parts: dashed during warm-up, solid after. */
   function strokeLine(ctx: CanvasRenderingContext2D, line: Line, y: (v: number) => number, g: Geo) {
+    const at = align;
+    const { values } = line;
     for (const warm of [true, false]) {
       ctx.setLineDash(warm ? [3, 3] : []);
       ctx.beginPath();
       const pen = linePen(ctx);
       for (let i = g.from; i <= g.to; i++) {
-        const k = align[i];
-        const val = valueAt(line, i);
+        const k = at[i];
+        const val = k == null || k < 0 ? null : (values[k] ?? null);
         if (val == null || (y === g.y && g.scale === "log" && val <= 0) || (warm ? k > line.full_from : k < line.full_from)) pen.lift();
         else pen.to(g.x(i), y(val));
       }

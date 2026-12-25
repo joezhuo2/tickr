@@ -18,9 +18,38 @@ concurrency:
 
 env:
   TAG: ${{ inputs.tag || github.ref_name }}
+  RELEASE_BODY: |
+    See [CHANGELOG.md](https://github.com/joezhuo2/tickr/blob/main/CHANGELOG.md) for what changed.
+
+    **Windows:** download the `-setup.exe` installer. It is not code-signed, so SmartScreen may show "Windows protected your PC": click **More info** > **Run anyway**.
+    **macOS:** download the `.dmg` (universal, Apple silicon and Intel). It is not notarized, so macOS blocks the first launch. On macOS 15 or later, open tickr, close the warning, then go to **System Settings > Privacy & Security** and click **Open Anyway**. On macOS 14 or earlier, right-click tickr in Applications and choose **Open**.
+
+    Already on v0.5.1 or later? tickr updates itself: right-click the tray icon and pick **Install vX.Y.Z and restart**.
+
+    Data comes from Yahoo Finance's unofficial endpoints and may be delayed. Not investment advice.
 
 jobs:
+  # One draft for both build jobs. Left to themselves they can each create one
+  # when they finish close together, which splits the assets between two drafts.
+  draft:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    outputs:
+      id: ${{ steps.draft.outputs.id }}
+    steps:
+      - id: draft
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          releases="repos/$GITHUB_REPOSITORY/releases"
+          id=$(gh api "$releases?per_page=50" --jq "map(select(.tag_name == \"$TAG\"))[0].id // empty")
+          if [ -z "$id" ]; then
+            id=$(gh api "$releases" -f tag_name="$TAG" -f name="tickr $TAG" -f body="$RELEASE_BODY" -F draft=true --jq .id)
+          fi
+          echo "id=$id" | tee -a "$GITHUB_OUTPUT"
+
   build:
+    needs: draft
     strategy:
       fail-fast: false
       matrix:
@@ -81,15 +110,8 @@ jobs:
           releaseName: tickr v__VERSION__
           releaseDraft: true
           prerelease: false
-          releaseBody: |
-            See [CHANGELOG.md](https://github.com/joezhuo2/tickr/blob/main/CHANGELOG.md) for what changed.
-
-            **Windows:** download the `-setup.exe` installer. It is not code-signed, so SmartScreen may show "Windows protected your PC": click **More info** > **Run anyway**.
-            **macOS:** download the `.dmg` (universal, Apple silicon and Intel). It is not notarized, so macOS blocks the first launch. On macOS 15 or later, open tickr, close the warning, then go to **System Settings > Privacy & Security** and click **Open Anyway**. On macOS 14 or earlier, right-click tickr in Applications and choose **Open**.
-
-            Already on v0.5.1 or later? tickr updates itself: right-click the tray icon and pick **Install vX.Y.Z and restart**.
-
-            Data comes from Yahoo Finance's unofficial endpoints and may be delayed. Not investment advice.
+          releaseId: ${{ needs.draft.outputs.id }}
+          releaseBody: ${{ env.RELEASE_BODY }}
           args: ${{ matrix.args }}
           # GitHub sometimes drops an asset upload ("other side closed"). A
           # retry re-uploads instead of failing the job and leaving latest.json

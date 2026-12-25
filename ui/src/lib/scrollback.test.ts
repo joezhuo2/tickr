@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { axisRange, loadUntil, mergeOlder, olderWindow, ownCandles, rangeFor, withSeries } from "./scrollback";
+import { axisRange, keepRecent, loadUntil, mergeOlder, olderWindow, ownCandles, rangeFor, withSeries } from "./scrollback";
 import { RANGES, baseFor, intervalsFor, pickerIntervals, type Candle } from "./types";
 
 const DAY = 86_400;
@@ -83,6 +83,17 @@ describe("go to date history loading", () => {
     expect(await loadUntil(1, () => 50, async () => ((live = false), true), () => live)).toBe("cancelled");
     live = true;
     expect(await loadUntil(1, () => 50, async () => ((live = false), false), () => live)).toBe("cancelled");
+  });
+});
+
+describe("keepRecent", () => {
+  it("drops the least recently used chart with its older bars", () => {
+    const cache = new Map<string, number>();
+    const older = new Map([["a", 1], ["b", 2]]);
+    const done = new Set(["a", "b"]);
+    for (const [i, k] of ["a", "b", "a", "c"].entries()) keepRecent(cache, k, i, [older, done], 2);
+    expect([...cache]).toEqual([["a", 2], ["c", 3]]);
+    expect([...older.keys(), ...done]).toEqual(["a", "a"]);
   });
 });
 

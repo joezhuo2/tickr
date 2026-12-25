@@ -551,7 +551,7 @@ if ta.crossunder(fast, slow)
   let pickB = $state("");
   let rangeA = $state<Range>({ from: 0, to: 0, step: 1 });
   let rangeB = $state<Range>({ from: 0, to: 0, step: 1 });
-  let swept = $state<{ params: Axis[]; rows: SweepRow[]; skipped: number } | null>(null);
+  let swept = $state.raw<{ params: Axis[]; rows: SweepRow[]; skipped: number } | null>(null);
   let sweeping = $state(false);
   let sweepDone = $state(0);
   let sortKey = $state<Metric>("total_return");

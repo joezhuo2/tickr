@@ -6,6 +6,26 @@ All notable changes to tickr are listed here. The format follows
 
 ## [Unreleased]
 
+## [0.12.25] - 2026-12-25
+
+### Changed
+- **Lighter in the tray:** On Windows, a window that is hidden or minimized but
+  kept loaded for chart alerts stops drawing and pauses its chart and watchlist
+  refreshes. Chart alerts keep running, and stale data refreshes when you open
+  the window.
+- **Fewer requests while markets are closed:** The chart, watchlist and
+  portfolio refresh on the quarter hour while everything they show is closed.
+  Armed alerts check once a minute while every alert symbol is closed. Crypto
+  and extended hours keep their usual pace.
+- **Faster long charts:** Quote updates on charts with thousands of candles
+  take much less work and memory, and only the 24 most recent charts stay in
+  memory.
+- The backtest view loads the first time you open it, so tickr starts faster.
+
+### Fixed
+- Overnight candles ask Alpaca's `boats` feed. The old feed name was refused on
+  every chart refresh.
+
 ## [0.12.24] - 2026-12-16
 
 ### Added
