@@ -615,6 +615,7 @@
   const olderDone = new Set<string>();
   const olderKept = new Map<string, Candle[]>();
   const olderOwn = new Map<string, number>();
+  const keepChart = (key: string, hit: { chart: Chart; at: number }) => Scrollback.keepRecent(cache, key, hit, [olderKept, olderOwn, olderDone]);
 
   function withOlder(key: string, c: Chart): Chart {
     const candles = Scrollback.mergeOlder(olderKept.get(key) ?? [], c.candles);
@@ -656,7 +657,7 @@
       olderKept.set(key, [...add, ...(olderKept.get(key) ?? [])]);
       if (chart === c && cacheKey() === key) {
         const merged = withOlder(key, cache.get(key)?.chart ?? base);
-        cache.set(key, { chart: merged, at: cache.get(key)?.at ?? Date.now() });
+        keepChart(key, { chart: merged, at: cache.get(key)?.at ?? Date.now() });
         chart = aggregateChart(merged, interval);
         analyzeLater();
       }
@@ -677,6 +678,7 @@
     const mine = ++chartSeq;
     const key = cacheKey();
     const hit = cache.get(key);
+    if (hit) keepChart(key, hit);
     if (!manual) chart = hit ? aggregateChart(hit.chart, interval) : null;
     chartError = null;
     if (hit && !force && !shouldAnalyze(!!analysis, indicators?.keep_analysis ?? false) && Date.now() - hit.at < prefs.refresh_secs * 1000) {
@@ -690,7 +692,7 @@
       const c = await fetchChart(symbol, { range, interval: baseFor(interval, range) ?? interval, extended: chartExtended, overnight: chartOvernight });
       if (mine !== chartSeq) return;
       const merged = withOlder(key, c);
-      cache.set(key, { chart: merged, at: Date.now() });
+      keepChart(key, { chart: merged, at: Date.now() });
       chart = aggregateChart(merged, interval);
       if (retime) retimeReplay(chart);
       chartAt = Date.now();

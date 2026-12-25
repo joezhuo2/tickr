@@ -34,6 +34,15 @@ export function mergeOlder(older: readonly Candle[], candles: Candle[]): Candle[
   return add.length ? [...add, ...candles] : candles;
 }
 
+export function keepRecent<T>(cache: Map<string, T>, key: string, value: T, linked: readonly { delete(key: string): unknown }[], max = 24) {
+  cache.delete(key);
+  cache.set(key, value);
+  for (const old of cache.keys()) {
+    if (cache.size <= max) return;
+    for (const m of [cache, ...linked]) m.delete(old);
+  }
+}
+
 export type GotoResult = "reached" | "exhausted" | "cancelled";
 
 export async function loadUntil(
