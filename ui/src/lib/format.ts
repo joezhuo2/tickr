@@ -9,8 +9,12 @@ export function digitsFor(v: number): number {
   return Math.abs(v) < 1 ? 4 : 2;
 }
 
+const fixed = new Map<number, Intl.NumberFormat>();
+
 export function num(v: number, digits = digitsFor(v)): string {
-  return v.toLocaleString("en-US", { minimumFractionDigits: digits, maximumFractionDigits: digits });
+  let f = fixed.get(digits);
+  if (!f) fixed.set(digits, (f = new Intl.NumberFormat("en-US", { minimumFractionDigits: digits, maximumFractionDigits: digits })));
+  return f.format(v);
 }
 
 export function price(v: number | null | undefined, currency = "USD", symbol?: string | null): string {
