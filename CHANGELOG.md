@@ -6,6 +6,12 @@ All notable changes to tickr are listed here. The format follows
 
 ## [Unreleased]
 
+## [0.12.27] - 2026-12-26
+
+### Changed
+- Mac releases build faster, because the Apple Silicon and Intel versions are
+  now built together. The app itself works as before.
+
 ## [0.12.26] - 2026-12-26
 
 ### Changed
