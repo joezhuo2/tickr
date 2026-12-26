@@ -159,6 +159,7 @@
 
   let wrap: HTMLDivElement | undefined = $state();
   let canvas: HTMLCanvasElement | undefined = $state();
+  let hoverCanvas: HTMLCanvasElement | undefined = $state();
   let width = $state(0);
   let height = $state(0);
   let hover = $state<number | null>(null);
@@ -259,7 +260,13 @@
     const period = pivotPeriod(chart.interval, chart.meta.gmtoffset ?? 0);
     return candles.map((c) => period(c.t));
   });
-  let legendY = 0;
+  type Legend = { text: (at: number) => string; col: (at: number) => string; key?: string };
+  type PaneLegend = Legend & { row: number; top: number | null };
+  let legends: Legend[][] = [];
+  let paneLegends: PaneLegend[] = [];
+  let patternLabels: (Omit<LabelIn, "rank"> & { text: string; col: string; first: number; last: number })[] = [];
+  let labelSpots: { key: string; spots: ReturnType<typeof placeLabels> } | null = null;
+  let cssVar: (name: string) => string = () => "";
   let legendHits: { key: string; x: number; y: number; w: number }[] = [];
   let legendHover = $state<{ key: string; x: number; y: number; w: number } | null>(null);
   const legendKey = (id: PaneId) => byKey.get(id)?.inst.key ?? (pineIn(id) ? `pine:${pineIn(id)!.id}` : id);
@@ -638,6 +645,7 @@
     const { lo, hi } = manual ?? fit;
     const step = plotW / Math.max(view.count, 1);
     const start = view.start;
+    const invert = prefs.invert_scale;
     return {
       n,
       i0,
@@ -663,8 +671,8 @@
       slots: lay.slots.map((r) => ({ ...r, top: PAD.t + r.top })),
       sizes: lay.sizes,
       x: (i: number) => PAD.l + step * (i - start + 0.5),
-      y: (v: number) => PAD.t + toY(v, lo, hi, activeScale, prefs.invert_scale) * priceH,
-      price: (y: number) => fromY((y - PAD.t) / priceH, lo, hi, activeScale, prefs.invert_scale),
+      y: (v: number) => PAD.t + toY(v, lo, hi, activeScale, invert) * priceH,
+      price: (y: number) => fromY((y - PAD.t) / priceH, lo, hi, activeScale, invert),
       vy: (v: number) => volTop + volH - (vmax > 0 ? (v / vmax) * volH : 0),
     };
   });
@@ -675,17 +683,31 @@
     return candles[candles.length - 1].c >= base;
   });
 
+  function pixelSize(dpr: number) {
+    return [Math.round(width * dpr), Math.round(height * dpr)];
+  }
+
+  function blank(el: HTMLCanvasElement, dpr: number) {
+    const [w, h] = pixelSize(dpr);
+    const ctx = el.getContext("2d")!;
+    if (el.width !== w || el.height !== h || !ctx.reset) [el.width, el.height] = [w, h];
+    else ctx.reset();
+    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    return ctx;
+  }
+
   function draw() {
     if (!canvas || width === 0 || height === 0) return;
     const dpr = window.devicePixelRatio || 1;
-    const [w, h] = [Math.round(width * dpr), Math.round(height * dpr)];
-    const ctx = canvas.getContext("2d")!;
-    if (canvas.width !== w || canvas.height !== h || !ctx.reset) [canvas.width, canvas.height] = [w, h];
-    else ctx.reset();
-    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
-    ctx.clearRect(0, 0, width, height);
+    const ctx = blank(canvas, dpr);
     const css = getComputedStyle(canvas);
-    const v = (name: string) => css.getPropertyValue(name).trim();
+    const vars = new Map<string, string>();
+    const v = (name: string) => {
+      let value = vars.get(name);
+      if (value === undefined) vars.set(name, (value = css.getPropertyValue(name).trim()));
+      return value;
+    };
+    cssVar = v;
     const up = v("--up");
     const down = v("--down");
     const g = geo;
@@ -1098,8 +1120,10 @@
 
     if (g.scale === "log") ctx.restore();
 
-    legendY = PAD.t + 2;
-    legendHits = [];
+    legends = [];
+    paneLegends = [];
+    patternLabels = [];
+    labelSpots = null;
     if (show && analysis) drawOverlays(ctx, g, v);
     drawStudies(ctx, g, v);
     drawAuto(ctx, g, v);
@@ -1193,6 +1217,21 @@
 
     drawPanes(ctx, g, v);
 
+    untrack(drawHover);
+  }
+
+  function drawHover() {
+    if (!canvas || !hoverCanvas || width === 0 || height === 0) return;
+    const dpr = window.devicePixelRatio || 1;
+    const [w, h] = pixelSize(dpr);
+    if (canvas.width !== w || canvas.height !== h) return draw();
+    const ctx = blank(hoverCanvas, dpr);
+    const v = cssVar;
+    const g = geo;
+    const bottom = height - PAD.b;
+    drawLegends(ctx, g, v);
+    ctx.font = `11px ${v("--font")}`;
+
     // Crosshair.
     if (hover != null && candles[hover] && (g.scale !== "log" || candles[hover].c > 0)) {
       const c = candles[hover];
@@ -1212,7 +1251,7 @@
       ctx.setLineDash([]);
       if (g.hidePrice) return;
       if (!ohlc) {
-        ctx.fillStyle = trendUp ? up : down;
+        ctx.fillStyle = v(trendUp ? "--up" : "--down");
         ctx.beginPath();
         ctx.arc(x, y, 3.5, 0, Math.PI * 2);
         ctx.fill();
@@ -1255,6 +1294,56 @@
       ctx.lineTo(x, bottom);
       ctx.stroke();
       ctx.setLineDash([]);
+    }
+  }
+
+  function drawLegends(ctx: CanvasRenderingContext2D, g: Geo, v: (name: string) => string) {
+    const at = hover != null && candles[hover] ? hover : g.i1;
+    const right = width - PAD.r;
+    legendHits = [];
+    let y = PAD.t + 2;
+    ctx.font = `10px ${v("--font")}`;
+    if (!g.hidePrice) {
+      const area = { left: PAD.l, right, top: PAD.t, bottom: PAD.t + g.mainH };
+      ctx.save();
+      ctx.beginPath();
+      ctx.rect(PAD.l, PAD.t, g.plotW, g.mainH);
+      ctx.clip();
+      ctx.textBaseline = "top";
+      ctx.textAlign = "center";
+      const under = patternLabels.map((l) => hover != null && l.first <= hover && hover <= l.last);
+      const key = under.flatMap((on, n) => (on ? [n] : [])).join();
+      if (labelSpots?.key !== key) labelSpots = { key, spots: placeLabels(patternLabels.map((l, n) => ({ ...l, rank: (under[n] ? candles.length : 0) + l.last })), area) };
+      labelSpots.spots.forEach((p, n) => {
+        if (!p) return;
+        ctx.fillStyle = patternLabels[n].col;
+        ctx.fillText(patternLabels[n].text, p.x, p.y);
+      });
+      ctx.textAlign = "left";
+      for (const group of legends) {
+        let x = PAD.l + 4;
+        for (const l of group) {
+          const text = l.text(at);
+          const w = ctx.measureText(text).width;
+          if (x + w > right && x > PAD.l + 4) { x = PAD.l + 4; y += 12; }
+          ctx.fillStyle = l.col(at);
+          ctx.fillText(text, x, y);
+          if (l.key) legendHits.push({ key: l.key, x, y, w });
+          x += w + 10;
+        }
+        if (group.length) y += 12;
+      }
+      ctx.restore();
+    }
+    ctx.textAlign = "left";
+    ctx.textBaseline = "top";
+    for (const l of paneLegends) {
+      const text = l.text(at);
+      if (!text) continue;
+      const ly = (l.top ?? y) + 12 * l.row;
+      ctx.fillStyle = l.col(at);
+      ctx.fillText(text, PAD.l + 4, ly);
+      if (l.key) legendHits.push({ key: l.key, x: PAD.l + 4, y: ly, w: ctx.measureText(text).width });
     }
   }
 
@@ -1395,17 +1484,10 @@
     ctx.font = `10px ${v("--font")}`;
     ctx.textAlign = "left";
     ctx.textBaseline = "top";
-    let lx = PAD.l + 4;
-    let ly = PAD.t + 2;
-    const at = hover != null && candles[hover] ? hover : g.i1;
-    const legend = (label: string, col: string, lines: Line[]) => legendRaw(legendText(label, lines.map((l) => (l.visible ? valueAt(l, at) : null))), col);
-    const legendRaw = (text: string, col: string) => {
-      const w = ctx.measureText(text).width;
-      if (lx + w > right && lx > PAD.l + 4) { lx = PAD.l + 4; ly += 12; }
-      ctx.fillStyle = col;
-      ctx.fillText(text, lx, ly);
-      lx += w + 10;
-    };
+    const group: Legend[] = [];
+    legends.push(group);
+    const legend = (label: string, col: string, lines: Line[]) => group.push({ text: (at) => legendText(label, lines.map((l) => (l.visible ? valueAt(l, at) : null))), col: () => col });
+    const legendRaw = (text: string, col: string) => group.push({ text: () => text, col: () => col });
     if (s.bollinger) {
       const [up, mid, lo] = a.series.bollinger;
       const pts = (line: Line) => {
@@ -1492,8 +1574,6 @@
       }
       ctx.restore();
     }
-
-    legendY = lx > PAD.l + 4 ? ly + 12 : ly;
 
     const profile = s.volume_profile ? volumeProfile(candles, g.i0, g.i1) : null;
     if (profile) {
@@ -1589,9 +1669,8 @@
       ctx.font = `10px ${v("--font")}`;
       ctx.textAlign = "center";
       ctx.textBaseline = "bottom";
-      const labels: (LabelIn & { text: string; col: string })[] = [];
       const label = (text: string, col: string, x: number, y: number, dir: 1 | -1, first: number, last: number) =>
-        labels.push({ text, col, x, y, w: ctx.measureText(text).width, h: 12, dir, rank: (hover != null && first <= hover && hover <= last ? candles.length : 0) + last });
+        patternLabels.push({ text, col, x, y, w: ctx.measureText(text).width, h: 12, dir, first, last });
       for (const p of chartPatterns) {
         const xs = p.points.map((q) => indexOf.get(q.t));
         if (xs.some((i) => i == null) || xs[xs.length - 1]! < g.from || xs[0]! > g.to) continue;
@@ -1645,12 +1724,6 @@
         const k = p.points.reduce((best, q, n) => (q.price > p.points[best].price ? n : best), 0);
         label(`${p.name}${p.confirmed ? "" : "?"}`, col, g.x(xs[k]!), g.y(p.points[k].price) - 18, -1, xs[0]!, xs[xs.length - 1]!);
       }
-      ctx.textBaseline = "top";
-      placeLabels(labels, { left: PAD.l, right, top: PAD.t, bottom: priceBottom }).forEach((at, n) => {
-        if (!at) return;
-        ctx.fillStyle = labels[n].col;
-        ctx.fillText(labels[n].text, at.x, at.y);
-      });
       ctx.textAlign = "left";
       ctx.textBaseline = "top";
     }
@@ -1689,8 +1762,6 @@
 
   function drawCompare(ctx: CanvasRenderingContext2D, g: Geo, v: (name: string) => string) {
     if (!g.cmp.length || g.n === 0) return;
-    const at = hover != null && candles[hover] ? hover : g.i1;
-    const right = width - PAD.r;
     ctx.save();
     ctx.beginPath();
     ctx.rect(PAD.l, PAD.t, g.plotW, g.mainH);
@@ -1699,22 +1770,22 @@
     ctx.textAlign = "left";
     ctx.textBaseline = "top";
     ctx.lineWidth = 1.2;
-    let lx = PAD.l + 4;
+    const group: Legend[] = [];
+    legends.push(group);
     for (const x of g.cmp) {
       const col = v(x.color);
       ctx.strokeStyle = col;
       plot(ctx, g, x.values, g.y);
-      const val = x.aligned?.[at];
-      const change = x.first && val != null ? (val / x.first - 1) * 100 : null;
-      const text = change == null ? `${x.symbol} no data` : `${x.symbol} ${change >= 0 ? "+" : ""}${change.toFixed(1)}%`;
-      const w = ctx.measureText(text).width;
-      if (lx + w > right && lx > PAD.l + 4) { lx = PAD.l + 4; legendY += 12; }
-      ctx.fillStyle = col;
-      ctx.fillText(text, lx, legendY);
-      lx += w + 10;
+      group.push({
+        text: (at) => {
+          const val = x.aligned?.[at];
+          const change = x.first && val != null ? (val / x.first - 1) * 100 : null;
+          return change == null ? `${x.symbol} no data` : `${x.symbol} ${change >= 0 ? "+" : ""}${change.toFixed(1)}%`;
+        },
+        col: () => col,
+      });
     }
     ctx.restore();
-    legendY += 12;
     ctx.font = `11px ${v("--font")}`;
   }
 
@@ -1789,7 +1860,6 @@
 
   function drawStudies(ctx: CanvasRenderingContext2D, g: Geo, v: (name: string) => string) {
     if (g.n === 0 || !(overlayStudies.length || pivotLevels || sessionKeys || pineOuts.some((p) => p.out.overlay))) return;
-    const at = hover != null && candles[hover] ? hover : g.i1;
     const right = width - PAD.r;
     ctx.save();
     ctx.beginPath();
@@ -1799,15 +1869,10 @@
     ctx.textAlign = "left";
     ctx.textBaseline = "top";
     ctx.lineWidth = 1.2;
-    let lx = PAD.l + 4;
-    const legend = (text: string, col: string, key?: string) => {
-      const w = ctx.measureText(text).width;
-      if (lx + w > right && lx > PAD.l + 4) { lx = PAD.l + 4; legendY += 12; }
-      ctx.fillStyle = col;
-      ctx.fillText(text, lx, legendY);
-      if (key) legendHits.push({ key, x: lx, y: legendY, w });
-      lx += w + 10;
-    };
+    const group: Legend[] = [];
+    legends.push(group);
+    const legend = (text: string | ((at: number) => string), col: string | ((at: number) => string), key?: string) =>
+      group.push({ text: typeof text === "string" ? () => text : text, col: typeof col === "string" ? () => col : col, key });
     if (sessionKeys && !isHidden("svp")) {
       let i = g.i0;
       while (i > 0 && sessionKeys[i - 1] === sessionKeys[i]) i--;
@@ -1871,7 +1936,7 @@
         }
         ctx.globalAlpha = 1;
         for (const [values, col] of [[r.tenkan, "--ma-1"], [r.kijun, "--ma-2"], [r.spanA, "--up"], [r.spanB, "--down"], [r.chikou, "--muted"]] as const) line(values, col);
-        legend(legendText(name, [r.tenkan[at], r.kijun[at], r.spanA[at], r.spanB[at]]), v("--ma-1"), inst.key);
+        legend((at) => legendText(name, [r.tenkan[at], r.kijun[at], r.spanA[at], r.spanB[at]]), v("--ma-1"), inst.key);
       } else if (inst.study === "tpo_ib" || inst.study === "tpo_singles" || inst.study === "tpo_npoc") {
         drawTpoStudy(ctx, g, v, inst);
         legend(name, v("--accent"), inst.key);
@@ -1904,21 +1969,21 @@
         const col = studyPen(ctx, v, inst, "--vwap");
         plot(ctx, g, r.value, g.y);
         ctx.restore();
-        legend(legendText(name, [r.value, r.upper1, r.lower1, r.upper2, r.lower2, r.upper3, r.lower3].filter(Boolean).map((s) => s[at])), col, inst.key);
+        legend((at) => legendText(name, [r.value, r.upper1, r.lower1, r.upper2, r.lower2, r.upper3, r.lower3].filter(Boolean).map((s) => s[at])), col, inst.key);
       } else if (inst.study === "ribbon") {
         Object.values(r).forEach((values, k) => line(values, TINTS[k % TINTS.length]));
         legend(name, v(TINTS[0]), inst.key);
       } else if (inst.study === "supertrend" || inst.study === "chandelier" || inst.study === "atr_stop") {
         line(r.up, "--up");
         line(r.down, "--down");
-        legend(legendText(name, [r.value[at]]), v(r.up[at] != null ? "--up" : "--down"), inst.key);
+        legend((at) => legendText(name, [r.value[at]]), (at) => v(r.up[at] != null ? "--up" : "--down"), inst.key);
       } else if (inst.study === "keltner" || inst.study === "donchian" || inst.study === "linreg" || inst.study === "envelope") {
         ctx.lineWidth = 1;
         const [edge, mid, low] = inst.study === "keltner" || inst.study === "envelope" ? ["--ma-2", "--ma-1", "--ma-2"] : inst.study === "donchian" ? ["--up", "--muted", "--down"] : ["--down", "--muted", "--up"];
         line(r.upper, edge);
         line(r.mid, mid);
         line(r.lower, low);
-        legend(legendText(name, [r.upper[at], r.mid[at], r.lower[at]]), v(inst.study === "keltner" || inst.study === "envelope" ? edge : mid), inst.key);
+        legend((at) => legendText(name, [r.upper[at], r.mid[at], r.lower[at]]), v(inst.study === "keltner" || inst.study === "envelope" ? edge : mid), inst.key);
       } else if (inst.study === "psar") {
         for (const rising of [true, false]) {
           const dots = rising ? r.up : r.down;
@@ -1932,10 +1997,10 @@
           }
           ctx.fill();
         }
-        legend(legendText(name, [r.value[at]]), v(r.up[at] != null ? "--up" : "--down"), inst.key);
+        legend((at) => legendText(name, [r.value[at]]), (at) => v(r.up[at] != null ? "--up" : "--down"), inst.key);
       } else if (inst.study === "alligator") {
         for (const [values, col] of [[r.jaw, "--accent"], [r.teeth, "--down"], [r.lips, "--up"]] as const) line(values, col);
-        legend(legendText(name, [r.jaw[at], r.teeth[at], r.lips[at]]), v("--accent"), inst.key);
+        legend((at) => legendText(name, [r.jaw[at], r.teeth[at], r.lips[at]]), v("--accent"), inst.key);
       } else if (inst.study === "fractals") {
         for (const high of [true, false]) {
           const marks = high ? r.up : r.down;
@@ -1971,24 +2036,22 @@
         ctx.strokeStyle = col;
         plot(ctx, g, r.value, g.y, htf);
         ctx.restore();
-        legend(legendText(name, [r.value[at]]), col, inst.key);
+        legend((at) => legendText(name, [r.value[at]]), col, inst.key);
       }
     }
     for (const p of pineOuts) {
       if (!p.out.overlay) continue;
       const key = `pine:${p.id}`;
       if (isHidden(key)) legend(p.name, v("--muted"), key);
-      else legend(legendText(p.name, pineValues(p.out, at, p.styles)), drawPine(ctx, g, v, p.out, g.y, PAD.t, g.mainH, p.styles), key);
+      else legend((at) => legendText(p.name, pineValues(p.out, at, p.styles)), drawPine(ctx, g, v, p.out, g.y, PAD.t, g.mainH, p.styles), key);
     }
     ctx.restore();
-    if (lx > PAD.l + 4) legendY += 12;
     ctx.font = `11px ${v("--font")}`;
   }
 
   function drawAuto(ctx: CanvasRenderingContext2D, g: Geo, v: (name: string) => string) {
     const on = (["auto_sr", "auto_trend", "divergence", "em_cone", "gex_levels", "insiders", "auto_avwap"] as const).filter((id) => studies[id]);
     if (g.n === 0 || !on.length) return;
-    const at = hover != null && candles[hover] ? hover : g.i1;
     const right = width - PAD.r;
     const lastI = candles.length - 1;
     ctx.save();
@@ -1996,17 +2059,9 @@
     ctx.rect(PAD.l, PAD.t, g.plotW, g.mainH);
     ctx.clip();
     ctx.font = `10px ${v("--font")}`;
-    let lx = PAD.l + 4;
-    const legend = (text: string, col: string, key: string) => {
-      ctx.textAlign = "left";
-      ctx.textBaseline = "top";
-      const w = ctx.measureText(text).width;
-      if (lx + w > right && lx > PAD.l + 4) { lx = PAD.l + 4; legendY += 12; }
-      ctx.fillStyle = col;
-      ctx.fillText(text, lx, legendY);
-      legendHits.push({ key, x: lx, y: legendY, w });
-      lx += w + 10;
-    };
+    const group: Legend[] = [];
+    legends.push(group);
+    const legend = (text: string | ((at: number) => string), col: string, key: string) => group.push({ text: typeof text === "string" ? () => text : text, col: () => col, key });
     const label = (text: string, x: number, y: number, col: string, align: CanvasTextAlign = "right") => {
       ctx.fillStyle = col;
       ctx.textAlign = align;
@@ -2113,17 +2168,15 @@
         legend(names[id], v("--muted"), id);
       } else {
         ctx.lineWidth = 1.2;
-        const parts: (number | null)[] = [];
-        auto.vwaps.forEach((a, k) => {
+        const { vwaps } = auto;
+        vwaps.forEach((a, k) => {
           ctx.strokeStyle = v(k ? "--ma-2" : "--ma-1");
           plot(ctx, g, a.values, g.y);
-          parts.push(a.values[at]);
         });
-        legend(legendText(auto.vwaps.length ? `AVWAP ${auto.vwaps.map((a) => a.label).join(" / ")}` : names[id], parts), v(auto.vwaps.length ? "--ma-1" : "--muted"), id);
+        legend((at) => legendText(vwaps.length ? `AVWAP ${vwaps.map((a) => a.label).join(" / ")}` : names[id], vwaps.map((a) => a.values[at])), v(auto.vwaps.length ? "--ma-1" : "--muted"), id);
       }
     }
     ctx.restore();
-    if (lx > PAD.l + 4) legendY += 12;
     ctx.font = `11px ${v("--font")}`;
   }
 
@@ -2467,8 +2520,7 @@
     return { y: (val) => top + (1 - val / 100) * h, ticks: (id === "rsi" || study === "rsi_study" ? [30, 50, 70] : [20, 80]).map((t) => [t, String(t)]) };
   }
 
-  function drawPane(ctx: CanvasRenderingContext2D, g: Geo, v: (name: string) => string, id: PaneId, top: number, h: number, ly: number, axis: "right" | "left" | null) {
-    const at = hover != null && candles[hover] ? hover : g.i1;
+  function drawPane(ctx: CanvasRenderingContext2D, g: Geo, v: (name: string) => string, id: PaneId, top: number, h: number, row: number, legendTop: number | null, axis: "right" | "left" | null) {
     const right = width - PAD.r;
     const { y, ticks } = paneScale(id, g, top, h);
     const x = byKey.get(id);
@@ -2499,12 +2551,12 @@
       ctx.setLineDash([]);
     }
     ctx.lineWidth = 1.3;
-    let legend = "";
+    let legend: (at: number) => string = () => "";
     let col = v("--rsi");
     const key = legendKey(id);
     if (isHidden(key)) {
       col = v("--muted");
-      legend = legendName(id);
+      legend = () => legendName(id);
     } else if (x) {
       const { inst, r, htf } = x;
       const name = studyLegend(inst);
@@ -2513,13 +2565,13 @@
         const [a, b] = r.k ? [r.k, r.d] : [r.value, r.signal];
         line(a, col);
         line(b, v("--ma-2"));
-        legend = VOLUME_UNIT_STUDIES.includes(inst.study) ? `${name}  ${volume(a[at] ?? 0)}  ${volume(b[at] ?? 0)}` : legendText(name, [a[at], b[at]], LEGEND_DIGITS[inst.study] ?? 1);
+        legend = (at) => VOLUME_UNIT_STUDIES.includes(inst.study) ? `${name}  ${volume(a[at] ?? 0)}  ${volume(b[at] ?? 0)}` : legendText(name, [a[at], b[at]], LEGEND_DIGITS[inst.study] ?? 1);
       } else if (inst.study === "aroon" || r.plus) {
         const [a, b] = inst.study === "aroon" ? [r.up, r.down] : [r.plus, r.minus];
         col = v("--up");
         line(a, col);
         line(b, v("--down"));
-        legend = legendText(name, [a[at], b[at]], inst.study === "vortex" ? 3 : (LEGEND_DIGITS[inst.study] ?? 1));
+        legend = (at) => legendText(name, [a[at], b[at]], inst.study === "vortex" ? 3 : (LEGEND_DIGITS[inst.study] ?? 1));
       } else if (HISTOGRAM_STUDIES.includes(inst.study)) {
         for (const rising of [true, false]) {
           ctx.beginPath();
@@ -2538,7 +2590,7 @@
           for (let i = g.i0; i <= g.i1; i++) if (dots[i] != null) { ctx.moveTo(g.x(i) + 1.5, y(0)); ctx.arc(g.x(i), y(0), 1.5, 0, Math.PI * 2); }
           ctx.fill();
         }
-        legend = inst.study === "vdelta" ? `${name}  ${volume(r.value[at] ?? 0)}` : legendText(name, [r.value[at]], LEGEND_DIGITS[inst.study] ?? 2);
+        legend = (at) => inst.study === "vdelta" ? `${name}  ${volume(r.value[at] ?? 0)}` : legendText(name, [r.value[at]], LEGEND_DIGITS[inst.study] ?? 2);
       } else if (r.hist) {
         ctx.globalAlpha = 0.5;
         for (const rising of [true, false]) {
@@ -2554,11 +2606,11 @@
         ctx.globalAlpha = 1;
         line(r.line, col);
         line(r.signal, v("--ma-2"));
-        legend = legendText(name, [r.line[at], r.signal[at], r.hist[at]], 2);
+        legend = (at) => legendText(name, [r.line[at], r.signal[at], r.hist[at]], 2);
       } else {
         col = v(inst.study === "cci" || inst.study === "roc" ? "--ma-1" : inst.study === "willr" ? "--ma-2" : inst.study === "rsi_study" ? "--rsi" : "--accent");
         line(r.value, col);
-        legend = VOLUME_UNIT_STUDIES.includes(inst.study) ? `${name}  ${volume(r.value[at] ?? 0)}` : legendText(name, [r.value[at]], LEGEND_DIGITS[inst.study] ?? (inst.study === "cmf" || inst.study === "bbpct" || inst.study === "trix" || inst.study === "correl" ? 3 : inst.study === "roc" || inst.study === "atr" || inst.study === "bbw" || inst.study === "hv" ? 2 : 1));
+        legend = (at) => VOLUME_UNIT_STUDIES.includes(inst.study) ? `${name}  ${volume(r.value[at] ?? 0)}` : legendText(name, [r.value[at]], LEGEND_DIGITS[inst.study] ?? (inst.study === "cmf" || inst.study === "bbpct" || inst.study === "trix" || inst.study === "correl" ? 3 : inst.study === "roc" || inst.study === "atr" || inst.study === "bbw" || inst.study === "hv" ? 2 : 1));
       }
       paneDivergence(ctx, g, v, inst.key, r.line ?? r.value, y);
       for (const c of computed) {
@@ -2566,39 +2618,38 @@
         ctx.save();
         line(c.r.value, studyPen(ctx, v, c.inst, tint(c.inst, 1)));
         ctx.restore();
-        legend += `  ${legendText(studyLegend(c.inst), [c.r.value[at]], 2)}`;
+        const before = legend;
+        legend = (at) => `${before(at)}  ${legendText(studyLegend(c.inst), [c.r.value[at]], 2)}`;
       }
     } else if (pineIn(id)) {
       const p = pineIn(id)!;
       col = drawPine(ctx, g, v, p.out, y, top, h, p.styles);
-      legend = legendText(p.name, pineValues(p.out, at, p.styles), 2);
+      legend = (at) => legendText(p.name, pineValues(p.out, at, p.styles), 2);
     } else if (fundIn(id)) {
       const fv = fundIn(id)!;
       col = v("--accent");
       ctx.strokeStyle = col;
       plot(ctx, g, fv, y, true);
-      legend = id === "revenue" ? `Revenue (quarterly)  ${fv[at] == null ? "—" : volume(fv[at]!)}` : legendText(id === "eps" ? "EPS (quarterly)" : "P/E (trailing 12-month EPS)", [fv[at]], 2);
+      legend = (at) => id === "revenue" ? `Revenue (quarterly)  ${fv[at] == null ? "—" : volume(fv[at]!)}` : legendText(id === "eps" ? "EPS (quarterly)" : "P/E (trailing 12-month EPS)", [fv[at]], 2);
     } else if (id === "obv" && onBalance) {
       col = v("--accent");
       ctx.strokeStyle = col;
       plot(ctx, g, onBalance, y);
-      legend = `OBV  ${volume(onBalance[at] ?? 0)}`;
+      legend = (at) => `OBV  ${volume(onBalance[at] ?? 0)}`;
     } else if (id === "seasonality" && seasonStats) {
       col = v("--accent");
       drawSeasonality(ctx, seasonStats, { left: PAD.l, width: g.plotW, top, h }, { up: v("--up"), down: v("--down"), text: v("--muted"), grid: v("--grid") });
-      legend = `Seasonality  average return and % of years up by month · ${Math.max(...seasonStats.map((s) => s.years))} years`;
+      legend = () => `Seasonality  average return and % of years up by month · ${Math.max(...seasonStats.map((s) => s.years))} years`;
     }
     ctx.restore();
-    ctx.fillStyle = col;
     ctx.textAlign = "left";
     ctx.textBaseline = "top";
-    ctx.fillText(legend, PAD.l + 4, ly);
-    if (legend) legendHits.push({ key, x: PAD.l + 4, y: ly, w: ctx.measureText(legend).width });
+    paneLegends.push({ text: legend, col: () => col, key, row, top: legendTop });
   }
 
   function drawPanes(ctx: CanvasRenderingContext2D, g: Geo, v: (name: string) => string) {
     if (g.hidePrice) ctx.clearRect(0, PAD.t, width, height - PAD.t - PAD.b);
-    else g.overlays.forEach((id, k) => drawPane(ctx, g, v, id, PAD.t, g.priceH, legendY + 12 * k, k === 0 && panes.left === "off" ? "left" : null));
+    else g.overlays.forEach((id, k) => drawPane(ctx, g, v, id, PAD.t, g.priceH, k, null, k === 0 && panes.left === "off" ? "left" : null));
     for (const slot of g.slots) {
       ctx.strokeStyle = v("--grid");
       ctx.lineWidth = 1;
@@ -2607,7 +2658,7 @@
       ctx.moveTo(PAD.l, Math.round(slot.top) + 0.5);
       ctx.lineTo(width - PAD.r, Math.round(slot.top) + 0.5);
       ctx.stroke();
-      slot.ids.forEach((id, k) => drawPane(ctx, g, v, id, slot.top, slot.h, slot.top + 2 + 12 * k, k === 0 ? "right" : k === 1 ? "left" : null));
+      slot.ids.forEach((id, k) => drawPane(ctx, g, v, id, slot.top, slot.h, k, slot.top + 2, k === 0 ? "right" : k === 1 ? "left" : null));
     }
     ctx.font = `11px ${v("--font")}`;
   }
@@ -2687,8 +2738,13 @@
 
   $effect(() => {
     // Redraw when any of these change.
-    void [rr.reward, computed, pineOuts, onBalance, fund, pivotLevels, sessionKeys, redrawKey, list, preview, selected, tool, groupIds, marquee, groupMoved, erasing, hideDrawings, orderLines, orderDrag, candles, mode, width, height, hover, linkedIndex, geo, sessions, shadeSessions, zone, prefs.session_breaks, prefs.hilo_labels, bidAsk, prefs.bidask_lines, prefs.bidask_labels, prefs.clock, prefs.date_order, prefs.grid, prefs.watermark, analysis, show && { ...show }, earningsAt, ratingsAt, newsAt, dividendsAt, splitsAt, fillMarks, highlight, auto];
+    void [rr.reward, computed, pineOuts, onBalance, fund, pivotLevels, sessionKeys, redrawKey, list, preview, selected, tool, groupIds, marquee, groupMoved, erasing, hideDrawings, orderLines, orderDrag, candles, mode, width, height, geo, sessions, shadeSessions, zone, prefs.session_breaks, prefs.hilo_labels, bidAsk, prefs.bidask_lines, prefs.bidask_labels, prefs.clock, prefs.date_order, prefs.grid, prefs.watermark, analysis, show && { ...show }, earningsAt, ratingsAt, newsAt, dividendsAt, splitsAt, fillMarks, highlight, auto];
     draw();
+  });
+
+  $effect(() => {
+    void [hover, linkedIndex];
+    untrack(drawHover);
   });
 
   $effect(() => {
@@ -2722,7 +2778,7 @@
 
   let shownMode: ChartMode | null = null;
   $effect(() => {
-    if (shownMode && shownMode !== mode) fadeIn(canvas);
+    if (shownMode && shownMode !== mode) for (const el of [canvas, hoverCanvas]) fadeIn(el);
     shownMode = mode;
   });
 
@@ -3840,7 +3896,7 @@
   export const railTools = toolRail;
 
   export function chartPng(): Promise<Blob> | null {
-    if (!canvas) return null;
+    if (!canvas || !hoverCanvas) return null;
     hover = null;
     draw();
     const out = document.createElement("canvas");
@@ -3850,6 +3906,7 @@
     ctx.fillStyle = getComputedStyle(canvas).getPropertyValue("--bg").trim();
     ctx.fillRect(0, 0, out.width, out.height);
     ctx.drawImage(canvas, 0, 0);
+    ctx.drawImage(hoverCanvas, 0, 0);
     return new Promise<Blob>((ok, fail) => out.toBlob((b) => (b ? ok(b) : fail(new Error("toBlob failed")))));
   }
 
@@ -3963,6 +4020,7 @@
   onkeydown={onKey}
 >
   <canvas bind:this={canvas} style:width="{width}px" style:height="{height}px"></canvas>
+  <canvas bind:this={hoverCanvas} style:width="{width}px" style:height="{height}px"></canvas>
   {#if chart}
     {#if !barControls}<DrawingStrip {tool} keybinds={keybinds ?? undefined} onpick={chooseTool}>{@render drawActions()}</DrawingStrip>{/if}
     <div class="drawing-bar">
