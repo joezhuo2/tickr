@@ -88,7 +88,7 @@ All layout markup is in `App.svelte` (`{#if ready}` block near the end of the fi
 | Toolbar type/scale | Chart type and price scale segs | `ui/src/App.svelte` | `barItem` snippet (`"type"`, `"scale"`) |
 | Toolbar layout | Single/side/stacked icons, grid, sync, new window, link symbol | `ui/src/App.svelte` + `ui/src/Layouts.svelte` | `barItem` snippet (`"layout"`), `Layouts` |
 | Toolbar overflow | "..." more menu when bar is narrow | `ui/src/App.svelte` | `BAR_ITEMS`, `.more`, `.more-menu` |
-| Chart canvas | Candles, indicators, legend, crosshair, drawings | `ui/src/Chart.svelte` | `draw`, `drawOverlays`, `drawStudies`, `drawPanes`, `drawDrawings` (canvas) |
+| Chart canvas | Candles, indicators, legend, crosshair, drawings | `ui/src/Chart.svelte` | `draw`, `drawHover` (crosshair, legend and pattern labels on the top canvas), `drawOverlays`, `drawStudies`, `drawPanes`, `drawDrawings` (canvas) |
 | Chart legend hover | Eye/settings/remove buttons on an indicator label | `ui/src/Chart.svelte` | `.legend-tools`, `legendEdit`, `legendRemove` |
 | Chart pane buttons | Move up/down, maximize per sub-pane | `ui/src/Chart.svelte` | `.pane-tools` |
 | Chart drawing style bar | Color, width, dash, lock, templates | `ui/src/Chart.svelte` | `.drawing-bar`, `.drawing-style` |
