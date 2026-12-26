@@ -214,17 +214,25 @@ button {
 
 /* Skeleton placeholder: a shimmering block sized by the caller. */
 .sk {
+  position: relative;
   display: block;
+  overflow: hidden;
   border-radius: 5px;
-  background: linear-gradient(90deg, var(--sk-base) 35%, var(--sk-shine) 50%, var(--sk-base) 65%) 0 0 / 300% 100%;
+}
+.sk::after {
+  content: "";
+  position: absolute;
+  inset: 0 auto 0 0;
+  width: 300%;
+  background: linear-gradient(90deg, var(--sk-base) 35%, var(--sk-shine) 50%, var(--sk-base) 65%);
   animation: sk-shimmer 1.6s linear infinite;
 }
 @keyframes sk-shimmer {
   from {
-    background-position: 100% 0;
+    transform: translateX(-66.6667%);
   }
   to {
-    background-position: 0 0;
+    transform: none;
   }
 }
 @media (prefers-reduced-motion: reduce) {
@@ -233,7 +241,7 @@ button {
     --motion-base: 0ms;
     --motion-slow: 0ms;
   }
-  .sk {
+  .sk::after {
     animation: none;
   }
 }

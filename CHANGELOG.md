@@ -6,6 +6,13 @@ All notable changes to tickr are listed here. The format follows
 
 ## [Unreleased]
 
+## [0.12.26] - 2026-12-26
+
+### Changed
+- **Smoother crosshair:** Moving over the chart redraws only the crosshair and
+  the indicator values, not every candle and study, so it takes much less CPU.
+- Loading placeholders use almost no CPU while they shimmer.
+
 ## [0.12.25] - 2026-12-25
 
 ### Changed

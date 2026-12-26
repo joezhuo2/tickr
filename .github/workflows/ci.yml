@@ -23,8 +23,15 @@ jobs:
           node-version: 22
           cache: npm
       - run: npm ci
-      - run: npm run check
-      - run: npm test
+      - run: |
+          npm run check > check.log 2>&1 & check=$!
+          npm run build > build.log 2>&1 & build=$!
+          failed=0
+          npm test || failed=1
+          wait $check || failed=1
+          wait $build || failed=1
+          cat check.log build.log
+          exit $failed
 
   rust:
     strategy:
@@ -33,25 +40,38 @@ jobs:
         os: [windows-latest, macos-latest]
     runs-on: ${{ matrix.os }}
     timeout-minutes: 30
+    env:
+      CARGO_PROFILE_DEV_DEBUG: 0
     steps:
       - uses: actions/checkout@v7
-      - uses: actions/setup-node@v7
         with:
-          node-version: 22
-          cache: npm
+          fetch-depth: 2
+      - id: rust
+        shell: bash
+        run: |
+          if [ "$GITHUB_EVENT_NAME" = pull_request ] && git diff --quiet HEAD^1 HEAD -- src-tauri fixtures .github/workflows/ci.yml; then
+            echo "No Rust changes; skipping."
+          else
+            echo "changed=true" >> "$GITHUB_OUTPUT"
+          fi
       - uses: dtolnay/rust-toolchain@stable
+        if: steps.rust.outputs.changed
         with:
           components: clippy
       - uses: Swatinem/rust-cache@v2
+        if: steps.rust.outputs.changed
         with:
           workspaces: src-tauri -> target
           save-if: ${{ github.ref == 'refs/heads/main' }}
       # tauri-build checks that frontendDist exists at compile time.
-      - run: npm ci
-      - run: npm run build
+      - run: mkdir -p ui/dist && echo '<!doctype html>' > ui/dist/index.html
+        if: steps.rust.outputs.changed
+        shell: bash
       - run: cargo clippy --all-targets -- -D warnings
+        if: steps.rust.outputs.changed
         working-directory: src-tauri
       - run: cargo test
+        if: steps.rust.outputs.changed
         working-directory: src-tauri
 
   # After CI passes on main, tag the version in package.json if it has no tag
