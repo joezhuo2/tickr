@@ -57,7 +57,7 @@ jobs:
           - platform: windows-latest
             args: ''
           - platform: macos-latest
-            args: --target universal-apple-darwin
+            args: --target universal-apple-darwin --runner cargo-both
     runs-on: ${{ matrix.platform }}
     timeout-minutes: 60
     steps:
@@ -91,6 +91,17 @@ jobs:
             echo "::error::TAURI_SIGNING_PRIVATE_KEY is not the contents of ~/.tauri/tickr.key (expected one base64 line)."
             exit 1
           fi
+      - name: Build both Mac architectures in one cargo call
+        if: matrix.platform == 'macos-latest'
+        run: |
+          mkdir -p "$RUNNER_TEMP/bin"
+          echo "$RUNNER_TEMP/bin" >> "$GITHUB_PATH"
+          cat > "$RUNNER_TEMP/bin/cargo-both" <<'SH'
+          #!/bin/sh
+          case "$*" in *x86_64-apple-darwin*) exit 0 ;; esac
+          exec cargo "$@" --target x86_64-apple-darwin
+          SH
+          chmod +x "$RUNNER_TEMP/bin/cargo-both"
       - uses: tauri-apps/tauri-action@v0
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
