@@ -160,6 +160,7 @@
   import { DEFAULT_WATCHLIST_COLUMNS, DEFAULT_WATCHLIST_SORT } from "./lib/watchlistSort";
   import type { TimeWindow } from "./lib/chartsync";
   import { chartCacheKey, fetchChart, fetchOlder as olderBars } from "./lib/chartFetch";
+  import { importNote } from "./lib/importNote";
   import { comboQuote, isCombo, parseFormula } from "./lib/combo";
   import { GRIDS, MAX_CHARTS, chartCount, extraPanes, fromLayout, gridOf, loadGrid, orientationOf, storeGrid, withPane, type ExtraPane, type GridState } from "./lib/chartgrid";
 
@@ -505,6 +506,7 @@
     // Shown at once, refreshed by loadChart (at = 0 marks it stale).
     if (own && init.chart && init.chart.interval === (baseFor(interval, range) ?? init.chart.interval)) cache.set(cacheKey(), { chart: init.chart, at: 0 });
     if (!ready && persist && init.tour_seen === false) tourOpen = true;
+    if (!ready && importNote) showFailure(importNote);
     ready = true;
     loadChart();
     if (!persist) void pollOwn();
