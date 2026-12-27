@@ -31,6 +31,8 @@ All notable changes to tickr are listed here. The format follows
 - Picking symbols quickly always ends on the last one, in chart windows too.
 - Futures and currencies read as closed, not days old, at weekends and in the
   daily break.
+- Expected move, insider marks, automatic levels and seasonality try again after
+  a failed load instead of staying empty.
 - A session's last candle is saved with its final values.
 - Sorting a watchlist of 1,000 symbols is much faster.
 - Windows keep their size on a monitor with another scale.
