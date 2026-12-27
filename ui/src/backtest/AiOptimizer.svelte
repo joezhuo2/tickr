@@ -1,5 +1,6 @@
 <script lang="ts">
   import { invoke } from "@tauri-apps/api/core";
+  import { keepDraft, readDraft } from "../lib/draft.svelte";
   import ThinkingOrb from "../ThinkingOrb.svelte";
   import { num } from "../lib/format";
   import { toRow, type Report, type SweepRow } from "../lib/backtest";
@@ -43,9 +44,13 @@
     try { localStorage.setItem(SAVE_KEY, on ? "1" : "0"); } catch { /* storage unavailable */ }
   }
 
-  let goals = $state(Object.fromEntries(GOALS.map((g) => [g.key, { on: g.key === "sharpe", w: 1 }])) as Record<Goal, { on: boolean; w: number }>);
+  const FORM_KEY = "tickr.aiOptimizerForm";
+  const stored = readDraft(FORM_KEY);
+  const storedGoals = (stored.goals ?? {}) as Partial<Record<Goal, { on?: unknown; w?: unknown }>>;
+  let goals = $state(Object.fromEntries(GOALS.map((g) => [g.key, { on: typeof storedGoals[g.key]?.on === "boolean" ? storedGoals[g.key]!.on : g.key === "sharpe", w: typeof storedGoals[g.key]?.w === "number" ? storedGoals[g.key]!.w : 1 }])) as Record<Goal, { on: boolean; w: number }>);
   const weights = $derived(Object.fromEntries(GOALS.flatMap((g) => (goals[g.key].on && goals[g.key].w > 0 ? [[g.key, goals[g.key].w]] : []))) as Weights);
-  let maxSteps = $state(10);
+  let maxSteps = $state(typeof stored.maxSteps === "number" ? stored.maxSteps : 10);
+  keepDraft(FORM_KEY, () => ({ goals, maxSteps }));
   let ready = $state<boolean | null>(null);
   let running = $state(false);
   let stopping = $state(false);

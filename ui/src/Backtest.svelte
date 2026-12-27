@@ -12,7 +12,8 @@
   import { pineContextFor, pineLibraries } from "./lib/pineData";
   import { record } from "./lib/pineStyle";
   import { axisText, axisValue, defaultRange, pineAxes, ruleAxes, spread, type Axis } from "./lib/sweepTune";
-  import { FULL, keepDraft, readDraft, unsaved } from "./lib/draft.svelte";
+  import { FULL, keepDraft, put, readDraft, unsaved } from "./lib/draft.svelte";
+  import { keepSweep, keptSweep, setupSig, type Sweep } from "./lib/backtestKeep";
   import { pendingLoad, saveStrategy, strategies } from "./lib/strategyLib.svelte";
   import type { SavedStrategy } from "./lib/strategyLib";
   import BestConfig from "./backtest/BestConfig.svelte";
@@ -318,16 +319,25 @@ if ta.crossunder(fast, slow)
 
   let snapshot: { title: string; rules: Rules | null; inputs: PineInputs } | null = null;
 
-  keepDraft(STORAGE_KEY, () => ({ ...current(), short_entry: shortEntry, short_exit: shortExit, mode, pine: script, inputs, from, to, symbols: symbolText, filters, futures: fut, stop_pct: stop ?? null, target_pct: target ?? null, sizing, intrabar: intrabarSetting, engine, name: saveName, builder: { left, op, right } }));
+  keepDraft(STORAGE_KEY, () => ({ ...current(), short_entry: shortEntry, short_exit: shortExit, mode, pine: script, inputs, from, to, symbols: symbolText, filters, futures: fut, stop_pct: stop ?? null, target_pct: target ?? null, sizing, intrabar: intrabarSetting, engine, name: saveName, builder: { left, op, right }, tab, sweep: { pickA, pickB, rangeA, rangeB } }));
 
-  function commit(rules: Rules) {
-    const applied = applyFilters(rules, filters);
+  const RAN_KEY = "tickr.backtestRan";
+  let settled = false;
+
+  function planned(rules: Rules) {
     const lower: IntrabarSetting = { on: intrabarSetting.on && lowerOptions.length > 0, tf: lowerOptions.some((o) => o.id === intrabarSetting.tf) ? intrabarSetting.tf : "auto" };
-    ranIntrabar = lower.on;
+    return { rules: pine ? script : { ...applyFilters(rules, filters), engine }, inputs, from, to, base: !pine && filtered(rules, filters) ? { ...rules, engine } : null, intrabar: lower };
+  }
+
+  function commit(rules: Rules, again = false) {
+    settled = true;
+    const applied = applyFilters(rules, filters);
+    const run = planned(rules);
+    if (!again) put(RAN_KEY, { sig: setupSig(run) });
+    ranIntrabar = run.intrabar.on;
     snapshot = { title: strategyTitle(pine, script), rules: pine ? null : applied, inputs };
-    pendingRun = { mode, params: pine ? pineParams(script, inputs, pineLibraries()) : rulesParams(applied), prev: report };
-    ran = !pine && filtered(rules, filters) ? rules : null;
-    const run = { rules: pine ? script : { ...applied, engine }, inputs, from, to, base: ran && { ...ran, engine }, intrabar: lower };
+    pendingRun = again ? null : { mode, params: pine ? pineParams(script, inputs, pineLibraries()) : rulesParams(applied), prev: report };
+    ran = run.base && rules;
     tradeRows = TRADE_ROWS;
     painting = true;
     onrun(run);
@@ -452,7 +462,7 @@ if ta.crossunder(fast, slow)
   const market = $derived(`${symbol}|${ctx?.interval ?? ""}`);
   $effect(() => {
     void market;
-    untrack(() => (swept = null));
+    untrack(() => (swept = keptSweep(market, sweepSig)));
   });
 
   async function runMulti() {
@@ -502,8 +512,8 @@ if ta.crossunder(fast, slow)
     { id: "runs", label: "Runs" },
   ] as const;
   type Tab = (typeof TABS)[number]["id"];
-  let tab = $state<Tab>("strategy");
-  let opened = $state<Record<Tab, boolean>>({ strategy: true, build: false, report: false, optimize: false, sweep: false, robust: false, audit: false, runs: false });
+  let tab = $state<Tab>(TABS.find((t) => t.id === drafted.tab)?.id ?? "strategy");
+  let opened = $state<Record<Tab, boolean>>({ strategy: true, build: false, report: false, optimize: false, sweep: false, robust: false, audit: false, runs: false, [untrack(() => tab)]: true });
   const TRADE_ROWS = 200;
   let tradeRows = $state(TRADE_ROWS);
 
@@ -553,11 +563,17 @@ if ta.crossunder(fast, slow)
   type Metric = (typeof METRICS)[number]["key"];
 
   const params = $derived(pine ? pineAxes(pineInputs(script, "strategy", { libraries: pineLibraries() }), inputs) : ruleAxes(parameters(applyFilters(current(), filters))));
-  let pickA = $state("");
-  let pickB = $state("");
-  let rangeA = $state<Range>({ from: 0, to: 0, step: 1 });
-  let rangeB = $state<Range>({ from: 0, to: 0, step: 1 });
-  let swept = $state.raw<{ params: Axis[]; rows: SweepRow[]; skipped: number } | null>(null);
+  const picked = record(drafted.sweep);
+  const readRange = (v: unknown): Range => {
+    const r = record(v);
+    const n = (x: unknown, or: number) => (typeof x === "number" ? x : or);
+    return { from: n(r.from, 0), to: n(r.to, 0), step: n(r.step, 1) };
+  };
+  let pickA = $state(typeof picked.pickA === "string" ? picked.pickA : "");
+  let pickB = $state(typeof picked.pickB === "string" ? picked.pickB : "");
+  let rangeA = $state<Range>(readRange(picked.rangeA));
+  let rangeB = $state<Range>(readRange(picked.rangeB));
+  let swept = $state.raw<Sweep | null>(null);
   let sweeping = $state(false);
   let sweepDone = $state(0);
   let sortKey = $state<Metric>("total_return");
@@ -581,11 +597,18 @@ if ta.crossunder(fast, slow)
     else (pickB = id), (rangeB = range);
   }
 
+  function sweepSig(ids: string[]): string {
+    const run = planned(current());
+    const rules = typeof run.rules === "string" ? run.rules : ids.reduce<Rules>((acc, id) => withParam(acc, id, 0), run.rules);
+    return setupSig({ ...run, base: null, rules, inputs: Object.fromEntries(Object.entries(inputs).filter(([id]) => !ids.includes(id))) });
+  }
+
   async function sweep() {
     const base = { ...applyFilters(current(), filters), engine };
     const source = pine ? script : null;
     const [bars, inp, pctx, at, lower, from] = [candles, inputs, pineCtx, clock, lowerBars, market];
     const ids = chosen;
+    const sig = sweepSig(ids);
     const used = params.filter((p) => ids.includes(p.id));
     const ordered = ids.map((id) => used.find((p) => p.id === id)!);
     sweeping = true;
@@ -606,7 +629,9 @@ if ta.crossunder(fast, slow)
         paused = performance.now();
       }
     }
-    swept = market === from ? { params: ordered, rows, skipped } : null;
+    const result = { params: ordered, rows, skipped };
+    keepSweep(from, sig, result);
+    swept = market === from ? result : null;
     sweeping = false;
   }
 
@@ -684,6 +709,15 @@ if ta.crossunder(fast, slow)
     if (!s) return;
     pendingLoad.strategy = null;
     untrack(() => loadVariant(s));
+  });
+
+  $effect(() => {
+    if (!ctx) return;
+    untrack(() => {
+      if (settled) return;
+      settled = true;
+      if (readDraft(RAN_KEY).sig === setupSig(planned(current())) && !(pine ? scriptError : rulesError())) commit(current(), true);
+    });
   });
 
   function show(key: Metric, v: number | null | undefined): string {
