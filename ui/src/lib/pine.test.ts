@@ -164,6 +164,24 @@ describe("expressions", () => {
     expect(one("x = nz(close[1]) + nz(close[1], 5)")).toBe(5);
   });
 
+  it("takes several statements on one line, separated by commas", () => {
+    expect(one("a = 1, b = 2\nx = a * 10 + b")).toBe(12);
+    expect(one("int a = 1, float b = 2.5, var c = 3\na += 1, b := 4\nx = a + b + c")).toBe(9);
+    expect(one("[p, q] = [1, 2], r = math.max(3, 4), x = p + q + r")).toBe(7);
+    expect(one("f(v) => w = v * 2, w + 1\nx = f(3)")).toBe(7);
+    expect(one("a = 0, b = 0\nif close > 0\n    a := 1, b := 2\nx = a + b")).toBe(3);
+    expect(one("a = 0, b = 0\nswitch\n    close > 0 => a := 1, b := 2\n    => a := 9\nx = a + b")).toBe(3);
+    expect(one("s = 0\nfor i = 1 to 5\n    if i == 3\n        s += 10, break\nx = s")).toBe(10);
+    expect(one("a = array.from(1, 2, 3), x = array.sum(a) + math.max(\n     1,\n     2)")).toBe(8);
+  });
+
+  it("still rejects a stray comma", () => {
+    const at = (body: string) => checkPine(`//@version=5\nstrategy("t")\n${body}`);
+    expect(at("a = 1,")).toMatch(/^Line 3: /);
+    expect(at("a = 1,, b = 2")).toMatch(/^Line 3: /);
+    expect(at("type P\n    int a, int b")).toBe("Line 4: unexpected ','");
+  });
+
   it("supports math functions", () => {
     expect(one("x = math.abs(-3) + math.max(1, 5, 2) + math.min(4, 2) + math.floor(2.7) + math.ceil(2.1)")).toBe(15);
     expect(one("x = math.sqrt(16) + math.pow(2, 3) + math.sign(-9) + math.avg(2, 4)")).toBe(14);
