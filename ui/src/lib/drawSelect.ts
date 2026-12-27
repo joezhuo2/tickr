@@ -6,15 +6,15 @@ export function toggleId(ids: readonly number[], id: number): number[] {
   return ids.includes(id) ? ids.filter((x) => x !== id) : [...ids, id];
 }
 
-export function removeIds(list: readonly Drawing[], ids: readonly number[]): Drawing[] {
+export function removeIds(list: readonly Drawing[], ids: readonly number[], locked = (d: Drawing) => !!d.locked): Drawing[] {
   const drop = new Set(ids);
-  return list.filter((d) => d.locked || !drop.has(d.id));
+  return list.filter((d) => locked(d) || !drop.has(d.id));
 }
 
-export function moveGroup(list: readonly Drawing[], ids: readonly number[], move: (p: DrawingPoint) => DrawingPoint): Drawing[] | null {
+export function moveGroup(list: readonly Drawing[], ids: readonly number[], move: (p: DrawingPoint) => DrawingPoint, locked = (d: Drawing) => !!d.locked): Drawing[] | null {
   const moved: Drawing[] = [];
   for (const d of list) {
-    if (d.locked || !ids.includes(d.id)) continue;
+    if (locked(d) || !ids.includes(d.id)) continue;
     const points = d.points.map(move);
     if (points.some((p) => !Number.isFinite(p.price) || p.price <= 0)) return null;
     moved.push({ ...d, points });

@@ -3067,9 +3067,11 @@
     void changeDrawings(list.map((d) => (isSelected(d.id) ? { ...d, ...patch } : d)));
   }
 
+  const isLocked = (d: Drawing) => drawingFlag(drawingSymbol, d, "locked");
+
   function removeDrawing() {
     if (selected == null || drawingBusy || (selectedDrawing && drawingFlag(drawingSymbol, selectedDrawing, "locked") && !groupIds.length)) return;
-    void changeDrawings(removeIds(list, groupIds.length ? groupIds : [selected]));
+    void changeDrawings(removeIds(list, groupIds.length ? groupIds : [selected], isLocked));
     selected = null;
   }
 
@@ -3374,7 +3376,7 @@
       const { original, endpoint, start } = gesture;
       if (endpoint < 0 && groupIds.length > 1 && groupIds.includes(original.id)) {
         const shift = (a: DrawingPoint) => { const old = screen(a); return anchor({ x: old.x + p.x - start.x, y: old.y + p.y - start.y }, false); };
-        groupMoved = moveGroup(list, groupIds, shift) ?? groupMoved;
+        groupMoved = moveGroup(list, groupIds, shift, isLocked) ?? groupMoved;
         hover = null;
         return true;
       }
