@@ -276,7 +276,9 @@ function inverseGaps(cs: readonly Candle[], tol: number): Found[] {
     let to = flip + 1;
     while (to < cs.length - 1 && cs[to].c <= hi) to++;
     to = Math.min(to, cs.length - 1);
-    out.push({ kind: "bearish_ifvg", start: i - 2, end: flip, points: [at(cs, i - 2, lo), at(cs, flip, hi)], lines: [[at(cs, flip, hi), at(cs, to, hi)], [at(cs, flip, lo), at(cs, to, lo)]], confirmed: true, quality: score((hi - lo) / tol) });
+    const entry = cs.findIndex((c, j) => j > flip && j <= to && c.h >= lo);
+    const retest = entry < 0 ? -1 : cs.findIndex((c, j) => j >= entry && j <= to && c.c < lo);
+    out.push({ kind: "bearish_ifvg", start: i - 2, end: retest < 0 ? flip : retest, points: [at(cs, i - 2, lo), at(cs, flip, hi)], lines: [[at(cs, flip, hi), at(cs, to, hi)], [at(cs, flip, lo), at(cs, to, lo)]], confirmed: retest >= 0, label: retest < 0 ? undefined : "retested", quality: score((hi - lo) / tol) });
   }
   return out.slice(-3);
 }

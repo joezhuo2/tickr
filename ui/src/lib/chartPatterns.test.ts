@@ -153,8 +153,10 @@ describe("patternHistory", () => {
   it("flips a fair value gap that price closes through into an inverse gap, ending its zone when price closes back through", () => {
     const cs = series([...Array(20).fill(100), 104, 105, 106, 105, 103, 99, 101, 105], 1);
     const p = detectChartPatterns(cs, ["bearish_ifvg", "bullish_ifvg"]).find((q) => q.start === 19)!;
-    expect(p).toMatchObject({ kind: "bearish_ifvg", bias: "bearish", start: 19, end: 25, confirmed: true });
+    expect(p).toMatchObject({ kind: "bearish_ifvg", bias: "bearish", start: 19, end: 25, confirmed: false });
     expect(p.lines.map((l) => l.map((q) => [q.i, q.price]))).toEqual([[[25, 103.8], [27, 103.8]], [[25, 100.2], [27, 100.2]]]);
+    const retested = detectChartPatterns(series([...Array(20).fill(100), 104, 105, 106, 105, 103, 99, 101, 99], 1), ["bearish_ifvg"]).find((q) => q.start === 19)!;
+    expect(retested).toMatchObject({ end: 27, confirmed: true, label: "retested" });
     expect(detectChartPatterns(mirror(cs), ["bearish_ifvg", "bullish_ifvg"]).find((q) => q.start === 19)?.kind).toBe("bullish_ifvg");
     expect(detectChartPatterns(series([...Array(20).fill(100), 104, 105, 106, 105, 103, 102.5, 104.5, 106], 1), ["bearish_ifvg"]).some((q) => q.start === 19)).toBe(false);
   });
