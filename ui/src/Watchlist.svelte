@@ -459,7 +459,7 @@
         class="grid"
         class:editing
         bind:clientHeight={gridH}
-        style="--fill-h: {Math.max(48, (gridH - 24) / 4)}px"
+        style="--fill-h: {Math.max(92, (gridH - 24) / 4)}px"
         use:reorder={{ enabled: canReorder, onmove: moveRow }}
       >
         {#each rows as row, i (rowKey(row))}
@@ -753,7 +753,8 @@
     overscroll-behavior: contain;
     display: grid;
     grid-template-columns: repeat(3, minmax(0, 1fr));
-    grid-auto-rows: auto;
+    grid-auto-rows: max-content;
+    align-content: start;
     --row-h: var(--fill-h);
     gap: var(--gap);
     padding-bottom: 2px;
@@ -772,8 +773,8 @@
   }
   .cell {
     position: relative;
-    min-height: 0;
-    height: var(--row-h);
+    display: grid;
+    min-height: var(--row-h);
   }
   .divider {
     grid-column: 1 / -1;
@@ -839,7 +840,6 @@
   .card {
     position: relative;
     width: 100%;
-    height: 100%;
     min-height: 0;
     display: flex;
     flex-direction: column;

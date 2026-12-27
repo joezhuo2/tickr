@@ -3629,7 +3629,7 @@
     display: flex;
   }
   section {
-    flex: 1 0.001 386px;
+    flex: 1 1 386px;
     min-width: 0;
     display: flex;
     flex-direction: column;
@@ -3757,7 +3757,7 @@
     color: var(--text);
   }
   .watch-rail {
-    flex: 0 1 auto;
+    flex: 0 1000 auto;
     width: 250px;
     min-width: 200px;
     min-height: 0;
@@ -3774,7 +3774,7 @@
   }
   aside.watch-rail :global(.grid) {
     grid-template-columns: minmax(0, 1fr);
-    --row-h: 64px;
+    --row-h: 92px;
   }
   aside.watch-rail :global(.sort) {
     flex-wrap: wrap;
@@ -3789,7 +3789,7 @@
     overflow: visible;
   }
   .left-wrap {
-    flex: 0 1 auto;
+    flex: 0 1000 auto;
     min-width: 180px;
     display: flex;
     min-height: 0;
