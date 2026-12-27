@@ -78,6 +78,12 @@ impl Provider {
     pub async fn fetch_chart(&self, client: &reqwest::Client, symbol: &str, range: &str, interval: &str, extended: bool) -> Result<Chart, String> {
         let mut chart = quote::fetch_chart(client, symbol, range, interval, extended).await?;
         self.overlay_bars(client, symbol, &mut chart).await;
+        if quote::needs_last_session(&chart) {
+            match quote::fetch_chart(client, symbol, "5d", &chart.interval, extended).await {
+                Ok(week) => quote::fill_last_session(&mut chart, week.candles),
+                Err(e) => log::warn!("last session of {symbol}: {e}"),
+            }
+        }
         Ok(chart)
     }
     pub async fn fetch_period(&self, client: &reqwest::Client, symbol: &str, interval: &str, start: i64, end: i64) -> Result<Chart, String> {

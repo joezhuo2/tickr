@@ -530,6 +530,23 @@ pub async fn fetch_chart(client: &reqwest::Client, symbol: &str, range: &str, in
     Ok(chart)
 }
 
+pub fn needs_last_session(chart: &Chart) -> bool {
+    chart.range == "1d" && chart.candles.is_empty() && chart.interval.ends_with('m')
+}
+
+pub fn fill_last_session(chart: &mut Chart, mut candles: Vec<Candle>) {
+    let Some(last) = candles.last().map(|c| c.t) else { return };
+    if let Some(p) = chart.meta.periods {
+        let back = ((p.pre.start - last).max(0) + 86_399) / 86_400 * 86_400;
+        let earlier = |p: Period| Period { start: p.start - back, end: p.end - back };
+        let day = Periods { pre: earlier(p.pre), regular: earlier(p.regular), post: earlier(p.post) };
+        candles.retain(|c| c.t >= day.pre.start);
+        chart.meta.periods = Some(day);
+    }
+    chart.last_bar_time = Some(last);
+    chart.candles = candles;
+}
+
 pub const PERIOD_RANGE: &str = "period";
 pub const PERIOD_INTERVALS: [&str; 3] = ["60m", "1d", "1wk"];
 
@@ -808,6 +825,26 @@ pub(crate) mod tests {
         let q = quote_from(&c, 90000);
         assert_eq!(q.session, Session::Closed);
         assert!(q.extended.is_none());
+    }
+
+    #[test]
+    fn a_day_without_bars_yet_shows_the_last_session() {
+        let bar = |t| Candle { t, o: 1.0, h: 1.0, l: 1.0, c: 1.0, v: 1.0 };
+        let sunday = 1_798_347_600;
+        let thursday = sunday - 3 * 86_400;
+        let whole = |start| Period { start, end: start + 86_340 };
+        let mut c = day();
+        c.candles.clear();
+        assert!(needs_last_session(&c));
+        c.meta.periods = Some(Periods { pre: Period { start: sunday, end: sunday }, regular: whole(sunday), post: Period { start: sunday + 86_340, end: sunday + 86_340 } });
+        let empty = c.clone();
+        fill_last_session(&mut c, vec![]);
+        assert_eq!(c, empty);
+        fill_last_session(&mut c, vec![bar(thursday - 300), bar(thursday), bar(thursday + 47_640)]);
+        assert_eq!(c.candles.iter().map(|b| b.t).collect::<Vec<_>>(), [thursday, thursday + 47_640]);
+        assert_eq!(c.meta.periods.unwrap().regular, whole(thursday));
+        assert_eq!(c.last_bar_time, Some(thursday + 47_640));
+        assert!(!needs_last_session(&c));
     }
 
     #[test]

@@ -35,6 +35,8 @@ All notable changes to tickr are listed here. The format follows
   daily break.
 - Expected move, insider marks, automatic levels and seasonality try again after
   a failed load instead of staying empty.
+- The 1D chart of futures and indices shows the last session at weekends and on
+  holidays instead of staying empty.
 - A session's last candle is saved with its final values.
 - Sorting a watchlist of 1,000 symbols is much faster.
 - Windows keep their size on a monitor with another scale.
