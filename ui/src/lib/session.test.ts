@@ -253,6 +253,12 @@ describe("classifying bars", () => {
     expect(kinds.every(isExtendedSession)).toBe(true);
   });
 
+  it("keeps full days whole when today is an early close, and the early close short on a full day", () => {
+    const early = { pre: period("2026-12-24T09:00:00Z", "2026-12-24T14:30:00Z"), regular: period("2026-12-24T14:30:00Z", "2026-12-24T18:00:00Z"), post: period("2026-12-24T18:00:00Z", "2026-12-24T22:00:00Z") };
+    const at = ["2026-12-23T20:55:00Z", "2026-12-23T21:00:00Z", "2026-12-24T17:55:00Z", "2026-12-24T18:00:00Z"].map(utc);
+    for (const periods of [early, NY_WINTER]) expect(classifyBars(at, NY, periods, "5m")).toEqual(["regular", "post", "regular", "post"]);
+  });
+
   it("treats daily and longer bars as regular", () => {
     for (const interval of ["1d", "1wk", "1mo"]) expect(classifyBars(times, NY, NY_WINTER, interval)).toEqual(["regular", "regular", "regular"]);
   });

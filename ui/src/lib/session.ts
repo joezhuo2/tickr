@@ -172,7 +172,12 @@ export function classifySession(t: number, clock: Clock, schedule: Schedule | nu
 
 export function classifyBars(times: readonly number[], clock: Clock, periods: TradingPeriods | null | undefined, interval: string): Session[] {
   const schedule = isIntraday(interval) ? scheduleFor(periods, clock) : null;
-  return times.map((t) => classifySession(t, clock, schedule));
+  if (!schedule || !periods || clock.timezone !== "America/New_York") return times.map((t) => classifySession(t, clock, schedule));
+  const early = (t: number) => isEarlyClose(Math.floor((t + exchangeOffset(t, clock)) / DAY));
+  const shift = early(periods.regular.start) ? 3 * 3600 : 0;
+  const whole = { ...schedule, regularEnd: schedule.regularEnd + shift, postEnd: Math.min(20 * 3600, schedule.postEnd + shift) };
+  const short = { ...whole, regularEnd: whole.regularEnd - 3 * 3600, postEnd: whole.postEnd - 3 * 3600 };
+  return times.map((t) => classifySession(t, clock, early(t) ? short : whole));
 }
 
 export function isExtendedSession(session: Session): boolean {
