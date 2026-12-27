@@ -6,6 +6,21 @@ All notable changes to tickr are listed here. The format follows
 
 ## [Unreleased]
 
+## [0.12.31] - 2026-12-27
+
+### Changed
+
+- Panning and zooming a chart with thousands of candles takes 2 to 4 times less
+  work per frame.
+- A live price update takes about 5 times less work. Prices still roll to a new
+  value, but a price that streams several times a second now changes at once.
+- Charts are no longer redrawn while the window is minimized or hidden.
+
+### Fixed
+
+- Ichimoku and VWAP bands no longer freeze the window for up to 2 seconds on
+  every price update when a long chart is zoomed out.
+
 ## [0.12.30] - 2026-12-27
 
 ### Added

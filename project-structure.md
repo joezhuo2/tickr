@@ -67,7 +67,7 @@ src-tauri/src/
   web.rs        web pages shown inside the window: create, place, navigate, close
   webfetch.rs   fetch of allowed public URLs for the UI
 src-tauri/windows/hooks.nsh   NSIS uninstall hook: autostart entry and app data
-.github/workflows/  ci.yml (checks on push/PR), release.yml (installers, updater bundles and latest.json, started by ci.yml for a new version)
+.github/workflows/  pr.yml (checks on a PR, and the installers when it raises the version), ci.yml (main: checks, and publishes the installers a merged PR already built), checks.yml, build.yml and publish.yml (the steps they share), release.yml (rebuild a tag by hand)
 ui/index.html, ui/ticker.html   entries for the main window and the floating ticker
 ui/src/         one Svelte component per screen region (App, Left, Chart, ExtraChart, Technicals, Indicators, PineEditor, Layouts, Analysts, Earnings, Ownership, Stats, Market, Events, News, Watchlist, Portfolio, AlertsOverlay, Paper, Practice, Screener, Settings, Footer, CommandSearch, ...)
 ui/src/backtest/   strategy backtest sub-panels (dashboard, sweep heatmap, walk-forward, Monte Carlo, AI optimizer, ...)

@@ -1,23 +1,21 @@
 <script lang="ts">
   import { untrack } from "svelte";
-  import { cubicOut } from "svelte/easing";
-  import { Tween, prefersReducedMotion } from "svelte/motion";
+  import { prefersReducedMotion } from "svelte/motion";
+  import { roller } from "./lib/roll";
 
   let { value, format }: { value: number; format: (v: number) => string } = $props();
 
-  const tween = new Tween(untrack(() => value), { duration: 600, easing: cubicOut });
+  let shown = $state(untrack(() => value));
+  const roll = roller(untrack(() => value), (v) => (shown = v), () => prefersReducedMotion.current || document.hidden);
 
   $effect.pre(() => {
     const v = value;
-    untrack(() => {
-      if (v === tween.target) return;
-      const snap = prefersReducedMotion.current || !Number.isFinite(v) || !Number.isFinite(tween.current);
-      tween.set(v, snap ? { duration: 0 } : undefined);
-    });
+    untrack(() => roll.to(v));
   });
+  $effect(() => () => roll.stop());
 </script>
 
-<span>{format(tween.current)}</span>
+<span>{format(shown)}</span>
 
 <style>
   span {
