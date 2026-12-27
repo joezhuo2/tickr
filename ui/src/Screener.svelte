@@ -7,6 +7,7 @@
   import { direction } from "./lib/format";
   import { publishSp500 } from "./lib/breadthStore.svelte";
   import { dailyChart } from "./lib/dailyBars";
+  import { parseBound } from "./lib/assetScreeners";
   import { fetchJson } from "./lib/webFetch";
   import { MARKET_UNIVERSES, isMarketUniverse, loadMarketUniverse, type MarketRow, type MarketUniverse } from "./lib/marketUniverse";
   import {
@@ -136,8 +137,7 @@
     };
   }
 
-  const number = (text: string) => (text.trim() === "" ? NaN : Number(text));
-  const rules = $derived<ScreenRule[]>(drafts.map((d) => toRule(d.kind, d.op, number(d.text), number(d.text2), d.values)));
+  const rules = $derived<ScreenRule[]>(drafts.map((d) => toRule(d.kind, d.op, parseBound(d.text), parseBound(d.text2), d.values)));
   const colIds = $derived(cleanFieldColumns(columns));
   const cols = $derived(colIds.flatMap((k) => fieldById(k) ?? []));
   const bySymbol = $derived(new Map(rows.map((r) => [r.symbol, r])));

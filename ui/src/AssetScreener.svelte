@@ -4,7 +4,7 @@
   import { invoke } from "@tauri-apps/api/core";
   import { untrack } from "svelte";
   import { direction, num, signed, stamp, volume } from "./lib/format";
-  import { SPECS, cleanFilter, filterKey, filterRows, loadAssets, sortRows, type AssetFilter, type AssetKind, type AssetRow, type Col } from "./lib/assetScreeners";
+  import { SPECS, cleanFilter, filterKey, filterRows, loadAssets, parseBound, sortRows, type AssetFilter, type AssetKind, type AssetRow, type Col } from "./lib/assetScreeners";
 
   let { kind, onopen }: { kind: AssetKind; onopen: (symbol: string) => void } = $props();
 
@@ -69,6 +69,7 @@
     }
   }
 
+  const bad = (text: string | undefined) => !!text?.trim() && !Number.isFinite(parseBound(text));
   const ariaSort = (key: string) => (sortKey !== key ? "none" : sortDir === "asc" ? "ascending" : "descending");
   const arrow = (key: string) => (sortKey !== key ? "" : sortDir === "asc" ? " ▲" : " ▼");
 
@@ -120,8 +121,8 @@
     {#each spec.ranges as r (r.key)}
       <span class="range">
         {r.label}
-        <input aria-label={`${r.label} minimum`} placeholder="min" inputmode="decimal" maxlength="12" bind:value={f.min[r.key]} />
-        <input aria-label={`${r.label} maximum`} placeholder="max" inputmode="decimal" maxlength="12" bind:value={f.max[r.key]} />
+        <input class:bad={bad(f.min[r.key])} aria-invalid={bad(f.min[r.key])} aria-label={`${r.label} minimum`} placeholder="min" inputmode="decimal" maxlength="12" bind:value={f.min[r.key]} />
+        <input class:bad={bad(f.max[r.key])} aria-invalid={bad(f.max[r.key])} aria-label={`${r.label} maximum`} placeholder="max" inputmode="decimal" maxlength="12" bind:value={f.max[r.key]} />
         {#if r.unit}<span class="unit">{r.unit}</span>{/if}
       </span>
     {/each}
@@ -232,6 +233,9 @@
     color: var(--text);
     font: inherit;
     font-size: 12px;
+  }
+  input.bad {
+    border-color: var(--down);
   }
   input {
     width: 56px;

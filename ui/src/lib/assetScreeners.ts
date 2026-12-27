@@ -364,12 +364,18 @@ export function parsePools(json: unknown, network: string, now: number): AssetRo
   });
 }
 
+export function parseBound(text: string | undefined): number {
+  const s = (text ?? "").trim();
+  if (!s) return NaN;
+  return Number(/^-?\d{1,3}(,\d{3})+(\.\d+)?$/.test(s) ? s.replace(/,/g, "") : s.replace(",", "."));
+}
+
 export function filterRows(kind: AssetKind, rows: AssetRow[], f: AssetFilter): AssetRow[] {
   const spec = SPECS[kind];
   const q = kind === "dex" ? "" : f.q.trim().toLowerCase();
   const text = spec.cols.filter((c) => c.fmt === "text").map((c) => c.key);
   const bounds = spec.ranges.flatMap((r) => {
-    const [lo, hi] = [f.min[r.key], f.max[r.key]].map((s) => (s?.trim() ? Number(s) : NaN));
+    const [lo, hi] = [f.min[r.key], f.max[r.key]].map(parseBound);
     return Number.isFinite(lo) || Number.isFinite(hi) ? [{ key: r.key, lo, hi }] : [];
   });
   const sels = spec.selects.filter((s) => !s.source && f.sel[s.key]);
