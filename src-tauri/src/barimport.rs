@@ -1,3 +1,4 @@
+use std::borrow::Cow;
 use std::collections::HashMap;
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex};
@@ -151,9 +152,30 @@ pub fn detect(candles: &[Candle]) -> Option<&'static str> {
     (*n > 0).then_some(INTERVALS[k].0)
 }
 
+fn fields(line: &str, sep: char) -> Vec<Cow<'_, str>> {
+    if !line.contains('"') {
+        return line.split(sep).map(|x| x.trim().into()).collect();
+    }
+    let (mut out, mut field, mut quoted) = (Vec::new(), String::new(), false);
+    for c in line.chars() {
+        if c == '"' {
+            quoted = !quoted;
+        } else if c == sep && !quoted {
+            out.push(field.trim().to_string().into());
+            field.clear();
+        } else {
+            field.push(c);
+        }
+    }
+    out.push(field.trim().to_string().into());
+    out
+}
+
 pub fn parse_csv(text: &str) -> Result<Parsed, String> {
     let mut lines = text.lines().enumerate().filter(|(_, l)| !l.trim().is_empty());
-    let header: Vec<String> = lines.next().ok_or("The CSV is empty")?.1.split(',').map(|h| h.trim().trim_matches('"').to_ascii_lowercase()).collect();
+    let head = lines.next().ok_or("The CSV is empty")?.1.trim_start_matches('\u{feff}');
+    let sep = [',', ';', '\t'].into_iter().find(|s| head.contains(*s)).unwrap_or(',');
+    let header: Vec<String> = fields(head, sep).iter().map(|h| h.to_ascii_lowercase()).collect();
     let col = |names: &[&str]| header.iter().position(|h| names.contains(&h.as_str()));
     let tc = col(&["timestamp", "time", "datetime", "date", "t"]).ok_or("The CSV needs a timestamp column")?;
     let (Some(oc), Some(hc), Some(lc), Some(cc)) = (col(&["open", "o"]), col(&["high", "h"]), col(&["low", "l"]), col(&["close", "c"])) else {
@@ -166,8 +188,8 @@ pub fn parse_csv(text: &str) -> Result<Parsed, String> {
         if candles.len() >= MAX_ROWS {
             return Err(format!("The CSV has more than {MAX_ROWS} rows"));
         }
-        let f: Vec<&str> = line.split(',').map(|x| x.trim().trim_matches('"')).collect();
-        let num = |i: usize| f.get(i).and_then(|x| x.parse::<f64>().ok()).filter(|x| x.is_finite());
+        let f = fields(line, sep);
+        let num = |i: usize| f.get(i).and_then(|x| if x.contains(',') { x.replace(',', if sep == ',' { "" } else { "." }).parse::<f64>() } else { x.parse::<f64>() }.ok()).filter(|x| x.is_finite());
         let bad = || format!("Line {} is not a valid bar", n + 1);
         let t = f.get(tc).and_then(|x| parse_time(x)).ok_or_else(bad)?;
         let (Some(o), Some(h), Some(l), Some(c)) = (num(oc), num(hc), num(lc), num(cc)) else { return Err(bad()) };
@@ -431,6 +453,14 @@ mod tests {
         assert!(parse_csv("t,o,h,l,c\n60,1,2,1,NaN\n120,1,2,1,1\n").unwrap_err().contains("Line 2"));
         assert!(parse_csv("t,o,h,l,c\n60,1,0.5,1,1\n120,1,2,1,1\n").is_err());
         assert!(parse_csv("t,o,h,l,c\n0,1,1,1,1\n86400,1,1,1,1\n").is_err());
+    }
+
+    #[test]
+    fn reads_quoted_thousands_and_semicolon_files() {
+        let p = parse_csv("time,open,high,low,close,volume\n60,\"1,234.5\",\"1,240\",\"1,230\",\"1,235\",\"10,000\"\n120,1235,1236,1234,1235,5\n").unwrap();
+        assert_eq!((p.candles[0].o, p.candles[0].h, p.candles[0].l, p.candles[0].c, p.candles[0].v), (1234.5, 1240.0, 1230.0, 1235.0, 10_000.0));
+        let p = parse_csv("time;open;high;low;close\r\n60;1,5;2,5;1,25;2\r\n120;2;2;2;2\r\n").unwrap();
+        assert_eq!((p.candles[0].o, p.candles[0].h, p.candles[0].l), (1.5, 2.5, 1.25));
     }
 
     #[test]
