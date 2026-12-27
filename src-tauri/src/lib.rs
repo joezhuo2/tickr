@@ -303,6 +303,9 @@ pub fn run() {
             tray::spawn_rotation(handle.clone(), shared.clone());
             backup::spawn(shared.clone());
             ticker::sync(&handle, &shared);
+            if let Some(text) = settings::broken_notice() {
+                notify::show(&handle, false, "tickr · saved data problem".into(), text, "");
+            }
 
             if !autostarted && !lock(&shared.settings).start_hidden {
                 window::open(&handle);

@@ -166,27 +166,13 @@ impl Journal {
         })
     }
 
-    pub fn load(path: &Path) -> Self {
-        let Ok(bytes) = std::fs::read(path) else { return Self::default() };
-        match serde_json::from_slice::<Self>(&bytes).map_err(|e| e.to_string()).and_then(|j| j.validate().map(|_| j)) {
-            Ok(j) => j,
-            Err(e) => {
-                log::warn!("paper journal {}: {e}", path.display());
-                if let Err(e) = std::fs::copy(path, path.with_extension("invalid.json")) {
-                    log::warn!("back up paper journal: {e}");
-                }
-                Self::default()
-            }
-        }
+    pub fn load(path: &Path) -> Result<Self, String> {
+        crate::settings::read_or_keep(path, |b| serde_json::from_slice::<Self>(b).map_err(|e| e.to_string()).and_then(|j| j.validate().map(|_| j)))
+            .map_err(|e| format!("Could not read the journal: {e}"))
     }
 
     pub fn save(&self, path: &Path) -> std::io::Result<()> {
-        if let Some(dir) = path.parent() {
-            std::fs::create_dir_all(dir)?;
-        }
-        let tmp = path.with_extension("json.tmp");
-        std::fs::write(&tmp, serde_json::to_vec(self)?)?;
-        std::fs::rename(tmp, path)
+        crate::settings::write_file(path, &serde_json::to_vec(self)?)
     }
 }
 
@@ -195,7 +181,7 @@ fn store(settings_path: &Path, journal: &Journal) -> Result<(), String> {
 }
 
 #[tauri::command]
-pub fn get_paper_journal(shared: State<'_, Arc<Shared>>) -> Journal {
+pub fn get_paper_journal(shared: State<'_, Arc<Shared>>) -> Result<Journal, String> {
     let _guard = lock(&FILE);
     Journal::load(&journal_path(&shared.settings_path))
 }
@@ -203,7 +189,7 @@ pub fn get_paper_journal(shared: State<'_, Arc<Shared>>) -> Journal {
 #[tauri::command]
 pub fn annotate_paper_trade(shared: State<'_, Arc<Shared>>, key: String, note: String, tags: Vec<String>) -> Result<Journal, String> {
     let _guard = lock(&FILE);
-    let next = Journal::load(&journal_path(&shared.settings_path)).annotate(&key, &note, &tags)?;
+    let next = Journal::load(&journal_path(&shared.settings_path))?.annotate(&key, &note, &tags)?;
     store(&shared.settings_path, &next)?;
     Ok(next)
 }
@@ -211,7 +197,7 @@ pub fn annotate_paper_trade(shared: State<'_, Arc<Shared>>, key: String, note: S
 #[tauri::command]
 pub fn add_paper_snapshot(shared: State<'_, Arc<Shared>>, key: String, label: String, png: String) -> Result<Journal, String> {
     let _guard = lock(&FILE);
-    let current = Journal::load(&journal_path(&shared.settings_path));
+    let current = Journal::load(&journal_path(&shared.settings_path))?;
     if label == "entry" && current.has_entry_snapshot(&key) {
         return Ok(current);
     }
@@ -245,7 +231,7 @@ pub fn delete_paper_snapshot(shared: State<'_, Arc<Shared>>, key: String, file: 
         return Err("Invalid snapshot".into());
     }
     let _guard = lock(&FILE);
-    let next = Journal::load(&journal_path(&shared.settings_path)).remove_snapshot(&key, &file)?;
+    let next = Journal::load(&journal_path(&shared.settings_path))?.remove_snapshot(&key, &file)?;
     store(&shared.settings_path, &next)?;
     if let Err(e) = std::fs::remove_file(snapshot_dir(&shared.settings_path).join(&file)).or_else(|e| if e.kind() == std::io::ErrorKind::NotFound { Ok(()) } else { Err(e) }) {
         log::warn!("delete journal snapshot {file}: {e}");
@@ -333,12 +319,15 @@ mod tests {
     fn roundtrips_and_quarantines_bad_files() {
         let dir = tempfile::tempdir().unwrap();
         let p = dir.path().join("paper-journal.json");
-        assert_eq!(Journal::load(&p), Journal::default());
+        assert_eq!(Journal::load(&p).unwrap(), Journal::default());
         let j = Journal::default().annotate("A:1", "n", &["t".into()]).unwrap();
         j.save(&p).unwrap();
-        assert_eq!(Journal::load(&p), j);
+        assert_eq!(Journal::load(&p).unwrap(), j);
         std::fs::write(&p, "{nope").unwrap();
-        assert_eq!(Journal::load(&p), Journal::default());
+        assert_eq!(Journal::load(&p).unwrap(), Journal::default());
         assert!(p.with_extension("invalid.json").exists());
+        std::fs::remove_file(&p).unwrap();
+        std::fs::create_dir(&p).unwrap();
+        assert!(Journal::load(&p).is_err());
     }
 }
