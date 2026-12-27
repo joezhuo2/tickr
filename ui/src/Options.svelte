@@ -263,7 +263,7 @@
           <tbody>
             {#each above as c (c.symbol)}{@render row(c, one)}{/each}
             <tr class="mid">
-              <td colspan={cols}>{price == null ? "—" : num(price)}</td>
+              <td colspan={cols}><span>{price == null ? "—" : num(price)}</span></td>
             </tr>
             {#each below as c (c.symbol)}{@render row(c, one)}{/each}
           </tbody>
@@ -555,10 +555,16 @@
     color: var(--on-accent);
   }
   .mid td {
-    text-align: center;
+    text-align: left;
     font-weight: 650;
     background: var(--surface);
     border-block: 1px solid var(--faint);
+  }
+  .mid span {
+    position: sticky;
+    left: 50%;
+    display: inline-block;
+    transform: translateX(-50%);
   }
   .when {
     color: var(--muted);
