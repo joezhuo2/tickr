@@ -1,11 +1,12 @@
 <script module lang="ts">
   import type { MtfEntry } from "./lib/mtf";
 
-  let mtfCache = new Map<string, MtfEntry>();
+  let mtfCache = $state.raw(new Map<string, MtfEntry>());
   const mtfPending = new Set<string>();
 </script>
 
 <script lang="ts">
+  import { untrack } from "svelte";
   import { invoke } from "@tauri-apps/api/core";
   import Icon from "./Icon.svelte";
   import { biasLabel, biasTone, direction, fullTime, num, price, signed, upside, volume } from "./lib/format";
@@ -47,7 +48,6 @@
   } = $props();
   const listed = $derived(chartPatterns.filter((p) => !SWING_KINDS.has(p.kind)));
 
-  let mtf = $state.raw(mtfCache);
   let mtfClock = $state(Date.now() / 1000);
 
   async function loadMtf(sym: string) {
@@ -64,14 +64,15 @@
       } finally {
         mtfPending.delete(key);
       }
-      mtf = mtfCache = mtfPut(mtfCache, sym, f.interval, entry);
+      mtfCache = mtfPut(mtfCache, sym, f.interval, entry);
     }
   }
 
   $effect(() => {
-    if (!symbol) return;
+    const sym = symbol;
+    if (!sym) return;
     void mtfClock;
-    void loadMtf(symbol);
+    untrack(() => void loadMtf(sym));
   });
 
   $effect(() => {
@@ -351,7 +352,7 @@
       <tbody>
         <tr>
           {#each MTF_FRAMES as f (f.interval)}
-            {@const e = mtf.get(mtfKey(symbol, f.interval))}
+            {@const e = mtfCache.get(mtfKey(symbol, f.interval))}
             <td title={e?.error ?? (e?.rating ? `Score ${signed(e.rating.score, 0)}, confidence ${e.rating.confidence_label}` : "Loading…")}>
               {#if e?.rating}
                 <span class="badge {biasTone(e.rating.bias)}">{biasLabel(e.rating.bias)}</span>
