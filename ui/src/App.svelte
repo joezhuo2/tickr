@@ -187,9 +187,11 @@
   let interval = $state("auto");
   let drawings = $state<import("./lib/types").Init["drawings"]>({});
   let drawingBusy = $state(false);
+  let drawingSeq = 0;
   async function saveDrawings(symbol: string, next: import("./lib/types").Drawing[]) {
     if (drawingBusy) return false;
     drawingBusy = true;
+    drawingSeq++;
     const previous = drawings[symbol] ?? [];
     drawings[symbol] = next;
     try {
@@ -200,7 +202,10 @@
       drawings[symbol] = previous;
       console.warn(error);
       return false;
-    } finally { drawingBusy = false; }
+    } finally {
+      drawingBusy = false;
+      drawingSeq++;
+    }
   }
   $effect(() => {
     if (!ready) return;
@@ -520,7 +525,7 @@
   }
 
   // shortcut: other windows' edits arrive when this window gains focus, not live; broadcast a settings event if side-by-side editing needs it
-  function syncShared(init: Init) {
+  function syncShared(init: Init, drawingsAt: number) {
     if (!ready) return;
     theme = init.theme;
     textSize = init.text_size;
@@ -532,7 +537,7 @@
     groups = keep(groups, init.groups ?? []);
     screens = keep(screens, init.screens ?? []);
     alerts = keep(alerts, init.alerts ?? []);
-    drawings = keep(drawings, init.drawings ?? {});
+    if (drawingsAt === drawingSeq) drawings = keep(drawings, init.drawings ?? {});
     recentIntervals = keep(recentIntervals, init.recent_intervals ?? []);
     indicators = keep(indicators, init.indicators);
     indicatorPresets = keep(indicatorPresets, init.indicator_presets);
@@ -3031,7 +3036,10 @@
     const unAlerts = listen<PriceAlert[]>("alerts", (e) => (alerts = e.payload));
     const stopChartAlerts = startBackgroundChartAlerts();
     const stopAlertMode = startAlertMode();
-    const onFocus = () => invoke<Init>("get_init").then(syncShared).catch(console.warn);
+    const onFocus = () => {
+      const at = drawingSeq;
+      invoke<Init>("get_init").then((init) => syncShared(init, at)).catch(console.warn);
+    };
     window.addEventListener("focus", onFocus);
     const poll = persist ? undefined : setInterval(() => {
       if ((refreshMode !== "low_power" || !document.hidden) && shouldPoll(dataProvider.stream?.kind === "live", liveAt, polledAt, Date.now())) void pollOwn();
