@@ -166,12 +166,12 @@ fn status(shared: &Shared) -> ScheduleStatus {
     ScheduleStatus { last_run: last_run(&schedule.folder), error: lock(&LAST_ERROR).clone(), schedule }
 }
 
-#[tauri::command]
+#[tauri::command(async)]
 pub fn get_backup_schedule(shared: State<'_, Arc<Shared>>) -> ScheduleStatus {
     status(&shared)
 }
 
-#[tauri::command]
+#[tauri::command(async)]
 pub fn set_backup_schedule(shared: State<'_, Arc<Shared>>, schedule: Schedule) -> Result<ScheduleStatus, String> {
     let schedule = Schedule { folder: schedule.folder.trim().to_string(), keep: schedule.keep.clamp(1, 100), ..schedule };
     if schedule.enabled {
@@ -181,7 +181,7 @@ pub fn set_backup_schedule(shared: State<'_, Arc<Shared>>, schedule: Schedule) -
     Ok(status(&shared))
 }
 
-#[tauri::command]
+#[tauri::command(async)]
 pub fn run_backup_now(shared: State<'_, Arc<Shared>>) -> Result<ScheduleStatus, String> {
     let result = run(&shared);
     record(&result);
