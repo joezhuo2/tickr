@@ -555,7 +555,7 @@
     try {
       const next = await ownQuote(sym);
       if (sym === symbol) {
-        qs = next;
+        setQuote(next);
         refreshChart();
       }
       finishQuote?.();
@@ -709,6 +709,23 @@
     }
   }
 
+  let missed = "";
+
+  function setQuote(next: QuoteState) {
+    const back = !!qs.error && !next.error && !!next.quote;
+    qs = next;
+    if (!back) return;
+    if (chartError && !loading) void loadChart();
+    if (newsError) void loadNews();
+    if (missed !== symbol || pair) return;
+    missed = "";
+    void loadLogo();
+    void loadAnalyst();
+    void loadEarnings();
+    void loadRatingChanges();
+    void loadStats();
+  }
+
   async function loadLogo() {
     const sym = symbol;
     const l = await invoke<string | null>("get_logo", { symbol: sym }).catch(() => null);
@@ -722,7 +739,10 @@
       const result = await invoke<Consensus | null>("get_analyst", { symbol: sym, force: manual });
       if (mine === analystSeq && sym === symbol) analyst = result;
     } catch (e) {
-      if (!manual && mine === analystSeq && sym === symbol) analyst = null;
+      if (!manual && mine === analystSeq && sym === symbol) {
+        analyst = null;
+        missed = sym;
+      }
       return String(e);
     }
   }
@@ -734,7 +754,10 @@
       const result = await invoke<Earnings | null>("get_earnings", { symbol: sym });
       if (mine === earningsSeq && sym === symbol) earnings = result;
     } catch (e) {
-      if (!manual && mine === earningsSeq && sym === symbol) earnings = null;
+      if (!manual && mine === earningsSeq && sym === symbol) {
+        earnings = null;
+        missed = sym;
+      }
       return String(e);
     }
   }
@@ -746,7 +769,10 @@
       const result = await invoke<StatSection[]>("get_stats", { symbol: sym });
       if (mine === statsSeq && sym === symbol) stats = result;
     } catch (e) {
-      if (!manual && mine === statsSeq && sym === symbol) stats = null;
+      if (!manual && mine === statsSeq && sym === symbol) {
+        stats = null;
+        missed = sym;
+      }
       return String(e);
     }
   }
@@ -2969,7 +2995,7 @@
     const un = listen<QuoteState>("quote", (e) => {
       if ((!persist || csv) && e.payload.quote?.symbol !== symbol) return;
       if (!persist && e.payload.quote?.delay_secs === 0) liveAt = Date.now();
-      qs = e.payload;
+      setQuote(e.payload);
       finishQuote?.(e.payload.error ?? undefined);
       tickChart();
       // Keep intraday-candle charts (1D, 5D, 1M) current; daily ones barely move.
@@ -3011,7 +3037,7 @@
     const unChartQuote = persist ? undefined : listen<QuoteState>("chart-quote", (e) => {
       if (e.payload.quote?.symbol !== symbol) return;
       liveAt = Date.now();
-      qs = e.payload;
+      setQuote(e.payload);
       tickChart();
       refreshChart();
     });
