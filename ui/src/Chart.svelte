@@ -10,7 +10,7 @@
   import type { Analysis, Article, Candle, Chart, ChartMode, ChartScale, ChartTimeZone, EarningsReport, Keybinds, Line, Overlays, Pattern, RatingChange } from "./lib/types";
   import { fitScale, fromY, scaleLabel, scaleTicks, shiftRange, stretchRange, toY, visibleExtremes } from "./lib/scale";
   import type { Drawing, DrawingIcon, DrawingPoint } from "./lib/types";
-  import { DRAWING_COLORS, POINT_COUNT, arrowHead, channelLines, measuredMoveEnd, fibExtLevels, pitchforkLines, snapPrice, anchoredVwap, fibLevels, hitBox, positionLevels, positionPoints, positionR, pressAction, clickSelects, rayEnd, timeToIndex, indexToTime, hitTest, hitPolyline, pathBounds, segmentDistance, simplifyPath, undoReducer, rulerMeasurement, type History, type Pixel } from "./lib/drawing";
+  import { DRAWING_COLORS, POINT_COUNT, arrowHead, channelLines, measuredMoveEnd, fibExtLevels, pitchforkLines, snapPrice, anchoredVwap, fibLevels, hitBox, positionLevels, positionPoints, positionR, pressAction, clickSelects, rayEnd, timeToIndex, indexToTime, hitTest, hitPolyline, pathBounds, segmentDistance, simplifyPath, rebaseHistory, undoReducer, rulerMeasurement, type History, type Pixel } from "./lib/drawing";
   import { MAX_TEMPLATES, SHAPE_LABELS, calloutGeometry, patternRatios, hitCallout, inBounds, markerPath, necklineEnds, pointLabel, saveTemplate, shapeSegments, type DrawingStyle } from "./lib/drawing";
   import { INTERVAL_CLASSES, WIDTHS, clampWidth, copyDrawing, intervalClass, nextDrawingId, toggleVisible, visibleOn } from "./lib/drawing";
   import { ICONS, PEN_MAX_POINTS, brushWidth, dropRepeats, fibFanRays, fibTimeZones, gannFanRays, hitBrush, hitEllipse, iconBounds, iconShape } from "./lib/drawing";
@@ -3057,7 +3057,7 @@
   async function changeDrawings(action: Drawing[] | "undo" | "redo") {
     if (drawingBusy) return;
     const symbol = drawingSymbol;
-    const next = undoReducer({ ...history, present: list }, action);
+    const next = undoReducer(rebaseHistory(history, list), action);
     if (next.present === list) return;
     if (await saveDrawings(symbol, next.present) && drawingSymbol === symbol) history = next;
   }

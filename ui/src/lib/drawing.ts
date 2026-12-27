@@ -85,6 +85,33 @@ export function undoReducer(state: History, action: Drawing[] | "undo" | "redo")
   return { past: [...state.past, state.present], present: action, future: [] };
 }
 
+export function rebaseHistory(state: History, list: Drawing[]): History {
+  const was = new Map(state.present.map((d) => [d.id, JSON.stringify(d)]));
+  const now = new Map(list.map((d) => [d.id, d]));
+  const changed = list.filter((d) => was.get(d.id) !== JSON.stringify(d));
+  if (!changed.length && was.size === now.size) return { ...state, present: list };
+  const added = new Set(changed.filter((d) => !was.has(d.id)).map((d) => d.id));
+  const steps = [...state.past, ...state.future];
+  const used = [...list, ...steps.flat()];
+  const moved = new Map<number, number>();
+  for (const id of added) {
+    if (!steps.some((s) => s.some((d) => d.id === id))) continue;
+    const free = nextDrawingId(used);
+    moved.set(id, free);
+    used.push({ ...now.get(id)!, id: free });
+  }
+  const rebase = (step: Drawing[]) => [
+    ...step.flatMap((d) => {
+      if (moved.has(d.id)) return [{ ...d, id: moved.get(d.id)! }];
+      if (!was.has(d.id)) return [d];
+      const next = now.get(d.id);
+      return next ? [was.get(d.id) === JSON.stringify(next) ? d : next] : [];
+    }),
+    ...changed.filter((d) => added.has(d.id)),
+  ];
+  return { past: state.past.map(rebase), present: list, future: state.future.map(rebase) };
+}
+
 export function rulerMeasurement(a: DrawingPoint, b: DrawingPoint, times: number[]) {
   const delta = b.price - a.price;
   const percent = delta / a.price * 100;
