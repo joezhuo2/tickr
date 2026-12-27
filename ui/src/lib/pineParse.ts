@@ -269,9 +269,9 @@ export function parse(src: string): Stmt[] {
     return out;
   }
 
-  function end() {
+  function end(comma = false) {
     if (toks[p - 1].t === "de") return;
-    if (toks[p].t !== "nl") fail(toks[p].line, `unexpected ${show(toks[p])}`);
+    if (toks[p].t !== "nl" && !(comma && is(","))) fail(toks[p].line, `unexpected ${show(toks[p])}`);
     p++;
   }
 
@@ -400,6 +400,12 @@ export function parse(src: string): Stmt[] {
   }
 
   function statement(): Stmt[] {
+    const out = single();
+    while (toks[p - 1].t === "op" && toks[p - 1].v === ",") out.push(...single());
+    return out;
+  }
+
+  function single(): Stmt[] {
     const first = toks[p];
     const line = first.line;
     if (first.t === "in") fail(line, "unexpected indentation");
@@ -407,12 +413,12 @@ export function parse(src: string): Stmt[] {
       const next = toks[p + 1];
       if (first.v === "break" || first.v === "continue") {
         p++;
-        end();
+        end(true);
         return [{ k: first.v, line }];
       }
       if (first.v === "export" && next.t === "id") {
         p++;
-        return statement();
+        return single();
       }
       if (first.v === "method" && next.t === "id") {
         if (!(toks[p + 2].t === "op" && toks[p + 2].v === "(")) fail(line, `expected '(' but found ${show(toks[p + 2])}`);
@@ -433,7 +439,7 @@ export function parse(src: string): Stmt[] {
       want("]");
       want("=");
       const init = expr();
-      end();
+      end(true);
       return [{ k: "decl", names, tuple: true, init, persist: false, type: null, line }];
     }
     const persist = eat("var", "id") || eat("varip", "id");
@@ -446,7 +452,7 @@ export function parse(src: string): Stmt[] {
       if (KEYWORDS.has(nm.v) || (dot >= 0 && op === "=")) fail(line, `cannot assign to '${nm.v}'`);
       p += 2;
       const value = expr();
-      end();
+      end(true);
       if (dot >= 0) return [{ k: "set", name: nm.v.slice(dot + 1), op, value, line, obj: { k: "id", name: nm.v.slice(0, dot), line } }];
       return [op === "=" ? { k: "decl", names: [nm.v], tuple: false, init: value, persist, type, line } : { k: "set", name: nm.v, op, value, line }];
     }
@@ -455,10 +461,10 @@ export function parse(src: string): Stmt[] {
     if (e.k === "fld" && toks[p].t === "op" && SET.test(toks[p].v)) {
       const op = toks[p++].v;
       const value = expr();
-      end();
+      end(true);
       return [{ k: "set", name: e.name, op, value, line, obj: e.a }];
     }
-    end();
+    end(true);
     return [{ k: "expr", e, line }];
   }
 

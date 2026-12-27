@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { keepDraft, readDraft } from "../lib/draft.svelte";
   import { num, signed } from "../lib/format";
   import type { SweepRow } from "../lib/backtest";
   import { axisText, bestRow, type Axis } from "../lib/sweepTune";
@@ -18,8 +19,11 @@
   } = $props();
 
   const best = $derived(bestRow(rows));
-  let naming = $state(false);
-  let name = $state("");
+  const NAME_KEY = "tickr.variantName";
+  const stored = readDraft(NAME_KEY);
+  let naming = $state(typeof stored.name === "string");
+  let name = $state(String(stored.name ?? ""));
+  keepDraft(NAME_KEY, () => (naming ? { name } : null));
   let saved = $state("");
 
   function save(e: SubmitEvent) {

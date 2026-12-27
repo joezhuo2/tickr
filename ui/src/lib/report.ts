@@ -2,6 +2,7 @@ import { monthlyReturns, thin, type Report, type Rules, type SymbolRow, type Tra
 import { INTRABAR_HINT } from "./intrabar";
 import { amount, num, price, signed } from "./format";
 import { moreMetrics } from "./metrics";
+import { exchangeOffset, type Clock } from "./session";
 import { intervalSpec } from "./types";
 import { escapeXml, type Cell, type Sheet } from "./xlsx";
 
@@ -9,7 +10,7 @@ export interface ReportInfo {
   title: string;
   symbol: string;
   interval: string;
-  gmtoffset: number;
+  clock: Clock;
   currency: string;
   version: string;
   generated: Date;
@@ -96,34 +97,34 @@ export function reportStats(report: Report, currency: string): Stat[] {
 
 const intraday = (interval: string) => (intervalSpec(interval)?.seconds ?? 86_400) < 86_400;
 
-export function formatTime(t: number, gmtoffset: number, withTime: boolean): string {
-  const iso = new Date((t + gmtoffset) * 1000).toISOString();
+export function formatTime(t: number, clock: Clock, withTime: boolean): string {
+  const iso = shifted(t, clock).toISOString();
   return withTime ? `${iso.slice(0, 10)} ${iso.slice(11, 16)}` : iso.slice(0, 10);
 }
 
-export function dateRange(report: Report, info: Pick<ReportInfo, "interval" | "gmtoffset">): string {
+export function dateRange(report: Report, info: Pick<ReportInfo, "interval" | "clock">): string {
   const c = report.curve;
   if (!c.length) return "";
   const withTime = intraday(info.interval);
-  return `${formatTime(c[0].t, info.gmtoffset, withTime)} to ${formatTime(c[c.length - 1].t, info.gmtoffset, withTime)}`;
+  return `${formatTime(c[0].t, info.clock, withTime)} to ${formatTime(c[c.length - 1].t, info.clock, withTime)}`;
 }
 
-const shifted = (t: number, gmtoffset: number) => new Date((t + gmtoffset) * 1000);
+const shifted = (t: number, clock: Clock) => new Date((t + exchangeOffset(t, clock)) * 1000);
 
 function statCell(s: Stat): Cell {
   if (s.value == null) return s.text;
   return s.fmt === "pct" ? { v: s.value / 100, f: "pct" } : { v: s.value, f: s.fmt === "int" ? "int" : "num" };
 }
 
-function tradeRows(runs: readonly { symbol: string; report: Report }[], gmtoffset: number, withSymbol: boolean): Cell[][] {
+function tradeRows(runs: readonly { symbol: string; report: Report; clock: Clock }[], withSymbol: boolean): Cell[][] {
   const head: Cell[] = [...(withSymbol ? ["Symbol"] : []), "Side", "Entry", "Entry price", "Exit", "Exit price", "Return", "Reason", "Quantity", "P&L"];
-  const rows = runs.flatMap(({ symbol, report }) =>
+  const rows = runs.flatMap(({ symbol, report, clock }) =>
     report.trades.map((t): Cell[] => [
       ...(withSymbol ? [symbol] : []),
       (t.side ?? report.side) === "short" ? "Short" : "Long",
-      shifted(t.entry_time, gmtoffset),
+      shifted(t.entry_time, clock),
       { v: t.entry_price, f: "price" },
-      shifted(t.exit_time, gmtoffset),
+      shifted(t.exit_time, clock),
       { v: t.exit_price, f: "price" },
       { v: t.return_pct / 100, f: "pct" },
       REASON_LABELS[t.reason],
@@ -134,14 +135,16 @@ function tradeRows(runs: readonly { symbol: string; report: Report }[], gmtoffse
   return [head, ...rows];
 }
 
-function summaryRows(info: ReportInfo, range: string, stats: Stat[] | null): Cell[][] {
+const zoneName = (clock: Clock) => clock.timezone || `UTC${clock.gmtoffset >= 0 ? "+" : "−"}${num(Math.abs(clock.gmtoffset) / 3600, 2)}`;
+
+function summaryRows(info: ReportInfo, range: string, stats: Stat[] | null, zones = [zoneName(info.clock)]): Cell[][] {
   return [
     ["Item", "Value"],
     ["Strategy", info.title],
     ["Symbol", info.symbol],
     ["Interval", info.interval],
     ["Date range", range],
-    ["Times are", `exchange time (UTC${info.gmtoffset >= 0 ? "+" : "−"}${num(Math.abs(info.gmtoffset) / 3600, 2)})`],
+    ["Times are", `exchange time (${zones.join(", ")})`],
     ...info.settings.map(([k, v]): Cell[] => [k, v]),
     ["tickr version", info.version],
     ["Generated", info.generated.toISOString()],
@@ -153,22 +156,22 @@ export function reportSheets(report: Report, info: ReportInfo): Sheet[] {
   const range = dateRange(report, info);
   return [
     { name: "Summary", rows: summaryRows(info, range, reportStats(report, info.currency)), widths: [30, 44] },
-    { name: "Trades", rows: tradeRows([{ symbol: info.symbol, report }], info.gmtoffset, false), widths: [8, 20, 12, 20, 12, 10, 14, 12, 12] },
+    { name: "Trades", rows: tradeRows([{ symbol: info.symbol, report, clock: info.clock }], false), widths: [8, 20, 12, 20, 12, 10, 14, 12, 12] },
     {
       name: "Equity",
-      rows: [["Time", "Equity (1 = start)", "Drawdown"], ...report.curve.map((p): Cell[] => [shifted(p.t, info.gmtoffset), { v: p.equity, f: "price" }, { v: p.drawdown, f: "pct" }])],
+      rows: [["Time", "Equity (1 = start)", "Drawdown"], ...report.curve.map((p): Cell[] => [shifted(p.t, info.clock), { v: p.equity, f: "price" }, { v: p.drawdown, f: "pct" }])],
       widths: [20, 18, 12],
     },
   ];
 }
 
-export function multiSheets(runs: readonly { symbol: string; report: Report | null; error: string | null }[], table: { rows: SymbolRow[]; total: SymbolRow }, info: ReportInfo): Sheet[] {
+export function multiSheets(runs: readonly { symbol: string; report: Report | null; error: string | null; clock?: Clock }[], table: { rows: SymbolRow[]; total: SymbolRow }, info: ReportInfo): Sheet[] {
   const row = (r: SymbolRow): Cell[] => [r.symbol, { v: r.total_return / 100, f: "pct" }, r.profit_factor != null && Number.isFinite(r.profit_factor) ? { v: r.profit_factor, f: "num" } : r.profit_factor === Infinity ? "∞" : null, r.sharpe == null ? null : { v: r.sharpe, f: "num" }, { v: r.max_drawdown / 100, f: "pct" }, r.win_rate == null ? null : { v: r.win_rate / 100, f: "pct" }, { v: r.count, f: "int" }, r.error];
-  const done = runs.flatMap((r) => (r.report ? [{ symbol: r.symbol, report: r.report }] : []));
+  const done = runs.flatMap((r) => (r.report ? [{ symbol: r.symbol, report: r.report, clock: r.clock ?? info.clock }] : []));
   return [
-    { name: "Summary", rows: summaryRows({ ...info, symbol: runs.map((r) => r.symbol).join(", ") }, "", null), widths: [30, 44] },
+    { name: "Summary", rows: summaryRows({ ...info, symbol: runs.map((r) => r.symbol).join(", ") }, "", null, done.length ? [...new Set(done.map((r) => zoneName(r.clock)))] : undefined), widths: [30, 44] },
     { name: "Symbols", rows: [["Symbol", "Total return", "Profit factor", "Sharpe", "Max drawdown", "Win rate", "Trades", "Error"], ...table.rows.map(row), row(table.total)], widths: [12, 14, 14, 10, 14, 10, 10, 30] },
-    { name: "Trades", rows: tradeRows(done, info.gmtoffset, true), widths: [10, 8, 20, 12, 20, 12, 10, 14, 12, 12] },
+    { name: "Trades", rows: tradeRows(done, true), widths: [10, 8, 20, 12, 20, 12, 10, 14, 12, 12] },
   ];
 }
 
@@ -212,7 +215,7 @@ export function reportHtml(report: Report, info: ReportInfo): string {
   const stats = reportStats(report, info.currency)
     .map((s) => `<div><span>${e(s.label)}</span><strong class="${s.tone && s.value != null ? tone(s.value) : ""}">${e(s.text)}</strong></div>`)
     .join("");
-  const months = monthlyReturns(report.curve, info.gmtoffset);
+  const months = monthlyReturns(report.curve, info.clock);
   const monthTable = months.length
     ? `<h2>Monthly returns</h2><table><thead><tr><th>Year</th>${MONTHS.map((m) => `<th>${m}</th>`).join("")}<th>Year</th></tr></thead><tbody>${months
         .map((r) => `<tr><td>${r.year}</td>${r.months.map((v) => `<td class="${v == null ? "" : tone(v)}">${v == null ? "" : `${signed(v)}%`}</td>`).join("")}<td class="${tone(r.total)}"><strong>${signed(r.total)}%</strong></td></tr>`)
@@ -220,7 +223,7 @@ export function reportHtml(report: Report, info: ReportInfo): string {
     : "";
   const trades = report.trades.length
     ? `<h2>Trades (${num(report.trades.length, 0)})</h2><table class="trades"><thead><tr><th>#</th>${mixed ? "<th>Side</th>" : ""}<th>${report.side === "short" ? "Sell" : "Entry"}</th><th>Price</th><th>${report.side === "short" ? "Buy back" : "Exit"}</th><th>Price</th><th>Return</th><th>Reason</th></tr></thead><tbody>${report.trades
-        .map((t, i) => `<tr><td>${i + 1}</td>${mixed ? `<td>${t.side === "short" ? "Short" : "Long"}</td>` : ""}<td>${formatTime(t.entry_time, info.gmtoffset, withTime)}</td><td>${e(price(t.entry_price, info.currency))}</td><td>${formatTime(t.exit_time, info.gmtoffset, withTime)}</td><td>${e(price(t.exit_price, info.currency))}</td><td class="${tone(t.return_pct)}">${signed(t.return_pct)}%</td><td>${REASON_LABELS[t.reason]}</td></tr>`)
+        .map((t, i) => `<tr><td>${i + 1}</td>${mixed ? `<td>${t.side === "short" ? "Short" : "Long"}</td>` : ""}<td>${formatTime(t.entry_time, info.clock, withTime)}</td><td>${e(price(t.entry_price, info.currency))}</td><td>${formatTime(t.exit_time, info.clock, withTime)}</td><td>${e(price(t.exit_price, info.currency))}</td><td class="${tone(t.return_pct)}">${signed(t.return_pct)}%</td><td>${REASON_LABELS[t.reason]}</td></tr>`)
         .join("")}</tbody></table>`
     : `<h2>Trades</h2><p class="sub">No trades: the entry condition never fired.</p>`;
   const hint = report.intrabar && report.intrabar.covered === 0 ? `<p class="sub">${e(INTRABAR_HINT)}</p>` : "";

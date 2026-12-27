@@ -1,4 +1,5 @@
 import type { Rules } from "./backtest";
+import { isZone } from "./session";
 import { DEFAULT_CLOCK, parse, type Derived, type Expr, type Field, type FnName, type Indicator, type SessionClock } from "./strategy";
 
 const HELPERS: Record<string, { deps: string[]; src: string }> = {
@@ -177,15 +178,21 @@ const HELPERS: Record<string, { deps: string[]; src: string }> = {
         raise ValueError("Session terms need a 'time' column (Unix seconds or dates) or a DatetimeIndex")
     stamps = pd.DatetimeIndex(pd.to_datetime(df["time"] if "time" in df.columns else df.index, utc=True))
     return ((stamps - pd.Timestamp(0, tz="UTC")) // pd.Timedelta(seconds=1)).to_numpy(dtype=float)` },
-  _session: { deps: [], src: `def _session(t, h, l, c, v, name, minutes=0):
+  _local: { deps: [], src: `def _local(t):
+    if TIME_ZONE is None:
+        return t + GMT_OFFSET
+    stamps = pd.DatetimeIndex(pd.to_datetime(t, unit="s", utc=True)).tz_convert(TIME_ZONE).tz_localize(None)
+    return ((stamps - pd.Timestamp(0)) // pd.Timedelta(seconds=1)).to_numpy(dtype=float)` },
+  _session: { deps: ["_local"], src: `def _session(t, h, l, c, v, name, minutes=0):
     out = np.full(len(c), np.nan)
     day = hi = lo = last = np.nan
     prev = (np.nan, np.nan, np.nan)
     pv = vol = 0.0
     start = SESSION_OPEN + minutes * 60
     ranged = name in ("or_high", "or_low")
+    clock = _local(t)
     for i in range(len(c)):
-        local = t[i] + GMT_OFFSET
+        local = clock[i]
         d = local // 86400
         tod = local - d * 86400
         if d != day:
@@ -371,7 +378,7 @@ export function rulesToPython(rules: Rules, clock: SessionClock = DEFAULT_CLOCK)
     "import numpy as np",
     "import pandas as pd",
     "",
-    ...(session ? [`GMT_OFFSET = ${clock.gmtoffset}`, `SESSION_OPEN = ${clock.open}`, `SESSION_CLOSE = ${clock.close}`, ""] : []),
+    ...(session ? [`TIME_ZONE = ${clock.timezone && isZone(clock.timezone) ? JSON.stringify(clock.timezone) : "None"}`, `GMT_OFFSET = ${clock.gmtoffset}`, `SESSION_OPEN = ${clock.open}`, `SESSION_CLOSE = ${clock.close}`, ""] : []),
     ...(rules.stop_pct != null ? [`STOP_PCT = ${rules.stop_pct}`] : []),
     ...(rules.target_pct != null ? [`TARGET_PCT = ${rules.target_pct}`] : []),
     ...(stops ? [""] : []),

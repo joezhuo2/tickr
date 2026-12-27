@@ -1,5 +1,6 @@
 import { commissionFor, DEFAULT_COSTS, DEFAULT_STARTING_CASH, slipped, type Costs } from "./paper";
 import { DEFAULT_CLOCK, evaluate, parse, values, type SessionClock } from "./strategy";
+import { exchangeOffset, type Clock } from "./session";
 import type { Candle } from "./types";
 import { roundToTick, type Spec } from "./futures";
 import type { PineLog, PineProfileLine } from "./pine";
@@ -380,7 +381,7 @@ export interface MonthRow {
   total: number;
 }
 
-export function monthlyReturns(curve: readonly CurvePoint[], gmtoffset = 0): MonthRow[] {
+export function monthlyReturns(curve: readonly CurvePoint[], clock: Clock = { gmtoffset: 0 }): MonthRow[] {
   const rows = new Map<number, MonthRow>();
   const put = (key: number, r: number) => {
     const year = Math.floor(key / 12);
@@ -393,7 +394,7 @@ export function monthlyReturns(curve: readonly CurvePoint[], gmtoffset = 0): Mon
   let base = 1;
   let last = 1;
   for (const p of curve) {
-    const d = new Date((p.t + gmtoffset) * 1000);
+    const d = new Date((p.t + exchangeOffset(p.t, clock)) * 1000);
     const k = d.getUTCFullYear() * 12 + d.getUTCMonth();
     if (key != null && k !== key) {
       put(key, last / base - 1);

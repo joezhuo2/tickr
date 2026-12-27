@@ -128,7 +128,10 @@
   import { fundamentalPoints } from "./lib/fundamentals";
   import type { PriceAction } from "./lib/priceMenu";
   import PracticeView from "./Practice.svelte";
+  import { symbolMeta } from "./lib/symbolMeta";
+  import { keepDraft, readDraft } from "./lib/draft.svelte";
   import * as Practice from "./lib/practice";
+  import { dropBars, keepBars, PRACTICE_KEY, restoreRun, type Session as PracticeSession } from "./lib/practiceDraft";
   import * as Quiz from "./lib/quiz";
   import PaperView from "./Paper.svelte";
   import PortfolioView from "./Portfolio.svelte";
@@ -507,6 +510,7 @@
     if (!ready && persist && init.tour_seen === false) tourOpen = true;
     ready = true;
     loadChart();
+    restorePractice();
     if (!persist) void pollOwn();
     if (!csv) {
       if (!logoKnown) loadLogo();
@@ -903,6 +907,33 @@
   let quiz = $state.raw<Quiz.Question | null>(null);
   let quizGuess = $state<string | null>(null);
   let quizScore = $state<Quiz.Score>(Quiz.EMPTY_SCORE);
+  const practiceKept = persist ? (readDraft(PRACTICE_KEY) as Partial<PracticeSession>) : {};
+  let practiceRestored = $state(false);
+  let practiceAt = 0;
+  if (persist)
+    keepDraft(PRACTICE_KEY, () => {
+      if (!practiceRestored) return practiceKept;
+      const running = practice && replay && !practice.ended && quizGuess == null;
+      const run = running ? { at: practiceAt, chart: symbol, exercise: practice, cursor: replay!.cursor, total: replay!.total, quiz, drawings: tempDrawings[practice!.symbol.toUpperCase()] ?? [] } : null;
+      return { setup: practiceSetup, mode: practiceMode, score: quizScore, run };
+    });
+
+  function restorePractice() {
+    if (!persist || practiceRestored) return;
+    const { setup, mode: kind, score } = practiceKept;
+    if (setup && typeof setup === "object") practiceSetup = { ...Practice.DEFAULT_SETUP, ...setup };
+    if (kind && Object.hasOwn(Quiz.MODE_LABELS, kind)) practiceMode = kind;
+    if (score && [score.correct, score.total, score.streak].every(Number.isFinite)) quizScore = score;
+    const kept = restoreRun(practiceKept.run, symbol);
+    if (kept) {
+      showExercise(kept.run.exercise, kept.base, kept.state);
+      quiz = kept.run.quiz;
+      tempDrawings = { [kept.run.exercise.symbol.toUpperCase()]: kept.run.drawings };
+      void loadPracticeImports();
+    } else dropBars();
+    practiceRestored = true;
+  }
+
   const quizOutcome = $derived(quiz && quizGuess != null ? Quiz.outcome(replayBars, quiz.end) : null);
   const quizHighlight = $derived(quiz && replayBars[quiz.start] && replayBars[quiz.end] ? { from: replayBars[quiz.start].t, to: replayBars[quiz.end].t } : null);
   const practiceImported = $derived(Practice.importedSymbols(practiceImports, practiceSetup.interval));
@@ -1113,6 +1144,7 @@
     practiceError = null;
     practice = exercise;
     beginReplay(base, next, false);
+    if (persist && !exercise.ended) practiceAt = keepBars(base);
   }
 
   function openPracticeRun(run: Practice.SavedRun) {
@@ -1191,6 +1223,7 @@
   function exitReplay() {
     if (!replay) return;
     const wasPractice = !!practice;
+    if (wasPractice && persist) dropBars();
     practice = null;
     quiz = null;
     quizGuess = null;
@@ -1611,10 +1644,12 @@
         backtestOut = { report: e.data.report, unfiltered: e.data.unfiltered, error: e.data.error };
       };
       backtestWorker.onerror = (e) => {
+        backtestWorker?.terminate();
+        backtestWorker = undefined;
         backtestRunning = false;
         backtestSent = null;
         backtestSentLower = null;
-        backtestOut = { report: null, unfiltered: null, error: e.message || "Backtest failed" };
+        backtestOut = { report: null, unfiltered: null, error: e.message || "The backtest could not start. Run it again, or restart tickr if it keeps failing." };
       };
       backtestRunning = true;
       const meta = mainChart.meta;
@@ -1705,7 +1740,8 @@
     const base = cache.get(cacheKey())?.chart;
     if (!base) throw new Error("No chart loaded");
     const own = sym === base.meta.symbol ? base.candles : [];
-    const span = from || to ? Backtest.dateWindow(from, to, base.meta.gmtoffset) : { start: base.candles[0]?.t ?? 0, end: (base.candles[base.candles.length - 1]?.t ?? 0) + 1 };
+    const meta = sym === base.meta.symbol ? base.meta : await symbolMeta(sym).catch(() => ({ ...base.meta, symbol: sym }));
+    const span = from || to ? Backtest.dateWindow(from, to, meta.gmtoffset) : { start: base.candles[0]?.t ?? 0, end: (base.candles[base.candles.length - 1]?.t ?? 0) + 1 };
     const w = { start: span.start, end: Math.min(span.end, Math.floor(Date.now() / 1000) + 86_400) };
     let bars: Candle[] = [];
     try {
@@ -1714,7 +1750,7 @@
       if (!own.length) throw e;
     }
     const candles = Backtest.mergeBars(bars ?? [], own, w.start, w.end);
-    return aggregateChart({ ...base, meta: { ...base.meta, symbol: sym }, candles }, interval).candles;
+    return aggregateChart({ ...base, meta, candles }, interval).candles;
   }
 
   $effect(() => {
