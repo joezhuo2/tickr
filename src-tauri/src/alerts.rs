@@ -391,18 +391,19 @@ fn evaluate(
 fn describe(alert: &PriceAlert, symbol: &str, current: f64, currency: &str) -> String {
     let up = alert.direction == Direction::Above;
     let level = alert.level;
-    let reference = alert.reference.unwrap_or(current);
+    let px = |v: f64| format!("{v:.*}", crate::tray::price_digits(v).max(4));
+    let reference = px(alert.reference.unwrap_or(current));
     let (side, extreme) = if up { ("above", "low") } else { ("below", "high") };
     let moved = if up { "up" } else { "down" };
     let what = match alert.kind {
-        AlertKind::Price => format!("{} your {level:.4} alert", if up { "at or above" } else { "at or below" }),
+        AlertKind::Price => format!("{} your {} alert", if up { "at or above" } else { "at or below" }, px(level)),
         AlertKind::DayPercent => format!("{moved} {level}% from yesterday's close"),
-        AlertKind::ArmedPercent => format!("{moved} {level}% since armed at {reference:.4}"),
-        AlertKind::TrailPercent => format!("{level}% {side} its {reference:.4} {extreme}"),
-        AlertKind::TrailAmount => format!("{level} {currency} {side} its {reference:.4} {extreme}"),
+        AlertKind::ArmedPercent => format!("{moved} {level}% since armed at {reference}"),
+        AlertKind::TrailPercent => format!("{level}% {side} its {reference} {extreme}"),
+        AlertKind::TrailAmount => format!("{level} {currency} {side} its {reference} {extreme}"),
         _ => String::new(),
     };
-    format!("{symbol} is {current:.4} {currency}, {what}.")
+    format!("{symbol} is {} {currency}, {what}.", px(current))
 }
 
 pub fn emit(app: &AppHandle, shared: &Shared) {
@@ -867,6 +868,8 @@ mod tests {
         assert_eq!(describe(&day, "AAPL", 188.2, "USD"), "AAPL is 188.2000 USD, down 5% from yesterday's close.");
         let trail = PriceAlert { reference: Some(198.1), ..kind_alert(AlertKind::TrailPercent, Direction::Below, 5.0) };
         assert_eq!(describe(&trail, "AAPL", 188.2, "USD"), "AAPL is 188.2000 USD, 5% below its 198.1000 high.");
+        let tiny = PriceAlert { level: 0.0000125, ..kind_alert(AlertKind::Price, Direction::Above, 1.0) };
+        assert_eq!(describe(&tiny, "SHIB-USD", 0.0000126, "USD"), "SHIB-USD is 0.00001260 USD, at or above your 0.00001250 alert.");
     }
 
     #[test]

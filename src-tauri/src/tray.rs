@@ -75,8 +75,16 @@ struct IconKey {
 
 static LAST_ICON: Mutex<Option<IconKey>> = Mutex::new(None);
 
+pub fn price_digits(v: f64) -> usize {
+    match v.abs() {
+        a if a >= 1.0 => 2,
+        a if a > 0.0 => (3 - a.log10().floor() as i32).clamp(4, 12) as usize,
+        _ => 4,
+    }
+}
+
 pub fn fmt_price(v: f64, currency: &str) -> String {
-    let digits = if v.abs() < 1.0 { 4 } else { 2 };
+    let digits = price_digits(v);
     match currency {
         "USD" | "" => format!("${v:.digits$}"),
         "EUR" => format!("€{v:.digits$}"),
@@ -91,11 +99,11 @@ fn signed(v: f64, digits: usize) -> String {
     format!("{}{:.*}", if v >= 0.0 { "+" } else { "−" }, digits, v.abs())
 }
 
-fn change(abs: f64, pct: f64, show_percent: bool) -> String {
+fn change(abs: f64, pct: f64, price: f64, show_percent: bool) -> String {
     if show_percent {
         format!("{}%", signed(pct, 2))
     } else {
-        signed(abs, 2)
+        signed(abs, price_digits(price))
     }
 }
 
@@ -109,7 +117,7 @@ pub fn tooltip(q: &QuoteState, s: &Settings) -> String {
     };
     let mut tip = format!("{}  {}", quote.symbol, fmt_price(quote.price, &quote.currency));
     if let (Some(a), Some(p)) = (quote.change, quote.change_pct) {
-        tip += &format!("\nDay  {}", change(a, p, s.show_percent));
+        tip += &format!("\nDay  {}", change(a, p, quote.price, s.show_percent));
         if quote.session == Session::Closed && quote.extended.is_none() {
             tip += "  (closed)";
         }
@@ -120,7 +128,7 @@ pub fn tooltip(q: &QuoteState, s: &Settings) -> String {
                 "\n{}  {}  {}",
                 e.label,
                 fmt_price(e.price, &quote.currency),
-                change(e.change, e.change_pct, s.show_percent)
+                change(e.change, e.change_pct, e.price, s.show_percent)
             );
         }
     }
@@ -140,7 +148,7 @@ pub fn title(q: &QuoteState, s: &Settings) -> String {
     };
     let px = fmt_price(price, &quote.currency);
     match (abs, pct) {
-        (Some(a), Some(p)) => format!("{px} {}", change(a, p, s.show_percent)),
+        (Some(a), Some(p)) => format!("{px} {}", change(a, p, price, s.show_percent)),
         _ => px,
     }
 }
@@ -549,6 +557,9 @@ mod tests {
     fn prices() {
         assert_eq!(fmt_price(333.024, "USD"), "$333.02");
         assert_eq!(fmt_price(0.12345, "USD"), "$0.1235");
+        assert_eq!(fmt_price(0.0000123, "USD"), "$0.00001230");
+        assert_eq!(fmt_price(0.0, "USD"), "$0.0000");
+        assert_eq!(change(0.0000004, 3.2, 0.0000123, false), "+0.00000040");
         assert_eq!(fmt_price(12.5, "CAD"), "12.50 CAD");
         assert_eq!(signed(-0.001, 2), "+0.00");
         assert_eq!(signed(-1.5, 2), "−1.50");

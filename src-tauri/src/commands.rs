@@ -1006,10 +1006,8 @@ pub fn set_event_filter(shared: State<'_, Arc<Shared>>, filter: EventFilter) -> 
 
 #[tauri::command]
 pub async fn get_watch_calendar(shared: State<'_, Arc<Shared>>, force: Option<bool>) -> Result<Vec<crate::calendar::Dates>, String> {
-    let symbols = clean_symbols(lock(&shared.settings).watchlist.clone());
-    if symbols.len() > crate::calendar::MAX_SYMBOLS {
-        return Err(format!("The calendar supports at most {} watchlist symbols", crate::calendar::MAX_SYMBOLS));
-    }
+    let mut symbols = clean_symbols(lock(&shared.settings).watchlist.clone());
+    symbols.truncate(crate::calendar::MAX_SYMBOLS);
     let (now, force) = (now_secs(), force.unwrap_or(false));
     let shared: Arc<Shared> = shared.inner().clone();
     let tasks: Vec<_> = symbols
