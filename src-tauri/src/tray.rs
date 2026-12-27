@@ -172,6 +172,9 @@ fn warnings(shared: &Shared, s: &Settings) -> Vec<String> {
     if lock(&shared.hotkey_error).is_some() {
         w.push(format!("Hotkey {} unavailable", s.hotkey));
     }
+    if shared.save_failed.load(Ordering::Relaxed) {
+        w.push("Settings not saved, check disk space".into());
+    }
     if let Some(e) = lock(&shared.autostart_error).as_ref() {
         w.push(e.clone());
     }
@@ -278,9 +281,8 @@ fn on_menu(app: &AppHandle, ev: MenuEvent) {
     match id {
         "open" => crate::window::open(app),
         "quit" => {
-            crate::ticker::persist_geometry(&shared);
-            crate::chartwin::persist(&shared);
             app.exit(0);
+            return;
         }
         "tray_rotate" | "tray_top_mover" => {
             let picked = if id == "tray_rotate" { TrayMode::Rotate } else { TrayMode::TopMover };
@@ -441,15 +443,15 @@ pub fn update(app: &AppHandle, shared: &Shared) {
         symbol: shown_symbol, badge: b, has_logo: logo.is_some(),
         palette: settings.palette, dark: crate::window::is_dark(settings.theme), alert: settings.alert_mode.unseen.is_some(),
     };
-    let mut last = lock(&LAST_ICON);
-    if last.as_ref() != Some(&key) {
-        let mut rgba = trayicon::compose(logo.as_deref(), b, key.palette, key.dark);
-        if key.alert {
-            trayicon::alert_dot(&mut rgba);
-        }
-        let _ = tray.set_icon(Some(Image::new_owned(rgba, trayicon::SIZE, trayicon::SIZE)));
-        *last = Some(key);
+    if lock(&LAST_ICON).as_ref() == Some(&key) {
+        return;
     }
+    let mut rgba = trayicon::compose(logo.as_deref(), b, key.palette, key.dark);
+    if key.alert {
+        trayicon::alert_dot(&mut rgba);
+    }
+    *lock(&LAST_ICON) = Some(key);
+    let _ = tray.set_icon(Some(Image::new_owned(rgba, trayicon::SIZE, trayicon::SIZE)));
 }
 
 #[cfg(test)]
@@ -516,6 +518,20 @@ mod tests {
         let long = with_warnings("x".repeat(200), &w);
         assert_eq!(long.chars().count(), TIP_MAX);
         assert!(long.ends_with("⚠ Hotkey Ctrl+Alt+K unavailable"));
+    }
+
+    #[test]
+    fn a_failed_save_is_shown_until_one_works() {
+        let dir = tempfile::tempdir().unwrap();
+        let blocker = dir.path().join("file");
+        std::fs::write(&blocker, "x").unwrap();
+        let mut shared = Shared::new(blocker.join("settings.json"), Settings::default());
+        let s = shared.update_settings(|s| s.symbol = "MSFT".into());
+        assert_eq!(warnings(&shared, &s), ["Settings not saved, check disk space"]);
+        shared.settings_path = dir.path().join("settings.json");
+        let s = shared.update_settings(|_| {});
+        assert!(warnings(&shared, &s).is_empty());
+        assert_eq!(Settings::load(&shared.settings_path).symbol, "MSFT");
     }
 
     fn watch(moves: &[(&str, Option<f64>)]) -> Vec<Quote> {

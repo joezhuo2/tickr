@@ -1,9 +1,13 @@
 //! App settings, stored as JSON in the OS config dir.
 
 use std::collections::{HashMap, HashSet};
+use std::io::Write;
 use std::path::{Path, PathBuf};
+use std::sync::Mutex;
+use std::time::Duration;
 
 use serde::{Deserialize, Serialize};
+use serde_json::{json, Value};
 
 /// Cmd+Shift+K on macOS ("Super" is Cmd there), Ctrl+Alt+K elsewhere.
 #[cfg(target_os = "macos")]
@@ -936,6 +940,81 @@ pub fn settings_path() -> PathBuf {
     config_dir().join("settings.json")
 }
 
+static BROKEN: Mutex<Vec<String>> = Mutex::new(Vec::new());
+
+fn retry_locked<T>(mut f: impl FnMut() -> std::io::Result<T>) -> std::io::Result<T> {
+    for _ in 0..5 {
+        match f() {
+            Err(e) if e.kind() == std::io::ErrorKind::PermissionDenied || matches!(e.raw_os_error(), Some(32 | 33)) => std::thread::sleep(Duration::from_millis(30)),
+            done => return done,
+        }
+    }
+    f()
+}
+
+pub fn write_file(path: &Path, bytes: &[u8]) -> std::io::Result<()> {
+    if let Some(dir) = path.parent() {
+        std::fs::create_dir_all(dir)?;
+    }
+    let tmp = path.with_extension("json.tmp");
+    let write = || {
+        let mut file = std::fs::File::create(&tmp)?;
+        file.write_all(bytes)?;
+        if let Err(e) = file.sync_all() {
+            log::warn!("flush {}: {e}", tmp.display());
+        }
+        drop(file);
+        retry_locked(|| std::fs::rename(&tmp, path))
+    };
+    write().inspect_err(|_| {
+        let _ = std::fs::remove_file(&tmp);
+    })
+}
+
+pub fn keep_broken(path: &Path, why: &str) {
+    log::warn!("{}: {why}", path.display());
+    if let Err(e) = std::fs::copy(path, path.with_extension("invalid.json")) {
+        log::warn!("keep a copy of {}: {e}", path.display());
+    }
+    crate::state::lock(&BROKEN).extend(path.file_name().map(|n| n.to_string_lossy().into_owned()));
+}
+
+pub fn broken_notice() -> Option<String> {
+    let names = std::mem::take(&mut *crate::state::lock(&BROKEN));
+    (!names.is_empty()).then(|| format!("Could not read all of {}. The rest was reset, and the original is kept beside it as .invalid.json in {}.", names.join(", "), config_dir().display()))
+}
+
+pub fn read_or_keep<T: Default>(path: &Path, parse: impl FnOnce(&[u8]) -> Result<T, String>) -> std::io::Result<T> {
+    let bytes = match retry_locked(|| std::fs::read(path)) {
+        Ok(bytes) => bytes,
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => return Ok(T::default()),
+        Err(e) => return Err(e),
+    };
+    Ok(parse(&bytes).unwrap_or_else(|e| {
+        keep_broken(path, &e);
+        T::default()
+    }))
+}
+
+pub fn load_or_keep<T: Default>(path: &Path, parse: impl FnOnce(&[u8]) -> Result<T, String>) -> T {
+    read_or_keep(path, parse).unwrap_or_else(|e| {
+        keep_broken(path, &e.to_string());
+        T::default()
+    })
+}
+
+fn salvage(v: &Value, ok: &dyn Fn(&Value) -> bool) -> Option<Value> {
+    if ok(v) {
+        return Some(v.clone());
+    }
+    let kept = match v {
+        Value::Array(items) => Value::Array(items.iter().filter_map(|x| salvage(x, &|y| ok(&json!([y])))).collect()),
+        Value::Object(map) => Value::Object(map.iter().filter_map(|(k, x)| Some((k.clone(), salvage(x, &|y| ok(&json!({ k.as_str(): y })))?))).collect()),
+        _ => return None,
+    };
+    ok(&kept).then_some(kept)
+}
+
 impl Settings {
     pub fn save_indicator_preset(&mut self, name: &str) -> Result<(), String> {
         self.save_indicator_template(name, None)
@@ -987,19 +1066,18 @@ impl Settings {
 
     /// Missing or unreadable files give defaults.
     pub fn load(path: &Path) -> Self {
-        std::fs::read(path)
-            .ok()
-            .and_then(|b| serde_json::from_slice(&b).ok())
-            .unwrap_or_default()
+        load_or_keep(path, |bytes| {
+            serde_json::from_slice(bytes).or_else(|e| {
+                let value: Value = serde_json::from_slice(bytes).map_err(|e| e.to_string())?;
+                keep_broken(path, &e.to_string());
+                let kept = salvage(&value, &|v| Self::deserialize(v).is_ok());
+                Ok(kept.and_then(|v| Self::deserialize(v).ok()).unwrap_or_default())
+            })
+        })
     }
 
     pub fn save(&self, path: &Path) -> std::io::Result<()> {
-        if let Some(dir) = path.parent() {
-            std::fs::create_dir_all(dir)?;
-        }
-        let tmp = path.with_extension("json.tmp");
-        std::fs::write(&tmp, serde_json::to_vec_pretty(self)?)?;
-        std::fs::rename(tmp, path)
+        write_file(path, &serde_json::to_vec_pretty(self)?)
     }
 }
 
@@ -1171,6 +1249,61 @@ mod tests {
         assert!(!s.save_crash_reports);
         assert!(s.tour_seen);
         assert!(!Settings::load(&dir.path().join("missing.json")).tour_seen);
+    }
+
+    #[test]
+    fn one_bad_value_keeps_the_rest_and_a_copy() {
+        let dir = tempfile::tempdir().unwrap();
+        let p = dir.path().join("settings.json");
+        let text = r#"{"symbol":"NVDA","watchlist":["AAPL","MSFT"],"chart_mode":"hologram","tour_seen":true,
+            "keybinds":{"refresh":"F5","search":7},
+            "alerts":[{"id":1,"symbol":"AAPL","direction":"above","level":10.0,"enabled":true,"triggered_at":null},
+                {"id":2,"symbol":"AAPL","direction":"above","level":10.0,"enabled":true,"triggered_at":null,"kind":"from_the_future"}],
+            "drawings":{"AAPL":[{"id":1,"kind":"hline","points":[{"t":1,"price":2.0}],"text":""},{"id":2}]}}"#;
+        std::fs::write(&p, text).unwrap();
+        let s = Settings::load(&p);
+        assert_eq!((s.symbol.as_str(), s.chart_mode, s.tour_seen), ("NVDA", ChartMode::Line, true));
+        assert_eq!(s.watchlist, ["AAPL", "MSFT"]);
+        assert_eq!(s.keybinds.refresh, "F5");
+        assert_eq!(s.alerts[0].id, 1);
+        assert_eq!(s.drawings["AAPL"].len(), 1);
+        assert_eq!(std::fs::read_to_string(p.with_extension("invalid.json")).unwrap(), text);
+        assert!(broken_notice().unwrap().contains("settings.json"));
+    }
+
+    #[test]
+    fn unparsable_settings_are_copied_before_defaults_replace_them() {
+        let dir = tempfile::tempdir().unwrap();
+        let p = dir.path().join("settings.json");
+        std::fs::write(&p, "{\"symbol\":\"NV").unwrap();
+        let s = Settings::load(&p);
+        assert_eq!(s, Settings::default());
+        s.save(&p).unwrap();
+        assert_eq!(std::fs::read_to_string(p.with_extension("invalid.json")).unwrap(), "{\"symbol\":\"NV");
+    }
+
+    #[cfg(windows)]
+    #[test]
+    fn a_file_held_by_another_program_for_a_moment_is_still_read_and_saved() {
+        use std::os::windows::fs::OpenOptionsExt;
+        let dir = tempfile::tempdir().unwrap();
+        let p = dir.path().join("settings.json");
+        let s = Settings { symbol: "NVDA".into(), ..Settings::default() };
+        s.save(&p).unwrap();
+        let hold = || {
+            let file = std::fs::OpenOptions::new().read(true).share_mode(0).open(&p).unwrap();
+            std::thread::spawn(move || {
+                std::thread::sleep(Duration::from_millis(60));
+                drop(file);
+            })
+        };
+        let held = hold();
+        assert_eq!(Settings::load(&p), s);
+        held.join().unwrap();
+        let held = hold();
+        Settings { symbol: "MSFT".into(), ..s }.save(&p).unwrap();
+        held.join().unwrap();
+        assert_eq!(Settings::load(&p).symbol, "MSFT");
     }
 
     #[test]

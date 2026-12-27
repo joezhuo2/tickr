@@ -6,7 +6,7 @@ use serde::{Deserialize, Serialize};
 use tauri::{AppHandle, Emitter};
 
 use crate::quote::{self, Quote, Session};
-use crate::state::{lock, now_secs, Shared};
+use crate::state::{lock, now_secs, within, Shared};
 
 pub const MAX_ALERTS: usize = 50;
 pub const MAX_COOLDOWN_MINS: u32 = 10080;
@@ -57,6 +57,10 @@ impl AlertKind {
         matches!(self, Self::TrailPercent | Self::TrailAmount)
     }
 
+    fn keeps_baseline(self) -> bool {
+        matches!(self, Self::Price | Self::DayPercent)
+    }
+
     fn is_percent(self) -> bool {
         matches!(self, Self::DayPercent | Self::ArmedPercent | Self::TrailPercent)
     }
@@ -103,6 +107,12 @@ pub fn expire(alerts: &mut [PriceAlert], now: i64) -> bool {
         changed = true;
     }
     changed
+}
+
+pub fn forget_baselines(alerts: &mut [PriceAlert]) {
+    for alert in alerts.iter_mut().filter(|a| a.kind.keeps_baseline()) {
+        alert.reference = None;
+    }
 }
 
 pub fn snooze(alerts: &mut [PriceAlert], id: u32, until: Option<i64>) -> Result<(), String> {
@@ -193,7 +203,7 @@ pub fn update(alerts: &mut [PriceAlert], id: u32, level: f64, direction: Directi
         return Err("An alert for this symbol, kind, direction and level already exists.".into());
     }
     let alert = &mut alerts[index];
-    if alert.direction != direction && alert.kind.tracks_reference() {
+    if alert.kind.keeps_baseline() || alert.direction != direction && alert.kind.tracks_reference() {
         alert.reference = None;
     }
     alert.level = level;
@@ -285,7 +295,7 @@ struct Observed {
 
 impl Observed {
     fn new(q: &Quote) -> Self {
-        Self { price: price(q), regular: q.price, prev_close: q.prev_close, session: q.session }
+        Self { price: price(q), regular: q.price, prev_close: if q.session == Session::Pre { Some(q.price) } else { q.prev_close }, session: q.session }
     }
 }
 
@@ -326,6 +336,9 @@ fn evaluate(
     {
         if dormant(alert, now) {
             prices.remove(&alert.id);
+            if alert.kind.keeps_baseline() && alert.reference.take().is_some() {
+                changed = true;
+            }
             continue;
         }
         let current = if alert.regular_only {
@@ -347,16 +360,14 @@ fn evaluate(
         let Some(trigger) = trigger(alert, reference, obs.prev_close) else {
             continue;
         };
-        // A stop breached while the app was closed fires on the first observation after restart.
-        let previous = prices
-            .get(&alert.id)
-            .copied()
-            .or(alert.reference.filter(|_| tracks));
-        let cooling = alert.recurring
-            && alert
-                .triggered_at
-                .is_some_and(|t| now - t < i64::from(alert.cooldown_mins) * 60);
-        if !cooling && crossed(alert.direction, trigger, previous, current) {
+        // A level crossed while the app was closed fires on the first observation after restart.
+        let previous = prices.get(&alert.id).copied().or(alert.reference);
+        let cooling = alert.recurring && alert.triggered_at.is_some_and(|t| within(t, now, i64::from(alert.cooldown_mins) * 60));
+        let hit = crossed(alert.direction, trigger, previous, current);
+        if hit && cooling && tracks {
+            continue;
+        }
+        if hit && !cooling {
             // Retain the old baseline when dispatch fails so a later poll can retry.
             if !notify(alert, current) {
                 continue;
@@ -365,12 +376,13 @@ fn evaluate(
             alert.triggered_price = Some(current);
             if alert.recurring {
                 prices.insert(alert.id, current);
-                if tracks {
-                    alert.reference = Some(current);
-                }
+                alert.reference = Some(current);
             } else {
                 alert.enabled = false;
                 prices.remove(&alert.id);
+                if !tracks {
+                    alert.reference = None;
+                }
             }
             changed = true;
         } else {
@@ -379,7 +391,9 @@ fn evaluate(
                 Direction::Below => current > reference,
                 Direction::Above => current < reference,
             };
-            if alert.kind.trails() && extreme {
+            let waiting = |p: f64| if alert.direction == Direction::Above { p < trigger } else { p > trigger };
+            let switched = !tracks && alert.reference.is_none_or(|r| waiting(r) != waiting(current));
+            if switched || alert.kind.trails() && extreme {
                 alert.reference = Some(current);
                 changed = true;
             }
@@ -445,9 +459,7 @@ fn observe(app: &AppHandle, shared: &Shared, symbol: &str, q: &Quote) {
             settings.alert_mode.unseen = Some(symbol.to_string());
         }
         if changed {
-            if let Err(e) = settings.save(&shared.settings_path) {
-                log::warn!("save triggered alerts: {e}");
-            }
+            let _ = shared.save(&settings);
         }
     }
     if changed {
@@ -640,7 +652,7 @@ mod tests {
             alert(3, "AAPL", false),
         ];
         let mut prices = HashMap::new();
-        assert!(!evaluate(
+        assert!(evaluate(
             &mut alerts,
             &mut prices,
             "AAPL",
@@ -669,7 +681,7 @@ mod tests {
         // Rearming gets a new baseline, even if the price is already beyond the level.
         alerts[0].enabled = true;
         alerts[0].triggered_at = None;
-        assert!(!evaluate(
+        assert!(evaluate(
             &mut alerts,
             &mut prices,
             "AAPL",
@@ -677,7 +689,7 @@ mod tests {
             4,
             |_, _| panic!("rearm baseline")
         ));
-        assert!(!evaluate(&mut alerts, &mut prices, "AAPL", &obs(99.0), 5, |_, _| {
+        assert!(evaluate(&mut alerts, &mut prices, "AAPL", &obs(99.0), 5, |_, _| {
             true
         }));
         assert!(evaluate(&mut alerts, &mut prices, "AAPL", &obs(100.0), 6, |_, _| {
@@ -719,14 +731,14 @@ mod tests {
         let with_close = |p: f64| Observed { prev_close: Some(200.0), ..obs(p) };
         let mut down = vec![kind_alert(AlertKind::DayPercent, Direction::Below, 5.0)];
         let mut prices = HashMap::new();
-        assert_eq!(run(&mut down, &mut prices, with_close(195.0), 1), (false, 0));
+        assert_eq!(run(&mut down, &mut prices, with_close(195.0), 1), (true, 0));
         assert_eq!(run(&mut down, &mut prices, with_close(190.5), 2), (false, 0));
         assert_eq!(run(&mut down, &mut prices, with_close(189.0), 3), (true, 1));
         assert!(!down[0].enabled);
 
         let mut up = vec![kind_alert(AlertKind::DayPercent, Direction::Above, 5.0)];
         let mut prices = HashMap::new();
-        assert_eq!(run(&mut up, &mut prices, with_close(205.0), 1), (false, 0));
+        assert_eq!(run(&mut up, &mut prices, with_close(205.0), 1), (true, 0));
         assert_eq!(run(&mut up, &mut prices, with_close(211.0), 2), (true, 1));
     }
 
@@ -793,15 +805,79 @@ mod tests {
     }
 
     #[test]
+    fn level_crossed_while_closed_fires_once_after_restart() {
+        for kind in [AlertKind::Price, AlertKind::DayPercent] {
+            let level = if kind == AlertKind::Price { 105.0 } else { 5.0 };
+            let mut alerts = vec![kind_alert(kind, Direction::Above, level)];
+            let day = |p: f64| Observed { prev_close: Some(100.0), ..obs(p) };
+            assert_eq!(run(&mut alerts, &mut HashMap::new(), day(101.0), 1), (true, 0));
+            let mut prices = HashMap::new();
+            assert_eq!(run(&mut alerts, &mut prices, day(107.0), 2), (true, 1));
+            assert_eq!(run(&mut alerts, &mut prices, day(108.0), 3), (false, 0));
+        }
+    }
+
+    #[test]
+    fn saved_side_of_the_level_follows_the_price_without_a_save_per_quote() {
+        let mut alerts = vec![PriceAlert { recurring: true, cooldown_mins: 0, ..kind_alert(AlertKind::Price, Direction::Above, 105.0) }];
+        let mut prices = HashMap::new();
+        assert!(run(&mut alerts, &mut prices, obs(110.0), 1).0);
+        assert_eq!(run(&mut alerts, &mut prices, obs(111.0), 2), (false, 0));
+        assert_eq!(run(&mut alerts, &mut prices, obs(100.0), 3), (true, 0));
+        assert_eq!(run(&mut alerts, &mut prices, obs(101.0), 4), (false, 0));
+        assert_eq!(run(&mut alerts, &mut HashMap::new(), obs(106.0), 5), (true, 1));
+        assert_eq!(run(&mut alerts, &mut HashMap::new(), obs(107.0), 6), (false, 0));
+    }
+
+    #[test]
+    fn moved_snoozed_or_imported_alerts_do_not_fire_from_an_old_price() {
+        let old = PriceAlert { reference: Some(90.0), ..kind_alert(AlertKind::Price, Direction::Above, 110.0) };
+        let mut moved = vec![old.clone()];
+        update(&mut moved, old.id, 100.0, Direction::Above).unwrap();
+        assert_eq!(run(&mut moved, &mut HashMap::new(), obs(105.0), 1).1, 0);
+        let mut snoozed = vec![PriceAlert { snooze_until: Some(10), ..old.clone() }];
+        run(&mut snoozed, &mut HashMap::new(), obs(105.0), 1);
+        assert_eq!(run(&mut snoozed, &mut HashMap::new(), obs(115.0), 11).1, 0);
+        let mut imported = vec![old];
+        forget_baselines(&mut imported);
+        assert_eq!(run(&mut imported, &mut HashMap::new(), obs(115.0), 1).1, 0);
+    }
+
+    #[test]
+    fn a_stop_that_keeps_falling_through_the_cooldown_fires_after_it() {
+        let mut alerts = vec![PriceAlert { recurring: true, cooldown_mins: 1, ..kind_alert(AlertKind::TrailPercent, Direction::Below, 5.0) }];
+        let mut prices = HashMap::new();
+        run(&mut alerts, &mut prices, obs(100.0), 0);
+        assert_eq!(run(&mut alerts, &mut prices, obs(95.0), 10).1, 1);
+        assert_eq!(run(&mut alerts, &mut prices, obs(90.0), 20).1, 0);
+        assert_eq!(run(&mut alerts, &mut prices, obs(88.0), 80).1, 1);
+    }
+
+    #[test]
+    fn a_clock_set_back_does_not_silence_a_recurring_alert() {
+        let mut alerts = vec![PriceAlert { recurring: true, cooldown_mins: 15, triggered_at: Some(1_000_000), ..alert(1, "AAPL", true) }];
+        let mut prices = HashMap::from([(1, 99.0)]);
+        assert_eq!(run(&mut alerts, &mut prices, obs(101.0), 10).1, 1);
+    }
+
+    #[test]
+    fn before_the_open_yesterdays_close_is_the_last_regular_price() {
+        let chart = crate::quote::parse_chart(include_bytes!("../../fixtures/chart-1d-post.json"), "1d", "5m").unwrap();
+        let q = Quote { session: Session::Pre, price: 110.0, prev_close: Some(100.0), ..crate::quote::quote_from(&chart, 0) };
+        assert_eq!(Observed::new(&q).prev_close, Some(110.0));
+        assert_eq!(Observed::new(&Quote { session: Session::Post, ..q }).prev_close, Some(100.0));
+    }
+
+    #[test]
     fn recurring_stays_enabled_and_needs_a_recross() {
         let mut alerts = vec![PriceAlert { recurring: true, cooldown_mins: 0, ..alert(1, "AAPL", true) }];
         let mut prices = HashMap::new();
-        assert_eq!(run(&mut alerts, &mut prices, obs(99.0), 1), (false, 0));
+        assert_eq!(run(&mut alerts, &mut prices, obs(99.0), 1), (true, 0));
         assert_eq!(run(&mut alerts, &mut prices, obs(101.0), 2), (true, 1));
         assert!(alerts[0].enabled);
         assert_eq!(alerts[0].triggered_at, Some(2));
         assert_eq!(run(&mut alerts, &mut prices, obs(102.0), 3), (false, 0));
-        assert_eq!(run(&mut alerts, &mut prices, obs(99.0), 4), (false, 0));
+        assert_eq!(run(&mut alerts, &mut prices, obs(99.0), 4), (true, 0));
         assert_eq!(run(&mut alerts, &mut prices, obs(101.0), 5), (true, 1));
         assert_eq!(alerts[0].triggered_at, Some(5));
     }
@@ -827,11 +903,11 @@ mod tests {
         let mut prices = HashMap::new();
         run(&mut alerts, &mut prices, obs(99.0), 1000);
         assert_eq!(run(&mut alerts, &mut prices, obs(101.0), 1010), (true, 1));
-        assert_eq!(run(&mut alerts, &mut prices, obs(99.0), 1020), (false, 0));
-        assert_eq!(run(&mut alerts, &mut prices, obs(101.0), 1030), (false, 0));
+        assert_eq!(run(&mut alerts, &mut prices, obs(99.0), 1020), (true, 0));
+        assert_eq!(run(&mut alerts, &mut prices, obs(101.0), 1030), (true, 0));
         assert_eq!(prices[&1], 101.0);
         assert_eq!(alerts[0].triggered_at, Some(1010));
-        assert_eq!(run(&mut alerts, &mut prices, obs(99.0), 1040), (false, 0));
+        assert_eq!(run(&mut alerts, &mut prices, obs(99.0), 1040), (true, 0));
         assert_eq!(run(&mut alerts, &mut prices, obs(101.0), 1070), (true, 1));
     }
 
@@ -843,7 +919,7 @@ mod tests {
         assert_eq!(run(&mut alerts, &mut prices, pre, 1), (false, 0));
         assert!(prices.is_empty());
         let open = |regular: f64| Observed { price: 90.0, regular, prev_close: None, session: Session::Regular };
-        assert_eq!(run(&mut alerts, &mut prices, open(99.0), 2), (false, 0));
+        assert_eq!(run(&mut alerts, &mut prices, open(99.0), 2), (true, 0));
         assert_eq!(prices[&1], 99.0);
         assert_eq!(run(&mut alerts, &mut prices, open(101.0), 3), (true, 1));
     }
@@ -950,8 +1026,8 @@ mod tests {
         set_enabled(&mut alerts, 1, false).unwrap();
         prices.remove(&1);
         set_enabled(&mut alerts, 1, true).unwrap();
-        assert_eq!(run(&mut alerts, &mut prices, obs(120.0), 2), (false, 0));
-        assert_eq!(run(&mut alerts, &mut prices, obs(99.0), 3), (false, 0));
+        assert_eq!(run(&mut alerts, &mut prices, obs(120.0), 2), (true, 0));
+        assert_eq!(run(&mut alerts, &mut prices, obs(99.0), 3), (true, 0));
         assert_eq!(run(&mut alerts, &mut prices, obs(101.0), 4), (true, 1));
     }
 
@@ -998,7 +1074,7 @@ mod tests {
         assert_eq!(alerts[0].reference, None);
         let mut plain = vec![PriceAlert { reference: Some(1.0), ..alert(1, "AAPL", true) }];
         update(&mut plain, 1, 100.0, Direction::Below).unwrap();
-        assert_eq!(plain[0].reference, Some(1.0));
+        assert_eq!(plain[0].reference, None);
     }
 
     #[test]
@@ -1008,7 +1084,7 @@ mod tests {
         run(&mut alerts, &mut prices, obs(99.0), 1);
         update(&mut alerts, 1, 105.0, Direction::Above).unwrap();
         prices.remove(&1);
-        assert_eq!(run(&mut alerts, &mut prices, obs(101.0), 2), (false, 0));
+        assert_eq!(run(&mut alerts, &mut prices, obs(101.0), 2), (true, 0));
         assert_eq!(run(&mut alerts, &mut prices, obs(105.0), 3), (true, 1));
     }
 
@@ -1119,10 +1195,10 @@ mod tests {
         let mut prices = HashMap::new();
         run(&mut alerts, &mut prices, obs(99.0), 1);
         snooze(&mut alerts, 1, Some(100)).unwrap();
-        assert_eq!(run(&mut alerts, &mut prices, obs(101.0), 50), (false, 0));
+        assert_eq!(run(&mut alerts, &mut prices, obs(101.0), 50), (true, 0));
         assert!(prices.is_empty());
-        assert_eq!(run(&mut alerts, &mut prices, obs(102.0), 100), (false, 0));
-        assert_eq!(run(&mut alerts, &mut prices, obs(99.0), 101), (false, 0));
+        assert_eq!(run(&mut alerts, &mut prices, obs(102.0), 100), (true, 0));
+        assert_eq!(run(&mut alerts, &mut prices, obs(99.0), 101), (true, 0));
         assert_eq!(run(&mut alerts, &mut prices, obs(101.0), 102), (true, 1));
         assert!(snooze(&mut alerts, 9, None).is_err());
     }

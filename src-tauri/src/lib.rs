@@ -303,6 +303,9 @@ pub fn run() {
             tray::spawn_rotation(handle.clone(), shared.clone());
             backup::spawn(shared.clone());
             ticker::sync(&handle, &shared);
+            if let Some(text) = settings::broken_notice() {
+                notify::show(&handle, false, "tickr · saved data problem".into(), text, "");
+            }
 
             if !autostarted && !lock(&shared.settings).start_hidden {
                 window::open(&handle);
@@ -315,10 +318,10 @@ pub fn run() {
         .build(tauri::generate_context!())
         .expect("error while building tickr");
 
-    app.run(|_app, event| {
+    app.run(|app, event| match event {
         // Closing the window must not quit the tray app.
-        if let RunEvent::ExitRequested { api, code: None, .. } = event {
-            api.prevent_exit();
-        }
+        RunEvent::ExitRequested { api, code: None, .. } => api.prevent_exit(),
+        RunEvent::ExitRequested { .. } => window::persist_all(app.state::<Arc<Shared>>().inner()),
+        _ => {}
     });
 }

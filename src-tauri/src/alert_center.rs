@@ -194,9 +194,7 @@ pub fn deliver(app: &AppHandle, shared: &Shared, fired: Vec<Fired>, quiet: bool)
     let (sound, hooks, history) = {
         let mut settings = lock(&shared.settings);
         record(&mut settings.alert_center, &fired);
-        if let Err(e) = settings.save(&shared.settings_path) {
-            log::warn!("save alert history: {e}");
-        }
+        let _ = shared.save(&settings);
         let center = &settings.alert_center;
         (if quiet { "none".to_string() } else { center.sound.clone() }, center.webhooks.clone(), center.history.clone())
     };
@@ -254,9 +252,7 @@ fn finish(app: &AppHandle, shared: &Shared, changed: bool) {
     }
     {
         let settings = lock(&shared.settings);
-        if let Err(e) = settings.save(&shared.settings_path) {
-            log::warn!("save group alerts: {e}");
-        }
+        let _ = shared.save(&settings);
         lock(&shared.alert_prices).retain(|id, _| settings.alerts.iter().any(|a| a.id == *id && a.enabled));
     }
     alerts::emit(app, shared);

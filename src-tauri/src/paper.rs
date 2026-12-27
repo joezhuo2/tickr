@@ -399,26 +399,11 @@ impl PaperStore {
     }
 
     pub fn load(path: &Path) -> Self {
-        let Ok(bytes) = std::fs::read(path) else { return Self::default() };
-        match serde_json::from_slice(&bytes).map_err(|e: serde_json::Error| e.to_string()).and_then(Self::from_value) {
-            Ok(s) => s,
-            Err(e) => {
-                log::warn!("paper accounts {}: {e}", path.display());
-                if let Err(e) = std::fs::copy(path, path.with_extension("invalid.json")) {
-                    log::warn!("back up paper accounts: {e}");
-                }
-                Self::default()
-            }
-        }
+        crate::settings::load_or_keep(path, |b| serde_json::from_slice(b).map_err(|e| e.to_string()).and_then(Self::from_value))
     }
 
     pub fn save(&self, path: &Path) -> std::io::Result<()> {
-        if let Some(dir) = path.parent() {
-            std::fs::create_dir_all(dir)?;
-        }
-        let tmp = path.with_extension("json.tmp");
-        std::fs::write(&tmp, serde_json::to_vec_pretty(self)?)?;
-        std::fs::rename(tmp, path)
+        crate::settings::write_file(path, &serde_json::to_vec_pretty(self)?)
     }
 
     pub fn active_account(&self) -> &PaperAccount {
