@@ -5,6 +5,7 @@ import {
   classifyBars,
   classifySession,
   displayOffset,
+  fromDisplay,
   exchangeOffset,
   futureTimes,
   isExtendedSession,
@@ -438,4 +439,13 @@ it("reads the same offset as Intl on both sides of every clock change", async ()
       expect(offsetAt(t, zone, 1)).toBe(sign ? (sign === "-" ? -1 : 1) * (Number(h) * 3600 + Number(m) * 60) : 0);
     }
   }
+});
+
+describe("fromDisplay", () => {
+  it("reads a shown date back to the same bar on both sides of a clock change", () => {
+    const clock = { timezone: "America/New_York", gmtoffset: -18_000 };
+    for (const t of [Date.UTC(2026, 0, 5, 5) / 1000, Date.UTC(2026, 6, 6, 4) / 1000]) {
+      expect(fromDisplay(t + displayOffset(t, "exchange", clock, "1d"), "exchange", clock, "1d")).toBe(t);
+    }
+  });
 });

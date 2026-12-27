@@ -101,6 +101,10 @@ export function displayOffset(t: number, zone: AxisZone, clock: Clock, interval:
   return offsetAt(t, zone, exchangeOffset(t, clock));
 }
 
+export function fromDisplay(shown: number, zone: AxisZone, clock: Clock, interval: string): number {
+  return shown - displayOffset(shown - displayOffset(shown, zone, clock, interval), zone, clock, interval);
+}
+
 export function sessionBreaks(times: readonly number[], clock: Clock, from = 0, to = times.length - 1): number[] {
   const out: number[] = [];
   const day = (t: number) => Math.floor((t + exchangeOffset(t, clock)) / DAY);

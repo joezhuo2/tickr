@@ -5,7 +5,7 @@
 <script lang="ts">
   import Icon from "./Icon.svelte";
   import { alignTimes, axisTime, candleAt, candlesCsv, fullTime, netSentiment, num, price, quarterLabel, volume } from "./lib/format";
-  import { candleCountdown, classifyBars, displayOffset, futureTimes, isExtendedSession, isIntraday, sessionBreaks, zoneLabel, type Clock, type Session } from "./lib/session";
+  import { candleCountdown, classifyBars, displayOffset, fromDisplay, futureTimes, isExtendedSession, isIntraday, sessionBreaks, zoneLabel, type Clock, type Session } from "./lib/session";
   import { isDerivativeMarket, hasVolume, priceDigits } from "./lib/instrument";
   import type { Analysis, Article, Candle, Chart, ChartMode, ChartScale, ChartTimeZone, EarningsReport, Keybinds, Line, Overlays, Pattern, RatingChange } from "./lib/types";
   import { fitScale, fromY, scaleLabel, scaleTicks, shiftRange, stretchRange, toY, visibleExtremes } from "./lib/scale";
@@ -396,14 +396,9 @@
       vwaps: active.auto_avwap ? autoVwaps(candles, earningsDates) : [],
     };
   });
-  function dateOffset() {
-    const last = candles[candles.length - 1]?.t ?? 0;
-    return chart ? displayOffset(last, zone, clock, chart.interval) : 0;
-  }
-
   function dateValue(t: number | undefined) {
     if (t == null || !chart) return "";
-    return new Date((t + dateOffset()) * 1000).toISOString().slice(0, isIntraday(chart.interval) ? 16 : 10);
+    return new Date((t + displayOffset(t, zone, clock, chart.interval)) * 1000).toISOString().slice(0, isIntraday(chart.interval) ? 16 : 10);
   }
 
   let gotoSeq = 0;
@@ -419,8 +414,9 @@
   });
 
   async function goToDate(value: string) {
-    const t = Date.parse(`${value}${value.length === 10 ? "T00:00" : ""}Z`) / 1000 - dateOffset();
-    if (!Number.isFinite(t) || !candles.length) return;
+    const shown = Date.parse(`${value}${value.length === 10 ? "T00:00" : ""}Z`) / 1000;
+    if (!Number.isFinite(shown) || !candles.length || !chart) return;
+    const t = fromDisplay(shown, zone, clock, chart.interval);
     const mine = ++gotoSeq;
     const id = () => `${chart?.meta.symbol}|${chart?.range}|${chart?.interval}`;
     const start = id();
