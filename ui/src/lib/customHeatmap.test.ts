@@ -8,6 +8,7 @@ import {
   heatListText,
   parseHeatList,
   perfFromCandles,
+  cleanHeatDraft,
   quoteRows,
   watchlistText,
   type HeatDef,
@@ -103,6 +104,15 @@ describe("cleanHeatDefs", () => {
   });
 });
 
+describe("cleanHeatDraft", () => {
+  it("restores an unfinished heatmap and ignores what it does not know", () => {
+    expect(cleanHeatDraft({ id: "a1", name: "Chips", text: "NVDA, AM", size: "custom", color: "change" }, ["a1"])).toEqual({ id: "a1", name: "Chips", text: "NVDA, AM", size: "custom", color: "change" });
+    expect(cleanHeatDraft({ id: "gone", name: "", text: "", size: "nope" }, ["a1"])).toEqual({ name: "", text: "" });
+    expect(cleanHeatDraft({}, [])).toBeNull();
+    expect(cleanHeatDraft({ name: "x", text: 5 }, [])).toBeNull();
+  });
+});
+
 describe("quoteRows", () => {
   const quote = (symbol: string, change_pct: number | null) => ({ symbol, name: `${symbol} Inc`, price: 10, change_pct, volume: 100 }) as Quote;
   it("maps quotes to heat rows with groups and caps and skips missing quotes", () => {
@@ -113,6 +123,12 @@ describe("quoteRows", () => {
     ];
     const rows = quoteRows(quotes, [{ symbol: "A", group: "" }, { symbol: "B", group: "G" }, { symbol: "C", group: "G" }, { symbol: "D", group: "G" }], new Map([["A", 5e9]]));
     expect(rows).toEqual([{ symbol: "A", name: "A Inc", sector: "Symbols", price: 10, change_pct: 1, market_cap: 5e9, volume: 100 }]);
+  });
+
+  it("fails when no quote loaded, so a refresh does not empty the map", () => {
+    const quotes: WatchQuote[] = [{ symbol: "A", quote: null, error: "offline" }, { symbol: "B", quote: null, error: "offline" }];
+    expect(() => quoteRows(quotes, [{ symbol: "A", group: "" }], new Map())).toThrow("offline");
+    expect(quoteRows([], [], new Map())).toEqual([]);
   });
 });
 

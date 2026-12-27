@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { hotlist } from "./hotlists";
+import { hotlist, hotlistFailed } from "./hotlists";
 import type { Market, Mover } from "./types";
 
 const mv = (symbol: string, o: Partial<Mover> = {}): Mover => ({
@@ -35,5 +35,17 @@ describe("hotlist", () => {
   it("ranks 52-week proximity over the deduped pool", () => {
     expect(syms("high")).toEqual(["D", "A", "C", "B"]);
     expect(syms("low")).toEqual(["D", "C", "B", "A"]);
+  });
+});
+
+describe("hotlistFailed", () => {
+  it("flags the lists built from a part that did not load", () => {
+    const m = { ...market, failed: ["losers", "indices"] };
+    expect((["gainers", "losers", "active", "gap-up", "low"] as const).map((id) => hotlistFailed(m, id))).toEqual([false, true, false, true, true]);
+  });
+
+  it("treats a missing or empty field as loaded", () => {
+    expect(hotlistFailed(market, "gainers")).toBe(false);
+    expect(hotlistFailed({ ...market, failed: [] }, "high")).toBe(false);
   });
 });

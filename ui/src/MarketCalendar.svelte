@@ -3,7 +3,7 @@
   import Icon from "./Icon.svelte";
   import { canShift, formatDay, rangeLabel, weekRange } from "./lib/calendar";
   import { volume } from "./lib/format";
-  import { byDay, matches, ROW_LIMIT, weekdays, type MarketDate, type MarketKind } from "./lib/marketCalendar";
+  import { byDay, matches, mergeDays, ROW_LIMIT, weekdays, type MarketDate, type MarketKind } from "./lib/marketCalendar";
 
   let { today, onopen }: { today: string; onopen: (symbol: string) => void } = $props();
 
@@ -13,6 +13,7 @@
   let limit = $state(ROW_LIMIT);
   let rows = $state.raw<MarketDate[] | undefined>(undefined);
   let error = $state<string | null>(null);
+  let failed = $state<string[]>([]);
   let loading = $state(false);
   let seq = 0;
 
@@ -24,19 +25,16 @@
     const mine = ++seq;
     loading = true;
     error = null;
-    if (!force) rows = undefined;
-    limit = ROW_LIMIT;
-    try {
-      const got = await Promise.all(weekdays(start).map((date) => invoke<MarketDate[]>("get_market_calendar", { kind: k, date, force })));
-      if (mine === seq) rows = got.flat();
-    } catch (e) {
-      if (mine === seq) error = String(e);
-    } finally {
-      if (mine === seq) loading = false;
-    }
+    const dates = weekdays(start);
+    const done = await Promise.allSettled(dates.map((date) => invoke<MarketDate[]>("get_market_calendar", { kind: k, date, force })));
+    if (mine !== seq) return;
+    ({ rows, failed, error } = mergeDays(dates, done, rows));
+    loading = false;
   }
 
   $effect(() => {
+    rows = undefined;
+    limit = ROW_LIMIT;
     void load(kind, week.start);
   });
 
@@ -78,7 +76,7 @@
   <p class="sub muted">
     {visible.length} {kind === "earnings" ? "earnings reports" : "ex-dividend dates"} · Nasdaq calendar{#if visible.length > limit}{" "}· showing {limit}{/if}
   </p>
-  {#if error}<p class="err" role="alert">{error}</p>{/if}
+  {#if error}<p class="err" role="alert">Could not load {failed.map(dayLabel).join("; ")}: {error} <button class="btn" onclick={() => load(kind, week.start)}>Retry</button></p>{/if}
   {#if days.length === 0}
     <div class="msg">{rows.length === 0 ? `Nothing listed for ${rangeLabel(week)}` : "Nothing matches the filter"}</div>
   {:else}

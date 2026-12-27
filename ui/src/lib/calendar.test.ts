@@ -24,6 +24,7 @@ import {
   setImportance,
   toggleCountry,
   watchEntries,
+  nyDay,
   weekRange,
 } from "./calendar";
 import type { EventFilter, MarketEvent, WatchDates } from "./types";
@@ -317,6 +318,14 @@ describe("watchEntries", () => {
     expect(list[0]).toMatchObject({ estimated: false, eps: 1.9 });
     expect(list[3]).toMatchObject({ estimated: true, eps: 0.6 });
     expect(list[1]).toMatchObject({ estimated: false, eps: null });
+  });
+
+  it("keeps US reports due today in New York when the local date is already tomorrow", () => {
+    const now = Date.UTC(2026, 10, 4, 22) / 1000;
+    expect(nyDay(now)).toBe("2026-11-04");
+    const report = { date: "2026-11-04", estimated: false, eps_estimate: null };
+    const list = watchEntries([dates("AAPL", { earnings: report }), dates("7203.T", { earnings: report })], "2026-11-05", nyDay(now));
+    expect(list.map((e) => e.symbol)).toEqual(["AAPL"]);
   });
 
   it("includes today and drops past dates", () => {

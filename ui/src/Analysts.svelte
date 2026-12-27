@@ -1,13 +1,37 @@
 <script lang="ts">
+  import { untrack } from "svelte";
+  import { invoke } from "@tauri-apps/api/core";
   import { direction, num, price, ratingLabel, ratingTone, signed, upside } from "./lib/format";
   import type { Consensus, Quote } from "./lib/types";
 
-  // analyst: undefined while loading, null without coverage.
+  // analyst: undefined while loading, null without coverage or after a failure.
   let {
     symbol,
     quote,
-    analyst,
+    analyst: given,
   }: { symbol: string; quote: Quote | null; analyst: Consensus | null | undefined } = $props();
+
+  let own = $state.raw<Consensus | null | undefined>(undefined);
+  let error = $state<string | null>(null);
+  let seq = 0;
+  const analyst = $derived(given === null ? own : given);
+
+  async function load() {
+    const mine = ++seq;
+    own = undefined;
+    error = null;
+    try {
+      const got = await invoke<Consensus | null>("get_analyst", { symbol, force: false });
+      if (mine === seq) own = got;
+    } catch (e) {
+      if (mine === seq) error = String(e);
+    }
+  }
+
+  $effect(() => {
+    symbol;
+    if (given === null) untrack(load);
+  });
 
   const currency = $derived(quote?.currency ?? "USD");
   const current = $derived(quote?.price ?? null);
@@ -50,7 +74,12 @@
   });
 </script>
 
-{#if analyst === undefined}
+{#if given === null && error}
+  <div class="msg">
+    Could not load analyst ratings: {error}
+    <button class="btn" onclick={load}>Retry</button>
+  </div>
+{:else if analyst === undefined}
   <div class="panel" aria-busy="true" aria-label="Loading analyst consensus">
     <div class="col">
       <span class="sk" style="width: 120px; height: 12px"></span>
@@ -267,6 +296,8 @@
     flex: 1;
     display: grid;
     place-content: center;
+    gap: 8px;
     color: var(--muted);
+    text-align: center;
   }
 </style>

@@ -4,7 +4,7 @@
   import { invoke } from "@tauri-apps/api/core";
   import { untrack } from "svelte";
   import { direction, num, signed, stamp, volume } from "./lib/format";
-  import { SPECS, cleanFilter, filterKey, filterRows, loadAssets, parseBound, sortRows, type AssetFilter, type AssetKind, type AssetRow, type Col } from "./lib/assetScreeners";
+  import { SPECS, cleanFilter, filterKey, filterRows, keepFailed, loadAssets, parseBound, sortRows, type AssetFilter, type AssetKind, type AssetRow, type Col } from "./lib/assetScreeners";
 
   let { kind, onopen }: { kind: AssetKind; onopen: (symbol: string) => void } = $props();
 
@@ -37,9 +37,9 @@
     loading = true;
     const got = await loadAssets(kind, $state.snapshot(f), fresh);
     if (mine !== seq) return;
-    rows = got.rows;
+    rows = keepFailed(rows, got);
     errors = got.errors;
-    at = Date.now();
+    if (got.rows.length || !got.errors.length) at = Date.now();
     loading = false;
   }
 

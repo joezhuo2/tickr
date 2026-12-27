@@ -18,6 +18,7 @@ export interface AssetRow {
   v: Record<string, Cell>;
   symbol?: string;
   url?: string;
+  source?: string;
 }
 
 export type Fmt = "text" | "price" | "pct" | "num" | "vol" | "date" | "years" | "age";
@@ -428,6 +429,13 @@ const isoDay = (ms: number) => new Date(ms).toISOString().slice(0, 10);
 export interface Loaded {
   rows: AssetRow[];
   errors: string[];
+  failed: string[];
+}
+
+export function keepFailed(old: AssetRow[], got: Loaded): AssetRow[] {
+  const has = new Set(got.rows.map((r) => r.id));
+  const kept = old.filter((r) => !has.has(r.id) && got.failed.includes(r.source ?? ""));
+  return [...got.rows, ...kept];
 }
 
 export async function loadAssets(kind: AssetKind, f: AssetFilter, fresh: boolean, now = Date.now()): Promise<Loaded> {
@@ -445,14 +453,15 @@ export async function loadAssets(kind: AssetKind, f: AssetFilter, fresh: boolean
     }]);
     if (want("OKX")) jobs.push(["OKX", async () => parseOkx(await get("https://www.okx.com/api/v5/market/tickers?instType=SPOT"))]);
   }
-  const done = await Promise.allSettled(jobs.map(async ([, run]) => {
-    const rows = await run();
+  const done = await Promise.allSettled(jobs.map(async ([name, run]) => {
+    const rows = (await run()).map((r) => ({ ...r, source: name }));
     if (!rows.length && kind !== "dex") throw new Error("no rows in the response");
     return rows;
   }));
   const rows = done.flatMap((d) => (d.status === "fulfilled" ? d.value : []));
   return {
     rows: [...new Map(rows.map((r) => [r.id, r])).values()],
+    failed: jobs.flatMap(([name], i) => (done[i].status === "rejected" ? [name] : [])),
     errors: done.flatMap((d, i) => (d.status === "rejected" ? [`${jobs[i][0]}: ${String(d.reason)}`] : [])),
   };
 }

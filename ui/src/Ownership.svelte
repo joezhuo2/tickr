@@ -1,13 +1,15 @@
 <script lang="ts">
   import { openWeb } from "./lib/webTabs.svelte";
   import { invoke } from "@tauri-apps/api/core";
-  import { direction, fullTime, num, signed, volume } from "./lib/format";
-  import type { Filing, Holder, Ownership } from "./lib/types";
+  import { compactMoney, direction, fullTime, num, signed, volume } from "./lib/format";
+  import { isUsEquity } from "./lib/links";
+  import type { Filing, Holder, Ownership, WatchQuote } from "./lib/types";
 
   let { symbol }: { symbol: string } = $props();
 
   let tab = $state<"insiders" | "holders" | "filings">("insiders");
   let data = $state<Ownership | null | undefined>(undefined);
+  let currency = $state<string | null>(null);
   let dataError = $state<string | null>(null);
   let filings = $state<Filing[] | null | undefined>(undefined);
   let filingsError = $state<string | null>(null);
@@ -17,7 +19,13 @@
 
   const day = (t: number | null) => (t == null ? "—" : fullTime(t, 0, "1d"));
   const pct = (v: number | null) => (v == null ? "—" : `${(v * 100).toFixed(2)}%`);
-  const money = (v: number | null) => (v == null ? "—" : `$${volume(v)}`);
+  const money = (v: number | null) => compactMoney(v, currency);
+
+  async function currencyOf(sym: string): Promise<string | null> {
+    if (isUsEquity(sym)) return "USD";
+    const [w] = await invoke<WatchQuote[]>("get_watch_quotes", { symbols: [sym] }).catch((): WatchQuote[] => []);
+    return w?.quote?.currency ?? null;
+  }
 
   async function loadData() {
     const mine = ++dataSeq;
@@ -25,8 +33,11 @@
     data = undefined;
     dataError = null;
     try {
-      const o = await invoke<Ownership | null>("get_ownership", { symbol: sym });
-      if (mine === dataSeq) data = o;
+      const [o, cur] = await Promise.all([invoke<Ownership | null>("get_ownership", { symbol: sym }), currencyOf(sym)]);
+      if (mine === dataSeq) {
+        data = o;
+        currency = cur;
+      }
     } catch (e) {
       if (mine === dataSeq) {
         data = null;

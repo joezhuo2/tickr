@@ -38,6 +38,19 @@ export function weekdays(start: string): string[] {
   });
 }
 
+export function mergeDays(dates: string[], done: PromiseSettledResult<MarketDate[]>[], old: MarketDate[] | undefined) {
+  const failed = dates.filter((_, i) => done[i].status === "rejected");
+  const reason = done.find((d) => d.status === "rejected")?.reason;
+  return {
+    rows: failed.length === dates.length && !old ? undefined : dates.flatMap((date, i) => {
+      const d = done[i];
+      return d.status === "fulfilled" ? d.value : (old ?? []).filter((r) => r.date === date);
+    }),
+    failed,
+    error: failed.length ? String(reason) : null,
+  };
+}
+
 export function matches(row: { symbol: string; name: string }, query: string): boolean {
   const q = query.trim().toLowerCase();
   return !q || row.symbol.toLowerCase().includes(q) || row.name.toLowerCase().includes(q);
