@@ -353,7 +353,7 @@
 
   function chartPriceAction(a: PriceAction, price: number) {
     if (a.id === "alert") {
-      invoke<PriceAlert[]>("add_alert", { symbol, kind: "price", direction: a.direction, level: price, recurring: false, cooldownMins: 15, regularOnly: false }).then((next) => (alerts = next), console.warn);
+      invoke<PriceAlert[]>("add_alert", { symbol, kind: "price", direction: a.direction, level: price, recurring: false, cooldownMins: 15, regularOnly: false }).then((next) => (alerts = next), (e) => showFailure(`Could not add the alert: ${e}`));
     } else if (a.id === "order") {
       view = "paper";
       paperPrefill = { side: a.side, kind: a.kind, price };
@@ -1789,7 +1789,7 @@
     navigating = true;
     try {
       const error = await switchSymbol(m.to);
-      if (error) console.warn(error);
+      if (error) showFailure(`Could not open ${m.to}: ${error}`);
       else history = m.history;
     } finally {
       navigating = false;
@@ -1919,9 +1919,20 @@
     saveWatchlist(watchlist.includes(next) ? watchlist.filter((s) => s !== next) : [...watchlist, next]);
   }
 
+  async function openSymbol(next: string) {
+    const error = await pickSymbol(next);
+    if (error) showFailure(`Could not open ${next}: ${error}`);
+  }
+
+  function showFailure(text: string) {
+    clearTimeout(statusTimer);
+    refreshStatus = { text, error: true };
+    statusTimer = setTimeout(() => (refreshStatus = null), 10_000);
+  }
+
   async function openWatched(next: string) {
     view = "chart";
-    if (next !== symbol) await pickSymbol(next);
+    if (next !== symbol) await openSymbol(next);
   }
 
   function setRange(r: string) {
@@ -2867,7 +2878,7 @@
         break;
       case "watchlist": {
         const next = watchlist[(watchlist.indexOf(symbol) + 1) % watchlist.length];
-        if (next && next !== symbol) pickSymbol(next);
+        if (next && next !== symbol) void openSymbol(next);
         break;
       }
       case "search":
@@ -3010,7 +3021,7 @@
       if (m.kind === "hover") windowHover = m.t;
       else if (linkSymbol && m.symbol !== symbol && !replay && !practice) void switchSymbol(m.symbol);
     });
-    const unTraySymbol = persist ? listen<string>("tray-symbol", (e) => { if (e.payload !== symbol) void pickSymbol(e.payload); }) : undefined;
+    const unTraySymbol = persist ? listen<string>("tray-symbol", (e) => { if (e.payload !== symbol) void openSymbol(e.payload); }) : undefined;
     const saveLocal = () => { if (persist) invoke("set_backup_local", { local: collectLocal(localStorage) }).catch(console.warn); };
     const onHidden = () => { if (document.hidden) saveLocal(); };
     saveLocal();
@@ -3520,7 +3531,7 @@
               <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 5l7 7-7 7" /></svg>
             </button>
           </header>
-          <Watchlist bind:this={watchlistView} {refreshMode} symbols={watchlist} {groups} current={symbol} sort={watchlistSort} view={watchlistLayout} columns={watchlistColumns} {screens} {screenColumns} bind:tab={groupTab} onopen={(s) => { if (s !== symbol) void pickSymbol(s); }} onstar={toggleWatched} onwatchlist={saveWatchlist} ongroups={saveGroups} onsort={saveSort} onview={saveWatchlistLayout} oncolumns={saveWatchlistColumns} onsavescreen={saveScreen} ondeletescreen={deleteScreen} onscreencolumns={saveScreenColumns} />
+          <Watchlist bind:this={watchlistView} {refreshMode} symbols={watchlist} {groups} current={symbol} sort={watchlistSort} view={watchlistLayout} columns={watchlistColumns} {screens} {screenColumns} bind:tab={groupTab} onopen={(s) => { if (s !== symbol) void openSymbol(s); }} onstar={toggleWatched} onwatchlist={saveWatchlist} ongroups={saveGroups} onsort={saveSort} onview={saveWatchlistLayout} oncolumns={saveWatchlistColumns} onsavescreen={saveScreen} ondeletescreen={deleteScreen} onscreencolumns={saveScreenColumns} />
         </aside>
       {/if}
       <PanelRail groups={railGroups} onpick={(id) => RAIL_PICK[id]()} />

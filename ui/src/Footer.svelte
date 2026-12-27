@@ -68,7 +68,7 @@
   <button class="refresh" class:spinning={refreshing} title="Refresh" aria-label="Refresh" disabled={refreshing} onclick={onrefresh}>
     <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20 12a8 8 0 1 1-2.3-5.6M20 4v5h-5" /></svg>
   </button>
-  {#if refreshStatus}<span role="status" class:error={refreshStatus.error}>{refreshStatus.text}</span>{/if}
+  {#if refreshStatus}<span role="status" class:error={refreshStatus.error} title={refreshStatus.error ? refreshStatus.text : undefined}>{refreshStatus.text}</span>{/if}
   <span class="source" title={dataProvider.stream.message ? `${detail}. ${dataProvider.stream.message}` : detail}>
     {#if quoteLabel}<span class:stale={quoteLabel.stale}>{quoteLabel.text}</span> · {/if}
     {#if chartLabel}<span class:stale={chartLabel.stale}>{chartLabel.text}</span> · {/if}
