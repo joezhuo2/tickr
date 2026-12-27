@@ -27,6 +27,10 @@ fn fresh(path: &PathBuf, ttl: Duration) -> bool {
         .is_some_and(|age| age < ttl)
 }
 
+fn no_logo(status: u16) -> bool {
+    matches!(status, 400 | 404 | 410 | 422)
+}
+
 /// PNG bytes for the symbol's logo, or None when there is no logo.
 pub async fn get(client: &reqwest::Client, symbol: &str) -> Option<Vec<u8>> {
     let symbol = symbol.trim().to_uppercase();
@@ -40,6 +44,7 @@ pub async fn get(client: &reqwest::Client, symbol: &str) -> Option<Vec<u8>> {
     // Yahoo suffixes (BRK-B, SHOP.TO) are not always known to Elbstream; try the base too.
     let base = symbol.split(['.', '-']).next().unwrap_or(&symbol).to_string();
     let mut found = None;
+    let mut answered = true;
     for s in [symbol.as_str(), base.as_str()] {
         let url = format!("{LOGO_URL}/{s}?format=png&size=64");
         match client.get(&url).send().await {
@@ -51,7 +56,7 @@ pub async fn get(client: &reqwest::Client, symbol: &str) -> Option<Vec<u8>> {
                     }
                 }
             }
-            Ok(_) => {}
+            Ok(res) => answered &= no_logo(res.status().as_u16()),
             // Network error: do not cache a miss.
             Err(_) => return None,
         }
@@ -59,9 +64,23 @@ pub async fn get(client: &reqwest::Client, symbol: &str) -> Option<Vec<u8>> {
             break;
         }
     }
+    if found.is_none() && !answered {
+        return None;
+    }
     if let Some(dir) = path.parent() {
         let _ = std::fs::create_dir_all(dir);
     }
     let _ = std::fs::write(&path, found.as_deref().unwrap_or_default());
     found
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn only_a_real_miss_is_cached() {
+        assert!(no_logo(404));
+        assert!(![403, 429, 500, 503].into_iter().any(no_logo));
+    }
 }
