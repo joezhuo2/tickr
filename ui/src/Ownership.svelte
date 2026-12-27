@@ -88,7 +88,7 @@
     <div class="scroll"><table>
       <thead><tr><th>Holder</th><th>Shares</th><th>% held</th><th>Value</th><th>Change</th><th>Reported</th></tr></thead>
       <tbody>
-        {#each list as h (h.name + h.reported)}
+        {#each list as h, i (i)}
           <tr>
             <td class="name">{h.name}</td>
             <td>{volume(h.shares)}</td>

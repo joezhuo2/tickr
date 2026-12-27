@@ -86,7 +86,7 @@
       {#each days as d (d.key)}
         <h3 class="day">{dayLabel(d.key)}</h3>
         <ul>
-          {#each d.items as r (r.symbol + r.date)}
+          {#each d.items as r, i (i)}
             <li>
               <button class="row" title="Open {r.symbol}" onclick={() => onopen(r.symbol)}>
                 <span class="title">{r.symbol} <span class="muted name">{r.name}</span></span>

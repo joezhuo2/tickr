@@ -218,7 +218,7 @@
   </div>
 {:else}
   <ul class="list">
-    {#each rows as a (a.link)}
+    {#each rows as a, i (i)}
       {@const toneTitle = a.ai_model ? "AI tone from " + a.ai_model + (a.ai_at == null ? "" : ", generated " + ago(a.ai_at, now)) : "Tone guessed from words in the headline"}
       <li>
         <button class="row" title={a.link} onclick={() => open(a)}>

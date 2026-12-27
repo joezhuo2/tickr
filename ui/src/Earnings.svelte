@@ -121,7 +121,7 @@
           <div class="scroll"><table>
             <thead><tr><th>Reported</th><th>Move</th></tr></thead>
             <tbody>
-              {#each implied.moves as m (m.reported)}
+              {#each implied.moves as m, i (i)}
                 <tr><td>{day(m.reported)}</td><td class={direction(m.pct)}>{signed(m.pct)}%</td></tr>
               {/each}
             </tbody>
@@ -140,7 +140,7 @@
             <tr><th>Quarter</th><th>Reported</th><th>Estimate</th><th>Actual</th><th>Surprise</th><th>Revenue</th></tr>
           </thead>
           <tbody>
-            {#each earnings.history as r (r.reported)}
+            {#each earnings.history as r, i (i)}
               <tr>
                 <td>{quarterLabel(r.quarter)}</td>
                 <td>{day(r.reported)}</td>
