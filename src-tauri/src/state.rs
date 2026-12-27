@@ -23,6 +23,10 @@ pub fn now_secs() -> i64 {
         .unwrap_or_default()
 }
 
+pub fn within(then: i64, now: i64, secs: i64) -> bool {
+    (now - then).abs() < secs
+}
+
 /// What the tray and window show: the last good quote plus the last error.
 #[derive(Debug, Clone, Default, Serialize)]
 pub struct QuoteState {

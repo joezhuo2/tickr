@@ -8,7 +8,7 @@ use tauri::State;
 
 use crate::alerts::{self, MAX_ALERTS};
 use crate::settings::{validate_drawings, validate_indicators, validate_preset_name, validate_screen_name, validate_screen_rules, validate_text_size, Settings};
-use crate::state::{lock, now_secs, Shared};
+use crate::state::{lock, now_secs, within, Shared};
 
 const APP: &str = "tickr";
 const AUTO_PREFIX: &str = "tickr-auto-";
@@ -55,7 +55,7 @@ static LAST_LOCAL: Mutex<String> = Mutex::new(String::new());
 
 /// An hour of slack so a run that drifted a little later still counts.
 pub fn due(last: Option<i64>, now: i64, every: Every) -> bool {
-    last.is_none_or(|t| now - t >= every.secs() - 3600)
+    last.is_none_or(|t| !within(t, now, every.secs() - 3600))
 }
 
 pub fn file_name(now: i64, utc_offset_mins: i32) -> String {
@@ -342,6 +342,7 @@ mod tests {
         assert!(due(None, 1_000_000, Every::Daily));
         assert!(!due(Some(1_000_000), 1_000_000 + 3600, Every::Daily));
         assert!(due(Some(1_000_000), 1_000_000 + 86_400 - 3600, Every::Daily));
+        assert!(due(Some(90_000_000), 1_000_000, Every::Daily));
         assert!(!due(Some(1_000_000), 1_000_000 + 86_400, Every::Weekly));
         assert!(due(Some(1_000_000), 1_000_000 + 7 * 86_400, Every::Weekly));
     }
