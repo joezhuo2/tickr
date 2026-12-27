@@ -83,6 +83,7 @@
   }
 
   const BATCH = 25;
+  const ROW_LIMIT = 300;
   const DAILY_PARALLEL = 6;
   const UNIVERSE_KEY = "tickr.screenUniverse";
 
@@ -121,6 +122,7 @@
   let dailyTotal = $state(0);
   let sortKey = $state<string | null>(null);
   let sortDir = $state<SortDir>("desc");
+  let limit = $state(ROW_LIMIT);
   let seq = 0;
   let fundSeq = 0;
   let dailySeq = 0;
@@ -597,7 +599,7 @@
         </tr>
       </thead>
       <tbody>
-        {#each shown as r (r.symbol)}
+        {#each shown.slice(0, limit) as r (r.symbol)}
           <tr>
             <th scope="row">
               <button class="star" class:on={starred.includes(r.symbol)} aria-pressed={starred.includes(r.symbol)} aria-label={`${starred.includes(r.symbol) ? "Unstar" : "Star"} ${r.symbol}`} title={starred.includes(r.symbol) ? "Remove from watchlist" : "Add to watchlist"} onclick={() => onstar(r.symbol)}>{starred.includes(r.symbol) ? "★" : "☆"}</button>
@@ -622,6 +624,7 @@
       </tbody>
     </table>
   </div>
+  {#if shown.length > limit}<div><button class="link" onclick={() => (limit += ROW_LIMIT)}>Show {Math.min(ROW_LIMIT, shown.length - limit)} more</button></div>{/if}
 </div>
 
 <style>

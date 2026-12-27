@@ -25,6 +25,8 @@
   let at = $state<number | null>(null);
   let sortKey = $state<string | null>(null);
   let sortDir = $state<"asc" | "desc">("desc");
+  const ROW_LIMIT = 300;
+  let limit = $state(ROW_LIMIT);
   let seq = 0;
 
   const shown = $derived(sortRows(filterRows(kind, rows, f), sortKey, sortDir));
@@ -154,7 +156,7 @@
         </tr>
       </thead>
       <tbody>
-        {#each shown as r (r.id)}
+        {#each shown.slice(0, limit) as r (r.id)}
           <tr>
             {#each spec.cols as c, i (c.key)}
               {#if i === 0}
@@ -186,6 +188,7 @@
       </tbody>
     </table>
   </div>
+  {#if shown.length > limit}<div><button class="btn" onclick={() => (limit += ROW_LIMIT)}>Show {Math.min(ROW_LIMIT, shown.length - limit)} more</button></div>{/if}
 </div>
 
 <style>
