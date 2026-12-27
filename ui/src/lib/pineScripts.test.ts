@@ -4,6 +4,10 @@ import { addScript, cleanScripts, duplicateScript, EXAMPLE, migrateScripts, pane
 const src = '//@version=6\nindicator("My RSI", overlay=false)\nplot(ta.rsi(close, 14))\n';
 
 describe("pine script list", () => {
+  it("reads a title in single quotes", () => {
+    expect(scriptName("//@version=6\nindicator('It is \"mine\"', overlay=true)")).toBe('It is "mine"');
+  });
+
   it("keeps every script and its whole source after a restart", () => {
     const source = `${src}//${"x".repeat(150_000)}`;
     const back = cleanScripts(Array.from({ length: 130 }, (_, i) => ({ id: i + 1, name: `S${i}`, source })));

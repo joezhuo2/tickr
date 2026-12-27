@@ -31,7 +31,7 @@ const MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "
 
 export function strategyTitle(pine: boolean, source: string): string {
   if (!pine) return "Rule-based strategy";
-  return /strategy\s*\(\s*(?:title\s*=\s*)?"([^"]+)"/.exec(source)?.[1] ?? "Pine Script strategy";
+  return /strategy\s*\(\s*(?:title\s*=\s*)?(["'])(.+?)\1/.exec(source)?.[2] ?? "Pine Script strategy";
 }
 
 export function settingRows(rules: Rules | null, inputs: Record<string, number | boolean | string>, intrabar: string | null): [string, string][] {

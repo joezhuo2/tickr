@@ -2115,7 +2115,7 @@ export function pineKind(src: string): PineKind | null {
 }
 
 export function pineLibraryName(src: string): string | null {
-  return /^\s*library\s*\(/m.test(src) && pineKind(src) === "library" ? (/^\s*library\s*\(\s*(?:title\s*=\s*)?"([^"\n]+)"/m.exec(src)?.[1] ?? null) : null;
+  return /^\s*library\s*\(/m.test(src) && pineKind(src) === "library" ? (/^\s*library\s*\(\s*(?:title\s*=\s*)?(["'])(.+?)\1/m.exec(src)?.[2] ?? null) : null;
 }
 
 const legacy = (src: string) =>
