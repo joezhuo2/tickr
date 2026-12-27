@@ -117,9 +117,9 @@ mod tests {
         use crate::backup::{export, parse};
         use crate::settings::Settings;
         let s = Settings { portfolio: vec![lot(1, "AAPL", "2024-01-31"), lot(2, "AAPL", "2024-06-03")], ..Settings::default() };
-        assert_eq!(parse(&export(&s, "1", 0).unwrap()).unwrap().portfolio, s.portfolio);
+        assert_eq!(parse(&export(&s, "1", 0).unwrap()).unwrap().0.portfolio, s.portfolio);
         let bad = Settings { portfolio: vec![lot(1, "AAPL", "2024-02-30")], ..Settings::default() };
-        assert!(parse(&export(&bad, "1", 0).unwrap()).is_err());
-        assert!(parse(r#"{"app":"tickr","settings":{}}"#).unwrap().portfolio.is_empty());
+        assert_eq!(parse(&export(&bad, "1", 0).unwrap()).unwrap().1, ["portfolio"]);
+        assert!(parse(r#"{"app":"tickr","settings":{}}"#).unwrap().0.portfolio.is_empty());
     }
 }

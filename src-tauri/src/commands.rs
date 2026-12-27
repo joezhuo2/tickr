@@ -620,9 +620,13 @@ fn store_import(shared: &Shared, settings: &mut Settings, next: Settings, paper:
 }
 
 #[tauri::command]
-pub fn import_settings(app: AppHandle, shared: State<'_, Arc<Shared>>, text: String) -> Result<(), String> {
-    let mut next = crate::backup::parse(&text)?;
-    let paper = crate::backup::parse_paper(&text)?;
+pub fn import_settings(app: AppHandle, shared: State<'_, Arc<Shared>>, text: String) -> Result<Vec<String>, String> {
+    let (mut next, mut skipped) = crate::backup::parse(&text)?;
+    let paper = crate::backup::parse_paper(&text).unwrap_or_else(|e| {
+        log::warn!("{e}");
+        skipped.push("paper".into());
+        None
+    });
     alerts::forget_baselines(&mut next.alerts);
     let mut settings = lock(&shared.settings);
     next.data_provider = settings.data_provider.clone();
@@ -662,7 +666,7 @@ pub fn import_settings(app: AppHandle, shared: State<'_, Arc<Shared>>, text: Str
     crate::tray::update(&app, &shared);
     shared.wake.notify_one();
     shared.watch_wake.notify_one();
-    Ok(())
+    Ok(skipped)
 }
 
 #[tauri::command]

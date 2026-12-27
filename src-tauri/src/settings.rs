@@ -1003,7 +1003,7 @@ pub fn load_or_keep<T: Default>(path: &Path, parse: impl FnOnce(&[u8]) -> Result
     })
 }
 
-fn salvage(v: &Value, ok: &dyn Fn(&Value) -> bool) -> Option<Value> {
+pub(crate) fn salvage(v: &Value, ok: &dyn Fn(&Value) -> bool) -> Option<Value> {
     if ok(v) {
         return Some(v.clone());
     }
