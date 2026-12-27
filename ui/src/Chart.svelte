@@ -4214,7 +4214,7 @@
         use:focusInput
       />
       {#each compare.symbols as s (s)}
-        <button title="Remove {s}" aria-label="Remove {s}" onclick={() => removeCompare(s)}>{s} ×</button>
+        <button title="Remove {s}" aria-label="Remove {s}" onclick={() => removeCompare(s)}>{s}{compareData[s]?.length === 0 ? " (no data)" : ""} ×</button>
       {/each}
       {#if scale !== "percent"}<span class="muted">Shown on the percent scale (L)</span>{/if}
     </div>
