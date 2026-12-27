@@ -440,9 +440,14 @@ pub fn parse_search(body: &[u8]) -> Result<Vec<SearchHit>, String> {
 }
 
 pub fn client() -> reqwest::Client {
+    client_with(reqwest::redirect::Policy::default())
+}
+
+pub(crate) fn client_with(redirects: reqwest::redirect::Policy) -> reqwest::Client {
     reqwest::Client::builder()
         .user_agent(USER_AGENT)
         .timeout(std::time::Duration::from_secs(10))
+        .redirect(redirects)
         .build()
         .expect("http client")
 }
