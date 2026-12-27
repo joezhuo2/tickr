@@ -2,6 +2,14 @@ import { describe, expect, it } from "vitest";
 import { addStrategy, cleanStrategies, removeStrategy, updateStrategy } from "./strategyLib";
 
 describe("strategy library", () => {
+  it("keeps every saved strategy and the whole script", () => {
+    const pine = "x".repeat(150_000);
+    let list = addStrategy([], { name: "First", mode: "pine", pine }).list;
+    for (let i = 0; i < 250; i++) list = addStrategy(list, { name: `S${i}` }).list;
+    const back = cleanStrategies(JSON.parse(JSON.stringify(list)));
+    expect([back.length, back[0].name, back[0].pine.length]).toEqual([251, "First", 150_000]);
+  });
+
   it("cleans stored strategies and repairs bad fields", () => {
     const list = cleanStrategies([
       { id: 3, name: " Cross ", symbol: "AAPL", mode: "rules", rules: { entry: "close > sma(50)", exit: "", stop_pct: 2, target_pct: "x", side: "both", sizing: { mode: "cash", value: 500 } }, stage: "optimize", stats: { total_return: 4, sharpe: null, max_drawdown: 2, count: 9 } },

@@ -4,7 +4,8 @@
   import AnimatedNumber from "./AnimatedNumber.svelte";
   import DateInput from "./DateInput.svelte";
   import Icon from "./Icon.svelte";
-  import { direction, num, price, signed } from "./lib/format";
+  import { keepDraft, readDraft } from "./lib/draft.svelte";
+  import { amount, direction, num, price, signed } from "./lib/format";
   import { dividendHistory, wantDividends } from "./lib/dividendStore.svelte";
   import { holdings, lotError, removeLot, totals, upsertLot, type Lot } from "./lib/portfolio";
   import { closedRest } from "./lib/ticker";
@@ -19,7 +20,11 @@
   let saveError = $state<string | null>(null);
   let quotes = $state.raw<Record<string, Quote | null>>({});
   let open = $state.raw<Set<string>>(new Set());
-  let form = $state<{ id?: number; symbol: string; shares: string; cost: string; date: string } | null>(null);
+  type Form = { id?: number; symbol: string; shares: string; cost: string; date: string };
+  const FORM_KEY = "tickr.lotForm";
+  const stored = readDraft(FORM_KEY);
+  let form = $state<Form | null>(typeof stored.symbol === "string" && typeof stored.date === "string" ? (stored as Form) : null);
+  keepDraft(FORM_KEY, () => form);
   let formError = $state<string | null>(null);
   let write = Promise.resolve();
 
@@ -36,6 +41,7 @@
     loadError = null;
     try {
       lots = await invoke<Lot[]>("get_portfolio");
+      if (form?.id != null && !lots.some((l) => l.id === form?.id)) form = null;
     } catch (e) {
       loadError = String(e);
     }
@@ -69,11 +75,13 @@
     formError = null;
   }
 
+  const typed = (v: unknown) => (v == null || v === "" ? NaN : Number(v));
+
   function submit(e: SubmitEvent) {
     e.preventDefault();
     if (!form || !lots) return;
-    const lot = { id: form.id, symbol: form.symbol.trim().toUpperCase(), shares: Number(form.shares), cost: Number(form.cost), date: form.date };
-    formError = form.shares.trim() === "" ? "Shares must be more than 0" : form.cost.trim() === "" ? "Cost per share must be 0 or more" : lotError(lot, today());
+    const lot = { id: form.id, symbol: form.symbol.trim().toUpperCase(), shares: typed(form.shares), cost: typed(form.cost), date: form.date };
+    formError = lotError(lot, today());
     if (formError) return;
     save(upsertLot(lots, lot));
     open = new Set([...open, lot.symbol]);
@@ -140,7 +148,8 @@
   });
 
   const money = (v: number | null, currency: string) => (v == null ? "—" : price(v, currency));
-  const signedMoney = (v: number | null, currency: string) => (v == null ? "—" : `${v < 0 ? "−" : "+"}${price(Math.abs(v), currency)}`);
+  const total = (v: number | null, currency: string) => (v == null ? "—" : amount(v, currency));
+  const signedMoney = (v: number | null, currency: string) => (v == null ? "—" : `${v < 0 ? "" : "+"}${amount(v, currency)}`);
   const pct = (v: number | null) => (v == null ? "" : `${signed(v)}%`);
   const shares = (v: number) => num(v, Number.isInteger(v) ? 0 : Math.min(4, Math.max(2, (String(v).split(".")[1] ?? "").length)));
 </script>
@@ -182,7 +191,7 @@
     {:else}
       {#each sums as t (t.currency)}
         <div class="headline">
-          <span class="value"><AnimatedNumber value={t.value} format={(v) => price(v, t.currency)} /></span>
+          <span class="value"><AnimatedNumber value={t.value} format={(v) => amount(v, t.currency)} /></span>
           <span class={direction(t.dayPnl)}><AnimatedNumber value={t.dayPnl} format={(v) => signedMoney(v, t.currency)} /> {pct(t.dayPct)} today</span>
           {#if sums.length > 1}<span class="sub">{t.currency}</span>{/if}
         </div>
@@ -207,12 +216,12 @@
                 <td>{shares(r.shares)}</td>
                 <td>{money(r.avgCost, r.currency)}</td>
                 <td>{money(r.price, r.currency)}</td>
-                <td>{money(r.value, r.currency)}</td>
+                <td>{total(r.value, r.currency)}</td>
                 <td class={direction(r.dayPnl)}>{signedMoney(r.dayPnl, r.currency)}<div class="pct">{pct(r.dayPct)}</div></td>
                 <td class={direction(r.pnl)}>{signedMoney(r.pnl, r.currency)}<div class="pct">{pct(r.pnlPct)}</div></td>
                 <td>{r.weight == null ? "—" : `${num(r.weight, 1)}%`}</td>
-                <td>{money(r.received, r.currency)}</td>
-                <td>{money(r.ttm, r.currency)}</td>
+                <td>{total(r.received, r.currency)}</td>
+                <td>{total(r.ttm, r.currency)}</td>
                 <td>{r.yoc == null ? "—" : `${num(r.yoc, 2)}%`}</td>
               </tr>
               {#if open.has(r.symbol)}
@@ -221,7 +230,7 @@
                     <td colspan="11">
                       <span>Bought {l.date}</span>
                       <span>{shares(l.shares)} sh @ {price(l.cost, r.currency)}</span>
-                      <span class="sub">basis {price(l.shares * l.cost, r.currency)}</span>
+                      <span class="sub">basis {amount(l.shares * l.cost, r.currency)}</span>
                       <span class="btn-group">
                         <button class="btn icon" onclick={() => startEdit(l)} title="Edit lot" aria-label="Edit lot"><Icon name="edit" /></button>
                         <button class="btn icon danger" onclick={() => remove(l)} title="Remove lot" aria-label="Remove lot"><Icon name="trash" /></button>
@@ -240,14 +249,14 @@
               <tr>
                 <td>Total{sums.length > 1 ? ` ${t.currency}` : ""}</td>
                 <td></td>
-                <td title="Cost basis">{price(t.basis, t.currency)}</td>
+                <td title="Cost basis">{amount(t.basis, t.currency)}</td>
                 <td></td>
-                <td>{price(t.value, t.currency)}</td>
+                <td>{amount(t.value, t.currency)}</td>
                 <td class={direction(t.dayPnl)}>{signedMoney(t.dayPnl, t.currency)}<div class="pct">{pct(t.dayPct)}</div></td>
                 <td class={direction(t.pnl)}>{signedMoney(t.pnl, t.currency)}<div class="pct">{pct(t.pnlPct)}</div></td>
                 <td></td>
-                <td>{price(t.received, t.currency)}</td>
-                <td>{price(t.ttm, t.currency)}</td>
+                <td>{amount(t.received, t.currency)}</td>
+                <td>{amount(t.ttm, t.currency)}</td>
                 <td>{t.yoc == null ? "—" : `${num(t.yoc, 2)}%`}</td>
               </tr>
             {/each}

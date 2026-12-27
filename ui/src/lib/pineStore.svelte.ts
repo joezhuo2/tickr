@@ -1,4 +1,5 @@
 import { setPineSource } from "./chartAlerts";
+import { put } from "./draft.svelte";
 import { dropHistory } from "./pineHistory";
 import { addScript, cleanScripts, duplicateScript, migrateScripts, type PineScript } from "./pineScripts";
 
@@ -20,7 +21,7 @@ addEventListener("storage", (e) => {
 
 export function setPineScripts(list: PineScript[]) {
   pineScripts.list = list;
-  try { localStorage.setItem(SCRIPTS_KEY, JSON.stringify(list)); } catch { /* storage unavailable */ }
+  put(SCRIPTS_KEY, list);
 }
 
 export function updatePineScript(id: number, patch: Partial<Omit<PineScript, "id">>) {

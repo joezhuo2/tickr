@@ -27,7 +27,7 @@ const mean = (xs: readonly number[]): number | null => (xs.length ? xs.reduce((a
 export function sortino(curve: readonly CurvePoint[]): number | null {
   const n = curve.length - 1;
   const span = n > 0 ? curve[n].t - curve[0].t : 0;
-  if (n < 2 || span <= 0) return null;
+  if (n < 2 || span <= 0 || curve.some((p) => p.equity <= 0)) return null;
   const r = curve.slice(1).map((p, i) => p.equity / curve[i].equity - 1);
   const avg = r.reduce((a, b) => a + b, 0) / n;
   const down = Math.sqrt(r.reduce((a, b) => a + Math.min(b, 0) ** 2, 0) / n);
@@ -97,8 +97,8 @@ export function moreMetrics(report: Report): MoreMetrics {
     payoff: avg_win != null && avg_loss != null ? avg_win / -avg_loss : null,
     win_streak,
     loss_streak,
-    largest_win: wins.length ? Math.max(...wins) : null,
-    largest_loss: losses.length ? Math.min(...losses) : null,
+    largest_win: wins.length ? wins.reduce((a, b) => Math.max(a, b)) : null,
+    largest_loss: losses.length ? losses.reduce((a, b) => Math.min(a, b)) : null,
     avg_bars: mean(bars),
     avg_seconds: mean(trades.map((t) => t.exit_time - t.entry_time)),
     cagr,

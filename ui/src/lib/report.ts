@@ -1,6 +1,6 @@
 import { monthlyReturns, thin, type Report, type Rules, type SymbolRow, type Trade } from "./backtest";
 import { INTRABAR_HINT } from "./intrabar";
-import { num, price, signed } from "./format";
+import { amount, num, price, signed } from "./format";
 import { moreMetrics } from "./metrics";
 import { intervalSpec } from "./types";
 import { escapeXml, type Cell, type Sheet } from "./xlsx";
@@ -31,7 +31,7 @@ const MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "
 
 export function strategyTitle(pine: boolean, source: string): string {
   if (!pine) return "Rule-based strategy";
-  return /strategy\s*\(\s*(?:title\s*=\s*)?"([^"]+)"/.exec(source)?.[1] ?? "Pine Script strategy";
+  return /strategy\s*\(\s*(?:title\s*=\s*)?(["'])(.+?)\1/.exec(source)?.[2] ?? "Pine Script strategy";
 }
 
 export function settingRows(rules: Rules | null, inputs: Record<string, number | boolean | string>, intrabar: string | null): [string, string][] {
@@ -75,7 +75,7 @@ export function reportStats(report: Report, currency: string): Stat[] {
     ratio("Sortino", m.sortino),
     pct("Expectancy", m.expectancy),
   ];
-  if (m.expectancy_cash != null) stats.push({ label: "Expectancy (cash)", value: m.expectancy_cash, fmt: "num", text: price(m.expectancy_cash, currency), tone: false });
+  if (m.expectancy_cash != null) stats.push({ label: "Expectancy (cash)", value: m.expectancy_cash, fmt: "num", text: amount(m.expectancy_cash, currency), tone: false });
   stats.push(
     pct("Average win", m.avg_win),
     pct("Average loss", m.avg_loss),

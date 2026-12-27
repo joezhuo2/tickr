@@ -1,3 +1,4 @@
+import { exchangeOffset } from "./session";
 import { adx, aroon, cci, cmf, donchian, hma, macd, mfi, roc, stochRsi, stochastic, supertrend, vwma, williamsR, wma, type Series } from "./studies";
 import type { Candle } from "./types";
 
@@ -328,7 +329,7 @@ export function sessionTerms(candles: readonly Candle[], clock: SessionClock, na
   let vol = 0;
   const grow = (a: number, b: number, f: (x: number, y: number) => number) => (Number.isNaN(a) ? b : f(a, b));
   return candles.map((c) => {
-    const local = c.t + clock.gmtoffset;
+    const local = c.t + exchangeOffset(c.t, clock);
     const d = Math.floor(local / 86_400);
     const tod = local - d * 86_400;
     if (d !== day) {

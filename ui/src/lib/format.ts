@@ -27,6 +27,13 @@ export function price(v: number | null | undefined, currency = "USD", symbol?: s
   return sym ? `${sym}${num(v, d)}` : `${num(v, d)} ${currency}`;
 }
 
+export function amount(v: number, currency = "USD"): string {
+  const sym = SYMBOLS[currency || "USD"];
+  const text = num(Math.abs(v), currency === "JPY" ? 0 : 2);
+  const sign = v < 0 && /[1-9]/.test(text) ? "−" : "";
+  return sym ? `${sign}${sym}${text}` : `${sign}${text} ${currency}`;
+}
+
 /** "+1.23" / "−1.23" (true minus sign). Values that round to zero are "+0.00". */
 export function signed(v: number, digits = 2): string {
   const r = Math.abs(v) < 0.5 * 10 ** -digits ? 0 : v;

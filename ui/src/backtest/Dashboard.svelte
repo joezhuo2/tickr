@@ -1,7 +1,7 @@
 <script lang="ts">
   import { untrack } from "svelte";
   import Icon from "../Icon.svelte";
-  import { num, price, signed } from "../lib/format";
+  import { amount, num, signed } from "../lib/format";
   import { backtest, thin, type CurvePoint } from "../lib/backtest";
   import { DEFAULT_CLOCK, type SessionClock } from "../lib/strategy";
   import { runPine, type PineContext } from "../lib/pine";
@@ -72,6 +72,7 @@
     }
     ranAt = new Date();
     busy = false;
+    void run(active.filter((s) => !results[s.id]));
   }
 
   $effect(() => {
@@ -95,7 +96,7 @@
   }
 
   const tone = (v: number | null | undefined) => (v == null ? "" : v > 0 ? "up" : v < 0 ? "down" : "");
-  const money = (v: number | null) => (v == null ? "—" : `${v > 0 ? "+" : v < 0 ? "−" : ""}${price(Math.abs(v), currency)}`);
+  const money = (v: number | null) => (v == null ? "—" : `${v > 0 ? "+" : v < 0 ? "−" : ""}${amount(Math.abs(v), currency)}`);
   const dd = (v: number) => `${v > 0 ? "−" : ""}${num(v, 2)}%`;
 
   const W = 600;
@@ -142,7 +143,7 @@
     <p class="muted">Save a strategy from the Backtest panel and it shows up here. Tick Active to track its P&amp;L.</p>
   {:else}
     <div class="stats" role="group" aria-label="Portfolio">
-      <div><span>Portfolio equity</span><strong>{book ? price(book.capital + book.pnl, currency) : "—"}</strong></div>
+      <div><span>Portfolio equity</span><strong>{book ? amount(book.capital + book.pnl, currency) : "—"}</strong></div>
       <div><span>Total P&amp;L</span><strong class={tone(book?.pnl)}>{book ? `${money(book.pnl)} (${signed(book.total_return)}%)` : "—"}</strong></div>
       <div><span>Max drawdown</span><strong class={book && book.max_drawdown > 0 ? "down" : ""}>{book ? dd(book.max_drawdown) : "—"}</strong></div>
       <div><span>Active strategies</span><strong>{active.length}</strong></div>
@@ -155,7 +156,7 @@
       <section aria-label="Portfolio equity curve">
         <h3>Portfolio equity</h3>
         <p class="readout">
-          {when(point.t)} · Equity <strong class={tone(point.equity - 1)}>{price(point.equity * book.capital, currency)} ({signed((point.equity - 1) * 100)}%)</strong> · Drawdown <strong class={point.drawdown > 0 ? "down" : ""}>{dd(point.drawdown * 100)}</strong>
+          {when(point.t)} · Equity <strong class={tone(point.equity - 1)}>{amount(point.equity * book.capital, currency)} ({signed((point.equity - 1) * 100)}%)</strong> · Drawdown <strong class={point.drawdown > 0 ? "down" : ""}>{dd(point.drawdown * 100)}</strong>
         </p>
         <div class="curve" role="presentation" onpointermove={track} onpointerleave={() => (hover = null)}>
           <svg viewBox="0 0 {W} {EH}" preserveAspectRatio="none" role="img" aria-label="Portfolio equity curve">

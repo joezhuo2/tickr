@@ -103,6 +103,8 @@
     listError = null;
   }
 
+  $effect(() => () => void seq++);
+
   function setScript(id: number) {
     scriptId = id;
     reset();

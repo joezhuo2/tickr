@@ -4,6 +4,16 @@ import { addScript, cleanScripts, duplicateScript, EXAMPLE, migrateScripts, pane
 const src = '//@version=6\nindicator("My RSI", overlay=false)\nplot(ta.rsi(close, 14))\n';
 
 describe("pine script list", () => {
+  it("reads a title in single quotes", () => {
+    expect(scriptName("//@version=6\nindicator('It is \"mine\"', overlay=true)")).toBe('It is "mine"');
+  });
+
+  it("keeps every script and its whole source after a restart", () => {
+    const source = `${src}//${"x".repeat(150_000)}`;
+    const back = cleanScripts(Array.from({ length: 130 }, (_, i) => ({ id: i + 1, name: `S${i}`, source })));
+    expect([back.length, back[129].source.length]).toEqual([130, source.length]);
+  });
+
   it("migrates the single v0.12.1 indicator with its inputs and styles", () => {
     const old = { on: true, script: src, inputs: { "input:0": 21 }, styles: { "plot:0": { hidden: true } } };
     expect(migrateScripts(null, old)).toEqual([{ id: 1, name: "My RSI", source: src, inputs: { "input:0": 21 }, styles: { "plot:0": { hidden: true } }, on: true }]);

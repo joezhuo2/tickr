@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { ago, alertSummary, alignTimes, axisTime, biasLabel, biasTone, byGain, candleAt, candlesCsv, change, direction, fullTime, netSentiment, newsDate, niceTicks, price, quarterLabel, ratingLabel, ratingTone, sentimentLabel, sentimentTone, sessionMove, signed, span, statTone, upside, volume } from "./format";
+import { amount, ago, alertSummary, alignTimes, axisTime, biasLabel, biasTone, byGain, candleAt, candlesCsv, change, direction, fullTime, netSentiment, newsDate, niceTicks, price, quarterLabel, ratingLabel, ratingTone, sentimentLabel, sentimentTone, sessionMove, signed, span, statTone, upside, volume } from "./format";
 import { accelerator, display } from "./hotkey";
 
 it("labels hourly bars on long ranges with the date and exchange-local time", () => {
@@ -41,6 +41,10 @@ describe("format", () => {
     expect(price(0.12345)).toBe("$0.1235");
     expect(price(12.5, "CAD")).toBe("12.50 CAD");
     expect(price(null)).toBe("—");
+  });
+
+  it("amounts of money stay in cents", () => {
+    expect([amount(0), amount(0.4), amount(-1234.5), amount(-0.001), amount(0, "CAD"), amount(12.6, "JPY")]).toEqual(["$0.00", "$0.40", "−$1,234.50", "$0.00", "0.00 CAD", "¥13"]);
   });
 
   it("signed and change", () => {

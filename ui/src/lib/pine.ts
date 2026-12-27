@@ -56,6 +56,7 @@ interface Prog { globals: Map<string, number>; v6: boolean; kind: PineKind; decl
 
 const NONE: C = { ev: () => NaN, int: false, n: 1 };
 const LOOP_LIMIT = 1_000_000;
+const LOOP_TOTAL = 100_000_000;
 const MAX_DEPTH = 500;
 const COLL: Record<string, Builtin> = { ...MAT, ...MAP };
 const NS = ["array", "str", "matrix", "map", "table"];
@@ -1095,6 +1096,7 @@ function compile(src: string, mode: PineKind, libs: Record<string, string> | und
                 if (j === 1) break;
               }
               if (++guard > LOOP_LIMIT) fail(line, "the loop ran more than 1,000,000 times on one bar");
+              if (++x.loops > x.loopMax) fail(line, "the loops ran more than 100,000,000 times in total");
             }
             return r;
           },
@@ -1138,6 +1140,7 @@ function compile(src: string, mode: PineKind, libs: Record<string, string> | und
                 if (j === 1) break;
               }
               if (k > LOOP_LIMIT) fail(line, "the loop ran more than 1,000,000 times on one bar");
+              if (++x.loops > x.loopMax) fail(line, "the loops ran more than 100,000,000 times in total");
             }
             return r;
           },
@@ -1165,6 +1168,7 @@ function compile(src: string, mode: PineKind, libs: Record<string, string> | und
                 if (j === 1) break;
               }
               if (++guard > LOOP_LIMIT) fail(line, "the loop ran more than 1,000,000 times on one bar");
+              if (++x.loops > x.loopMax) fail(line, "the loops ran more than 100,000,000 times in total");
             }
             return r;
           },
@@ -1723,7 +1727,7 @@ function compile(src: string, mode: PineKind, libs: Record<string, string> | und
 }
 
 function dummy(g: Frame, v6: boolean): Run {
-  return { c: [], bar: 0, pass: 0, re: false, htf: "", g, f: g, jump: 0, line: 0, tz: "America/New_York", tf: tfFromInterval("1d"), v6, mintick: 0.01, symbol: "", last: 0, conf: true, broker: null, out: null, inp: [], cap: null, secs: [], lt: null, ltBar: -1, depth: 0, logs: [], prof: null };
+  return { c: [], bar: 0, pass: 0, re: false, htf: "", g, f: g, jump: 0, loops: 0, loopMax: Infinity, line: 0, tz: "America/New_York", tf: tfFromInterval("1d"), v6, mintick: 0.01, symbol: "", last: 0, conf: true, broker: null, out: null, inp: [], cap: null, secs: [], lt: null, ltBar: -1, depth: 0, logs: [], prof: null };
 }
 
 const programs = new Map<string, Prog>();
@@ -1805,7 +1809,7 @@ function execute(candles: readonly Candle[], prog: Prog, overrides: PineInputs, 
   const inp = resolveInputs(prog, overrides);
   const g = frame(prog.g, "");
   const c = candles as Candle[];
-  const x: Run = { c, bar: 0, pass: 0, re: false, htf: "", g, f: g, jump: 0, line: 1, tz, tf: chart, v6: prog.v6, mintick, symbol: ctx.symbol || "SYMBOL", last: n - 1, conf: true, broker: null, out: null, inp, cap: null, secs: [], lt: null, ltBar: -1, depth: 0, logs: [], prof: prog.profile ? new Float64Array(prog.size * 2) : null };
+  const x: Run = { c, bar: 0, pass: 0, re: false, htf: "", g, f: g, jump: 0, loops: 0, loopMax: wantOut ? LOOP_TOTAL : Infinity, line: 1, tz, tf: chart, v6: prog.v6, mintick, symbol: ctx.symbol || "SYMBOL", last: n - 1, conf: true, broker: null, out: null, inp, cap: null, secs: [], lt: null, ltBar: -1, depth: 0, logs: [], prof: prog.profile ? new Float64Array(prog.size * 2) : null };
   const out: Out | null = wantOut
     ? {
         plots: Array.from({ length: prog.plots }, () => ({ title: "", style: "line", linewidth: 1, histbase: 0, offset: 0, display: 15, vals: new Array(n).fill(null), cols: new Array(n).fill(null), init: false })),
@@ -2115,7 +2119,7 @@ export function pineKind(src: string): PineKind | null {
 }
 
 export function pineLibraryName(src: string): string | null {
-  return /^\s*library\s*\(/m.test(src) && pineKind(src) === "library" ? (/^\s*library\s*\(\s*(?:title\s*=\s*)?"([^"\n]+)"/m.exec(src)?.[1] ?? null) : null;
+  return /^\s*library\s*\(/m.test(src) && pineKind(src) === "library" ? (/^\s*library\s*\(\s*(?:title\s*=\s*)?(["'])(.+?)\1/m.exec(src)?.[2] ?? null) : null;
 }
 
 const legacy = (src: string) =>

@@ -4,6 +4,7 @@
   import Icon from "./Icon.svelte";
   import { num, signed } from "./lib/format";
   import { parseTags } from "./lib/practiceStats";
+  import { keepDraft, readDraft } from "./lib/draft.svelte";
   import { allTags, filterByTag, journalKey, journalPrefix, journalRows, newPositionKeys, tagStats, type Journal, type JournalRow } from "./lib/paperJournal";
   import type { Account } from "./lib/paper";
 
@@ -15,11 +16,14 @@
   } = $props();
 
   let journal = $state.raw<Journal>({ entries: [] });
-  let open = $state(false);
+  const NOTE_KEY = "tickr.paperNote";
+  const stored = untrack(() => { const d = readDraft(NOTE_KEY); return d.account === (account.id ?? 1) && typeof d.editing === "string" ? d : {}; });
+  let open = $state("editing" in stored);
   let tag = $state("");
-  let editing = $state<string | null>(null);
-  let noteDraft = $state("");
-  let tagDraft = $state("");
+  let editing = $state<string | null>((stored.editing as string) ?? null);
+  let noteDraft = $state(String(stored.note ?? ""));
+  let tagDraft = $state(String(stored.tags ?? ""));
+  keepDraft(NOTE_KEY, () => (editing == null ? null : { account: account.id ?? 1, editing, note: noteDraft, tags: tagDraft }));
   let confirmShot = $state<string | null>(null);
   let error = $state<string | null>(null);
   let busy = $state(false);

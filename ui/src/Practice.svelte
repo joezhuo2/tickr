@@ -1,6 +1,7 @@
 <script lang="ts">
   import Icon from "./Icon.svelte";
   import { direction, newsDate, price, signed } from "./lib/format";
+  import { keepDraft, readDraft } from "./lib/draft.svelte";
   import { localOffset } from "./lib/freshness";
   import { paneIn } from "./lib/motion";
   import { INTERVALS, INTERVAL_LABELS, RANGES, importedSymbols, isInterval, rangesFor, scopes, validSetup, type Decision, type ImportedSeries, type Exercise, type Result, type SavedRun, type Setup, type Summary } from "./lib/practice";
@@ -88,9 +89,12 @@
 
   let csvInput = $state<HTMLInputElement>();
   let confirming = $state<number | null>(null);
-  let editing = $state<number | null>(null);
-  let noteDraft = $state("");
-  let tagDraft = $state("");
+  const NOTE_KEY = "tickr.practiceNote";
+  const stored = readDraft(NOTE_KEY);
+  let editing = $state<number | null>(typeof stored.editing === "number" ? stored.editing : null);
+  let noteDraft = $state(String(stored.note ?? ""));
+  let tagDraft = $state(String(stored.tags ?? ""));
+  keepDraft(NOTE_KEY, () => (editing == null ? null : { editing, note: noteDraft, tags: tagDraft }));
   let symbolFilter = $state("");
   let tagFilter = $state("");
 

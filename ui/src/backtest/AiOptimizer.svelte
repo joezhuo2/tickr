@@ -60,6 +60,9 @@
     invoke<AiConfigLike>("get_ai_config").then((c) => (ready = aiReady(c, "optimizer")), () => (ready = false));
   });
 
+  let gone = false;
+  $effect(() => () => void (gone = stopping = true));
+
   const best = $derived(bestStep(log, runWeights));
   const fmtScore = (v: number | null) => (v == null ? "–" : num(v, 3));
 
@@ -105,12 +108,12 @@
       log = [{ step: 0, values: baseValues, metrics: metricsOf(run(bars, baseValues)), reason: "Current parameters" }];
       let strikes = 0;
       let feedback = "";
-      for (let i = 1; i <= limit && !stopping; i++) {
+      for (let i = 1; i <= limit && !stopping && !gone; i++) {
         status = `Asking the AI for step ${i} of ${limit}…`;
         const { system, user } = optimizePrompt(axes, log, g, feedback, saved);
         const reply = await invoke<{ content: string; model: string; thinking: string }>("ai_ask", { feature: "optimizer", system, user });
         thoughts[log.length] = reply.thinking;
-        if (stopping) break;
+        if (stopping || gone) break;
         const p = parseStep(reply.content, axes);
         let bad = typeof p === "string" ? `Your last reply was rejected: ${p}. Reply with only the JSON object.` : "";
         if (typeof p !== "string") {
@@ -145,6 +148,7 @@
     } catch (e) {
       error = `AI error: ${String(e)}`;
     } finally {
+      if (error) status = "";
       running = false;
       stopping = false;
     }

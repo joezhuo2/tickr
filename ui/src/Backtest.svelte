@@ -12,6 +12,7 @@
   import { pineContextFor, pineLibraries } from "./lib/pineData";
   import { record } from "./lib/pineStyle";
   import { axisText, axisValue, defaultRange, pineAxes, ruleAxes, spread, type Axis } from "./lib/sweepTune";
+  import { FULL, keepDraft, readDraft, unsaved } from "./lib/draft.svelte";
   import { pendingLoad, saveStrategy, strategies } from "./lib/strategyLib.svelte";
   import type { SavedStrategy } from "./lib/strategyLib";
   import BestConfig from "./backtest/BestConfig.svelte";
@@ -35,7 +36,7 @@
   import { addPineScript, pineScripts } from "./lib/pineStore.svelte";
   import type { Candle } from "./lib/types";
   import RunTable from "./backtest/RunTable.svelte";
-  import { hashSource, paramsInputs, paramsRules, pineParams, rulesParams, type RunEntry, type RunParams } from "./lib/runLog";
+  import { hashSource, paramsInputs, paramsFutures, paramsRules, pineParams, rulesParams, type RunEntry, type RunParams } from "./lib/runLog";
   import { recordRun } from "./lib/runLog.svelte";
   import Audit from "./backtest/Audit.svelte";
   import Workflow from "./backtest/Workflow.svelte";
@@ -150,7 +151,8 @@ if ta.crossunder(fast, slow)
     strategy.close("Long")
 `;
 
-  const saved = load();
+  const drafted = readDraft(STORAGE_KEY);
+  const saved = drafted as Partial<Rules> & { mode?: unknown; pine?: unknown; inputs?: unknown; from?: unknown; to?: unknown; symbols?: unknown; filters?: unknown; engine?: unknown };
   let entry = $state(typeof saved.entry === "string" ? saved.entry : "crosses_above(ema(20), sma(50))");
   let exit = $state(typeof saved.exit === "string" ? saved.exit : "crosses_below(ema(20), sma(50))");
   let entryStop = $state(typeof saved.entry_stop === "string" ? saved.entry_stop : "");
@@ -189,9 +191,11 @@ if ta.crossunder(fast, slow)
   const intrabarText = $derived(intrabarLine(report?.intrabar, intrabar?.tf ?? null));
   let settings = $state(false);
   let savedAs = $state("");
-  let left = $state<Operand>({ kind: "close", n: 0 });
-  let op = $state<Condition>(">");
-  let right = $state<Operand>({ kind: "sma", n: 50 });
+  const built = (drafted.builder ?? {}) as { left?: Operand; op?: Condition; right?: Operand };
+  const readOperand = (o: Operand | undefined, fallback: Operand): Operand => (KINDS.some((k) => k.id === o?.kind) ? { kind: o!.kind, n: Number(o!.n) || 0 } : fallback);
+  let left = $state<Operand>(readOperand(built.left, { kind: "close", n: 0 }));
+  let op = $state<Condition>(CONDITIONS.find((c) => c.id === built.op)?.id ?? ">");
+  let right = $state<Operand>(readOperand(built.right, { kind: "sma", n: 50 }));
   let formError = $state<string | null>(null);
 
   const entryError = $derived(check(entry));
@@ -203,16 +207,7 @@ if ta.crossunder(fast, slow)
   const pine = $derived(mode === "pine");
   const scriptError = $derived(pine ? checkPine(script, "strategy", { libraries: pineLibraries() }) : null);
 
-  function load(): Partial<Rules> & { mode?: unknown; pine?: unknown; inputs?: unknown; from?: unknown; to?: unknown; symbols?: unknown; filters?: unknown; engine?: unknown } {
-    try {
-      const v = JSON.parse(localStorage.getItem(STORAGE_KEY) ?? "{}");
-      return v && typeof v === "object" ? v : {};
-    } catch {
-      return {};
-    }
-  }
-
-  let saveName = $state("");
+  let saveName = $state(typeof drafted.name === "string" ? drafted.name : "");
   let justSaved = $state(false);
   let saveIcon = $state<SVGSVGElement>();
   const workflowForm = () => ({ symbol, mode, rules: pine ? null : applyFilters(current(), filters), pine: pine ? script : "", inputs: pine ? inputs : {}, from, to });
@@ -322,15 +317,14 @@ if ta.crossunder(fast, slow)
 
   let snapshot: { title: string; rules: Rules | null; inputs: PineInputs } | null = null;
 
+  keepDraft(STORAGE_KEY, () => ({ ...current(), short_entry: shortEntry, short_exit: shortExit, mode, pine: script, inputs, from, to, symbols: symbolText, filters, futures: fut, stop_pct: stop ?? null, target_pct: target ?? null, sizing, intrabar: intrabarSetting, engine, name: saveName, builder: { left, op, right } }));
+
   function commit(rules: Rules) {
-    try {
-      localStorage.setItem(STORAGE_KEY, JSON.stringify({ ...rules, short_entry: shortEntry, short_exit: shortExit, mode, pine: script, inputs, from, to, symbols: symbolText, filters, futures: fut, stop_pct: stop ?? null, target_pct: target ?? null, sizing, intrabar: intrabarSetting, engine }));
-    } catch {}
     const applied = applyFilters(rules, filters);
     const lower: IntrabarSetting = { on: intrabarSetting.on && lowerOptions.length > 0, tf: lowerOptions.some((o) => o.id === intrabarSetting.tf) ? intrabarSetting.tf : "auto" };
     ranIntrabar = lower.on;
     snapshot = { title: strategyTitle(pine, script), rules: pine ? null : applied, inputs };
-    pendingRun = { mode, params: pine ? pineParams(script, inputs) : rulesParams(applied), prev: report };
+    pendingRun = { mode, params: pine ? pineParams(script, inputs, pineLibraries()) : rulesParams(applied), prev: report };
     ran = !pine && filtered(rules, filters) ? rules : null;
     const run = { rules: pine ? script : { ...applied, engine }, inputs, from, to, base: ran && { ...ran, engine }, intrabar: lower };
     tradeRows = TRADE_ROWS;
@@ -350,11 +344,13 @@ if ta.crossunder(fast, slow)
   function loadRun(r: RunEntry) {
     go("strategy");
     mode = r.mode;
-    if (r.mode === "pine") return void (inputs = paramsInputs(script, r.params));
+    if (r.mode === "pine") return void (inputs = paramsInputs(script, r.params, pineLibraries()));
     const x = paramsRules(r.params);
     filters = filters.map((f) => ({ ...f, on: false }));
     (entry = x.entry), (exit = x.exit), (entryStop = x.entry_stop ?? ""), (side = x.side ?? "long"), (shortEntry = x.short_entry ?? ""), (shortExit = x.short_exit ?? "");
     (stop = x.stop_pct), (target = x.target_pct), (capital = x.capital ?? capital), (sizing = x.sizing ?? sizing), (costs = x.costs ?? costs);
+    const futures = paramsFutures(r.params);
+    fut = futures ?? { ...fut, on: false };
   }
 
   let painting = $state(false);
@@ -452,13 +448,19 @@ if ta.crossunder(fast, slow)
   const multiSymbols = $derived(parseSymbols(symbolText));
   const multiTable = $derived(multi ? symbolRows(multi) : null);
 
+  const market = $derived(`${symbol}|${ctx?.interval ?? ""}`);
+  $effect(() => {
+    void market;
+    untrack(() => (swept = null));
+  });
+
   async function runMulti() {
     if (!loadBars) return;
     formError = pine ? scriptError : rulesError();
     if (formError || !multiSymbols.length) return;
-    const rules = current();
-    const source = script;
-    commit(rules);
+    const rules = { ...applyFilters(current(), filters), engine };
+    const [source, inp, isPine, base, at] = [script, inputs, pine, ctx, clock];
+    commit(current());
     multiBusy = true;
     multiDone = 0;
     const out: MultiRun[] = [];
@@ -469,7 +471,7 @@ if ta.crossunder(fast, slow)
         const lower = ranIntrabar && bars.length && loadIntrabar ? await loadIntrabar(sym, bars, { on: true, tf: lowerOptions.some((o) => o.id === intrabarSetting.tf) ? intrabarSetting.tf : "auto" }) : null;
         if (lower && !tfSeen) tfSeen = lower.tf;
         if (!bars.length) out.push({ symbol: sym, report: null, error: "No candles in that range" });
-        else out.push({ symbol: sym, report: pine ? runPine(bars, source, inputs, await pineContextFor(source, inputs, { ...ctx, symbol: sym, intrabar: lower?.bars }, bars)) : runRules(bars, { ...applyFilters(rules, filters), engine }, clock, lower?.bars), error: null });
+        else out.push({ symbol: sym, report: isPine ? runPine(bars, source, inp, await pineContextFor(source, inp, { ...base, symbol: sym, intrabar: lower?.bars }, bars)) : runRules(bars, rules, at, lower?.bars), error: null });
       } catch (e) {
         out.push({ symbol: sym, report: null, error: e instanceof Error ? e.message : String(e) });
       }
@@ -526,9 +528,9 @@ if ta.crossunder(fast, slow)
   });
   const aiParams = $derived.by(() => {
     const rules = applyFilters(current(), filters);
-    const [source, inp, isPine, axes] = [script, inputs, pine, params];
+    const [source, inp, isPine, axes, libraries] = [script, inputs, pine, params, pineLibraries()];
     const tuned = (o: Record<string, number>) => Object.fromEntries(Object.entries(o).map(([id, v]) => [id, axisValue(axes.find((a) => a.id === id) ?? { id, label: id, value: v }, v)]));
-    return (o: Record<string, number>): RunParams => (isPine ? pineParams(source, { ...inp, ...tuned(o) }) : rulesParams(Object.entries(o).reduce((acc, [id, v]) => withParam(acc, id, v), rules)));
+    return (o: Record<string, number>): RunParams => (isPine ? pineParams(source, { ...inp, ...tuned(o) }, libraries) : rulesParams(Object.entries(o).reduce((acc, [id, v]) => withParam(acc, id, v), rules)));
   });
 
   function track(e: PointerEvent) {
@@ -576,8 +578,9 @@ if ta.crossunder(fast, slow)
   }
 
   async function sweep() {
-    const base = applyFilters(current(), filters);
+    const base = { ...applyFilters(current(), filters), engine };
     const source = pine ? script : null;
+    const [bars, inp, pctx, at, lower, from] = [candles, inputs, pineCtx, clock, lowerBars, market];
     const ids = chosen;
     const used = params.filter((p) => ids.includes(p.id));
     const ordered = ids.map((id) => used.find((p) => p.id === id)!);
@@ -589,7 +592,7 @@ if ta.crossunder(fast, slow)
     let paused = performance.now();
     for (const [i, values] of plan.points.entries()) {
       try {
-        rows.push(source == null ? toRow(runRules(candles, { ...ids.reduce((acc, id, k) => withParam(acc, id, values[k]), base), engine }, clock, lowerBars), values) : toRow(runPine(candles, source, { ...inputs, ...Object.fromEntries(ordered.map((p, k) => [p.id, axisValue(p, values[k])])) }, pineCtx), values));
+        rows.push(source == null ? toRow(runRules(bars, { ...ids.reduce<Rules>((acc, id, k) => withParam(acc, id, values[k]), base), engine }, at, lower), values) : toRow(runPine(bars, source, { ...inp, ...Object.fromEntries(ordered.map((p, k) => [p.id, axisValue(p, values[k])])) }, pctx), values));
       } catch {
         skipped++;
       }
@@ -599,7 +602,7 @@ if ta.crossunder(fast, slow)
         paused = performance.now();
       }
     }
-    swept = { params: ordered, rows, skipped };
+    swept = market === from ? { params: ordered, rows, skipped } : null;
     sweeping = false;
   }
 
@@ -711,6 +714,7 @@ if ta.crossunder(fast, slow)
   </div>
   <Workflow {report} form={workflowForm} onbacktest={() => { formError = pine ? scriptError : rulesError(); if (!formError) runNow(); }} onaudit={() => { go("audit"); void tick().then(() => auditor?.run()); }} onsweep={() => go("sweep")} onstage={(st) => go(st === "backtest" ? "report" : st === "ready" ? "audit" : st)} />
   {#if formError ?? error}<p class="error" role="alert">{formError ?? error}</p>{/if}
+  {#if unsaved.keys.length}<p class="error" role="alert">{FULL}</p>{/if}
   <div class="body">
   <div class="cats" role="tablist" tabindex="-1" aria-label="Backtest sections" aria-orientation="vertical" onkeydown={navKey}>
     {#each TABS as t (t.id)}<button type="button" role="tab" id="bt-tab-{t.id}" class="cat" aria-selected={tab === t.id} tabindex={tab === t.id ? 0 : -1} onclick={() => go(t.id)}>{t.label}</button>{/each}

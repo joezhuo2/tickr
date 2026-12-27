@@ -3,6 +3,7 @@
   import { backdrop, dialog, fadeOut } from "./lib/motion";
   import { modal } from "./lib/modal";
   import { pineInputs, runIndicator, type PineInput, type PineInputs, type PineKind } from "./lib/pine";
+  import { pineLibraries } from "./lib/pineData";
   import { rows, SAMPLE, SOURCES, styleItems, TIMEFRAMES, valueOf, type PineStyles, type StyleItem } from "./lib/pineStyle";
 
   let { title, script, kind, inputs, styles = null, onapply, onclose }: {
@@ -19,11 +20,11 @@
   let look = $state<PineStyles>(untrack(() => JSON.parse(JSON.stringify(styles ?? {}))));
   let tab = $state<"inputs" | "style">("inputs");
 
-  const list = $derived(pineInputs(script, kind));
+  const list = $derived(pineInputs(script, kind, { libraries: pineLibraries() }));
   const groups = $derived(rows(list));
   const items = $derived.by((): StyleItem[] => {
     if (!styles) return [];
-    try { return styleItems(runIndicator(SAMPLE, script, draft)); } catch { return []; }
+    try { return styleItems(runIndicator(SAMPLE, script, draft, { libraries: pineLibraries() })); } catch { return []; }
   });
 
   function set(input: PineInput, v: number | boolean | string | null) {

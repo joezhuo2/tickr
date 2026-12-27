@@ -407,8 +407,11 @@ export function applyFill(a: Account, symbol: string, side: Side, qty: number, p
     const at = a.positions.findIndex((p) => p.symbol === symbol);
     positions.splice(at < 0 ? positions.length : at, 0, pos);
   }
+  const now = pos?.qty ?? 0;
+  const ended = held !== 0 && Math.sign(now) !== Math.sign(held);
   const next: Account = {
     ...a,
+    orders: ended ? a.orders.filter((o) => o.symbol !== symbol || o.oco == null) : a.orders,
     cash: a.cash - delta * price * fx - commission,
     realized: a.realized + realized,
     positions,
@@ -416,7 +419,6 @@ export function applyFill(a: Account, symbol: string, side: Side, qty: number, p
     trades: closed.length ? capped([...a.trades, ...closed]) : a.trades,
     next_id: nextId,
   };
-  const now = pos?.qty ?? 0;
   const opens = Math.abs(now) > Math.abs(held) || (now !== 0 && held !== 0 && Math.sign(now) !== Math.sign(held));
   if (opens) {
     const marks = ctx.marks ?? {};
@@ -568,7 +570,13 @@ export function processBar(a: Account, symbol: string, bar: Bar, instr: Pick<Ctx
     const price = triggerPrice(order, bar, account.costs);
     if (price == null) continue;
     const rest = cancelOrder(account, order.id);
-    const result = applyFill(rest, symbol, order.side, order.qty, price, bar.t, order.id, ctx);
+    const held = positionOf(account, symbol)?.qty ?? 0;
+    const qty = order.oco == null ? order.qty : Math.min(order.qty, order.side === "sell" ? held : -held);
+    if (qty <= 0) {
+      account = rest;
+      continue;
+    }
+    const result = applyFill(rest, symbol, order.side, qty, price, bar.t, order.id, ctx);
     if (result.ok) {
       account = afterFill(result.account, order, bar.t);
       events.push({ kind: "fill", order, fill: result.fill! });
