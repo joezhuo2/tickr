@@ -68,9 +68,11 @@
     const hit = latest.get(id);
     if (hit && Date.now() - hit.at < TTL_MS) {
       rows = hit.rows;
+      loading = false;
       return;
     }
     loading = true;
+    rows = [];
     try {
       if (!regions) regions = await fetchJson(COUNTRIES_URL).then(parseCountries).catch(() => null);
       const got = parseLatest(await fetchJson(latestUrl(id)), regions);
