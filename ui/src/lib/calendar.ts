@@ -30,6 +30,11 @@ export function daysUntil(day: string, today: string): number | null {
   return Math.round((at - from) / DAY_MS);
 }
 
+export function daysToReport(at: number, now = Date.now() / 1000): number | null {
+  const today = new Date(now * 1000).toLocaleDateString("en-CA", { timeZone: "America/New_York" });
+  return daysUntil(new Date(at * 1000).toISOString().slice(0, 10), today);
+}
+
 export interface WeekRange {
   start: string;
   last: string;
