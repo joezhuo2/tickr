@@ -285,7 +285,7 @@ struct Observed {
 
 impl Observed {
     fn new(q: &Quote) -> Self {
-        Self { price: price(q), regular: q.price, prev_close: q.prev_close, session: q.session }
+        Self { price: price(q), regular: q.price, prev_close: if q.session == Session::Pre { Some(q.price) } else { q.prev_close }, session: q.session }
     }
 }
 
@@ -801,6 +801,70 @@ mod tests {
         assert_eq!(run(&mut alerts, &mut prices, obs(99.0), 4), (false, 0));
         assert_eq!(run(&mut alerts, &mut prices, obs(101.0), 5), (true, 1));
         assert_eq!(alerts[0].triggered_at, Some(5));
+    }
+
+    #[test]
+    fn level_crossed_while_closed_fires_once_after_restart() {
+        for kind in [AlertKind::Price, AlertKind::DayPercent] {
+            let level = if kind == AlertKind::Price { 105.0 } else { 5.0 };
+            let mut alerts = vec![kind_alert(kind, Direction::Above, level)];
+            let day = |p: f64| Observed { prev_close: Some(100.0), ..obs(p) };
+            assert_eq!(run(&mut alerts, &mut HashMap::new(), day(101.0), 1), (true, 0));
+            let mut prices = HashMap::new();
+            assert_eq!(run(&mut alerts, &mut prices, day(107.0), 2), (true, 1));
+            assert_eq!(run(&mut alerts, &mut prices, day(108.0), 3), (false, 0));
+        }
+    }
+
+    #[test]
+    fn saved_side_of_the_level_follows_the_price_without_a_save_per_quote() {
+        let mut alerts = vec![PriceAlert { recurring: true, cooldown_mins: 0, ..kind_alert(AlertKind::Price, Direction::Above, 105.0) }];
+        let mut prices = HashMap::new();
+        assert!(run(&mut alerts, &mut prices, obs(110.0), 1).0);
+        assert_eq!(run(&mut alerts, &mut prices, obs(111.0), 2), (false, 0));
+        assert_eq!(run(&mut alerts, &mut prices, obs(100.0), 3), (true, 0));
+        assert_eq!(run(&mut alerts, &mut prices, obs(101.0), 4), (false, 0));
+        assert_eq!(run(&mut alerts, &mut HashMap::new(), obs(106.0), 5), (true, 1));
+        assert_eq!(run(&mut alerts, &mut HashMap::new(), obs(107.0), 6), (false, 0));
+    }
+
+    #[test]
+    fn moved_snoozed_or_imported_alerts_do_not_fire_from_an_old_price() {
+        let old = PriceAlert { reference: Some(90.0), ..kind_alert(AlertKind::Price, Direction::Above, 110.0) };
+        let mut moved = vec![old.clone()];
+        update(&mut moved, old.id, 100.0, Direction::Above).unwrap();
+        assert_eq!(run(&mut moved, &mut HashMap::new(), obs(105.0), 1).1, 0);
+        let mut snoozed = vec![PriceAlert { snooze_until: Some(10), ..old.clone() }];
+        run(&mut snoozed, &mut HashMap::new(), obs(105.0), 1);
+        assert_eq!(run(&mut snoozed, &mut HashMap::new(), obs(115.0), 11).1, 0);
+        let mut imported = vec![old];
+        forget_baselines(&mut imported);
+        assert_eq!(run(&mut imported, &mut HashMap::new(), obs(115.0), 1).1, 0);
+    }
+
+    #[test]
+    fn a_stop_that_keeps_falling_through_the_cooldown_fires_after_it() {
+        let mut alerts = vec![PriceAlert { recurring: true, cooldown_mins: 1, ..kind_alert(AlertKind::TrailPercent, Direction::Below, 5.0) }];
+        let mut prices = HashMap::new();
+        run(&mut alerts, &mut prices, obs(100.0), 0);
+        assert_eq!(run(&mut alerts, &mut prices, obs(95.0), 10).1, 1);
+        assert_eq!(run(&mut alerts, &mut prices, obs(90.0), 20).1, 0);
+        assert_eq!(run(&mut alerts, &mut prices, obs(88.0), 80).1, 1);
+    }
+
+    #[test]
+    fn a_clock_set_back_does_not_silence_a_recurring_alert() {
+        let mut alerts = vec![PriceAlert { recurring: true, cooldown_mins: 15, triggered_at: Some(1_000_000), ..alert(1, "AAPL", true) }];
+        let mut prices = HashMap::from([(1, 99.0)]);
+        assert_eq!(run(&mut alerts, &mut prices, obs(101.0), 10).1, 1);
+    }
+
+    #[test]
+    fn before_the_open_yesterdays_close_is_the_last_regular_price() {
+        let chart = crate::quote::parse_chart(include_bytes!("../../fixtures/chart-1d-post.json"), "1d", "5m").unwrap();
+        let q = Quote { session: Session::Pre, price: 110.0, prev_close: Some(100.0), ..crate::quote::quote_from(&chart, 0) };
+        assert_eq!(Observed::new(&q).prev_close, Some(110.0));
+        assert_eq!(Observed::new(&Quote { session: Session::Post, ..q }).prev_close, Some(100.0));
     }
 
     #[test]
