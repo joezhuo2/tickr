@@ -272,7 +272,7 @@ pub fn parse_chart(body: &[u8], range: &str, interval: &str) -> Result<Chart, St
     let ts = r["timestamp"].as_array().cloned().unwrap_or_default();
     let q = &r["indicators"]["quote"][0];
     let col = |k: &str, i: usize| f(&q[k][i]);
-    let candles: Vec<Candle> = ts
+    let mut candles: Vec<Candle> = ts
         .iter()
         .enumerate()
         .filter_map(|(i, t)| {
@@ -286,6 +286,7 @@ pub fn parse_chart(body: &[u8], range: &str, interval: &str) -> Result<Chart, St
             })
         })
         .collect();
+    merge_live_bar(&mut candles, interval, meta.gmtoffset);
     let events = |kind: &str| r["events"][kind].as_object().map(|o| o.values().cloned().collect::<Vec<_>>()).unwrap_or_default();
     let mut dividends: Vec<Dividend> = events("dividends")
         .iter()
@@ -300,6 +301,27 @@ pub fn parse_chart(body: &[u8], range: &str, interval: &str) -> Result<Chart, St
     let last_bar_time = candles.last().map(|c| c.t);
     let delay_secs = yahoo_delay(&meta.symbol, &meta.exchange);
     Ok(Chart { source: "yahoo".into(), meta, range: range.into(), interval: interval.into(), extended: false, candles, dividends, splits, last_bar_time, delay_secs, overnight: false, overnight_note: None })
+}
+
+fn merge_live_bar(candles: &mut Vec<Candle>, interval: &str, gmtoffset: i64) {
+    let period = |t: i64| {
+        let day = (t + gmtoffset).div_euclid(86_400);
+        match interval {
+            "1wk" => Some((day + 3).div_euclid(7).to_string()),
+            "1mo" => Some(crate::events::ymd(day * 86_400)[..7].to_string()),
+            _ => None,
+        }
+    };
+    let [.., bar, live] = candles.as_mut_slice() else { return };
+    // The bar can start an hour off local midnight when the clocks changed since.
+    if period(live.t).is_none() || period(bar.t + 7_200) != period(live.t) {
+        return;
+    }
+    if bar.c != live.c || bar.h < live.h || bar.l > live.l {
+        bar.v += live.v;
+    }
+    (bar.h, bar.l, bar.c) = (bar.h.max(live.h), bar.l.min(live.l), live.c);
+    candles.pop();
 }
 
 const YAHOO_DELAY_MINUTES: &[(&str, i64)] = &[
@@ -622,6 +644,27 @@ mod tests {
         }
         let e = tauri::async_runtime::block_on(get_with(&Cooldown::new(), &http, "http://127.0.0.1:1/x", &[("crumb", "secret")])).unwrap_err();
         assert_eq!(e, "could not connect, check your network");
+    }
+
+    #[test]
+    fn the_live_day_joins_its_week_and_month() {
+        let bar = |t: i64, h: f64, l: f64, c: f64, v: f64| Candle { t, o: 1.0, h, l, c, v };
+        let (week, live) = (bar(1_797_829_200, 345.83, 336.0, 345.67, 109.0), bar(1_798_135_201, 345.83, 342.6, 345.67, 13.0));
+        let mut done = vec![bar(1_797_224_400, 340.0, 323.0, 337.0, 350.0), week, live];
+        merge_live_bar(&mut done, "1wk", -18_000);
+        assert_eq!(done[1..], [week]);
+        let mut open = vec![bar(1_797_811_200, 50.0, 44.0, 49.0, 150.0), bar(1_798_380_134, 51.0, 48.0, 49.5, 12.0)];
+        merge_live_bar(&mut open, "1wk", 0);
+        assert_eq!(open, [bar(1_797_811_200, 51.0, 44.0, 49.5, 162.0)]);
+        let mut month = vec![bar(1_793_505_600, 2.0, 1.0, 2.0, 1.0), bar(1_795_000_000, 3.0, 1.0, 2.5, 1.0)];
+        merge_live_bar(&mut month, "1mo", -18_000);
+        assert_eq!((month.len(), month[0].c), (1, 2.5));
+        let mut next = vec![week, bar(1_798_434_000, 1.0, 1.0, 1.0, 1.0)];
+        merge_live_bar(&mut next, "1wk", -18_000);
+        assert_eq!(next.len(), 2);
+        let mut daily = vec![week, live];
+        merge_live_bar(&mut daily, "1d", -18_000);
+        assert_eq!(daily.len(), 2);
     }
 
     #[test]
