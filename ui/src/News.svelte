@@ -98,10 +98,12 @@
   });
 
   async function explain(force = false) {
+    const mine = ++whySeq;
     const sym = symbol;
     const heads = (articles ?? []).slice(0, WHY_MAX_HEADLINES).map((a) => ({ title: a.title, publisher: a.publisher, published: a.published, link: a.link }));
     whyFor = sym;
     whyError = null;
+    whyBusy = false;
     const hit = force ? null : cachedWhy(sym, Date.now() / 1000);
     if (hit) {
       whyResult = hit;
@@ -112,7 +114,6 @@
       whyError = whyBlock;
       return;
     }
-    const mine = ++whySeq;
     whyBusy = true;
     try {
       const r = await invoke<{ content: string; model: string }>("ai_ask", { feature: "why", system: WHY_SYSTEM, user: whyUser(sym, changePct, heads) });
