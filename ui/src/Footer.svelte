@@ -185,6 +185,9 @@
     text-overflow: ellipsis;
     min-width: 0;
   }
+  .error + .source {
+    flex-shrink: 1000;
+  }
   .source .stale {
     color: var(--warn-text);
   }

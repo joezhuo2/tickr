@@ -506,7 +506,7 @@
     // Shown at once, refreshed by loadChart (at = 0 marks it stale).
     if (own && init.chart && init.chart.interval === (baseFor(interval, range) ?? init.chart.interval)) cache.set(cacheKey(), { chart: init.chart, at: 0 });
     if (!ready && persist && init.tour_seen === false) tourOpen = true;
-    if (!ready && importNote) showFailure(importNote);
+    if (!ready && importNote) void tick().then(() => showFailure(importNote));
     ready = true;
     loadChart();
     if (!persist) void pollOwn();
