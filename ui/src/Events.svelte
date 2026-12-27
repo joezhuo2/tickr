@@ -169,15 +169,17 @@
   const showCountry = $derived(filter.countries.length !== 1);
   const chosen = (code: string) => filter.countries.length === 0 || filter.countries.includes(code);
 
+  const listed = $derived(
+    tab === "economic"
+      ? visible.map(macroIcs)
+      : tab === "calendar"
+        ? merged.flatMap((d) => d.items.map((it) => (it.kind === "watch" ? watchIcs(it.entry) : macroIcs(it.event))))
+        : watchEntries(watchDates ?? [], today).map(watchIcs),
+  );
+
   export function exportIcs(): string | null {
-    const list =
-      tab === "economic"
-        ? visible.map(macroIcs)
-        : tab === "calendar"
-          ? merged.flatMap((d) => d.items.map((it) => (it.kind === "watch" ? watchIcs(it.entry) : macroIcs(it.event))))
-          : watchEntries(watchDates ?? [], today).map(watchIcs);
-    if (!list.length) return "No events to export";
-    saveBlob(new Blob([buildIcs(list, now)], { type: "text/calendar" }), `tickr-${tab}-${tab === "watchlist" ? today : week.start}.ics`);
+    if (!listed.length) return "No events to export";
+    saveBlob(new Blob([buildIcs(listed, now)], { type: "text/calendar" }), `tickr-${tab}-${tab === "watchlist" ? today : week.start}.ics`);
     return null;
   }
 </script>
@@ -218,7 +220,7 @@
         if (tab !== "economic") onwatchrefresh();
       }}><Icon name="refresh" /></button
     >
-    <button class="btn icon" title="Export the listed events as an .ics calendar file" aria-label="Export the listed events as an .ics calendar file" onclick={exportIcs}><Icon name="download" /></button>
+    <button class="btn icon" title="Export the listed events as an .ics calendar file" aria-label="Export the listed events as an .ics calendar file" disabled={!listed.length} onclick={exportIcs}><Icon name="download" /></button>
   </div>
 {/snippet}
 
