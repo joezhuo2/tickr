@@ -44,6 +44,8 @@ describe("group delete and eraser", () => {
     const list = [d(1), d(2, 10, true), d(3)];
     expect(removeIds(list, [1, 2]).map((x) => x.id)).toEqual([2, 3]);
     expect(removeIds(list, []).map((x) => x.id)).toEqual([1, 2, 3]);
+    expect(removeIds(list, [1, 3], (x) => x.id === 3).map((x) => x.id)).toEqual([2, 3]);
+    expect(moveGroup(list, [1, 3], (p) => p, (x) => x.id === 3)!.map((x) => x.id)).toEqual([1]);
   });
 
   it("erases a whole stroke in one undo step", () => {

@@ -34,6 +34,7 @@ describe("priceActions", () => {
 describe("roundPrice", () => {
   it("rounds to the instrument's digits or the display default", () => {
     expect(roundPrice(123.456789, undefined)).toBe(123.46);
+    expect(roundPrice(0.0000071141, undefined)).toBe(0.000007114);
     expect(roundPrice(0.123456, undefined)).toBe(0.1235);
     expect(roundPrice(1.234567, 5)).toBe(1.23457);
   });

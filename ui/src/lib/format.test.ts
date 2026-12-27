@@ -217,3 +217,7 @@ describe("alertSummary", () => {
     expect(alertSummary({ ...base, kind: "news" })).toBe("New headline");
   });
 });
+
+it("shows four figures of prices far below a cent", () => {
+  expect([0.0000071141, 0.00012, 0.0042, 0, 12.5].map((v) => price(v))).toEqual(["$0.000007114", "$0.0001200", "$0.0042", "$0.0000", "$12.50"]);
+});

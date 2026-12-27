@@ -4,8 +4,8 @@
 
 <script lang="ts">
   import Icon from "./Icon.svelte";
-  import { alignTimes, axisTime, candleAt, candlesCsv, fullTime, netSentiment, num, price, quarterLabel, volume } from "./lib/format";
-  import { candleCountdown, classifyBars, displayOffset, futureTimes, isExtendedSession, isIntraday, sessionBreaks, zoneLabel, type Clock, type Session } from "./lib/session";
+  import { digitsFor, alignTimes, axisTime, candleAt, candlesCsv, fullTime, netSentiment, num, price, quarterLabel, volume } from "./lib/format";
+  import { candleCountdown, classifyBars, displayOffset, fromDisplay, futureTimes, isExtendedSession, isIntraday, sessionBreaks, zoneLabel, type Clock, type Session } from "./lib/session";
   import { isDerivativeMarket, hasVolume, priceDigits } from "./lib/instrument";
   import type { Analysis, Article, Candle, Chart, ChartMode, ChartScale, ChartTimeZone, EarningsReport, Keybinds, Line, Overlays, Pattern, RatingChange } from "./lib/types";
   import { fitScale, fromY, scaleLabel, scaleTicks, shiftRange, stretchRange, toY, visibleExtremes } from "./lib/scale";
@@ -170,7 +170,7 @@
   let axisY: number | null = null;
   let manual = $state<{ lo: number; hi: number } | null>(null);
 
-  const PAD = $derived.by(() => ({ l: (leftAxis ? 62 : 6) + (barControls ? 0 : 32), r: 62, t: 38, b: 22 }));
+  const PAD = $derived.by(() => ({ l: (leftAxis ? 62 : 6) + (barControls ? 0 : 32), r: 62 + 6 * Math.max(0, digitsFor(candles.at(-1)?.c ?? 1) - 6), t: 38, b: 22 }));
 
   let nowSec = $state(Date.now() / 1000);
   const lastBar = $derived(chart?.candles[chart.candles.length - 1]?.t);
@@ -254,10 +254,10 @@
   const tint = (inst: StudyInstance, base: number) => TINTS[(base + Math.max(0, Number(inst.key.split("-")[1] ?? 1) - 1)) % TINTS.length];
   const active = $derived(activeStudies(studies, ss, intervalCls));
   const onBalance = $derived(active.obv ? obv(candles) : null);
-  const pivotLevels = $derived(active.pivots && chart ? pivots(candles, pivotPeriod(chart.interval, chart.meta.gmtoffset ?? 0), ss.pivotType) : null);
+  const pivotLevels = $derived(active.pivots && chart ? pivots(candles, pivotPeriod(chart.interval, clock), ss.pivotType) : null);
   const sessionKeys = $derived.by(() => {
     if (!active.svp || !chart) return null;
-    const period = pivotPeriod(chart.interval, chart.meta.gmtoffset ?? 0);
+    const period = pivotPeriod(chart.interval, clock);
     return candles.map((c) => period(c.t));
   });
   type Legend = { text: (at: number) => string; col: (at: number) => string; key?: string };
@@ -330,7 +330,7 @@
   });
   const fund = $derived(active.revenue || active.eps || active.pe ? fundamentalSeries(candles, fundamentals) : null);
   const fundIn = (id: PaneId) => (fund && (id === "revenue" || id === "eps" || id === "pe") && studies[id] && fund[id].some((x) => x != null) ? fund[id] : null);
-  const seasonStats = $derived(active.seasonality && seasonData && chart && seasonData.symbol === chart.meta.symbol ? seasonality(seasonData.candles, chart.meta.gmtoffset ?? 0) : null);
+  const seasonStats = $derived(active.seasonality && seasonData && chart && seasonData.symbol === chart.meta.symbol ? seasonality(seasonData.candles, clock) : null);
   let chainData = $state.raw<{ symbol: string; chains: Options[] } | null>(null);
   let insiderData = $state.raw<{ symbol: string; list: Insider[] } | null>(null);
   let gexData = $state.raw<{ symbol: string; g: Gex | null } | null>(null);
@@ -396,14 +396,9 @@
       vwaps: active.auto_avwap ? autoVwaps(candles, earningsDates) : [],
     };
   });
-  function dateOffset() {
-    const last = candles[candles.length - 1]?.t ?? 0;
-    return chart ? displayOffset(last, zone, clock, chart.interval) : 0;
-  }
-
   function dateValue(t: number | undefined) {
     if (t == null || !chart) return "";
-    return new Date((t + dateOffset()) * 1000).toISOString().slice(0, isIntraday(chart.interval) ? 16 : 10);
+    return new Date((t + displayOffset(t, zone, clock, chart.interval)) * 1000).toISOString().slice(0, isIntraday(chart.interval) ? 16 : 10);
   }
 
   let gotoSeq = 0;
@@ -419,8 +414,9 @@
   });
 
   async function goToDate(value: string) {
-    const t = Date.parse(`${value}${value.length === 10 ? "T00:00" : ""}Z`) / 1000 - dateOffset();
-    if (!Number.isFinite(t) || !candles.length) return;
+    const shown = Date.parse(`${value}${value.length === 10 ? "T00:00" : ""}Z`) / 1000;
+    if (!Number.isFinite(shown) || !candles.length || !chart) return;
+    const t = fromDisplay(shown, zone, clock, chart.interval);
     const mine = ++gotoSeq;
     const id = () => `${chart?.meta.symbol}|${chart?.range}|${chart?.interval}`;
     const start = id();
@@ -984,7 +980,7 @@
         lo = Math.min(lo, candles[i].l);
         hi = Math.max(hi, candles[i].h);
       }
-      const profiles = tpoProfiles(candles, g.i0, g.i1, chart?.interval ?? "", chart?.meta.gmtoffset ?? 0, tpoTick(lo, hi));
+      const profiles = tpoProfiles(candles, g.i0, g.i1, chart?.interval ?? "", clock, tpoTick(lo, hi));
       const glyphs = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz";
       ctx.textAlign = "center";
       ctx.textBaseline = "middle";
@@ -1799,7 +1795,7 @@
     if (inst.study === "tpo_ib") {
       if (!isIntraday(chart.interval)) return;
       ctx.strokeStyle = ctx.fillStyle = v("--accent");
-      for (const b of initialBalance(candles, sessions.map((x) => x === "regular"), pivotPeriod(chart.interval, chart.meta.gmtoffset ?? 0), inst.params.minutes * 60)) {
+      for (const b of initialBalance(candles, sessions.map((x) => x === "regular"), pivotPeriod(chart.interval, clock), inst.params.minutes * 60)) {
         if (b.to < g.i0 || b.from > g.i1) continue;
         const [x0, x1] = [g.x(b.from) - g.step / 2, g.x(b.to) + g.step / 2];
         ctx.beginPath();
@@ -1822,7 +1818,7 @@
       const last = candles[candles.length - 1];
       const key = `${candles.length}|${candles[0].t}|${last.t}|${last.h}|${last.l}|${tick}|${chart.interval}`;
       if (tpoMemo?.key !== key) {
-        const profiles = tpoProfiles(candles, 0, candles.length - 1, chart.interval, chart.meta.gmtoffset ?? 0, tick);
+        const profiles = tpoProfiles(candles, 0, candles.length - 1, chart.interval, clock, tick);
         tpoMemo = { key, profiles, naked: nakedPocs(profiles, candles) };
       }
       if (inst.study === "tpo_singles") {
@@ -2830,7 +2826,7 @@
   });
 
   function onWheel(e: WheelEvent) {
-    if (geo.n === 0) return;
+    if (geo.n === 0 || (e.target as Element).closest(".drawing-tools, .note-pop")) return;
     e.preventDefault();
     const unit = e.deltaMode === 1 ? 16 : e.deltaMode === 2 ? width : 1;
     const dx = e.deltaX || (e.shiftKey ? e.deltaY : 0);
@@ -3071,9 +3067,11 @@
     void changeDrawings(list.map((d) => (isSelected(d.id) ? { ...d, ...patch } : d)));
   }
 
+  const isLocked = (d: Drawing) => drawingFlag(drawingSymbol, d, "locked");
+
   function removeDrawing() {
     if (selected == null || drawingBusy || (selectedDrawing && drawingFlag(drawingSymbol, selectedDrawing, "locked") && !groupIds.length)) return;
-    void changeDrawings(removeIds(list, groupIds.length ? groupIds : [selected]));
+    void changeDrawings(removeIds(list, groupIds.length ? groupIds : [selected], isLocked));
     selected = null;
   }
 
@@ -3250,7 +3248,7 @@
 
   function onDown(e: PointerEvent) {
     priceMenu = null;
-    if (e.button !== 0 || geo.n === 0 || (e.target as Element).closest(".exports, .drawing-tools, .note-marker, .note-pop, .pane-tools, input")) return;
+    if (e.button !== 0 || geo.n === 0 || (e.target as Element).closest(".exports, .drawing-tools, .note-marker, .note-pop, .pane-tools, .compare-box, input")) return;
     wrap!.focus();
     const p = pixel(e);
     if (!inPlot(p)) {
@@ -3378,7 +3376,7 @@
       const { original, endpoint, start } = gesture;
       if (endpoint < 0 && groupIds.length > 1 && groupIds.includes(original.id)) {
         const shift = (a: DrawingPoint) => { const old = screen(a); return anchor({ x: old.x + p.x - start.x, y: old.y + p.y - start.y }, false); };
-        groupMoved = moveGroup(list, groupIds, shift) ?? groupMoved;
+        groupMoved = moveGroup(list, groupIds, shift, isLocked) ?? groupMoved;
         hover = null;
         return true;
       }
@@ -4216,7 +4214,7 @@
         use:focusInput
       />
       {#each compare.symbols as s (s)}
-        <button title="Remove {s}" aria-label="Remove {s}" onclick={() => removeCompare(s)}>{s} ×</button>
+        <button title="Remove {s}" aria-label="Remove {s}" onclick={() => removeCompare(s)}>{s}{compareData[s]?.length === 0 ? " (no data)" : ""} ×</button>
       {/each}
       {#if scale !== "percent"}<span class="muted">Shown on the percent scale (L)</span>{/if}
     </div>

@@ -49,7 +49,7 @@ export function follow(v: View, prevN: number, n: number): View {
 }
 
 export function visible(v: View, n: number): [number, number] {
-  return [Math.max(0, Math.floor(v.start)), Math.min(n - 1, Math.ceil(v.start + v.count) - 1)];
+  return [Math.max(0, Math.min(n - 1, Math.floor(v.start))), Math.min(n - 1, Math.ceil(v.start + v.count) - 1)];
 }
 
 export function center(v: View, n: number, i: number, bars = 80): View {

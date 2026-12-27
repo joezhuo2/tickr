@@ -34,8 +34,8 @@ export interface MonthStat { month: number; avg: number; positive: number; years
 
 export const MONTH_NAMES = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
 
-export function seasonality(monthly: readonly Candle[], gmtoffset = 0, now = Date.now() / 1000): MonthStat[] | null {
-  const key = (t: number) => { const d = new Date((t + gmtoffset) * 1000); return d.getUTCFullYear() * 12 + d.getUTCMonth(); };
+export function seasonality(monthly: readonly Candle[], clock: Clock = { gmtoffset: 0 }, now = Date.now() / 1000): MonthStat[] | null {
+  const key = (t: number) => { const d = localDate(t, clock); return d.getUTCFullYear() * 12 + d.getUTCMonth(); };
   const returns: number[][] = Array.from({ length: 12 }, () => []);
   monthly.forEach((c, i) => {
     const k = key(c.t);

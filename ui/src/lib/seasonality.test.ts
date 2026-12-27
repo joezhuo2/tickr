@@ -7,7 +7,7 @@ const NOW = Date.UTC(2024, 5, 15) / 1000;
 
 describe("seasonality", () => {
   it("averages return by calendar month and counts positive years", () => {
-    const s = seasonality([bar(2022, 0, 100, 110), bar(2022, 1, 110, 99), bar(2023, 0, 99, 99), bar(2023, 1, 99, 108.9)], 0, NOW)!;
+    const s = seasonality([bar(2022, 0, 100, 110), bar(2022, 1, 110, 99), bar(2023, 0, 99, 99), bar(2023, 1, 99, 108.9)], undefined, NOW)!;
     expect(s[0].avg).toBeCloseTo(5);
     expect(s[0].positive).toBe(50);
     expect(s[0].years).toBe(2);
@@ -17,19 +17,26 @@ describe("seasonality", () => {
   });
 
   it("ignores the month still in progress", () => {
-    const s = seasonality([bar(2024, 4, 100, 110), bar(2024, 5, 110, 50)], 0, NOW)!;
+    const s = seasonality([bar(2024, 4, 100, 110), bar(2024, 5, 110, 50)], undefined, NOW)!;
     expect(s[5].years).toBe(0);
     expect(s[4].years).toBe(1);
   });
 
   it("uses the exchange offset to find the month", () => {
     const sydney = { t: Date.UTC(2023, 2, 31, 14) / 1000, o: 1, h: 1, l: 1, c: 2, v: 0 };
-    expect(seasonality([sydney], 36000, NOW)![3].years).toBe(1);
+    expect(seasonality([sydney], { gmtoffset: 36000 }, NOW)![3].years).toBe(1);
   });
 
   it("returns null with no usable history", () => {
-    expect(seasonality([], 0, NOW)).toBeNull();
+    expect(seasonality([], undefined, NOW)).toBeNull();
   });
+});
+
+it("counts summer months in the right month when read in winter", () => {
+  const at = (m: number, hour: number, c: number): Candle => ({ t: Date.UTC(2025, m, 1, hour) / 1000, o: c, h: c, l: c, c, v: 0 });
+  const s = seasonality([at(2, 5, 100), at(3, 4, 110), at(4, 4, 121)], { timezone: "America/New_York", gmtoffset: -18000 }, Date.UTC(2026, 11, 27) / 1000)!;
+  expect(s.map((m) => m.years).slice(2, 5)).toEqual([1, 1, 1]);
+  expect(s[3].avg).toBeCloseTo(10);
 });
 
 describe("weekdaySeasonality", () => {
