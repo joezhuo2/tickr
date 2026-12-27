@@ -6,7 +6,8 @@ import { isTradeInterval, type Candle, type PriceAlert, type Sentiment } from ".
 const SYMBOLS: Record<string, string> = { USD: "$", EUR: "€", GBP: "£", JPY: "¥" };
 
 export function digitsFor(v: number): number {
-  return Math.abs(v) < 1 ? 4 : 2;
+  const a = Math.abs(v);
+  return a >= 1 ? 2 : a >= 0.001 || a < 1e-12 ? 4 : 3 - Math.floor(Math.log10(a));
 }
 
 const fixed = new Map<number, Intl.NumberFormat>();

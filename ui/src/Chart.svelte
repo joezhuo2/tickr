@@ -4,7 +4,7 @@
 
 <script lang="ts">
   import Icon from "./Icon.svelte";
-  import { alignTimes, axisTime, candleAt, candlesCsv, fullTime, netSentiment, num, price, quarterLabel, volume } from "./lib/format";
+  import { digitsFor, alignTimes, axisTime, candleAt, candlesCsv, fullTime, netSentiment, num, price, quarterLabel, volume } from "./lib/format";
   import { candleCountdown, classifyBars, displayOffset, fromDisplay, futureTimes, isExtendedSession, isIntraday, sessionBreaks, zoneLabel, type Clock, type Session } from "./lib/session";
   import { isDerivativeMarket, hasVolume, priceDigits } from "./lib/instrument";
   import type { Analysis, Article, Candle, Chart, ChartMode, ChartScale, ChartTimeZone, EarningsReport, Keybinds, Line, Overlays, Pattern, RatingChange } from "./lib/types";
@@ -170,7 +170,7 @@
   let axisY: number | null = null;
   let manual = $state<{ lo: number; hi: number } | null>(null);
 
-  const PAD = $derived.by(() => ({ l: (leftAxis ? 62 : 6) + (barControls ? 0 : 32), r: 62, t: 38, b: 22 }));
+  const PAD = $derived.by(() => ({ l: (leftAxis ? 62 : 6) + (barControls ? 0 : 32), r: 62 + 6 * Math.max(0, digitsFor(candles.at(-1)?.c ?? 1) - 6), t: 38, b: 22 }));
 
   let nowSec = $state(Date.now() / 1000);
   const lastBar = $derived(chart?.candles[chart.candles.length - 1]?.t);
