@@ -28,7 +28,7 @@
   import { deleteHeatmap, heatmaps, saveHeatmap } from "./lib/heatmapStore.svelte";
   import { saveHeatmapImage } from "./lib/heatmapImage";
   import { fetchChart } from "./lib/chartFetch";
-  import { HOTLISTS, hotlist, type HotlistId } from "./lib/hotlists";
+  import { HOTLISTS, hotlist, hotlistFailed, type HotlistId } from "./lib/hotlists";
   import { layoutMarket, SECTOR_HEAD, sectorNames } from "./lib/marketmap";
   import type { Group, HeatQuote, Market, Mover, ScreenFundamentals, WatchQuote } from "./lib/types";
   import Correlation from "./Correlation.svelte";
@@ -54,15 +54,16 @@
   const sections = $derived(
     market
       ? [
-          { title: "Indices", rows: market.indices, symbols: false },
-          { title: "Rates, commodities, FX & crypto", rows: market.macros, symbols: false },
-          { title: "Sectors", rows: market.sectors, symbols: true },
+          { title: "Indices", rows: market.indices, symbols: false, failed: market.failed?.includes("indices") },
+          { title: "Rates, commodities, FX & crypto", rows: market.macros, symbols: false, failed: market.failed?.includes("macros") },
+          { title: "Sectors", rows: market.sectors, symbols: true, failed: market.failed?.includes("sectors") },
         ]
       : [],
   );
 
   let list = $state<HotlistId>("gainers");
   const hot = $derived(market ? hotlist(market, list) : []);
+  const hotFailed = $derived(!!market && hotlistFailed(market, list));
 
   let mode = $state<"overview" | "heatmap" | "correlation" | "macro">("overview");
   let heat = $state<HeatPrefs>(storedHeat());
@@ -271,6 +272,10 @@
   }
 </script>
 
+{#snippet partFailed(what: string)}
+  <div class="note err" role="alert">Could not load {what} <button class="btn" onclick={onretry}>Retry</button></div>
+{/snippet}
+
 {#snippet row(m: Mover, showSymbol: boolean, px?: string | null, hotPct?: number | null)}
   {@const pct = hotPct === undefined ? m.change_pct : hotPct}
   <button class="row" title={`${m.name} (${m.symbol})`} onclick={() => onopen(m.symbol)}>
@@ -432,9 +437,10 @@
 {:else}
   <div class="grid">
     {#each sections as s (s.title)}
-      {#if s.rows.length}
+      {#if s.rows.length || s.failed}
         <section>
           <h2>{s.title}</h2>
+          {#if s.failed}{@render partFailed("this section")}{/if}
           {#each s.rows as m (m.symbol)}
             {@render row(m, s.symbols)}
           {/each}
@@ -448,11 +454,12 @@
           <button class:on={list === h.id} aria-pressed={list === h.id} onclick={() => (list = h.id)}>{h.label}</button>
         {/each}
       </div>
+      {#if hotFailed}{@render partFailed(hot.length ? "the full list" : "this list")}{/if}
       <div class="scroll">
         {#each hot as r (r.mover.symbol)}
           {@render row(r.mover, true, r.px, r.pct)}
         {:else}
-          <div class="empty">Nothing matches right now.</div>
+          {#if !hotFailed}<div class="empty">Nothing matches right now.</div>{/if}
         {/each}
       </div>
     </section>

@@ -23,6 +23,11 @@ export interface HotRow {
 
 const ratio = (a: number | null, b: number | null) => (a != null && b != null && b > 0 ? (a / b - 1) * 100 : null);
 
+export function hotlistFailed(market: Market, id: HotlistId): boolean {
+  const from = id === "active" ? ["actives"] : id === "gainers" || id === "losers" ? [id] : ["actives", "gainers", "losers"];
+  return from.some((part) => market.failed?.includes(part));
+}
+
 export function hotlist(market: Market, id: HotlistId): HotRow[] {
   if (id === "gainers" || id === "losers") {
     return market[id].slice(0, HOTLIST_SIZE).map((mover) => ({ mover, px: null, pct: mover.change_pct }));
