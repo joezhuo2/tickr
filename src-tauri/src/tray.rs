@@ -436,14 +436,14 @@ pub fn update(app: &AppHandle, shared: &Shared) {
         symbol: shown_symbol, badge: b, has_logo: logo.is_some(),
         palette: settings.palette, dark: crate::window::is_dark(settings.theme), alert: settings.alert_mode.unseen.is_some(),
     };
-    let mut last = lock(&LAST_ICON);
-    if last.as_ref() != Some(&key) {
-        let mut rgba = trayicon::compose(logo.as_deref(), b, key.palette, key.dark);
-        if key.alert {
-            trayicon::alert_dot(&mut rgba);
-        }
-        let _ = tray.set_icon(Some(Image::new_owned(rgba, trayicon::SIZE, trayicon::SIZE)));
-        *last = Some(key);
+    if lock(&LAST_ICON).as_ref() == Some(&key) {
+        return;
+    let mut rgba = trayicon::compose(logo.as_deref(), b, key.palette, key.dark);
+    if key.alert {
+        trayicon::alert_dot(&mut rgba);
+    }
+    *lock(&LAST_ICON) = Some(key);
+    let _ = tray.set_icon(Some(Image::new_owned(rgba, trayicon::SIZE, trayicon::SIZE)));
     }
 }
 
