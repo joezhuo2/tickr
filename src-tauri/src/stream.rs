@@ -78,9 +78,11 @@ pub fn chart_trade(quotes: &mut HashMap<String, Quote>, symbol: &str, price: f64
     Some(QuoteState { quote: Some(q.clone()), error: None, updated_at: now })
 }
 
+const CLOSED: u64 = u64::MAX;
+
 pub fn unwatch_chart(shared: &Shared, label: &str) {
     let mut watch = lock(&shared.chart_watch);
-    if watch.remove(label).is_some() {
+    if watch.insert(label.to_string(), (CLOSED, String::new())).is_some() {
         lock(&shared.chart_quotes).retain(|s, _| watch.values().any(|(_, w)| w == s));
         shared.stream_wake.notify_one();
     }
@@ -303,6 +305,25 @@ mod tests {
         watch_chart(&shared, "chart-1", next, "NVDA", &q);
         assert_eq!(watched(), "NVDA");
         assert!(!lock(&shared.chart_quotes).contains_key("MSFT") && lock(&shared.chart_quotes).contains_key("AAPL"));
+    }
+
+    #[test]
+    fn an_answer_after_a_chart_window_closed_is_not_streamed() {
+        let dir = tempfile::tempdir().unwrap();
+        let shared = Shared::new(dir.path().join("settings.json"), Default::default());
+        let c = crate::quote::parse_chart(include_bytes!("../../fixtures/chart-1d-post.json"), "1d", "5m").unwrap();
+        let q = crate::quote::quote_from(&c, 0);
+        let streamed = || stream_symbols("^GSPC", lock(&shared.chart_watch).values().map(|(_, s)| s));
+        watch_chart(&shared, "chart-1", shared.pick(), "AAPL", &q);
+        assert_eq!(streamed(), ["AAPL"]);
+        let late = shared.pick();
+        unwatch_chart(&shared, "chart-1");
+        watch_chart(&shared, "chart-1", late, "AAPL", &q);
+        unwatch_chart(&shared, "chart-2");
+        watch_chart(&shared, "chart-2", late, "MSFT", &q);
+        assert!(streamed().is_empty() && lock(&shared.chart_quotes).is_empty());
+        watch_chart(&shared, "chart-3", shared.pick(), "NVDA", &q);
+        assert_eq!(streamed(), ["NVDA"]);
     }
 
     #[test]
