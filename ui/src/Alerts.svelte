@@ -9,6 +9,7 @@
   import { PRESETS } from "./lib/chartAlerts";
   import { invoke } from "@tauri-apps/api/core";
   import { ALERT_FILTERS, addedAlert, alertCounts, alertStatus, dormancy, emptyMessage, fireTime, isEventKind, kindLevelError, levelNoun, levelUnit, toggleLabel, triggerInfo, usesLevel, visibleAlerts, type AlertFilter } from "./lib/alerts";
+  import { keepFocus } from "./lib/modal";
   import { paneIn } from "./lib/motion";
   import { localInputToEpoch } from "./lib/snooze";
   import { ackAlerts } from "./lib/alertMode.svelte";
@@ -70,6 +71,7 @@
 
   async function save(command: string, args: Record<string, unknown>): Promise<PriceAlert[] | null> {
     if (busy) return null;
+    const refocus = keepFocus();
     busy = true;
     error = null;
     try {
@@ -82,6 +84,7 @@
       return null;
     } finally {
       busy = false;
+      refocus();
     }
   }
 
