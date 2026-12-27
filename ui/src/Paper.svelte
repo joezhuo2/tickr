@@ -594,7 +594,8 @@
     align-items: flex-start;
     gap: 8px 24px;
   }
-  form {
+  form,
+  .settings {
     display: flex;
     flex-wrap: wrap;
     align-items: center;

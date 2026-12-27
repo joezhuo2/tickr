@@ -59,7 +59,7 @@
     {#if notes}
       {#if notes.items.length}
         <ul>
-          {#each notes.items as h, i (i)}<li>{#if h.title}<b>{h.title}:</b> {/if}{h.text}</li>{/each}
+          {#each notes.items as h, i (i)}<li>{#if h.title}<b>{h.title}:</b>{" "}{/if}{h.text}</li>{/each}
         </ul>
       {:else}
         <p>No highlights for this version.</p>

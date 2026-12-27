@@ -279,7 +279,7 @@
 {#snippet row(m: Mover, showSymbol: boolean, px?: string | null, hotPct?: number | null)}
   {@const pct = hotPct === undefined ? m.change_pct : hotPct}
   <button class="row" title={`${m.name} (${m.symbol})`} onclick={() => onopen(m.symbol)}>
-    <span class="name">{#if showSymbol}<b>{m.symbol}</b> {/if}{m.name}</span>
+    <span class="name">{#if showSymbol}<b>{m.symbol}</b>{" "}{/if}{m.name}</span>
     <span class="px">{px ?? (m.price == null ? "—" : num(m.price, priceDigits(m.symbol, m.price)))}</span>
     <span class="pct {direction(pct)}">{pct == null ? "—" : `${signed(pct)}%`}</span>
   </button>

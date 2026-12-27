@@ -26,6 +26,8 @@ All notable changes to tickr are listed here. The format follows
 - US earnings due today stay listed for people east of New York.
 - Merging a repeated option leg averages its price and keeps expiries apart.
 - Ownership values use the symbol's own currency.
+- Sector names no longer run into their symbols, and the paper position size
+  fields line up.
 
 **Chart and watchlist**
 - Drawings work at zero and negative prices.
