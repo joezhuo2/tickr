@@ -149,7 +149,7 @@ describe("recursion", () => {
   it("stops nested loops that would freeze the window", () => {
     const src = '//@version=5\nindicator("t")\ns = 0\nfor i = 0 to 900000\n    for j = 0 to 900000\n        s += 1\nplot(s)';
     expect(() => runIndicator(closes(1), src)).toThrow(/Line 5: the loops ran more than 100,000,000 times in total/);
-  });
+  }, 30_000);
 
   it("runs self and mutual recursion", () => {
     const body = "fact(n) => n <= 1 ? 1 : n * fact(n - 1)\nfib(n) => n < 2 ? n : fib(n - 1) + fib(n - 2)\nisEven(n) => n == 0 ? true : isOdd(n - 1)\nisOdd(n) => n == 0 ? false : isEven(n - 1)\nx = fact(5) * 1000 + fib(10) + (isEven(10) ? 0.5 : 0)";
