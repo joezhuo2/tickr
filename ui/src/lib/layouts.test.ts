@@ -8,7 +8,7 @@ import { cleanSettings } from "./studySettings";
 
 function fake(init: Record<string, string> = {}) {
   const m = new Map(Object.entries(init));
-  return { getItem: (k: string) => m.get(k) ?? null, setItem: (k: string, v: string) => void m.set(k, v) };
+  return { getItem: (k: string) => m.get(k) ?? null, setItem: (k: string, v: string) => void m.set(k, v), removeItem: (k: string) => void m.delete(k) };
 }
 
 function setup(patch: Partial<ChartSetup> = {}): ChartSetup {
@@ -80,6 +80,10 @@ describe("named layouts", () => {
     expect(deleteNamed(two, "EARNINGS WEEK").map((l) => l.name)).toEqual(["Daily"]);
     expect(findNamed(two, " daily ")?.name).toBe("Daily");
     expect(findNamed(two, "none")).toBeNull();
+  });
+  it("reports a failed write", () => {
+    expect(storeLayouts(fake(), one)).toBe(true);
+    expect(storeLayouts({ ...fake(), setItem: () => { throw new DOMException("full", "QuotaExceededError"); } }, one)).toBe(false);
   });
   it("loads from storage, dropping bad and duplicate entries", () => {
     const store = fake();

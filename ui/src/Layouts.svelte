@@ -11,6 +11,7 @@
     disabled?: boolean;
   } = $props();
 
+  const FULL = "Not saved: tickr's storage is full. Delete some saved backtest runs or layouts, then try again.";
   let open = $state(false);
   let name = $state("");
   let renaming = $state<string | null>(null);
@@ -28,7 +29,10 @@
       note = r;
       return false;
     }
-    setChartLayouts(r);
+    if (!setChartLayouts(r)) {
+      note = FULL;
+      return false;
+    }
     note = done;
     return true;
   }
@@ -56,8 +60,7 @@
   }
 
   function remove(n: string) {
-    setChartLayouts(deleteNamed(chartLayouts.list, n));
-    note = `Deleted ${n}`;
+    note = setChartLayouts(deleteNamed(chartLayouts.list, n)) ? `Deleted ${n}` : FULL;
   }
 
   let root: HTMLDivElement | undefined = $state();
