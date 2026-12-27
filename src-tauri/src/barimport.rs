@@ -88,6 +88,14 @@ pub fn fetch_span(interval: &str) -> i64 {
     if interval == "1m" { 7 * DAY } else { 59 * DAY }
 }
 
+pub fn fetch_from(imported: &[Candle], interval: &str, secs: i64, start: i64, end: i64) -> i64 {
+    let from = start.max(end - fetch_span(interval));
+    match (imported.first(), imported.last()) {
+        (Some(first), Some(last)) if first.t <= from + 4 * DAY => from.max(last.t + secs),
+        _ => from,
+    }
+}
+
 fn key(symbol: &str, interval: &str) -> String {
     barcache::key(PREFIX, symbol, interval, false)
 }
@@ -423,6 +431,17 @@ mod tests {
         assert!(parse_csv("t,o,h,l,c\n60,1,2,1,NaN\n120,1,2,1,1\n").unwrap_err().contains("Line 2"));
         assert!(parse_csv("t,o,h,l,c\n60,1,0.5,1,1\n120,1,2,1,1\n").is_err());
         assert!(parse_csv("t,o,h,l,c\n0,1,1,1,1\n86400,1,1,1,1\n").is_err());
+    }
+
+    #[test]
+    fn backtest_fetch_covers_everything_an_import_does_not() {
+        let end = 100 * DAY;
+        let from = |imported: &[Candle], start: i64| fetch_from(imported, "5m", 300, start, end);
+        assert_eq!(from(&[], 80 * DAY), 80 * DAY);
+        assert_eq!(from(&[], 0), 41 * DAY);
+        assert_eq!(from(&[k(99 * DAY, 1.0)], 80 * DAY), 80 * DAY);
+        assert_eq!(from(&[k(10 * DAY, 1.0), k(90 * DAY, 1.0)], 80 * DAY), 90 * DAY + 300);
+        assert_eq!(from(&[k(10 * DAY, 1.0), k(20 * DAY, 1.0)], 80 * DAY), 80 * DAY);
     }
 
     #[test]
