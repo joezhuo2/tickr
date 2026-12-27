@@ -309,14 +309,15 @@
   async function importBackup() {
     const text = pendingImport;
     pendingImport = null;
+    let undo: (() => void) | undefined;
     try {
-      const local = parseLocal(text ?? "");
+      undo = applyLocal(localStorage, parseLocal(text ?? ""));
       await invoke("import_settings", { text });
-      applyLocal(localStorage, local);
       sessionStorage.setItem("tickr-reload-state", "1");
       location.reload();
     } catch (e) {
-      backupStatus = e instanceof SyntaxError ? "That file is not a tickr backup." : String(e);
+      undo?.();
+      backupStatus = e instanceof SyntaxError ? "That file is not a tickr backup." : e instanceof Error ? e.message : String(e);
       backupError = true;
     }
   }

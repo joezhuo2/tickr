@@ -166,35 +166,48 @@ export function parseLocal(text: string): LocalBackup {
   return out;
 }
 
-export function applyLocal(store: Store, local: LocalBackup) {
+export function applyLocal(store: Store & Pick<Storage, "removeItem">, local: LocalBackup): () => void {
+  const next: [string, string][] = [];
+  const put = (key: string, value: string) => void next.push([key, value]);
+  if (local.custom) put(KEYS.custom, JSON.stringify(local.custom));
+  if (local.studies) put(KEYS.studies, JSON.stringify(local.studies));
+  if (local.study_settings) put(KEYS.study_settings, JSON.stringify(local.study_settings));
+  if (local.chart_alerts) put(KEYS.chart_alerts, JSON.stringify(local.chart_alerts));
+  if (local.panes) put(KEYS.panes, JSON.stringify(local.panes));
+  if (local.chart_type_settings) put(KEYS.chart_type_settings, JSON.stringify(local.chart_type_settings));
+  if (local.rr !== undefined) put(KEYS.rr, String(local.rr));
+  if (local.prefs) put(KEYS.prefs, JSON.stringify(local.prefs));
+  if (local.drawing_styles) put(KEYS.drawing_styles, JSON.stringify(local.drawing_styles));
+  if (local.compare) put(KEYS.compare, JSON.stringify(local.compare));
+  for (const k of ["indicator_favorites", "hidden_indicators", "drawing_favorites"] as const) if (local[k]) put(KEYS[k], JSON.stringify(local[k]));
+  if (local.pine_scripts) put(KEYS.pine_scripts, JSON.stringify(local.pine_scripts));
+  if (local.pine_history) put(KEYS.pine_history, JSON.stringify(local.pine_history));
+  if (local.pine_strategy) put(KEYS.backtest, JSON.stringify({ ...record(read(store, KEYS.backtest)), ...local.pine_strategy }));
+  if (local.chart_grid) put(KEYS.chart_grid, JSON.stringify(local.chart_grid));
+  if (local.chart_layouts) put(KEYS.chart_layouts, JSON.stringify(local.chart_layouts));
+  if (local.screen_options) put(KEYS.screen_options, JSON.stringify(local.screen_options));
+  if (local.heatmap_prefs) put(KEYS.heatmap_prefs, JSON.stringify(local.heatmap_prefs));
+  if (local.backtest_runs) put(KEYS.backtest_runs, JSON.stringify(local.backtest_runs));
+  if (local.strategies) put(KEYS.strategies, JSON.stringify(local.strategies));
+  if (local.heatmaps) put(KEYS.heatmaps, JSON.stringify(local.heatmaps));
+  if (local.pattern_markers) put(KEYS.pattern_markers, JSON.stringify(local.pattern_markers));
+  if (local.magnet !== undefined) put(KEYS.magnet, local.magnet ? "1" : "0");
+  if (local.hide_drawings !== undefined) put(KEYS.hide_drawings, local.hide_drawings ? "1" : "0");
+  if (local.technicals_settings_open !== undefined) put(KEYS.technicals_settings_open, local.technicals_settings_open ? "1" : "0");
+  if (local.technicals_signals_open !== undefined) put(KEYS.technicals_signals_open, local.technicals_signals_open ? "1" : "0");
+  const old = next.map(([key]) => [key, store.getItem(key)] as const);
+  const undo = () => {
+    for (const [key] of old) store.removeItem(key);
+    for (const [key, value] of old) if (value != null) store.setItem(key, value);
+  };
   try {
-    if (local.custom) store.setItem(KEYS.custom, JSON.stringify(local.custom));
-    if (local.studies) store.setItem(KEYS.studies, JSON.stringify(local.studies));
-    if (local.study_settings) store.setItem(KEYS.study_settings, JSON.stringify(local.study_settings));
-    if (local.chart_alerts) store.setItem(KEYS.chart_alerts, JSON.stringify(local.chart_alerts));
-    if (local.panes) store.setItem(KEYS.panes, JSON.stringify(local.panes));
-    if (local.chart_type_settings) store.setItem(KEYS.chart_type_settings, JSON.stringify(local.chart_type_settings));
-    if (local.rr !== undefined) store.setItem(KEYS.rr, String(local.rr));
-    if (local.prefs) store.setItem(KEYS.prefs, JSON.stringify(local.prefs));
-    if (local.drawing_styles) store.setItem(KEYS.drawing_styles, JSON.stringify(local.drawing_styles));
-    if (local.compare) store.setItem(KEYS.compare, JSON.stringify(local.compare));
-    for (const k of ["indicator_favorites", "hidden_indicators", "drawing_favorites"] as const) if (local[k]) store.setItem(KEYS[k], JSON.stringify(local[k]));
-    if (local.pine_scripts) store.setItem(KEYS.pine_scripts, JSON.stringify(local.pine_scripts));
-    if (local.pine_history) store.setItem(KEYS.pine_history, JSON.stringify(local.pine_history));
-    if (local.pine_strategy) store.setItem(KEYS.backtest, JSON.stringify({ ...record(read(store, KEYS.backtest)), ...local.pine_strategy }));
-    if (local.chart_grid) store.setItem(KEYS.chart_grid, JSON.stringify(local.chart_grid));
-    if (local.chart_layouts) store.setItem(KEYS.chart_layouts, JSON.stringify(local.chart_layouts));
-    if (local.screen_options) store.setItem(KEYS.screen_options, JSON.stringify(local.screen_options));
-    if (local.heatmap_prefs) store.setItem(KEYS.heatmap_prefs, JSON.stringify(local.heatmap_prefs));
-    if (local.backtest_runs) store.setItem(KEYS.backtest_runs, JSON.stringify(local.backtest_runs));
-    if (local.strategies) store.setItem(KEYS.strategies, JSON.stringify(local.strategies));
-    if (local.heatmaps) store.setItem(KEYS.heatmaps, JSON.stringify(local.heatmaps));
-    if (local.pattern_markers) store.setItem(KEYS.pattern_markers, JSON.stringify(local.pattern_markers));
-    if (local.magnet !== undefined) store.setItem(KEYS.magnet, local.magnet ? "1" : "0");
-    if (local.hide_drawings !== undefined) store.setItem(KEYS.hide_drawings, local.hide_drawings ? "1" : "0");
-    if (local.technicals_settings_open !== undefined) store.setItem(KEYS.technicals_settings_open, local.technicals_settings_open ? "1" : "0");
-    if (local.technicals_signals_open !== undefined) store.setItem(KEYS.technicals_signals_open, local.technicals_signals_open ? "1" : "0");
-  } catch { /* storage unavailable */ }
+    for (const [key] of next) store.removeItem(key);
+    for (const [key, value] of next) store.setItem(key, value);
+  } catch {
+    undo();
+    throw new Error("Nothing was restored: tickr's storage is full. Delete some saved backtest runs or layouts, then try again.");
+  }
+  return undo;
 }
 
 export function withLocal(text: string, store: Store): string {
