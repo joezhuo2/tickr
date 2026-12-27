@@ -586,10 +586,10 @@
     return move ? { ...move, label: RANGES.find((r) => r.id === range)?.label ?? range } : null;
   });
   const offset = $derived(localOffset(now));
-  const quoteReading = $derived(quote ? classifyQuote({ time: quoteTime(quote), session: quote.session, now, delay: quote.delay_secs }) : null);
+  const quoteReading = $derived(quote ? classifyQuote({ symbol: quote.symbol, time: quoteTime(quote), session: quote.session, now, delay: quote.delay_secs }) : null);
   const chartReading = $derived(
     shownChart && quote
-      ? classifyChart({ time: chartTime(shownChart), interval: shownChart.interval, session: quote.session, now, delay: shownChart.delay_secs })
+      ? classifyChart({ symbol: quote.symbol, time: chartTime(shownChart), interval: shownChart.interval, session: quote.session, now, delay: shownChart.delay_secs })
       : null,
   );
   const status = $derived(
