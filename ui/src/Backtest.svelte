@@ -36,7 +36,7 @@
   import { addPineScript, pineScripts } from "./lib/pineStore.svelte";
   import type { Candle } from "./lib/types";
   import RunTable from "./backtest/RunTable.svelte";
-  import { hashSource, paramsInputs, paramsRules, pineParams, rulesParams, type RunEntry, type RunParams } from "./lib/runLog";
+  import { hashSource, paramsInputs, paramsFutures, paramsRules, pineParams, rulesParams, type RunEntry, type RunParams } from "./lib/runLog";
   import { recordRun } from "./lib/runLog.svelte";
   import Audit from "./backtest/Audit.svelte";
   import Workflow from "./backtest/Workflow.svelte";
@@ -349,6 +349,8 @@ if ta.crossunder(fast, slow)
     filters = filters.map((f) => ({ ...f, on: false }));
     (entry = x.entry), (exit = x.exit), (entryStop = x.entry_stop ?? ""), (side = x.side ?? "long"), (shortEntry = x.short_entry ?? ""), (shortExit = x.short_exit ?? "");
     (stop = x.stop_pct), (target = x.target_pct), (capital = x.capital ?? capital), (sizing = x.sizing ?? sizing), (costs = x.costs ?? costs);
+    const futures = paramsFutures(r.params);
+    fut = futures ?? { ...fut, on: false };
   }
 
   let painting = $state(false);

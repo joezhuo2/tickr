@@ -1,4 +1,5 @@
 import { thin, type CurvePoint, type Report, type Rules } from "./backtest";
+import { readSetup, type FuturesSetup } from "./futures";
 import { pineInputs, type PineInputs } from "./pine";
 import type { Candle } from "./types";
 
@@ -72,6 +73,11 @@ export function paramsRules(p: RunParams): Rules {
     ...(mode === "contracts" || mode === "risk" ? {} : { sizing: { mode: mode === "cash" || mode === "qty" ? mode : "percent", value: Number(p.size) || 0 } }),
     costs: { commission: Number(p.commission) || 0, commission_bps: Number(p.commission_bps) || 0, slippage_bps: Number(p.slippage_bps) || 0 },
   };
+}
+
+export function paramsFutures(p: RunParams): FuturesSetup | null {
+  if (!("tick_size" in p)) return null;
+  return readSetup({ on: true, tick: p.tick_size, point: p.point_value, stop_ticks: p.stop_ticks, target_ticks: p.target_ticks, sizing: p.size_mode, size: p.size });
 }
 
 export function hashSource(src: string): string {

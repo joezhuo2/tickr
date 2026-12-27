@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { Report } from "./backtest";
-import { addRun, baselineOf, cleanRuns, compareValues, makeRun, sortValue, metricDelta, paramDiff, paramsInputs, paramsRules, pinRun, pineParams, pointAt, rulesParams, scriptName, MAX_RUNS_KEPT, type RunEntry } from "./runLog";
+import { addRun, baselineOf, cleanRuns, compareValues, makeRun, sortValue, metricDelta, paramDiff, paramsFutures, paramsInputs, paramsRules, pinRun, pineParams, pointAt, rulesParams, scriptName, MAX_RUNS_KEPT, type RunEntry } from "./runLog";
 
 const report = (total: number, dd = 5): Report => ({
   side: "long",
@@ -33,6 +33,12 @@ describe("runLog", () => {
   it("round-trips rules through the parameter map", () => {
     const rules = { entry: "close > 1", exit: "", entry_stop: "", short_entry: "", short_exit: "", side: "both" as const, stop_pct: 5, target_pct: null, capital: 1000, sizing: { mode: "cash" as const, value: 50 }, costs: { commission: 1, commission_bps: 2, slippage_bps: 3 } };
     expect(paramsRules(rulesParams(rules))).toEqual(rules);
+  });
+
+  it("restores the futures setup of a saved run", () => {
+    const run = { entry: "close > 1", exit: "", stop_pct: null, target_pct: null, contract: { tick: 0.25, point: 50 }, stop_ticks: 8, target_ticks: null, sizing: { mode: "risk" as const, value: 500 } };
+    expect(paramsFutures(rulesParams(run))).toEqual({ on: true, tick: 0.25, point: 50, stop_ticks: 8, target_ticks: null, sizing: "risk", size: 500 });
+    expect(paramsFutures(rulesParams({ ...run, contract: undefined }))).toBeNull();
   });
 
   it("maps pine inputs and names scripts", () => {
