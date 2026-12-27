@@ -126,8 +126,8 @@
     return invoke<string[]>("get_universe_symbols", { universe: list.slice(9) });
   }
 
-  async function runScript(candles: Candle[], s: PineScript, symbol: string, tf: string): Promise<PineIndicator> {
-    return runIndicator(candles, s.source, s.inputs, await pineContextFor(s.source, s.inputs, { symbol, interval: tf }, candles));
+  async function runScript(candles: Candle[], s: PineScript, symbol: string, tf: string, timezone: string | undefined): Promise<PineIndicator> {
+    return runIndicator(candles, s.source, s.inputs, await pineContextFor(s.source, s.inputs, { symbol, interval: tf, timezone }, candles));
   }
 
   async function scanOne(symbol: string, s: PineScript, tf: Timeframe): Promise<{ row: PineRow; cols: PineColumn[] }> {
@@ -135,7 +135,7 @@
       const frameArgs = FRAMES[tf];
       const chart = await fetchChart(symbol, { ...frameArgs, extended: false, secondary: true });
       if (!chart.candles.length) return { row: failedRow(symbol, "No price data"), cols: [] };
-      const ind = await runScript(chart.candles, s, symbol, frameArgs.interval);
+      const ind = await runScript(chart.candles, s, symbol, frameArgs.interval, chart.meta.timezone);
       return { row: buildRow(symbol, chart.candles, ind), cols: columnsOf(ind) };
     } catch (e) {
       return { row: failedRow(symbol, e instanceof PineError || e instanceof Error ? e.message : String(e)), cols: [] };

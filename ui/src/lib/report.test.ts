@@ -79,6 +79,20 @@ describe("exchange time across a clock change", () => {
   });
 });
 
+describe("symbols on several exchanges", () => {
+  it("writes each symbol's trades in its own time", () => {
+    const t = Date.parse("2026-07-06T13:30:00Z") / 1000;
+    const one = { ...report, trades: [{ ...report.trades[0], entry_time: t, exit_time: t }] };
+    const runs = [
+      { symbol: "AAPL", report: one, error: null, clock: { timezone: "America/New_York", gmtoffset: -14_400 } },
+      { symbol: "VOD.L", report: one, error: null, clock: { timezone: "Europe/London", gmtoffset: 3600 } },
+    ];
+    const out = multiSheets(runs, symbolRows(runs), info({ interval: "5m" }));
+    expect(out[2].rows.slice(1).map((r) => r[2])).toEqual([new Date("2026-07-06T09:30:00Z"), new Date("2026-07-06T14:30:00Z")]);
+    expect(out[0].rows).toContainEqual(["Times are", "exchange time (America/New_York, Europe/London)"]);
+  });
+});
+
 describe("report workbook", () => {
   const sheets = reportSheets(report, info());
 

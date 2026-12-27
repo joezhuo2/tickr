@@ -43,6 +43,7 @@
   import FoldSection from "./FoldSection.svelte";
   import { getVersion } from "@tauri-apps/api/app";
   import { INTRABAR_HINT, INTRABAR_TFS, intrabarLine, intrabarOptions, restoreIntrabar, type IntrabarData, type IntrabarSetting } from "./lib/intrabar";
+  import { symbolClock } from "./lib/symbolMeta";
   import { multiSheets, reportHtml, reportSheets, settingRows, strategyTitle, type ReportInfo } from "./lib/report";
   import { xlsx } from "./lib/xlsx";
   import { markOptimized, recordGrade, trackStrategy } from "./lib/workflow.svelte";
@@ -440,7 +441,7 @@ if ta.crossunder(fast, slow)
     }
   }
 
-  type MultiRun = { symbol: string; report: Report | null; error: string | null };
+  type MultiRun = { symbol: string; report: Report | null; error: string | null; clock?: SessionClock };
   let multi = $state.raw<MultiRun[] | null>(null);
   let multiBusy = $state(false);
   let multiLine: string | null = null;
@@ -459,7 +460,7 @@ if ta.crossunder(fast, slow)
     formError = pine ? scriptError : rulesError();
     if (formError || !multiSymbols.length) return;
     const rules = { ...applyFilters(current(), filters), engine };
-    const [source, inp, isPine, base, at] = [script, inputs, pine, ctx, clock];
+    const [source, inp, isPine, base, chartClock] = [script, inputs, pine, ctx, clock];
     commit(current());
     multiBusy = true;
     multiDone = 0;
@@ -471,7 +472,10 @@ if ta.crossunder(fast, slow)
         const lower = ranIntrabar && bars.length && loadIntrabar ? await loadIntrabar(sym, bars, { on: true, tf: lowerOptions.some((o) => o.id === intrabarSetting.tf) ? intrabarSetting.tf : "auto" }) : null;
         if (lower && !tfSeen) tfSeen = lower.tf;
         if (!bars.length) out.push({ symbol: sym, report: null, error: "No candles in that range" });
-        else out.push({ symbol: sym, report: isPine ? runPine(bars, source, inp, await pineContextFor(source, inp, { ...base, symbol: sym, intrabar: lower?.bars }, bars)) : runRules(bars, rules, at, lower?.bars), error: null });
+        else {
+          const at = sym === base?.symbol ? chartClock : await symbolClock(sym, isPine ? source : rules, chartClock);
+          out.push({ symbol: sym, report: isPine ? runPine(bars, source, inp, await pineContextFor(source, inp, { ...base, symbol: sym, timezone: at.timezone ?? undefined, intrabar: lower?.bars }, bars)) : runRules(bars, rules, at, lower?.bars), error: null, clock: at });
+        }
       } catch (e) {
         out.push({ symbol: sym, report: null, error: e instanceof Error ? e.message : String(e) });
       }

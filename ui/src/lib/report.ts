@@ -116,9 +116,9 @@ function statCell(s: Stat): Cell {
   return s.fmt === "pct" ? { v: s.value / 100, f: "pct" } : { v: s.value, f: s.fmt === "int" ? "int" : "num" };
 }
 
-function tradeRows(runs: readonly { symbol: string; report: Report }[], clock: Clock, withSymbol: boolean): Cell[][] {
+function tradeRows(runs: readonly { symbol: string; report: Report; clock: Clock }[], withSymbol: boolean): Cell[][] {
   const head: Cell[] = [...(withSymbol ? ["Symbol"] : []), "Side", "Entry", "Entry price", "Exit", "Exit price", "Return", "Reason", "Quantity", "P&L"];
-  const rows = runs.flatMap(({ symbol, report }) =>
+  const rows = runs.flatMap(({ symbol, report, clock }) =>
     report.trades.map((t): Cell[] => [
       ...(withSymbol ? [symbol] : []),
       (t.side ?? report.side) === "short" ? "Short" : "Long",
@@ -135,14 +135,16 @@ function tradeRows(runs: readonly { symbol: string; report: Report }[], clock: C
   return [head, ...rows];
 }
 
-function summaryRows(info: ReportInfo, range: string, stats: Stat[] | null): Cell[][] {
+const zoneName = (clock: Clock) => clock.timezone || `UTC${clock.gmtoffset >= 0 ? "+" : "−"}${num(Math.abs(clock.gmtoffset) / 3600, 2)}`;
+
+function summaryRows(info: ReportInfo, range: string, stats: Stat[] | null, zones = [zoneName(info.clock)]): Cell[][] {
   return [
     ["Item", "Value"],
     ["Strategy", info.title],
     ["Symbol", info.symbol],
     ["Interval", info.interval],
     ["Date range", range],
-    ["Times are", `exchange time (${info.clock.timezone || `UTC${info.clock.gmtoffset >= 0 ? "+" : "−"}${num(Math.abs(info.clock.gmtoffset) / 3600, 2)}`})`],
+    ["Times are", `exchange time (${zones.join(", ")})`],
     ...info.settings.map(([k, v]): Cell[] => [k, v]),
     ["tickr version", info.version],
     ["Generated", info.generated.toISOString()],
@@ -154,7 +156,7 @@ export function reportSheets(report: Report, info: ReportInfo): Sheet[] {
   const range = dateRange(report, info);
   return [
     { name: "Summary", rows: summaryRows(info, range, reportStats(report, info.currency)), widths: [30, 44] },
-    { name: "Trades", rows: tradeRows([{ symbol: info.symbol, report }], info.clock, false), widths: [8, 20, 12, 20, 12, 10, 14, 12, 12] },
+    { name: "Trades", rows: tradeRows([{ symbol: info.symbol, report, clock: info.clock }], false), widths: [8, 20, 12, 20, 12, 10, 14, 12, 12] },
     {
       name: "Equity",
       rows: [["Time", "Equity (1 = start)", "Drawdown"], ...report.curve.map((p): Cell[] => [shifted(p.t, info.clock), { v: p.equity, f: "price" }, { v: p.drawdown, f: "pct" }])],
@@ -163,13 +165,13 @@ export function reportSheets(report: Report, info: ReportInfo): Sheet[] {
   ];
 }
 
-export function multiSheets(runs: readonly { symbol: string; report: Report | null; error: string | null }[], table: { rows: SymbolRow[]; total: SymbolRow }, info: ReportInfo): Sheet[] {
+export function multiSheets(runs: readonly { symbol: string; report: Report | null; error: string | null; clock?: Clock }[], table: { rows: SymbolRow[]; total: SymbolRow }, info: ReportInfo): Sheet[] {
   const row = (r: SymbolRow): Cell[] => [r.symbol, { v: r.total_return / 100, f: "pct" }, r.profit_factor != null && Number.isFinite(r.profit_factor) ? { v: r.profit_factor, f: "num" } : r.profit_factor === Infinity ? "∞" : null, r.sharpe == null ? null : { v: r.sharpe, f: "num" }, { v: r.max_drawdown / 100, f: "pct" }, r.win_rate == null ? null : { v: r.win_rate / 100, f: "pct" }, { v: r.count, f: "int" }, r.error];
-  const done = runs.flatMap((r) => (r.report ? [{ symbol: r.symbol, report: r.report }] : []));
+  const done = runs.flatMap((r) => (r.report ? [{ symbol: r.symbol, report: r.report, clock: r.clock ?? info.clock }] : []));
   return [
-    { name: "Summary", rows: summaryRows({ ...info, symbol: runs.map((r) => r.symbol).join(", ") }, "", null), widths: [30, 44] },
+    { name: "Summary", rows: summaryRows({ ...info, symbol: runs.map((r) => r.symbol).join(", ") }, "", null, done.length ? [...new Set(done.map((r) => zoneName(r.clock)))] : undefined), widths: [30, 44] },
     { name: "Symbols", rows: [["Symbol", "Total return", "Profit factor", "Sharpe", "Max drawdown", "Win rate", "Trades", "Error"], ...table.rows.map(row), row(table.total)], widths: [12, 14, 14, 10, 14, 10, 10, 30] },
-    { name: "Trades", rows: tradeRows(done, info.clock, true), widths: [10, 8, 20, 12, 20, 12, 10, 14, 12, 12] },
+    { name: "Trades", rows: tradeRows(done, true), widths: [10, 8, 20, 12, 20, 12, 10, 14, 12, 12] },
   ];
 }
 
