@@ -6,6 +6,8 @@ All notable changes to tickr are listed here. The format follows
 
 ## [Unreleased]
 
+## [0.12.28] - 2026-12-27
+
 ### Fixed
 
 **Your data**
