@@ -386,7 +386,7 @@ if ta.crossunder(fast, slow)
     return { x, line, area, base: y(1) };
   });
   const point = $derived(curve[hover ?? curve.length - 1]);
-  const months = $derived(report ? monthlyReturns(report.curve, clock.gmtoffset) : []);
+  const months = $derived(report ? monthlyReturns(report.curve, clock) : []);
   const monthMax = $derived(monthScale(months));
   const MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
 
@@ -407,7 +407,7 @@ if ta.crossunder(fast, slow)
   async function reportInfo(line: string | null): Promise<ReportInfo> {
     const version = await getVersion().catch(() => "");
     const snap = snapshot ?? { title: strategyTitle(pine, script), rules: pine ? null : applyFilters(current(), filters), inputs };
-    return { title: snap.title, symbol: symbol || "symbol", interval: ctx?.interval ?? "", gmtoffset: clock.gmtoffset, currency, version, generated: new Date(), settings: settingRows(snap.rules, snap.inputs, line), intrabar: line };
+    return { title: snap.title, symbol: symbol || "symbol", interval: ctx?.interval ?? "", clock, currency, version, generated: new Date(), settings: settingRows(snap.rules, snap.inputs, line), intrabar: line };
   }
 
   async function exportXlsx() {

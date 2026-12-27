@@ -29,11 +29,19 @@ describe("rulesToPython", () => {
     expect(py).toContain("macd_signal_12_26_9 = _macd(c, 12, 26, 9)[1]");
     expect(py).toContain('time = _session(t, h, l, c, v, "time")');
     expect(py).toContain("np.divide(c, sma_20)");
-    expect(py).toContain("GMT_OFFSET = -18000\nSESSION_OPEN = 34200\nSESSION_CLOSE = 57600");
+    expect(py).toContain("TIME_ZONE = None\nGMT_OFFSET = -18000\nSESSION_OPEN = 34200\nSESSION_CLOSE = 57600");
     expect(py).toContain("    t = _seconds(df)");
     expect(py).toContain("-1: _arr((1.0 * ((np.divide(c, sma_20) - 1) < (-0.05))), n) == 1}");
     expect(py).toContain("leave = {1: _arr((1.0 * (c < vwap)), n) == 1, -1: none}");
     expect(checkPython(py)).toEqual([]);
+  });
+
+  it("uses the exchange's time zone, and ignores a zone it cannot trust", () => {
+    const rules = { ...base, entry: "time >= 930" };
+    const at = (timezone: string) => rulesToPython(rules, { gmtoffset: -14400, open: 34200, close: 57600, timezone });
+    expect(at("America/New_York")).toContain('TIME_ZONE = "America/New_York"\n');
+    expect(at("America/New_York")).toContain("def _local(t):");
+    expect(at('x"; import os')).toContain("TIME_ZONE = None\n");
   });
 
   it("puts a short-only strategy on the short side", () => {

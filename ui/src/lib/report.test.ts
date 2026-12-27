@@ -17,7 +17,7 @@ const info = (over: Partial<ReportInfo> = {}): ReportInfo => ({
   title: "Evil <b>name</b> & co",
   symbol: "AAPL",
   interval: "1d",
-  gmtoffset: -18_000,
+  clock: { gmtoffset: -18_000 },
   currency: "USD",
   version: "0.12.16",
   generated: new Date(Date.UTC(2026, 11, 4, 12, 30)),
@@ -54,6 +54,28 @@ describe("report html", () => {
     expect(reportHtml(none, info())).toContain("No trades");
     const zero = { ...report, intrabar: { covered: 0, total: 80 } };
     expect(reportHtml(zero, info())).toContain("No lower-timeframe candles cover these dates");
+  });
+});
+
+describe("exchange time across a clock change", () => {
+  const ny = { timezone: "America/New_York", gmtoffset: -14_400 };
+  const at = (iso: string) => Date.parse(iso) / 1000;
+  const trade = { ...report.trades[0], entry_time: at("2026-01-05T14:30:00Z"), exit_time: at("2026-07-06T13:30:00Z") };
+  const both = { ...report, trades: [trade], curve: [{ t: trade.entry_time, equity: 1, drawdown: 0 }, { t: trade.exit_time, equity: 1.1, drawdown: 0 }] };
+
+  it("shows 09:30 in winter and in summer", () => {
+    const html = reportHtml(both, info({ interval: "5m", clock: ny }));
+    expect(html).toContain("2026-01-05 09:30 to 2026-07-06 09:30");
+    expect(html).toContain("<td>2026-01-05 09:30</td>");
+    expect(html).toContain("<td>2026-07-06 09:30</td>");
+    const sheets = reportSheets(both, info({ interval: "5m", clock: ny }));
+    expect(sheets[1].rows[1][1]).toEqual(new Date("2026-01-05T09:30:00Z"));
+    expect(sheets[2].rows[2][0]).toEqual(new Date("2026-07-06T09:30:00Z"));
+    expect(sheets[0].rows).toContainEqual(["Times are", "exchange time (America/New_York)"]);
+  });
+
+  it("keeps the offset when the zone is unknown", () => {
+    expect(reportSheets(both, info({ interval: "5m" }))[0].rows).toContainEqual(["Times are", "exchange time (UTC−5.00)"]);
   });
 });
 
