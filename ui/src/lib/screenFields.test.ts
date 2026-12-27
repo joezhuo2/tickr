@@ -102,6 +102,9 @@ describe("rules", () => {
   it("formats and searches fields, and cleans columns", () => {
     expect(formatValue(fieldById("above_sma50")!, item())).toBe("—");
     expect(formatValue(fieldById("change")!, item({ change_pct: 1.234 }))).toBe("+1.23%");
+    expect(formatValue(fieldById("price")!, item({ price: 1234.5 }))).toBe("1,234.50");
+    expect(formatValue(fieldById("price")!, item({ symbol: "EURUSD=X", price: 1.0704 }))).toBe("1.07040");
+    expect(formatValue(fieldById("price")!, item({ symbol: "SHIB-USD", price: 0.0000123 }))).toBe("0.00001230");
     expect(searchFields("golden cross").length).toBeGreaterThan(0);
     expect(searchFields("rsi 14").some((f) => f.id === "rsi_14")).toBe(true);
     expect(cleanFieldColumns(["bogus"])).toEqual(["price", "change", "rsi"]);

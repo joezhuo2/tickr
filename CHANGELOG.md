@@ -22,7 +22,8 @@ All notable changes to tickr are listed here. The format follows
 **Market, options and news**
 - The market overview, calendar and heatmap keep the parts that loaded, name the
   ones that failed and offer Retry. Analysts and seasonality offer it too.
-- The Screener keeps its old rows when a refresh fails.
+- The Screener keeps its old rows when a refresh fails, and shows currency and
+  sub-cent prices with enough decimals.
 - US earnings due today stay listed for people east of New York.
 - Merging a repeated option leg averages its price and keeps expiries apart.
 - Ownership values use the symbol's own currency.
