@@ -1067,7 +1067,7 @@
       />
     </div>
     <p class="hint" class:error={importError} role="status">{importStatus || "1, 5 or 15-minute candles from CSV files with timestamp, open, high, low, close and volume columns, named like MU_5m.csv, or tick files with timestamp, price and optional size columns, built into 1-minute candles as they import (name them like ES_ticks.csv; split very long histories into files of a few years). They fill the chart when you scroll back past the provider's history, and so reach bar replay, paper trading, practice and backtests over a date range."}</p>
-    {#each barImports as item (`${item.symbol} ${item.interval}`)}
+    {#each barImports as item, i (i)}
       <div class="row">
         <span>{item.symbol} {item.interval}{item.bars ? ` · ${item.bars.toLocaleString()} candles` : ""}{item.first && item.last ? ` · ${day(item.first)} to ${day(item.last)}` : ""}</span>
         <button class="link" disabled={importBusy} onclick={() => removeBarImport(item)}>Remove</button>
