@@ -3250,7 +3250,7 @@
 
   function onDown(e: PointerEvent) {
     priceMenu = null;
-    if (e.button !== 0 || geo.n === 0 || (e.target as Element).closest(".exports, .drawing-tools, .note-marker, .note-pop, .pane-tools, input")) return;
+    if (e.button !== 0 || geo.n === 0 || (e.target as Element).closest(".exports, .drawing-tools, .note-marker, .note-pop, .pane-tools, .compare-box, input")) return;
     wrap!.focus();
     const p = pixel(e);
     if (!inPlot(p)) {
