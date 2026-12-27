@@ -316,7 +316,7 @@
       sessionStorage.setItem("tickr-reload-state", "1");
       location.reload();
     } catch (e) {
-      backupStatus = String(e);
+      backupStatus = e instanceof SyntaxError ? "That file is not a tickr backup." : String(e);
       backupError = true;
     }
   }
