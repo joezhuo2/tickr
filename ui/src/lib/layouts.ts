@@ -103,6 +103,11 @@ export function loadLayouts(store: Store): NamedLayout[] {
   try { return cleanLayouts(JSON.parse(store.getItem(LAYOUTS_KEY) ?? "null")); } catch { return []; }
 }
 
-export function storeLayouts(store: Store, list: readonly NamedLayout[]) {
-  try { store.setItem(LAYOUTS_KEY, JSON.stringify(list)); } catch { /* storage unavailable */ }
+export function storeLayouts(store: Store, list: readonly NamedLayout[]): boolean {
+  try {
+    store.setItem(LAYOUTS_KEY, JSON.stringify(list));
+    return true;
+  } catch {
+    return false;
+  }
 }

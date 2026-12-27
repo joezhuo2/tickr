@@ -18,7 +18,7 @@
 </script>
 
 <div class="strip" data-tauri-drag-region>
-  {#each data.rows as row (row.symbol)}
+  {#each data.rows as row, i (i)}
     {@const cell = tickerCell(row, data.percent)}
     <span class="item"><b>{row.symbol}</b> <span class="num" use:tint={row.price}>{cell.price}</span> <span class="num {cell.tone}">{cell.change}</span></span>
   {:else}

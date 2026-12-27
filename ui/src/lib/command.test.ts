@@ -275,6 +275,13 @@ describe("paper trades and modes", () => {
   });
 });
 
+describe("symbols that start with a digit", () => {
+  it("opens them when they carry an exchange suffix", () => {
+    for (const s of ["0700.HK", "7203.T", "005930.KS", "2330.TW"]) expect(parse(s, ctx)[0].command).toEqual({ kind: "open", symbol: s });
+    for (const s of ["1y", "15m", "170", "1.5"]) expect(parse(s, ctx)[0].command?.kind).not.toBe("open");
+  });
+});
+
 describe("searchable", () => {
   it("searches remotely for single words and unparsed text", () => {
     expect(searchable("nvda", parse("nvda", ctx))).toBe(true);

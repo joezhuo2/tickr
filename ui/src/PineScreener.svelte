@@ -1,5 +1,6 @@
 <script lang="ts">
   import { invoke } from "@tauri-apps/api/core";
+  import { untrack } from "svelte";
   import { fetchChart } from "./lib/chartFetch";
   import { direction, num, signed } from "./lib/format";
   import { priceDigits } from "./lib/instrument";
@@ -57,7 +58,7 @@
 
   const start = stored();
   let scriptId = $state<number | null>(start.script);
-  let list = $state(start.list);
+  let list = $state(untrack(() => (start.list === "watchlist" && !symbols.length ? "universe:sp500" : start.list)));
   let interval = $state<Timeframe>(start.interval);
   let nextId = 0;
   let filters = $state<PineFilter[]>(start.filters.map((f) => ({ ...f, id: nextId++ })));

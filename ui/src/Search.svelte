@@ -1,5 +1,6 @@
 <script lang="ts">
   import { invoke } from "@tauri-apps/api/core";
+  import { tick } from "svelte";
   import type { SearchHit } from "./lib/types";
   import { econHits } from "./lib/econSeries";
   import { expand } from "./lib/motion";
@@ -10,6 +11,7 @@
 
   let q = $state("");
   let found = $state<SearchHit[]>([]);
+  let foundFor = "";
   let type = $state<SearchType>("all");
   let exchange = $state("");
   const showRecent = $derived(!q.trim());
@@ -46,6 +48,7 @@
 
   function onInput() {
     error = null;
+    active = 0;
     cancelSearch();
     const query = q.trim();
     if (!query) {
@@ -61,6 +64,7 @@
         const res = [...(await invoke<SearchHit[]>("search", { q: query }).catch((e) => { if (extra.length) return []; throw e; })), ...extra];
         if (mine !== seq) return;
         found = res;
+        foundFor = query;
         if (exchange && !exchangesOf(res).includes(exchange)) exchange = "";
         active = 0;
         open = true;
@@ -76,11 +80,15 @@
     open = false;
     error = await onpick(symbol);
     busy = false;
-    if (!error) {
-      q = "";
-      found = [];
-      exchange = "";
+    if (error) {
+      await tick();
+      input?.focus();
+      open = false;
+      return;
     }
+    q = "";
+    found = [];
+    exchange = "";
   }
 
   function setType(next: SearchType) {
@@ -102,7 +110,8 @@
     } else if (e.key === "Enter") {
       const typed = q.trim().toUpperCase();
       const pair = active === 0 && !!parseFormula(typed) && !hits.some((h) => h.symbol === typed);
-      const sym = open && hits[active] && !pair ? hits[active].symbol : typed;
+      const settled = showRecent || foundFor === q.trim() || active > 0;
+      const sym = open && hits[active] && !pair && settled ? hits[active].symbol : typed;
       if (sym) pick(sym);
     } else if (e.key === "Escape") {
       open = false;

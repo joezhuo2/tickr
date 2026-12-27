@@ -17,9 +17,13 @@ function loadSettings(): StudySettings {
 export const studies = $state(load());
 export const studySettings = $state(loadSettings());
 
+addEventListener("storage", (e) => {
+  if (e.key === SETTINGS_KEY) Object.assign(studySettings, loadSettings());
+});
+
 export function toggleStudy(id: StudyId, on: boolean) {
   studies[id] = on;
-  try { localStorage.setItem(KEY, JSON.stringify(studies)); } catch { /* storage unavailable */ }
+  try { localStorage.setItem(KEY, JSON.stringify({ ...load(), [id]: on })); } catch { /* storage unavailable */ }
 }
 
 export function changeSettings(edit: (s: StudySettings) => void) {

@@ -1,6 +1,7 @@
 <script lang="ts">
   import { invoke } from "@tauri-apps/api/core";
   import Icon from "./Icon.svelte";
+  import { keepFocus } from "./lib/modal";
   import { ALERT_SOUNDS, playAlertSound } from "./lib/alertSound";
   import { WEBHOOK_KINDS, type Webhook, type WebhookKind } from "./lib/alertCenter";
 
@@ -24,6 +25,7 @@
   async function add(e: SubmitEvent) {
     e.preventDefault();
     if (busy) return;
+    const refocus = keepFocus();
     busy = true;
     error = null;
     try {
@@ -33,6 +35,7 @@
       error = String(err);
     } finally {
       busy = false;
+      refocus();
     }
   }
 

@@ -115,7 +115,7 @@ const SYMBOL_RE = /^[A-Z0-9^][A-Z0-9.\-=^]{0,19}$/;
 
 export const validSymbol = (s: string) => SYMBOL_RE.test(s) && /[A-Z0-9]/.test(s);
 
-export function splitCsvLine(line: string): string[] {
+export function splitCsvLine(line: string, sep = ","): string[] {
   const out: string[] = [];
   let cell = "";
   let quoted = false;
@@ -128,7 +128,7 @@ export function splitCsvLine(line: string): string[] {
       } else if (c === '"') quoted = false;
       else cell += c;
     } else if (c === '"') quoted = true;
-    else if (c === ",") {
+    else if (c === sep) {
       out.push(cell);
       cell = "";
     } else cell += c;
@@ -147,8 +147,11 @@ const clean = (s: string) => s.trim().replace(/^\$/, "").toUpperCase();
 
 export function parseSymbolList(text: string): { rows: ImportRow[]; invalid: number } {
   const lines = text.replace(/^﻿/, "").split(/\r?\n/).filter((l) => l.trim());
-  const head = lines.length ? splitCsvLine(lines[0]).map((c) => c.trim().toLowerCase()) : [];
-  const col = head.findIndex((c) => c === "symbol" || c === "ticker");
+  const named = (c: string) => c === "symbol" || c === "ticker";
+  const headOf = (sep: string) => splitCsvLine(lines[0] ?? "", sep).map((c) => c.trim().toLowerCase());
+  const sep = [",", ";", "\t"].find((s) => headOf(s).some(named)) ?? ",";
+  const head = headOf(sep);
+  const col = head.findIndex(named);
   const rows: ImportRow[] = [];
   let invalid = 0;
   const take = (raw: string, extra: Omit<ImportRow, "symbol"> = {}) => {
@@ -161,7 +164,7 @@ export function parseSymbolList(text: string): { rows: ImportRow[]; invalid: num
     const flagCol = head.indexOf("flag");
     const noteCol = head.indexOf("note");
     for (const line of lines.slice(1)) {
-      const cells = splitCsvLine(line);
+      const cells = splitCsvLine(line, sep);
       const flag = cells[flagCol]?.trim().toLowerCase();
       const note = cells[noteCol]?.trim();
       take(cells[col] ?? "", { ...(isFlag(flag) ? { flag } : {}), ...(note ? { note } : {}) });

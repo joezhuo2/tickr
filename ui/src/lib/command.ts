@@ -525,7 +525,7 @@ export function parse(input: string, ctx: CommandContext): CommandRow[] {
   const cmd = parseCommand(text, tokens, ctx);
   if (cmd) out.push(cmd);
   const [w0, ...more] = tokens;
-  if (isTicker(w0) && !/^\d/.test(w0)) {
+  if (isTicker(w0) && (!/^\d/.test(w0) || /^\d[a-z0-9-]*\.[a-z]/.test(w0))) {
     if (!more.length) out.push(openRow(w0));
     else if (!cmd) {
       const r = rangeInterval(more);

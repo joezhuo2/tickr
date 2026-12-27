@@ -95,7 +95,7 @@
 
   let nextId = 0;
   let options = $state<ScreenOptions>(storedOptions());
-  const universe = $derived(options.universe);
+  const universe = $derived(options.universe === "watchlist" && !symbols.length ? "sp500" : options.universe);
   const builtIn = $derived(!isMarketUniverse(universe));
   let lists = $state<Partial<Record<Universe, string[]>>>({});
   let market = $state.raw<Partial<Record<MarketUniverse, { rows: MarketRow[]; total: number }>>>({});
@@ -436,7 +436,7 @@
 <div class="screener">
   <div class="universe" role="group" aria-label="Universe">
     {#each UNIVERSES as u (u.id)}
-      <button class:on={universe === u.id} aria-pressed={universe === u.id} onclick={() => setOption({ universe: u.id })}>{u.label}</button>
+      <button class:on={universe === u.id} aria-pressed={universe === u.id} disabled={u.id === "watchlist" && !symbols.length} title={u.id === "watchlist" && !symbols.length ? "Star a stock to screen your watchlist" : undefined} onclick={() => setOption({ universe: u.id })}>{u.label}</button>
     {/each}
     <select class="more" class:on={!builtIn} aria-label="US market and global universes" value={builtIn ? "" : universe} onchange={(e) => e.currentTarget.value && setOption({ universe: e.currentTarget.value as MarketUniverse })}>
       <option value="">More universes…</option>
@@ -684,7 +684,11 @@
   .skrow:hover {
     background: none;
   }
-  .universe button:hover,
+  .universe button:disabled {
+    opacity: 0.5;
+    cursor: default;
+  }
+  .universe button:hover:not(:disabled),
   .link:hover {
     color: var(--text);
   }
