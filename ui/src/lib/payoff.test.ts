@@ -14,6 +14,7 @@ import {
   positionPnl,
   presetLegs,
   priceRange,
+  readLegDrafts,
   saveStrategy,
   type Chain,
   type ChainQuote,
@@ -826,5 +827,27 @@ describe("saved strategies", () => {
     const base = saveStrategy([], "A", legs())!;
     saveStrategy(base, "B", legs());
     expect(base).toHaveLength(1);
+  });
+});
+
+describe("readLegDrafts", () => {
+  const expiry = Date.UTC(2027, 0, 15) / 1000;
+  const saved = (at: number) => JSON.parse(JSON.stringify({ AAPL: { expiry: at, legs: [{ ...call("long", 100, 1.5, 2), expiry: at }] } }));
+
+  it("restores the legs of each symbol with new ids", () => {
+    const [l] = readLegDrafts(saved(expiry), expiry).AAPL.legs;
+    expect(l).toMatchObject({ kind: "call", strike: 100, quantity: 2, price: 1.5, expiry });
+    expect(l.id).not.toBe(saved(expiry).AAPL.legs[0].id);
+  });
+
+  it("drops legs once their expiry has closed", () => {
+    expect(readLegDrafts(saved(expiry), expiry + 2 * 86400)).toEqual({});
+    const mixed = saved(expiry);
+    mixed.AAPL.legs.push({ ...call("long", 105, 1), expiry: expiry - 30 * 86400 });
+    expect(readLegDrafts(mixed, expiry).AAPL.legs.map((x) => x.strike)).toEqual([100]);
+  });
+
+  it("ignores broken data", () => {
+    expect(readLegDrafts({ A: null, B: 5, C: { expiry }, D: { expiry, legs: [null, { kind: "x" }] }, E: { legs: [] } }, expiry)).toEqual({});
   });
 });
