@@ -116,9 +116,12 @@ export function cleanLegs(legs: Leg[]): Leg[] {
 }
 
 export function addLeg(legs: Leg[], leg: Leg): Leg[] {
-  const i = legs.findIndex((l) => l.kind === leg.kind && l.side === leg.side && l.strike === leg.strike);
+  const i = legs.findIndex((l) => l.kind === leg.kind && l.side === leg.side && l.strike === leg.strike && (l.expiry ?? null) === (leg.expiry ?? null));
   if (i < 0) return [...legs, leg];
-  return legs.map((l, j) => (j === i ? { ...l, quantity: l.quantity + leg.quantity } : l));
+  const held = legs[i].quantity > 0 ? legs[i].quantity : 0;
+  const quantity = held + leg.quantity;
+  const price = round((held * (legs[i].price || 0) + leg.quantity * leg.price) / quantity, 4);
+  return legs.map((l, j) => (j === i ? { ...l, quantity, price } : l));
 }
 
 function strikesOf(legs: Leg[]): number[] {

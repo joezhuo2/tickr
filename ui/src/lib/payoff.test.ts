@@ -522,8 +522,26 @@ describe("legs", () => {
     const out = addLeg([a], again);
     expect(out).toHaveLength(1);
     expect(out[0].quantity).toBe(2);
-    expect(out[0].price).toBe(1.5);
+    expect(out[0].price).toBe(5.25);
     expect(out[0].id).toBe(a.id);
+  });
+
+  it("weights the price by quantity, so the position costs the same as its fills", () => {
+    const out = addLeg([call("long", 100, 1, 3)], call("long", 100, 2));
+    expect(out[0]).toMatchObject({ quantity: 4, price: 1.25 });
+    const emptied = { ...call("long", 100, 1), quantity: null as unknown as number };
+    expect(addLeg([emptied], call("long", 100, 2))[0]).toMatchObject({ quantity: 1, price: 2 });
+  });
+
+  it("keeps the locked-in profit when the opposite side of a contract is added", () => {
+    const out = addLeg([call("long", 100, 1)], call("short", 100, 1.5));
+    expect(positionPnl(out, 50)).toBeCloseTo(50);
+    expect(positionPnl(out, 150)).toBeCloseTo(50);
+  });
+
+  it("keeps the same strike in another expiry separate", () => {
+    const a = { ...call("long", 100, 1), expiry: 1_800_000_000 };
+    expect(addLeg([a], { ...call("long", 100, 1), expiry: 1_802_419_200 })).toHaveLength(2);
   });
 
   it("keeps long and short legs of one contract separate", () => {
