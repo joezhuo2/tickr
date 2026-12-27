@@ -55,6 +55,7 @@ pub struct Market {
     pub gainers: Vec<Mover>,
     pub losers: Vec<Mover>,
     pub actives: Vec<Mover>,
+    pub failed: Vec<&'static str>,
 }
 
 fn num(v: &Value) -> Option<f64> {
@@ -96,27 +97,51 @@ pub fn parse_screener(body: &[u8]) -> Result<Vec<Mover>, String> {
     Ok(quotes.iter().filter_map(|q| mover(q, None)).collect())
 }
 
+fn keep<T: Default>(failed: &mut Vec<&'static str>, names: &[&'static str], result: Result<T, String>) -> T {
+    result.unwrap_or_else(|e| {
+        log::warn!("market {}: {e}", names.join(", "));
+        failed.extend(names);
+        T::default()
+    })
+}
+
+fn quote_lists(body: &[u8]) -> Result<[Vec<Mover>; 3], String> {
+    let mut sectors = parse_quotes(body, SECTORS)?;
+    sectors.sort_by(|a, b| b.change_pct.unwrap_or(f64::MIN).total_cmp(&a.change_pct.unwrap_or(f64::MIN)));
+    Ok([parse_quotes(body, INDICES)?, parse_quotes(body, MACRO)?, sectors])
+}
+
 pub async fn fetch(analysts: &Analysts) -> Result<Market, String> {
+    fetch_from(analysts, QUOTE_URL, SCREENER_URL).await
+}
+
+async fn fetch_from(analysts: &Analysts, quote_url: &str, screener_url: &str) -> Result<Market, String> {
     let symbols = [INDICES, MACRO, SECTORS].concat().iter().map(|(s, _)| *s).collect::<Vec<_>>().join(",");
     let q = [("symbols", symbols.as_str())];
     let up = [("scrIds", "day_gainers"), ("count", MOVERS)];
     let down = [("scrIds", "day_losers"), ("count", MOVERS)];
     let active = [("scrIds", "most_actives"), ("count", MOVERS)];
-    let (quotes, gainers, losers, actives) = tokio::try_join!(
-        analysts.request(QUOTE_URL, &q),
-        analysts.request(SCREENER_URL, &up),
-        analysts.request(SCREENER_URL, &down),
-        analysts.request(SCREENER_URL, &active),
-    )?;
-    let mut sectors = parse_quotes(&quotes, SECTORS)?;
-    sectors.sort_by(|a, b| b.change_pct.unwrap_or(f64::MIN).total_cmp(&a.change_pct.unwrap_or(f64::MIN)));
+    let (quotes, gainers, losers, actives) = tokio::join!(
+        analysts.request(quote_url, &q),
+        analysts.request(screener_url, &up),
+        analysts.request(screener_url, &down),
+        analysts.request(screener_url, &active),
+    );
+    let quotes = quotes.and_then(|b| quote_lists(&b));
+    let [gainers, losers, actives] = [gainers, losers, actives].map(|r| r.and_then(|b| parse_screener(&b)));
+    if let (Err(e), Err(_), Err(_), Err(_)) = (&quotes, &gainers, &losers, &actives) {
+        return Err(e.clone());
+    }
+    let mut failed = Vec::new();
+    let [indices, macros, sectors] = keep(&mut failed, &["indices", "macros", "sectors"], quotes);
     Ok(Market {
-        indices: parse_quotes(&quotes, INDICES)?,
-        macros: parse_quotes(&quotes, MACRO)?,
+        indices,
+        macros,
         sectors,
-        gainers: parse_screener(&gainers)?,
-        losers: parse_screener(&losers)?,
-        actives: parse_screener(&actives)?,
+        gainers: keep(&mut failed, &["gainers"], gainers),
+        losers: keep(&mut failed, &["losers"], losers),
+        actives: keep(&mut failed, &["actives"], actives),
+        failed,
     })
 }
 
@@ -142,6 +167,24 @@ mod tests {
         let got = parse_screener(GAINERS).unwrap();
         assert_eq!(got.len(), 5);
         assert!(got.iter().all(|m| m.change_pct.unwrap() > 0.0 && !m.name.is_empty()));
+    }
+
+    #[test]
+    fn a_failed_list_is_named_and_the_rest_is_kept() {
+        let load = |bad: &'static [&'static str]| {
+            let (url, _) = crate::quote::tests::serve_with(move |request| {
+                let body = if request.contains("scrIds") { GAINERS } else { QUOTES };
+                if bad.iter().any(|b| request.contains(b)) { ("500 Internal Server Error".into(), String::new()) } else { ("200 OK".into(), String::from_utf8_lossy(body).into_owned()) }
+            });
+            tauri::async_runtime::block_on(fetch_from(&Analysts::signed_in(), &url, &url))
+        };
+        let m = load(&["day_losers"]).unwrap();
+        assert_eq!(m.failed, ["losers"]);
+        assert!(m.losers.is_empty() && !m.gainers.is_empty() && !m.actives.is_empty() && !m.indices.is_empty());
+        assert_eq!(serde_json::to_value(&m).unwrap()["failed"], serde_json::json!(["losers"]));
+        assert_eq!(load(&["symbols="]).unwrap().failed, ["indices", "macros", "sectors"]);
+        assert!(load(&[]).unwrap().failed.is_empty());
+        assert_eq!(load(&["GET"]).unwrap_err(), "HTTP 500");
     }
 
     #[test]
