@@ -10,6 +10,7 @@
   let peers = $state.raw<HeatQuote[] | undefined>(undefined);
   let error = $state<string | null>(null);
   let strength = $state.raw<Strength[] | null>(null);
+  let strengthError = $state<string | null>(null);
   let etfDay = $state<number | null>(null);
   let seq = 0;
 
@@ -25,6 +26,7 @@
     peers = undefined;
     error = null;
     strength = null;
+    strengthError = null;
     etfDay = null;
     try {
       const got = await invoke<HeatQuote[]>("get_peers", { symbol: sym });
@@ -38,7 +40,9 @@
       strength = relativeStrength(a, b);
       etfDay = dayChange(b);
     } catch (e) {
-      if (mine === seq && peers === undefined) error = String(e);
+      if (mine !== seq) return;
+      if (peers === undefined) error = String(e);
+      else strengthError = String(e);
     }
   }
 
@@ -69,6 +73,8 @@
             </div>
           {/each}
         </div>
+      {:else if strengthError}
+        <p class="muted">Could not load the price history: {strengthError} <button class="btn" onclick={() => load(symbol)}>Retry</button></p>
       {:else}
         <span class="sk" style="width: 60%; height: 12px"></span>
       {/if}
