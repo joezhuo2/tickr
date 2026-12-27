@@ -2,6 +2,7 @@
   import ColorPicker from "./ColorPicker.svelte";
   import { FONTS, MAIN_PRESETS, MONO_FONTS, NO_CUSTOM, SUB_PRESETS, TOKENS, saveCustom, type Custom } from "./lib/display";
   import { cssToHex } from "./lib/color";
+  import { importNote, keepImportNote, skippedNote } from "./lib/importNote";
   import { applyLocal, collectLocal, parseLocal, withLocal } from "./lib/backupLocal";
   import type { BackupSchedule, BackupScheduleStatus, TrayMode, TrayOptions } from "./lib/types";
   import { invoke } from "@tauri-apps/api/core";
@@ -274,8 +275,8 @@
     }
   }
 
-  let backupStatus = $state("");
-  let backupError = $state(false);
+  let backupStatus = $state(importNote);
+  let backupError = $state(!!importNote);
   let pendingImport = $state<string | null>(null);
 
   async function exportBackup() {
@@ -312,7 +313,7 @@
     let undo: (() => void) | undefined;
     try {
       undo = applyLocal(localStorage, parseLocal(text ?? ""));
-      await invoke("import_settings", { text });
+      keepImportNote(skippedNote(await invoke<string[] | null>("import_settings", { text })));
       sessionStorage.setItem("tickr-reload-state", "1");
       location.reload();
     } catch (e) {

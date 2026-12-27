@@ -212,6 +212,36 @@ describe("status", () => {
   });
 });
 
+describe("futures and currencies outside trading hours", () => {
+  const quoteAt = (iso: string, last: string, symbol = "ES=F") =>
+    classifyQuote({ symbol, time: Date.parse(last) / 1000, session: "regular", now: Date.parse(iso) / 1000, delay: 600 }).state;
+  const friday = "2026-12-11T21:59:00Z";
+  it("reads as closed over the weekend, the daily break and just after the reopen", () => {
+    expect(quoteAt("2026-12-12T15:00:00Z", friday)).toBe("closed");
+    expect(quoteAt("2026-12-13T22:30:00Z", friday)).toBe("closed");
+    expect(quoteAt("2026-12-13T23:10:00Z", friday)).toBe("closed");
+    expect(quoteAt("2026-12-13T21:50:00Z", friday, "EURUSD=X")).toBe("closed");
+    expect(quoteAt("2026-12-15T22:40:00Z", "2026-12-15T21:59:00Z")).toBe("closed");
+  });
+  it("still reads as stale while the market trades", () => {
+    expect(quoteAt("2026-12-14T00:30:00Z", friday)).toBe("stale");
+    expect(quoteAt("2026-12-13T23:30:00Z", friday, "EURUSD=X")).toBe("stale");
+    expect(quoteAt("2026-12-15T16:00:00Z", "2026-12-15T15:00:00Z")).toBe("stale");
+    expect(quoteAt("2026-12-12T15:00:00Z", friday, "BTC-USD")).toBe("stale");
+  });
+  it("covers exchange holidays and early closes", () => {
+    expect(quoteAt("2026-12-24T20:00:00Z", "2026-12-24T18:14:00Z")).toBe("closed");
+    expect(quoteAt("2026-12-25T15:00:00Z", "2026-12-24T18:14:00Z")).toBe("closed");
+    expect(quoteAt("2027-03-26T15:00:00Z", "2027-03-25T20:59:00Z")).toBe("closed");
+  });
+  it("applies to the chart and leaves no warning", () => {
+    const now = Date.parse("2026-12-13T15:00:00Z") / 1000;
+    const r = classifyChart({ symbol: "ES=F", time: Date.parse(friday) / 1000, interval: "5m", session: "regular", now, delay: 600 });
+    expect(r.state).toBe("closed");
+    expect(chartNote(r, "5m", now, 0, { source: "yahoo" })).toBeNull();
+  });
+});
+
 describe("footer segments", () => {
   it("shows the quote and chart times separately", () => {
     const quote = classifyQuote({ time: at(14, 32, 5), session: "regular", now, delay: 900 });

@@ -1,5 +1,5 @@
 ﻿import { describe, expect, it } from "vitest";
-import { DRAWING_NAMES, MAX_TEMPLATES, PEN_MAX_POINTS, POINT_COUNT, SHAPE_LABELS, calloutGeometry, cleanDrawingStyles, drawingSummary, harmonicRatios, hitCallout, inBounds, markerPath, necklineEnds, pointLabel, saveTemplate, shapeSegments, arrowHead, clickSelects, pressAction, channelLines, measuredMoveEnd, fibExtLevels, pitchforkLines, snapPrice, hitPolyline, hitTest, indexToTime, pathBounds, polylineDistance, rulerMeasurement, segmentDistance, simplifyPath, timeToIndex, undoReducer, type History } from "./drawing";
+import { DRAWING_NAMES, MAX_TEMPLATES, PEN_MAX_POINTS, POINT_COUNT, SHAPE_LABELS, calloutGeometry, cleanDrawingStyles, drawingSummary, harmonicRatios, hitCallout, inBounds, markerPath, necklineEnds, pointLabel, saveTemplate, shapeSegments, arrowHead, clickSelects, pressAction, channelLines, measuredMoveEnd, fibExtLevels, pitchforkLines, snapPrice, hitPolyline, hitTest, indexToTime, pathBounds, polylineDistance, rebaseHistory, rulerMeasurement, segmentDistance, simplifyPath, timeToIndex, undoReducer, type History } from "./drawing";
 import { forward, inverse, scaleLabel } from "./scale";
 import type { Drawing } from "./types";
 
@@ -45,6 +45,37 @@ it("undoes and redoes immutable lists and drops redo after an edit", () => {
   expect(undoReducer(undone, "redo").present).toEqual([]);
   expect(undoReducer(undone, [level, { ...level, id: 2 }]).future).toEqual([]);
   expect(empty.present).toEqual([]);
+});
+
+describe("undo with two charts on one symbol", () => {
+  const at = (id: number, price: number): Drawing => ({ ...level, id, points: [{ t: 190, price }] });
+  const start: History = { past: [], present: [], future: [] };
+  const act = (h: History, list: Drawing[], action: Drawing[] | "undo" | "redo") => undoReducer(rebaseHistory(h, list), action);
+  it("takes back only its own drawing", () => {
+    const own = act(start, [], [at(0, 10)]);
+    const undone = act(own, [at(0, 10), at(1, 20)], "undo");
+    expect(undone.present).toEqual([at(1, 20)]);
+    expect(act(undone, undone.present, "redo").present.map((d) => d.points[0].price).sort()).toEqual([10, 20]);
+  });
+  it("gives a redone drawing a new id when the other chart took it", () => {
+    const undone = act(act(start, [], [at(0, 10)]), [at(0, 10)], "undo");
+    const redone = act(undone, [at(0, 20)], "redo");
+    expect(redone.present).toEqual([at(1, 10), at(0, 20)]);
+    expect(act(redone, redone.present, "undo").present).toEqual([at(0, 20)]);
+  });
+  it("keeps moves and deletes made in the other chart", () => {
+    const h = act({ ...start, present: [at(0, 10), at(1, 20)] }, [at(0, 10), at(1, 20)], [at(0, 10), at(1, 20), at(2, 30)]);
+    expect(act(h, [at(1, 25), at(2, 30)], "undo").present).toEqual([at(1, 25)]);
+  });
+});
+
+it("measures and sizes from zero and negative prices", async () => {
+  const { positionLevels, positionPoints } = await import("./drawing");
+  expect(rulerMeasurement({ t: 0, price: 0 }, { t: 60, price: 2 }, [0, 60]).label).toBe("+2.00 · 1 bars · 1m");
+  expect(rulerMeasurement({ t: 0, price: -4 }, { t: 60, price: -2 }, [0, 60]).percent).toBe(50);
+  expect(positionLevels(-10, -12)).toMatchObject({ riskPct: 20, target: -6 });
+  expect(positionPoints([{ t: 0, price: 1 }, { t: 1, price: 2 }], 3)[2].price).toBe(Number.EPSILON);
+  expect(positionPoints([{ t: 0, price: -1 }, { t: 1, price: 2 }], 3)[2].price).toBe(-10);
 });
 
 it("measures signed price and percent with absolute bars and elapsed time", () => {

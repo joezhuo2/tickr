@@ -8,9 +8,9 @@
   import { candleCountdown, classifyBars, displayOffset, fromDisplay, futureTimes, isExtendedSession, isIntraday, sessionBreaks, zoneLabel, type Clock, type Session } from "./lib/session";
   import { isDerivativeMarket, hasVolume, priceDigits } from "./lib/instrument";
   import type { Analysis, Article, Candle, Chart, ChartMode, ChartScale, ChartTimeZone, EarningsReport, Keybinds, Line, Overlays, Pattern, RatingChange } from "./lib/types";
-  import { fitScale, fromY, scaleLabel, scaleTicks, shiftRange, stretchRange, toY, visibleExtremes } from "./lib/scale";
+  import { fitScale, fromY, placeable, scaleLabel, scaleTicks, shiftRange, stretchRange, toY, visibleExtremes } from "./lib/scale";
   import type { Drawing, DrawingIcon, DrawingPoint } from "./lib/types";
-  import { DRAWING_COLORS, POINT_COUNT, arrowHead, channelLines, measuredMoveEnd, fibExtLevels, pitchforkLines, snapPrice, anchoredVwap, fibLevels, hitBox, positionLevels, positionPoints, positionR, pressAction, clickSelects, rayEnd, timeToIndex, indexToTime, hitTest, hitPolyline, pathBounds, segmentDistance, simplifyPath, undoReducer, rulerMeasurement, type History, type Pixel } from "./lib/drawing";
+  import { DRAWING_COLORS, POINT_COUNT, arrowHead, channelLines, measuredMoveEnd, fibExtLevels, pitchforkLines, snapPrice, anchoredVwap, fibLevels, hitBox, positionLevels, positionPoints, positionR, pressAction, clickSelects, rayEnd, timeToIndex, indexToTime, hitTest, hitPolyline, pathBounds, segmentDistance, simplifyPath, rebaseHistory, undoReducer, rulerMeasurement, type History, type Pixel } from "./lib/drawing";
   import { MAX_TEMPLATES, SHAPE_LABELS, calloutGeometry, patternRatios, hitCallout, inBounds, markerPath, necklineEnds, pointLabel, saveTemplate, shapeSegments, type DrawingStyle } from "./lib/drawing";
   import { INTERVAL_CLASSES, WIDTHS, clampWidth, copyDrawing, intervalClass, nextDrawingId, toggleVisible, visibleOn } from "./lib/drawing";
   import { ICONS, PEN_MAX_POINTS, brushWidth, dropRepeats, fibFanRays, fibTimeZones, gannFanRays, hitBrush, hitEllipse, iconBounds, iconShape } from "./lib/drawing";
@@ -29,7 +29,7 @@
   import { COMPARE_COLORS, alignCloses, compareDue, rebase, refreshCompare } from "./lib/compare";
   import { prefs } from "./lib/prefsStore.svelte";
   import { addCompare, compare, fetchCandles, removeCompare } from "./lib/compareStore.svelte";
-  import { drawSeasonality, seasonality } from "./lib/seasonality";
+  import { drawSeasonality, seasonRetryDue, seasonality, type SeasonFailure } from "./lib/seasonality";
   import { axisRange, type GotoResult } from "./lib/scrollback";
   import { clamp } from "./lib/viewport";
   import { AUTOSCALE_STUDIES, CENTERED_STUDIES, HISTOGRAM_STUDIES, LEGEND_DIGITS, PANE_STUDIES, VOLUME_UNIT_STUDIES, instanceOutputs, lowerDelta, obv, pivotPeriod, pivots, studyTimeframe, type Series } from "./lib/studies";
@@ -317,20 +317,23 @@
   });
   let seasonData = $state.raw<{ symbol: string; candles: Candle[] } | null>(null);
   let seasonPending = "";
+  let seasonFailed = $state.raw<SeasonFailure | null>(null);
   $effect(() => {
     const sym = chart?.meta.symbol;
     if (!active.seasonality || !sym) return;
     untrack(() => {
-      if (seasonData?.symbol === sym || seasonPending === sym) return;
+      if (seasonData?.symbol === sym || seasonPending === sym || !seasonRetryDue(seasonFailed, sym, Date.now())) return;
       seasonPending = sym;
-      fetchCandles(sym, "max", "1mo", false)
-        .catch((): Candle[] => [])
-        .then((cs) => { if (seasonPending === sym) seasonData = { symbol: sym, candles: cs }; });
+      fetchCandles(sym, "max", "1mo", false).then(
+        (cs) => { if (seasonPending === sym) { seasonPending = ""; seasonFailed = null; seasonData = { symbol: sym, candles: cs }; } },
+        () => { if (seasonPending === sym) { seasonPending = ""; seasonFailed = { symbol: sym, at: Date.now() }; } },
+      );
     });
   });
   const fund = $derived(active.revenue || active.eps || active.pe ? fundamentalSeries(candles, fundamentals) : null);
   const fundIn = (id: PaneId) => (fund && (id === "revenue" || id === "eps" || id === "pe") && studies[id] && fund[id].some((x) => x != null) ? fund[id] : null);
   const seasonStats = $derived(active.seasonality && seasonData && chart && seasonData.symbol === chart.meta.symbol ? seasonality(seasonData.candles, clock) : null);
+  const seasonDown = $derived(!!active.seasonality && !!chart && seasonFailed?.symbol === chart.meta.symbol);
   let chainData = $state.raw<{ symbol: string; chains: Options[] } | null>(null);
   let insiderData = $state.raw<{ symbol: string; list: Insider[] } | null>(null);
   let gexData = $state.raw<{ symbol: string; g: Gex | null } | null>(null);
@@ -485,7 +488,7 @@
     ctx.restore();
     if (va) profileLevels(ctx, g, profile, va, x0, x1, v);
   }
-  const paneOn = (id: PaneId) => (/^pine(-\d+)?$/.test(id) ? !!pineIn(id) : id === "obv" ? !!onBalance : id === "seasonality" ? !!seasonStats : id === "revenue" || id === "eps" || id === "pe" ? !!fundIn(id) : byKey.has(id));
+  const paneOn = (id: PaneId) => (/^pine(-\d+)?$/.test(id) ? !!pineIn(id) : id === "obv" ? !!onBalance : id === "seasonality" ? !!seasonStats || seasonDown : id === "revenue" || id === "eps" || id === "pe" ? !!fundIn(id) : byKey.has(id));
   const shownPanes = $derived(visibleGroups(layout.groups, paneOn));
   const leftAxis = $derived(panes.left !== "off" || shownPanes.some((g) => g.length > 1));
   let maxPane = $state<Slot | null>(null);
@@ -2636,6 +2639,8 @@
       col = v("--accent");
       drawSeasonality(ctx, seasonStats, { left: PAD.l, width: g.plotW, top, h }, { up: v("--up"), down: v("--down"), text: v("--muted"), grid: v("--grid") });
       legend = () => `Seasonality  average return and % of years up by month · ${Math.max(...seasonStats.map((s) => s.years))} years`;
+    } else if (id === "seasonality" && seasonDown) {
+      legend = () => "Seasonality  could not load, trying again on the next refresh";
     }
     ctx.restore();
     ctx.textAlign = "left";
@@ -2907,7 +2912,7 @@
 
   function openPriceMenu(p: Pixel) {
     const at = anchor(p, false);
-    if (!Number.isFinite(at.price) || at.price <= 0) return;
+    if (!placeable(at.price, geo.scale)) return;
     priceMenu = { x: p.x, y: p.y, t: at.t, price: roundPrice(at.price, priceDigits(chart?.meta.symbol, at.price)) };
     plusY = null;
     hover = null;
@@ -3057,7 +3062,7 @@
   async function changeDrawings(action: Drawing[] | "undo" | "redo") {
     if (drawingBusy) return;
     const symbol = drawingSymbol;
-    const next = undoReducer({ ...history, present: list }, action);
+    const next = undoReducer(rebaseHistory(history, list), action);
     if (next.present === list) return;
     if (await saveDrawings(symbol, next.present) && drawingSymbol === symbol) history = next;
   }
@@ -3087,7 +3092,8 @@
   function pasteDrawing(d: Drawing) {
     if (drawingBusy) return;
     const shift = geo.hi > geo.lo && geo.hi > 0 ? Math.min(0.2, ((geo.hi - geo.lo) * 0.03) / geo.hi) : 0.01;
-    const copy = copyDrawing(d, list, axisTimes, 3, shift);
+    const log = geo.scale === "log";
+    const copy = copyDrawing(d, list, axisTimes, 3, log ? shift : 0, log ? 0 : (geo.hi - geo.lo) * 0.03);
     cancelDrawing();
     void changeDrawings([...list, copy]);
     selected = copy.id;
@@ -3288,7 +3294,7 @@
       return;
     }
     const point = anchor(p);
-    if (!Number.isFinite(point.price) || point.price <= 0) return;
+    if (!placeable(point.price, geo.scale)) return;
     wrap!.setPointerCapture(e.pointerId);
     hover = null;
     if (tool === "pen" || tool === "brush") {
@@ -3336,7 +3342,7 @@
     const from = screen(preview.points[preview.points.length - 1]);
     if (Math.hypot(c.x - from.x, c.y - from.y) < 1 || preview.points.length >= 2000) return;
     const point = anchor(c);
-    if (!Number.isFinite(point.price) || point.price <= 0) return;
+    if (!placeable(point.price, geo.scale)) return;
     preview = { ...preview, points: [...preview.points, point] };
   }
 
@@ -3368,14 +3374,14 @@
       return true;
     }
     const point = anchor(p);
-    if (!Number.isFinite(point.price) || point.price <= 0) return true;
+    if (!placeable(point.price, geo.scale)) return true;
     if (gesture) gesture.moved ||= Math.hypot(p.x - gesture.start.x, p.y - gesture.start.y) > 3;
     if (gesture?.original) {
       if (!gesture.moved) return true;
       const { original, endpoint, start } = gesture;
       if (endpoint < 0 && groupIds.length > 1 && groupIds.includes(original.id)) {
         const shift = (a: DrawingPoint) => { const old = screen(a); return anchor({ x: old.x + p.x - start.x, y: old.y + p.y - start.y }, false); };
-        groupMoved = moveGroup(list, groupIds, shift, isLocked) ?? groupMoved;
+        groupMoved = moveGroup(list, groupIds, shift, isLocked, (price) => placeable(price, geo.scale)) ?? groupMoved;
         hover = null;
         return true;
       }
@@ -3391,7 +3397,7 @@
         points[2] = { ...points[2], t };
         if (endpoint === 0) points[3] = { t: point.t, price: base[3].price + point.price - base[0].price };
       }
-      if (points.every((a) => a.price > 0 && Number.isFinite(a.price))) preview = { ...original, points };
+      if ([...base, ...points].every((a) => placeable(a.price, geo.scale))) preview = { ...original, points };
     } else if (preview) preview = { ...preview, points: preview.points.map((q, i) => (i < placed ? q : point)) };
     hover = null;
     return true;

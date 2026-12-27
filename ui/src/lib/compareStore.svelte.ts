@@ -3,18 +3,15 @@ import { aggregateChart } from "./aggregate";
 import { cleanCompare } from "./compare";
 import { prefs } from "./prefsStore.svelte";
 import { baseFor, type Candle, type Chart } from "./types";
+import { perWindow } from "./windowStore";
 
 const KEY = "tickr.compare";
 
-function load(): string[] {
-  try { return cleanCompare(JSON.parse(localStorage.getItem(KEY) ?? "null")); } catch { return []; }
-}
-
-export const compare = $state({ symbols: load() });
+export const compare = $state({ symbols: cleanCompare(perWindow.load(KEY)) });
 
 function save(next: string[]) {
   compare.symbols = cleanCompare(next);
-  try { localStorage.setItem(KEY, JSON.stringify(compare.symbols)); } catch { /* storage unavailable */ }
+  perWindow.save(KEY, compare.symbols);
 }
 
 export function addCompare(symbol: string) {

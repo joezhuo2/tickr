@@ -163,6 +163,7 @@
   import { DEFAULT_WATCHLIST_COLUMNS, DEFAULT_WATCHLIST_SORT } from "./lib/watchlistSort";
   import type { TimeWindow } from "./lib/chartsync";
   import { chartCacheKey, fetchChart, fetchOlder as olderBars } from "./lib/chartFetch";
+  import { importNote } from "./lib/importNote";
   import { comboQuote, isCombo, parseFormula } from "./lib/combo";
   import { GRIDS, MAX_CHARTS, chartCount, extraPanes, fromLayout, gridOf, loadGrid, orientationOf, storeGrid, withPane, type ExtraPane, type GridState } from "./lib/chartgrid";
 
@@ -508,6 +509,7 @@
     // Shown at once, refreshed by loadChart (at = 0 marks it stale).
     if (own && init.chart && init.chart.interval === (baseFor(interval, range) ?? init.chart.interval)) cache.set(cacheKey(), { chart: init.chart, at: 0 });
     if (!ready && persist && init.tour_seen === false) tourOpen = true;
+    if (!ready && importNote) void tick().then(() => showFailure(importNote));
     ready = true;
     loadChart();
     restorePractice();
@@ -590,10 +592,10 @@
     return move ? { ...move, label: RANGES.find((r) => r.id === range)?.label ?? range } : null;
   });
   const offset = $derived(localOffset(now));
-  const quoteReading = $derived(quote ? classifyQuote({ time: quoteTime(quote), session: quote.session, now, delay: quote.delay_secs }) : null);
+  const quoteReading = $derived(quote ? classifyQuote({ symbol: quote.symbol, time: quoteTime(quote), session: quote.session, now, delay: quote.delay_secs }) : null);
   const chartReading = $derived(
     shownChart && quote
-      ? classifyChart({ time: chartTime(shownChart), interval: shownChart.interval, session: quote.session, now, delay: shownChart.delay_secs })
+      ? classifyChart({ symbol: quote.symbol, time: chartTime(shownChart), interval: shownChart.interval, session: quote.session, now, delay: shownChart.delay_secs })
       : null,
   );
   const status = $derived(

@@ -1,4 +1,5 @@
 import { hm, monthDay } from "./format";
+import { futuresBreak } from "./session";
 import { intervalSpec, type Chart, type Quote, type Session } from "./types";
 
 export type FreshnessState = "fresh" | "stale" | "closed" | "unknown";
@@ -29,6 +30,7 @@ export interface StaleContext {
   delay?: number | null;
 }
 
+const REOPEN_SECS = 3600;
 export const LIVE_SECS = 90;
 export const QUOTE_LIMIT_SECS = { regular: 300, extended: 900 };
 export const UNKNOWN_DELAY_SECS = 900;
@@ -107,22 +109,29 @@ function make(time: number | null, now: number, state: FreshnessState, limit: nu
   return { state, time, age: time === null ? null : Math.max(0, now - time), limit };
 }
 
+function ageState(time: number, now: number, limit: number, symbol: string): FreshnessState {
+  if (now - time <= limit) return "fresh";
+  return futuresBreak(symbol, now) || futuresBreak(symbol, now - Math.min(limit, REOPEN_SECS)) ? "closed" : "stale";
+}
+
 export interface QuoteInput {
+  symbol?: string;
   time: number | null;
   session: Session | null;
   now: number;
   delay?: number | null;
 }
 
-export function classifyQuote({ time, session, now, delay }: QuoteInput): Reading {
+export function classifyQuote({ symbol = "", time, session, now, delay }: QuoteInput): Reading {
   if (session === null) return make(time, now, "unknown", null);
   if (session === "closed") return make(time, now, "closed", null);
   const limit = QUOTE_LIMIT_SECS[session === "regular" ? "regular" : "extended"] + (knownDelay(delay) ?? UNKNOWN_DELAY_SECS);
   if (time === null) return make(time, now, "unknown", limit);
-  return make(time, now, now - time > limit ? "stale" : "fresh", limit);
+  return make(time, now, ageState(time, now, limit, symbol), limit);
 }
 
 export interface ChartInput {
+  symbol?: string;
   time: number | null;
   interval: string;
   session: Session | null;
@@ -130,14 +139,14 @@ export interface ChartInput {
   delay?: number | null;
 }
 
-export function classifyChart({ time, interval, session, now, delay }: ChartInput): Reading {
+export function classifyChart({ symbol = "", time, interval, session, now, delay }: ChartInput): Reading {
   if (session === null) return make(time, now, "unknown", null);
   if (session !== "regular") return make(time, now, "closed", null);
   const step = intervalSeconds(interval);
   if (step === null) return make(time, now, "unknown", null);
   const limit = step < DAY ? 2 * step + (knownDelay(delay) ?? UNKNOWN_DELAY_SECS) + CHART_GRACE_SECS : step + DAY;
   if (time === null) return make(time, now, "unknown", limit);
-  return make(time, now, now - time > limit ? "stale" : "fresh", limit);
+  return make(time, now, ageState(time, now, limit, symbol), limit);
 }
 
 export interface StatusInput {

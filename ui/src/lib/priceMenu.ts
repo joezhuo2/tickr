@@ -11,12 +11,12 @@ export interface PriceItem { action: PriceAction; label: string }
 
 export function priceActions(price: number, last: number | null, text: string, trade = true): PriceItem[] {
   const items: PriceItem[] = [];
-  if (trade) {
+  if (trade && price > 0) {
     const direction = last != null && price < last ? "below" : "above";
     items.push({ action: { id: "alert", direction }, label: `Add alert ${direction} ${text}` });
   }
   items.push({ action: { id: "level" }, label: `Add level at ${text}` });
-  if (trade) {
+  if (trade && price > 0) {
     const orders: { side: Side; kind: "limit" | "stop" }[] = last == null
       ? [{ side: "buy", kind: "limit" }, { side: "buy", kind: "stop" }, { side: "sell", kind: "limit" }, { side: "sell", kind: "stop" }]
       : price < last ? [{ side: "buy", kind: "limit" }, { side: "sell", kind: "stop" }]

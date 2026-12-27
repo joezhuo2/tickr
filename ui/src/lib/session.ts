@@ -80,6 +80,21 @@ export function offsetAt(t: number, timezone: string | null | undefined, fallbac
   return Number.isFinite(offset) ? offset : fallback;
 }
 
+export function futuresBreak(symbol: string, t: number): boolean {
+  const reopen = /=F$/i.test(symbol) ? 18 : /=X$/i.test(symbol) ? 17 : 0;
+  if (!reopen) return false;
+  const local = t + offsetAt(t, "America/New_York", -18_000);
+  const day = Math.floor(local / 86_400);
+  const hour = (local - day * 86_400) / 3600;
+  const tradeDay = hour >= reopen ? day + 1 : day;
+  const date = new Date(tradeDay * 86_400_000);
+  const weekday = date.getUTCDay();
+  if (weekday === 0 || weekday === 6 || (hour >= 17 && hour < reopen)) return true;
+  const month = date.getUTCMonth() + 1;
+  if (isMarketHoliday(tradeDay) && (month === 12 || month === 3 || month === 4 || (month === 1 && date.getUTCDate() < 4))) return true;
+  return hour >= 13 && hour < reopen && (isMarketHoliday(day) || isEarlyClose(day));
+}
+
 export function exchangeOffset(t: number, clock: Clock): number {
   return offsetAt(t, clock.timezone, clock.gmtoffset);
 }
