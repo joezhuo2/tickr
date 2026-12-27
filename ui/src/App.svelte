@@ -3131,6 +3131,7 @@
       {#if sides.left}
       <div class="left-wrap" transition:sideIn>
       <Left
+        {now}
         width={leftWidth}
         symbol={practice?.symbol ?? symbol}
         {quote}

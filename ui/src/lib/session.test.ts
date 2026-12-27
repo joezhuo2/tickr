@@ -15,6 +15,7 @@ import {
   offsetLabel,
   scheduleFor,
   sessionBreaks,
+  shownSession,
   zoneLabel,
   type Clock,
   type Session,
@@ -448,4 +449,12 @@ describe("fromDisplay", () => {
       expect(fromDisplay(t + displayOffset(t, "exchange", clock, "1d"), "exchange", clock, "1d")).toBe(t);
     }
   });
+});
+
+it("shows futures as closed at the weekend and leaves other sessions alone", () => {
+  const saturday = utc("2026-12-12T15:00:00Z");
+  expect(shownSession("ES=F", "regular", saturday)).toBe("closed");
+  expect(shownSession("ES=F", "regular", utc("2026-12-14T15:00:00Z"))).toBe("regular");
+  expect(shownSession("BTC-USD", "regular", saturday)).toBe("regular");
+  expect(shownSession("AAPL", "pre", saturday)).toBe("pre");
 });

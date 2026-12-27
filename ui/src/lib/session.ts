@@ -95,6 +95,10 @@ export function futuresBreak(symbol: string, t: number): boolean {
   return hour >= 13 && hour < reopen && (isMarketHoliday(day) || isEarlyClose(day));
 }
 
+export function shownSession(symbol: string, session: Session, now: number): Session {
+  return session === "regular" && futuresBreak(symbol, now) ? "closed" : session;
+}
+
 export function exchangeOffset(t: number, clock: Clock): number {
   return offsetAt(t, clock.timezone, clock.gmtoffset);
 }

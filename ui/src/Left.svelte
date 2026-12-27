@@ -4,6 +4,7 @@
   import type { Candle, Consensus, Quote } from "./lib/types";
   import AnimatedNumber from "./AnimatedNumber.svelte";
   import PerfStrip from "./PerfStrip.svelte";
+  import { shownSession } from "./lib/session";
   import { homePrice } from "./lib/fxStore.svelte";
   import ExternalLinks from "./ExternalLinks.svelte";
 
@@ -21,8 +22,10 @@
     replay = null,
     period = null,
     width = 230,
+    now,
   }: {
     symbol: string;
+    now: number;
     width?: number;
     quote: Quote | null;
     logo: string | null | undefined;
@@ -36,6 +39,7 @@
   } = $props();
 
   const move = $derived(period ?? quote);
+  const session = $derived(quote ? shownSession(quote.symbol, quote.session, now) : "closed");
   const moveDigits = $derived(quote ? (priceDigits(symbol, quote.price) ?? digitsFor(quote.price)) : 2);
   const home = $derived(quote ? homePrice(quote.price, quote.currency, symbol) : null);
   const up = $derived(upside(analyst?.target_mean, quote?.price));
@@ -108,7 +112,7 @@
     {/key}
     {#if home}<div class="home" title="Converted at the latest Yahoo exchange rate; the native price is above">{home}</div>{/if}
     {#if staleNote}<div class="stale" role="status">{staleNote}</div>{/if}
-    <div class="session"><i class={quote.session}></i>{SESSION[quote.session]}</div>
+    <div class="session"><i class={session}></i>{SESSION[session]}</div>
     {#if quote.extended}
       <div class="ext">
         <span class="label">{quote.extended.label}</span>
