@@ -3,7 +3,7 @@
   import { invoke } from "@tauri-apps/api/core";
   import Icon from "./Icon.svelte";
   import { change, direction, num, stamp, volume } from "./lib/format";
-  import { greeks, yearsTo } from "./lib/greeks";
+  import { MIN_IV, greeks, yearsTo } from "./lib/greeks";
   import { BASE_SCENARIO, addLeg, daysLeft, entryPrice, makeLeg, occSymbol, parseSaved, type Leg, type LegSide, type PriceMode, type SavedStrategy, type Scenario } from "./lib/payoff";
   import OptionsAnalytics from "./OptionsAnalytics.svelte";
   import OptionsCompare from "./OptionsCompare.svelte";
@@ -214,7 +214,7 @@
     <td>{volume(c.open_interest)}</td>
     <td>{c.iv == null ? "—" : `${(c.iv * 100).toFixed(1)}%`}</td>
     {#if showGreeks}
-      {@const g = greeks(kind, price, c.strike, years, c.iv)}
+      {@const g = greeks(kind, price, c.strike, years, c.iv != null && c.iv >= MIN_IV ? c.iv : null)}
       <td>{g ? g.delta.toFixed(3) : "—"}</td>
       <td>{g ? g.gamma.toFixed(4) : "—"}</td>
       <td>{g ? g.theta.toFixed(3) : "—"}</td>

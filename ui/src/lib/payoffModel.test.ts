@@ -53,6 +53,12 @@ describe("t0Pnl", () => {
     expect(t0Pnl(legs, 90, m)).toBeCloseTo(positionPnl(legs, 90), 6);
   });
 
+  it("skips placeholder IVs from a closed market", () => {
+    const m = market({ chain: { calls: [{ strike: 100, bid: 0, ask: 0, last: 5, iv: 0.00001 }, { strike: 105, bid: 0, ask: 0, last: 3, iv: 0.25 }], puts: [] } });
+    const leg = makeLeg({ kind: "call", side: "long", strike: 100, quantity: 1, price: 0, iv: 0.00001 });
+    expect(t0Pnl([leg], 100, m)).toBeCloseTo(t0Pnl([{ ...leg, iv: 0.25 }], 100, m)!, 9);
+  });
+
   it("uses each leg's own expiry and IV", () => {
     const legs = [
       makeLeg({ kind: "call", side: "short", strike: 100, quantity: 1, price: 5, expiry: NOW + 0.25 * 365 * 86400, iv: 0.3 }),

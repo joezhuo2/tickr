@@ -1,4 +1,4 @@
-import { RISK_FREE, bsPrice, cdf, expiryClose, greeks, type Greeks } from "./greeks";
+import { MIN_IV, RISK_FREE, bsPrice, cdf, expiryClose, greeks, type Greeks } from "./greeks";
 
 export const MULTIPLIER = 100;
 export const MAX_SAVED = 4;
@@ -330,7 +330,7 @@ interface Priced {
   years: number;
 }
 
-const goodIv = (v: number | null | undefined): v is number => v != null && Number.isFinite(v) && v > 0;
+const goodIv = (v: number | null | undefined): v is number => v != null && Number.isFinite(v) && v >= MIN_IV;
 
 export function atmIv(chain: Chain, spot: number | null): number | null {
   const strikes = [...chain.calls, ...chain.puts].filter((q) => goodIv(q.iv)).map((q) => q.strike);

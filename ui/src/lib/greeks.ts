@@ -1,4 +1,5 @@
 export const RISK_FREE = 0.04;
+export const MIN_IV = 0.01;
 export const MIN_YEARS = 1 / 365 / 24;
 
 export interface Greeks {

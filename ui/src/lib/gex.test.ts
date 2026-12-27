@@ -57,6 +57,11 @@ describe("gex", () => {
     expect(gex(zero, today + 21 * 3600)).toBeNull();
   });
 
+  it("ignores the placeholder IV Yahoo sends while the market is closed", () => {
+    const good = [c(105, 1000)];
+    expect(gex([chain([...good, c(100, 1000, 0.00001)], [])], now)!.total).toBeCloseTo(gex([chain(good, [])], now)!.total, 6);
+  });
+
   it("put/call ratios by open interest and volume", () => {
     const g = gex([chain([c(100, 1000, 0.3, 200)], [c(100, 1400, 0.3, 500)])], now)!;
     expect(g.pcOi).toBeCloseTo(1.4, 9);
