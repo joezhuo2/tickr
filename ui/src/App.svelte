@@ -200,7 +200,7 @@
       return true;
     } catch (error) {
       drawings[symbol] = previous;
-      console.warn(error);
+      showFailure(`Could not save the drawing: ${error}`);
       return false;
     } finally {
       drawingBusy = false;

@@ -3076,7 +3076,6 @@
   }
 
   function addDrawing(d: Drawing) {
-    if (list.length >= 200) { cancelDrawing(); return; }
     const id = nextDrawingId(list);
     const s = drawingStyles.defaults[d.kind];
     void changeDrawings([...list, { ...d, ...(s && { color: d.color || s.color, width: s.width, dashed: s.dashed }), id }]);
@@ -3086,7 +3085,7 @@
   }
 
   function pasteDrawing(d: Drawing) {
-    if (drawingBusy || list.length >= 200) return;
+    if (drawingBusy) return;
     const shift = geo.hi > geo.lo && geo.hi > 0 ? Math.min(0.2, ((geo.hi - geo.lo) * 0.03) / geo.hi) : 0.01;
     const copy = copyDrawing(d, list, axisTimes, 3, shift);
     cancelDrawing();
@@ -4262,14 +4261,12 @@
       </dl>
       {#if tip.earn}
         <div class="earn">
-          ● Earnings {quarterLabel(tip.earn.quarter)}{#if tip.earn.eps_actual != null}: EPS {num(tip.earn.eps_actual)}{#if tip.earn.eps_estimate != null}
-              vs {num(tip.earn.eps_estimate)} est{/if}{/if}
+          ● Earnings {quarterLabel(tip.earn.quarter)}{#if tip.earn.eps_actual != null}: EPS {num(tip.earn.eps_actual)}{#if tip.earn.eps_estimate != null}{" "}vs {num(tip.earn.eps_estimate)} est{/if}{/if}
         </div>
       {/if}
       {#each tip.grades as r, k (k)}
         <div class="grade">
-          ● {r.firm}: {r.from && r.action !== "init" ? `${r.from} → ${r.to}` : `initiates ${r.to}`}{#if r.target != null}
-            · PT {price(r.target, chart.meta.currency)}{/if}
+          ● {r.firm}: {r.from && r.action !== "init" ? `${r.from} → ${r.to}` : `initiates ${r.to}`}{#if r.target != null}{" "}· PT {price(r.target, chart.meta.currency)}{/if}
         </div>
       {/each}
       {#each tip.heads as a (a.link)}
@@ -4278,7 +4275,7 @@
       {#if tip.div != null}<div class="div">● Dividend {price(tip.div, chart.meta.currency)}</div>{/if}
       {#if tip.split}<div class="split">● Split {tip.split}</div>{/if}
       {#each tip.ins as m, k (k)}
-        <div class="pat {m.buy ? 'up' : 'down'}">● {m.name} {m.buy ? "bought" : "sold"}{#if m.shares != null} {num(m.shares, 0)} shares{/if}{#if m.value != null} · ${volume(m.value)}{/if}</div>
+        <div class="pat {m.buy ? 'up' : 'down'}">● {m.name} {m.buy ? "bought" : "sold"}{#if m.shares != null} {num(m.shares, 0)} shares{/if}{#if m.value != null}{" "}· ${volume(m.value)}{/if}</div>
       {/each}
       {#each tip.or as m (m.side)}
         <div class="pat {(m.kind === 'retest') === (m.side === 'up') ? 'up' : 'down'}">{m.kind === "failed" ? "✕ Failed breakout of" : "✓ Retest held at"} OR {m.side === "up" ? "high" : "low"}</div>
