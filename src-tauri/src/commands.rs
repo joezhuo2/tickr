@@ -602,10 +602,27 @@ pub fn export_settings(shared: State<'_, Arc<Shared>>) -> Result<String, String>
     crate::backup::with_paper(&text, &lock(&shared.paper))
 }
 
+fn store_import(shared: &Shared, settings: &mut Settings, next: Settings, paper: Option<crate::paper::PaperStore>) -> Result<(), String> {
+    let old_paper = lock(&shared.paper).clone();
+    let replaced = paper.is_some();
+    if let Some(paper) = paper {
+        crate::paper::replace(shared, paper)?;
+    }
+    if let Err(e) = shared.save(&next) {
+        if replaced {
+            crate::paper::replace(shared, old_paper)?;
+        }
+        return Err(format!("Could not save imported settings: {e}"));
+    }
+    *settings = next;
+    Ok(())
+}
+
 #[tauri::command]
 pub fn import_settings(app: AppHandle, shared: State<'_, Arc<Shared>>, text: String) -> Result<(), String> {
     let mut next = crate::backup::parse(&text)?;
     let paper = crate::backup::parse_paper(&text)?;
+    alerts::forget_baselines(&mut next.alerts);
     let mut settings = lock(&shared.settings);
     next.data_provider = settings.data_provider.clone();
     next.alpaca_feed = settings.alpaca_feed.clone();
@@ -617,24 +634,26 @@ pub fn import_settings(app: AppHandle, shared: State<'_, Arc<Shared>>, text: Str
     next.backup_schedule = settings.backup_schedule.clone();
     next.paper_alpaca = settings.paper_alpaca;
     let old_hotkey = settings.hotkey.clone();
-    crate::hotkey::swap(&app, &old_hotkey, &next.hotkey)?;
+    let hotkey_changed = crate::hotkey::swap(&app, &old_hotkey, &next.hotkey).is_ok();
+    if !hotkey_changed {
+        next.hotkey = old_hotkey.clone();
+    }
     let old_quote = settings.quote_hotkey.clone();
     if crate::quickquote::swap(&app, &old_quote, &next.quote_hotkey).is_err() {
         next.quote_hotkey = old_quote.clone();
     }
-    if let Err(e) = next.save(&shared.settings_path) {
-        let _ = crate::hotkey::swap(&app, &next.hotkey, &old_hotkey);
-        let _ = crate::quickquote::swap(&app, &next.quote_hotkey, &old_quote);
-        return Err(format!("Could not save imported settings: {e}"));
-    }
-    *settings = next;
-    if let Some(paper) = paper {
-        crate::paper::replace(&shared, paper)?;
+    let (new_hotkey, new_quote) = (next.hotkey.clone(), next.quote_hotkey.clone());
+    if let Err(e) = store_import(&shared, &mut settings, next, paper) {
+        let _ = crate::hotkey::swap(&app, &new_hotkey, &old_hotkey);
+        let _ = crate::quickquote::swap(&app, &new_quote, &old_quote);
+        return Err(e);
     }
     let (theme, text_size) = (settings.theme, settings.text_size);
     drop(settings);
     lock(&shared.alert_prices).clear();
-    *lock(&shared.hotkey_error) = None;
+    if hotkey_changed {
+        *lock(&shared.hotkey_error) = None;
+    }
     for win in app.webview_windows().into_values() {
         let _ = win.set_background_color(Some(crate::window::background(theme)));
         let _ = win.set_zoom(f64::from(text_size) / 100.0);
@@ -1591,6 +1610,28 @@ mod tests {
         edit_alerts(&shared, |alerts| { alerts.clear(); Ok(()) }).unwrap();
         assert!(lock(&shared.alert_prices).is_empty());
         assert!(crate::settings::Settings::load(&shared.settings_path).alerts.is_empty());
+    }
+
+    #[test]
+    fn a_failed_import_changes_neither_settings_nor_paper() {
+        let dir = tempfile::tempdir().unwrap();
+        let shared = Shared::new(dir.path().join("settings.json"), Default::default());
+        crate::paper::replace(&shared, Default::default()).unwrap();
+        let mut paper = crate::paper::PaperStore::default();
+        paper.create("Swing", "CAD", 50_000.0, 5.0).unwrap();
+        let next = Settings { symbol: "NVDA".into(), ..Settings::default() };
+        std::fs::create_dir(dir.path().join("paper.json.tmp")).unwrap();
+        let mut settings = lock(&shared.settings);
+        assert!(store_import(&shared, &mut settings, next.clone(), Some(paper.clone())).is_err());
+        assert_eq!((settings.symbol.as_str(), shared.settings_path.exists()), ("AAPL", false));
+        std::fs::remove_dir(dir.path().join("paper.json.tmp")).unwrap();
+        std::fs::create_dir(dir.path().join("settings.json.tmp")).unwrap();
+        assert!(store_import(&shared, &mut settings, next.clone(), Some(paper.clone())).is_err());
+        assert_eq!(settings.symbol, "AAPL");
+        assert_eq!(crate::paper::PaperStore::load(&shared.paper_path), Default::default());
+        std::fs::remove_dir(dir.path().join("settings.json.tmp")).unwrap();
+        store_import(&shared, &mut settings, next, Some(paper.clone())).unwrap();
+        assert_eq!((settings.symbol.as_str(), &*lock(&shared.paper)), ("NVDA", &paper));
     }
 
     #[test]
