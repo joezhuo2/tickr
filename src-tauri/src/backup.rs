@@ -130,7 +130,7 @@ pub fn run(shared: &Shared) -> Result<PathBuf, String> {
     let text = with_local(&exported, local.as_deref())?;
     let folder = Path::new(&schedule.folder);
     let path = folder.join(file_name(now_secs(), settings.quiet.utc_offset_mins));
-    std::fs::write(&path, text).map_err(|e| format!("Could not write the backup: {e}"))?;
+    crate::settings::write_file(&path, text.as_bytes()).map_err(|e| format!("Could not write the backup: {e}"))?;
     let names: Vec<String> = auto_files(folder).into_iter().map(|(n, _)| n).collect();
     for name in to_prune(&names, schedule.keep as usize) {
         if let Err(e) = std::fs::remove_file(folder.join(&name)) {
@@ -202,7 +202,7 @@ pub fn set_backup_local(shared: State<'_, Arc<Shared>>, local: Value) -> Result<
     if *last == text {
         return Ok(());
     }
-    std::fs::write(local_path(&shared.settings_path), &text).map_err(|e| e.to_string())?;
+    crate::settings::write_file(&local_path(&shared.settings_path), text.as_bytes()).map_err(|e| e.to_string())?;
     *last = text;
     Ok(())
 }
