@@ -639,6 +639,9 @@
     align-items: center;
     gap: 2px;
   }
+  .keys {
+    flex-wrap: wrap;
+  }
   .tools {
     margin-left: auto;
   }
