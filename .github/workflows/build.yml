@@ -1,0 +1,121 @@
+name: Build
+
+# Builds the signed installers and updater bundles and leaves them as
+# artifacts of the run; publish.yml turns them into a release.
+on:
+  workflow_call:
+    inputs:
+      ref:
+        type: string
+        default: ''
+      warm:
+        description: Only fill a missing dependency cache on main
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+  actions: read
+
+env:
+  # Signs the updater bundles. Without the key createUpdaterArtifacts makes the
+  # build fail.
+  TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
+  TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
+
+jobs:
+  app:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - name: windows
+            os: windows-latest
+            args: ''
+            files: src-tauri/target/release/bundle/nsis/*-setup.exe*
+          # Each Mac architecture gets its own runner. The mac job waits for the
+          # Intel binary and joins the two into the universal app.
+          - name: mac-intel
+            os: macos-latest
+            args: --target x86_64-apple-darwin --no-bundle
+            files: src-tauri/target/x86_64-apple-darwin/release/tickr
+          - name: mac
+            os: macos-latest
+            args: --target universal-apple-darwin --runner cargo-universal
+            files: |
+              src-tauri/target/universal-apple-darwin/release/bundle/dmg/*.dmg
+              src-tauri/target/universal-apple-darwin/release/bundle/macos/*.tar.gz*
+    name: ${{ matrix.name }}
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          ref: ${{ inputs.ref }}
+      - id: cached
+        if: inputs.warm
+        uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: src-tauri -> target
+          shared-key: release-${{ matrix.name }}
+          lookup-only: true
+          save-if: false
+      - id: go
+        if: ${{ !inputs.warm || steps.cached.outputs.cache-hit != 'true' }}
+        shell: bash
+        run: echo "yes=true" >> "$GITHUB_OUTPUT"
+      # Fail in seconds, not after a full build, when the updater key secret is
+      # missing or mangled. tauri only reports "Missing comment in secret key".
+      - name: Check updater signing key
+        if: steps.go.outputs.yes
+        shell: bash
+        run: |
+          if ! printf '%s' "$TAURI_SIGNING_PRIVATE_KEY" | base64 --decode 2>/dev/null | head -n 1 | grep -q '^untrusted comment:'; then
+            echo "::error::TAURI_SIGNING_PRIVATE_KEY is missing or is not the contents of ~/.tauri/tickr.key (expected one base64 line). Run: gh secret set TAURI_SIGNING_PRIVATE_KEY < ~/.tauri/tickr.key"
+            exit 1
+          fi
+      - uses: Swatinem/rust-cache@v2
+        if: steps.go.outputs.yes
+        with:
+          workspaces: src-tauri -> target
+          shared-key: release-${{ matrix.name }}
+          save-if: ${{ github.ref == 'refs/heads/main' }}
+      - uses: actions/setup-node@v7
+        if: steps.go.outputs.yes
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+        if: steps.go.outputs.yes
+      - if: steps.go.outputs.yes && matrix.name == 'mac-intel'
+        run: rustup target add x86_64-apple-darwin
+      - if: steps.go.outputs.yes && matrix.name == 'mac'
+        run: |
+          mkdir -p "$RUNNER_TEMP/bin"
+          echo "$RUNNER_TEMP/bin" >> "$GITHUB_PATH"
+          cat > "$RUNNER_TEMP/bin/cargo-universal" <<'SH'
+          #!/bin/sh
+          case "$*" in *x86_64-apple-darwin*) ;; *) exec cargo "$@" ;; esac
+          out="$GITHUB_WORKSPACE/src-tauri/target/x86_64-apple-darwin/release"
+          for _ in $(seq 180); do
+            if gh run download "$GITHUB_RUN_ID" --repo "$GITHUB_REPOSITORY" --name mac-intel --dir "$out" 2>/dev/null; then
+              exec chmod +x "$out/tickr"
+            fi
+            sleep 5
+          done
+          echo "The Intel binary never arrived." >&2
+          exit 1
+          SH
+          chmod +x "$RUNNER_TEMP/bin/cargo-universal"
+      - run: npx tauri build ${{ matrix.args }}
+        if: steps.go.outputs.yes
+        env:
+          GH_TOKEN: ${{ github.token }}
+      - uses: actions/upload-artifact@v7
+        if: steps.go.outputs.yes && !inputs.warm
+        with:
+          name: ${{ matrix.name }}
+          path: ${{ matrix.files }}
+          if-no-files-found: error
+          compression-level: 0
+          retention-days: 14

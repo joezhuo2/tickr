@@ -1,9 +1,10 @@
 name: Release
 
+# By hand: builds and publishes an existing tag again. New versions are
+# published by ci.yml when their pull request is merged.
 on:
   push:
     tags: ['v*']
-  # Started by CI on main with the new tag as input.
   workflow_dispatch:
     inputs:
       tag:
@@ -12,136 +13,22 @@ on:
 
 permissions:
   contents: write
+  actions: read
 
 concurrency:
   group: release-${{ inputs.tag || github.ref_name }}
 
-env:
-  TAG: ${{ inputs.tag || github.ref_name }}
-  RELEASE_BODY: |
-    See [CHANGELOG.md](https://github.com/joezhuo2/tickr/blob/main/CHANGELOG.md) for what changed.
-
-    **Windows:** download the `-setup.exe` installer. It is not code-signed, so SmartScreen may show "Windows protected your PC": click **More info** > **Run anyway**.
-    **macOS:** download the `.dmg` (universal, Apple silicon and Intel). It is not notarized, so macOS blocks the first launch. On macOS 15 or later, open tickr, close the warning, then go to **System Settings > Privacy & Security** and click **Open Anyway**. On macOS 14 or earlier, right-click tickr in Applications and choose **Open**.
-
-    Already on v0.5.1 or later? tickr updates itself: right-click the tray icon and pick **Install vX.Y.Z and restart**.
-
-    Data comes from Yahoo Finance's unofficial endpoints and may be delayed. Not investment advice.
-
 jobs:
-  # One draft for both build jobs. Left to themselves they can each create one
-  # when they finish close together, which splits the assets between two drafts.
-  draft:
-    runs-on: ubuntu-latest
-    timeout-minutes: 5
-    outputs:
-      id: ${{ steps.draft.outputs.id }}
-    steps:
-      - id: draft
-        env:
-          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-        run: |
-          releases="repos/$GITHUB_REPOSITORY/releases"
-          id=$(gh api "$releases?per_page=50" --jq "map(select(.tag_name == \"$TAG\"))[0].id // empty")
-          if [ -z "$id" ]; then
-            id=$(gh api "$releases" -f tag_name="$TAG" -f name="tickr $TAG" -f body="$RELEASE_BODY" -F draft=true --jq .id)
-          fi
-          echo "id=$id" | tee -a "$GITHUB_OUTPUT"
-
   build:
-    needs: draft
-    strategy:
-      fail-fast: false
-      matrix:
-        include:
-          - platform: windows-latest
-            args: ''
-          - platform: macos-latest
-            args: --target universal-apple-darwin --runner cargo-both
-    runs-on: ${{ matrix.platform }}
-    timeout-minutes: 60
-    steps:
-      - uses: actions/checkout@v7
-        with:
-          ref: ${{ env.TAG }}
-      - uses: actions/setup-node@v7
-        with:
-          node-version: 22
-          cache: npm
-      - uses: dtolnay/rust-toolchain@stable
-        with:
-          targets: ${{ matrix.platform == 'macos-latest' && 'aarch64-apple-darwin,x86_64-apple-darwin' || '' }}
-      - uses: Swatinem/rust-cache@v2
-        with:
-          workspaces: src-tauri -> target
-          save-if: ${{ github.ref == 'refs/heads/main' }}
-      - run: npm ci
-      # Fail in seconds, not after a full build, when the updater key secret is
-      # missing or mangled. tauri only reports "Missing comment in secret key".
-      - name: Check updater signing key
-        shell: bash
-        env:
-          TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
-        run: |
-          if [ -z "$TAURI_SIGNING_PRIVATE_KEY" ]; then
-            echo "::error::TAURI_SIGNING_PRIVATE_KEY secret is not set. Run: gh secret set TAURI_SIGNING_PRIVATE_KEY < ~/.tauri/tickr.key"
-            exit 1
-          fi
-          if ! printf '%s' "$TAURI_SIGNING_PRIVATE_KEY" | base64 --decode 2>/dev/null | head -n 1 | grep -q '^untrusted comment:'; then
-            echo "::error::TAURI_SIGNING_PRIVATE_KEY is not the contents of ~/.tauri/tickr.key (expected one base64 line)."
-            exit 1
-          fi
-      - name: Build both Mac architectures in one cargo call
-        if: matrix.platform == 'macos-latest'
-        run: |
-          mkdir -p "$RUNNER_TEMP/bin"
-          echo "$RUNNER_TEMP/bin" >> "$GITHUB_PATH"
-          cat > "$RUNNER_TEMP/bin/cargo-both" <<'SH'
-          #!/bin/sh
-          case "$*" in *x86_64-apple-darwin*) exit 0 ;; esac
-          exec cargo "$@" --target x86_64-apple-darwin
-          SH
-          chmod +x "$RUNNER_TEMP/bin/cargo-both"
-      - uses: tauri-apps/tauri-action@v0
-        env:
-          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-          # Signs the updater bundles and latest.json. Required: without the
-          # key, createUpdaterArtifacts makes the build fail.
-          TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
-          TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
-          # Signing (optional). Add these as repository secrets and uncomment.
-          # APPLE_CERTIFICATE: ${{ secrets.APPLE_CERTIFICATE }}
-          # APPLE_CERTIFICATE_PASSWORD: ${{ secrets.APPLE_CERTIFICATE_PASSWORD }}
-          # APPLE_SIGNING_IDENTITY: ${{ secrets.APPLE_SIGNING_IDENTITY }}
-          # APPLE_ID: ${{ secrets.APPLE_ID }}
-          # APPLE_PASSWORD: ${{ secrets.APPLE_PASSWORD }}
-          # APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
-        with:
-          tagName: ${{ env.TAG }}
-          releaseName: tickr v__VERSION__
-          releaseDraft: true
-          prerelease: false
-          releaseId: ${{ needs.draft.outputs.id }}
-          releaseBody: ${{ env.RELEASE_BODY }}
-          args: ${{ matrix.args }}
-          # GitHub sometimes drops an asset upload ("other side closed"). A
-          # retry re-uploads instead of failing the job and leaving latest.json
-          # without this platform.
-          retryAttempts: 2
+    uses: ./.github/workflows/build.yml
+    with:
+      ref: ${{ inputs.tag || github.ref_name }}
+    secrets: inherit
 
-  # Both build jobs merge their platform into the release's latest.json; if
-  # they race, one entry can be lost and that platform stops auto-updating.
-  check-updater-json:
+  publish:
     needs: build
-    runs-on: ubuntu-latest
-    timeout-minutes: 10
-    steps:
-      - env:
-          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-        run: |
-          gh release download "$TAG" --repo "${{ github.repository }}" --pattern latest.json
-          for p in windows-x86_64 darwin-aarch64 darwin-x86_64; do
-            jq -e --arg p "$p" '.platforms[$p].signature' latest.json > /dev/null || { echo "latest.json is missing $p"; exit 1; }
-          done
-          jq . latest.json
-          gh release edit "$TAG" --repo "${{ github.repository }}" --draft=false --latest
+    uses: ./.github/workflows/publish.yml
+    with:
+      tag: ${{ inputs.tag || github.ref_name }}
+      sha: ${{ inputs.tag || github.ref_name }}
+      run: ${{ github.run_id }}

@@ -1,0 +1,70 @@
+name: Publish
+
+# Publishes the bundles an earlier build.yml run left as artifacts.
+on:
+  workflow_call:
+    inputs:
+      tag:
+        type: string
+        required: true
+      sha:
+        type: string
+        required: true
+      run:
+        description: Id of the workflow run that holds the artifacts
+        type: string
+        required: true
+
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: write
+      actions: read
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+      TAG: ${{ inputs.tag }}
+      SHA: ${{ inputs.sha }}
+      RUN: ${{ inputs.run }}
+      NOTES: |
+        See [CHANGELOG.md](https://github.com/joezhuo2/tickr/blob/main/CHANGELOG.md) for what changed.
+
+        **Windows:** download the `-setup.exe` installer. It is not code-signed, so SmartScreen may show "Windows protected your PC": click **More info** > **Run anyway**.
+        **macOS:** download the `.dmg` (universal, Apple silicon and Intel). It is not notarized, so macOS blocks the first launch. On macOS 15 or later, open tickr, close the warning, then go to **System Settings > Privacy & Security** and click **Open Anyway**. On macOS 14 or earlier, right-click tickr in Applications and choose **Open**.
+
+        Already on v0.5.1 or later? tickr updates itself: right-click the tray icon and pick **Install vX.Y.Z and restart**.
+
+        Data comes from Yahoo Finance's unofficial endpoints and may be delayed. Not investment advice.
+    steps:
+      - run: |
+          gh run download "$RUN" --name windows --dir files &
+          gh run download "$RUN" --name mac --dir mac &
+          wait
+          find mac -type f -exec mv {} files/ \;
+          mv files/tickr.app.tar.gz files/tickr_universal.app.tar.gz
+          mv files/tickr.app.tar.gz.sig files/tickr_universal.app.tar.gz.sig
+          version="${TAG#v}"
+          exe="tickr_${version}_x64-setup.exe"
+          ls -l files
+          test -s "files/$exe" && test -s "files/tickr_${version}_universal.dmg"
+          jq -n --arg version "$version" --arg notes "$NOTES" --arg date "$(date -u +%Y-%m-%dT%H:%M:%S.000Z)" \
+            --arg url "https://github.com/$GH_REPO/releases/download/$TAG" --arg exe "$exe" \
+            --rawfile win "files/$exe.sig" --rawfile mac files/tickr_universal.app.tar.gz.sig '
+            {signature: $win, url: "\($url)/\($exe)"} as $w
+            | {signature: $mac, url: "\($url)/tickr_universal.app.tar.gz"} as $m
+            | {version: $version, notes: $notes, pub_date: $date, platforms: {
+                "windows-x86_64": $w, "windows-x86_64-nsis": $w,
+                "darwin-aarch64": $m, "darwin-x86_64": $m, "darwin-aarch64-app": $m, "darwin-x86_64-app": $m}}
+            | if all(.platforms[]; .signature | length > 100) then . else error("a signature is missing") end' > files/latest.json
+          jq . files/latest.json
+          # Stays a draft until every file is up, so the updater never sees half
+          # a release. Publishing it creates the tag.
+          draft=$(gh release view "$TAG" --json isDraft --jq .isDraft 2>/dev/null || echo none)
+          if [ "$draft" = false ]; then
+            gh release upload "$TAG" files/* --clobber
+            exit 0
+          fi
+          [ "$draft" = none ] || gh release delete "$TAG" --yes
+          gh release create "$TAG" --target "$SHA" --title "tickr $TAG" --notes "$NOTES" --latest files/*

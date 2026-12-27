@@ -46,7 +46,7 @@ Get the latest installer from
 > [!WARNING]
 > tickr is not code-signed yet, so Windows and macOS both warn the first time
 > you open it. The builds come from the public
-> [release workflow](.github/workflows/release.yml), so you can check what went
+> [build workflow](.github/workflows/build.yml), so you can check what went
 > into them.
 
 **Windows:** SmartScreen says "Windows protected your PC". Click **More info**,
