@@ -330,7 +330,7 @@
   });
   const fund = $derived(active.revenue || active.eps || active.pe ? fundamentalSeries(candles, fundamentals) : null);
   const fundIn = (id: PaneId) => (fund && (id === "revenue" || id === "eps" || id === "pe") && studies[id] && fund[id].some((x) => x != null) ? fund[id] : null);
-  const seasonStats = $derived(active.seasonality && seasonData && chart && seasonData.symbol === chart.meta.symbol ? seasonality(seasonData.candles, chart.meta.gmtoffset ?? 0) : null);
+  const seasonStats = $derived(active.seasonality && seasonData && chart && seasonData.symbol === chart.meta.symbol ? seasonality(seasonData.candles, clock) : null);
   let chainData = $state.raw<{ symbol: string; chains: Options[] } | null>(null);
   let insiderData = $state.raw<{ symbol: string; list: Insider[] } | null>(null);
   let gexData = $state.raw<{ symbol: string; g: Gex | null } | null>(null);
