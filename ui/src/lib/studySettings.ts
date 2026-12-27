@@ -119,7 +119,7 @@ export interface StudyInstance { key: string; study: SettingGroup; params: Recor
 
 export type StudySettings = {
   [G in SettingGroup]: { [F in keyof (typeof SETTING_FIELDS)[G]]: number };
-} & { pivotType: PivotType; timeframes: Partial<Record<SettingGroup, string>>; inputs: Partial<Record<SettingGroup, string>>; extras: StudyInstance[]; showPoc: boolean; vpArea: number; srMax: number; srMin: number; srDays: number; srSort: SrSort; srMerge: number; srMergeUnit: "%" | "$"; visible: Record<string, IntervalClass[]>; styles: Record<string, LineLook> };
+} & { pivotType: PivotType; timeframes: Partial<Record<SettingGroup, string>>; inputs: Partial<Record<SettingGroup, string>>; extras: StudyInstance[]; showPoc: boolean; fvgHour: boolean; fvgDay: boolean; vpArea: number; srMax: number; srMin: number; srDays: number; srSort: SrSort; srMerge: number; srMergeUnit: "%" | "$"; visible: Record<string, IntervalClass[]>; styles: Record<string, LineLook> };
 
 export const SETTING_LABELS: Record<SettingGroup, string> = {
   stoch: "Stochastic",
@@ -258,6 +258,8 @@ export function cleanSettings(v: unknown): StudySettings {
   }).slice(0, MAX_EXTRAS);
   out.vpArea = typeof o.vpArea === "number" && Number.isFinite(o.vpArea) ? Math.min(95, Math.max(50, Math.round(o.vpArea))) : 70;
   out.showPoc = typeof o.showPoc === "boolean" ? o.showPoc : true;
+  out.fvgHour = typeof o.fvgHour === "boolean" ? o.fvgHour : true;
+  out.fvgDay = typeof o.fvgDay === "boolean" ? o.fvgDay : true;
   out.srMax = typeof o.srMax === "number" && Number.isFinite(o.srMax) ? Math.min(20, Math.max(0, Math.round(o.srMax))) : 4;
   out.srMin = typeof o.srMin === "number" && Number.isFinite(o.srMin) ? Math.min(50, Math.max(2, Math.round(o.srMin))) : 2;
   out.srDays = typeof o.srDays === "number" && Number.isFinite(o.srDays) ? Math.min(3650, Math.max(0, Math.round(o.srDays))) : 0;

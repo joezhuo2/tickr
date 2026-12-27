@@ -63,7 +63,8 @@
   import { fundamentalSeries, type Fundamental } from "./lib/fundamentals";
   import { priceActions, roundPrice, type PriceAction } from "./lib/priceMenu";
   import { SR_HISTORY_SECS, autoTrendlines, divergences, swingLevels } from "./lib/autoLevels";
-  import { hourlyChart } from "./lib/dailyBars";
+  import { dailyChart, hourlyChart } from "./lib/dailyBars";
+  import { closedBars, htfGaps, liquidityDraw, liquidityLevels, shownLevels, type HtfHistory } from "./lib/liquidity";
   import { autoVwaps, expectedMove, insiderMarks, loadChains, loadInsiders, type InsiderMark } from "./lib/chartContext";
   import { loadPositioning } from "./lib/positioning";
   import type { Gex } from "./lib/gex";
@@ -337,7 +338,7 @@
   let chainData = $state.raw<{ symbol: string; chains: Options[] } | null>(null);
   let insiderData = $state.raw<{ symbol: string; list: Insider[] } | null>(null);
   let gexData = $state.raw<{ symbol: string; g: Gex | null } | null>(null);
-  const autoPending = { chains: "", insiders: "", gex: "", sr: "" };
+  const autoPending = { chains: "", insiders: "", gex: "", sr: "", htf: "" };
   const autoFailed: Partial<Record<keyof typeof autoPending, SeasonFailure>> = {};
   const autoDue = (key: keyof typeof autoPending, sym: string) => autoPending[key] !== sym && seasonRetryDue(autoFailed[key] ?? null, sym, Date.now(), 60_000);
   function autoFail(key: keyof typeof autoPending, sym: string) {
@@ -381,6 +382,41 @@
     const first = candles[0].t;
     const history = isIntraday(chart.interval) && srHistory?.symbol === chart.meta.symbol ? srHistory.candles.filter((c) => c.t >= first - SR_HISTORY_SECS) : [];
     return swingLevels(candles, ss.srMax, undefined, merge, history, ss.srDays, ss.srSort, ss.srMin);
+  });
+  const HTF_TTL_MS = 3_600_000;
+  let htfHistory = $state.raw<(HtfHistory & { symbol: string }) | null>(null);
+  $effect(() => {
+    const sym = chart?.meta.symbol;
+    if (!(active.liquidity || active.liq_draw || active.htf_fvg) || !sym || !isIntraday(chart!.interval)) return;
+    void candles;
+    untrack(() => {
+      if ((htfHistory?.symbol === sym && Date.now() - htfHistory.at * 1000 < HTF_TTL_MS) || !autoDue("htf", sym)) return;
+      autoPending.htf = sym;
+      const at = Date.now() / 1000;
+      Promise.all([hourlyChart(sym), dailyChart(sym)]).then(
+        ([h, d]) => {
+          if (autoPending.htf !== sym) return;
+          autoPending.htf = "";
+          htfHistory = { symbol: sym, hourly: h.candles, daily: d.candles, at };
+        },
+        () => autoFail("htf", sym),
+      );
+    });
+  });
+  const liquidity = $derived.by(() => {
+    if (!(active.liquidity || active.liq_draw || active.htf_fvg) || !chart || !frame || !isIntraday(chart.interval) || htfHistory?.symbol !== chart.meta.symbol) return null;
+    const bars = chart.candles;
+    const last = bars[bars.length - 1];
+    if (!last) return null;
+    const kinds = isDerivativeMarket(chart.meta.symbol) ? bars.map((): Session => "regular") : classifyBars(bars.map((c) => c.t), clock, chart.meta.periods, chart.interval);
+    const seconds = intervalSpec(chart.interval)?.seconds ?? 0;
+    const htf = closedBars(bars, kinds, seconds, htfHistory, frame);
+    const levels = active.liquidity || active.liq_draw ? liquidityLevels(bars, kinds, htf, clock) : [];
+    return {
+      levels: active.liquidity ? shownLevels(levels, last.c) : [],
+      gaps: active.htf_fvg ? htfGaps(bars, htf, seconds, clock, { hour: ss.fvgHour, day: ss.fvgDay }) : [],
+      draw: active.liq_draw ? liquidityDraw(bars, levels, htfGaps(bars, htf, seconds, clock, { hour: true, day: true }), htf, clock) : null,
+    };
   });
   const auto = $derived.by(() => {
     const sym = chart?.meta.symbol;
@@ -1725,7 +1761,7 @@
         ctx.setLineDash([]);
         ctx.lineWidth = 1;
         const k = p.points.reduce((best, q, n) => (q.price > p.points[best].price ? n : best), 0);
-        label(`${p.name}${p.confirmed ? "" : "?"}`, col, g.x(xs[k]!), g.y(p.points[k].price) - 18, -1, xs[0]!, xs[xs.length - 1]!);
+        label(`${p.name}${p.confirmed ? (p.label ? ` ${p.label}` : "") : "?"}`, col, g.x(xs[k]!), g.y(p.points[k].price) - 18, -1, xs[0]!, xs[xs.length - 1]!);
       }
       ctx.textAlign = "left";
       ctx.textBaseline = "top";
@@ -2053,7 +2089,7 @@
   }
 
   function drawAuto(ctx: CanvasRenderingContext2D, g: Geo, v: (name: string) => string) {
-    const on = (["auto_sr", "auto_trend", "divergence", "em_cone", "gex_levels", "insiders", "auto_avwap"] as const).filter((id) => studies[id]);
+    const on = (["auto_sr", "liquidity", "liq_draw", "htf_fvg", "auto_trend", "divergence", "em_cone", "gex_levels", "insiders", "auto_avwap"] as const).filter((id) => studies[id]);
     if (g.n === 0 || !on.length) return;
     const right = width - PAD.r;
     const lastI = candles.length - 1;
@@ -2071,7 +2107,8 @@
       ctx.textBaseline = "bottom";
       ctx.fillText(text, x, y);
     };
-    const names = { auto_sr: "Auto S/R", auto_trend: "Auto trendlines", divergence: "Divergence", em_cone: "Expected move", gex_levels: "GEX levels", insiders: "Insiders", auto_avwap: "Auto AVWAP" };
+    const times = liquidity ? candles.map((c) => c.t) : [];
+    const names = { auto_sr: "Auto S/R", liquidity: "Liquidity levels", liq_draw: "Draw on liquidity", htf_fvg: "HTF gaps", auto_trend: "Auto trendlines", divergence: "Divergence", em_cone: "Expected move", gex_levels: "GEX levels", insiders: "Insiders", auto_avwap: "Auto AVWAP" };
     for (const id of on) {
       if (isHidden(id)) { legend(names[id], v("--muted"), id); continue; }
       ctx.lineWidth = 1;
@@ -2096,6 +2133,47 @@
           }
           ctx.stroke();
           label(`${l.resistance ? "R" : "S"} ${ys.length > 1 ? `${num(l.lo)}-${num(l.hi)}` : num(l.price)} ×${l.touches}`, right - 4, ys[0] - 2, col);
+        }
+        legend(names[id], v("--muted"), id);
+      } else if (id === "liquidity") {
+        let above = Infinity;
+        for (const l of [...(liquidity?.levels ?? [])].sort((a, b) => a.price - b.price)) {
+          const col = v(l.state === "untouched" ? (l.high ? "--down" : "--up") : "--muted");
+          const y = Math.round(g.y(l.price)) + 0.5;
+          ctx.setLineDash(l.state === "untouched" ? [] : [2, 4]);
+          ctx.strokeStyle = col;
+          ctx.beginPath();
+          ctx.moveTo(Math.max(PAD.l, g.x(Math.max(0, candleAt(times, l.from)))), y);
+          ctx.lineTo(right, y);
+          ctx.stroke();
+          label(`${l.label} ${num(l.price)}${l.state === "untouched" ? "" : ` ${l.state}`}`, right - 4, (above = Math.min(y - 2, above - 11)), col);
+        }
+        legend(names[id], v("--muted"), id);
+      } else if (id === "liq_draw") {
+        const target = liquidity?.draw?.target;
+        if (target) {
+          const y = Math.round(g.y(target.price)) + 0.5;
+          ctx.lineWidth = 2;
+          ctx.strokeStyle = v("--accent");
+          ctx.beginPath();
+          ctx.moveTo(PAD.l, y);
+          ctx.lineTo(right, y);
+          ctx.stroke();
+          label(`Likely target: ${target.label} ${num(target.price)}`, (PAD.l + right) / 2, y - 2, v("--accent"), "center");
+        }
+        legend(names[id], v(target ? "--accent" : "--muted"), id);
+      } else if (id === "htf_fvg") {
+        for (const z of liquidity?.gaps ?? []) {
+          const col = v(z.bullish ? "--up" : "--down");
+          const x = Math.max(PAD.l, g.x(Math.max(0, candleAt(times, z.t))));
+          const [top, bottom] = [g.y(z.hi), g.y(z.lo)];
+          ctx.fillStyle = col;
+          ctx.globalAlpha = 0.12;
+          ctx.fillRect(x, top, right - x, bottom - top);
+          ctx.globalAlpha = 1;
+          ctx.strokeStyle = col;
+          ctx.strokeRect(x, top, right - x, bottom - top);
+          label(`${z.tf} gap ${num(z.lo)}-${num(z.hi)}`, x + 4, top - 2, col, "left");
         }
         legend(names[id], v("--muted"), id);
       } else if (id === "auto_trend") {
@@ -2743,7 +2821,7 @@
 
   $effect(() => {
     // Redraw when any of these change.
-    void [rr.reward, computed, pineOuts, onBalance, fund, pivotLevels, sessionKeys, redrawKey, list, preview, selected, tool, groupIds, marquee, groupMoved, erasing, hideDrawings, orderLines, orderDrag, candles, mode, width, height, geo, sessions, shadeSessions, zone, prefs.session_breaks, prefs.hilo_labels, bidAsk, prefs.bidask_lines, prefs.bidask_labels, prefs.clock, prefs.date_order, prefs.grid, prefs.watermark, analysis, show && { ...show }, earningsAt, ratingsAt, newsAt, dividendsAt, splitsAt, fillMarks, highlight, auto];
+    void [rr.reward, computed, pineOuts, onBalance, fund, pivotLevels, sessionKeys, redrawKey, list, preview, selected, tool, groupIds, marquee, groupMoved, erasing, hideDrawings, orderLines, orderDrag, candles, mode, width, height, geo, sessions, shadeSessions, zone, prefs.session_breaks, prefs.hilo_labels, bidAsk, prefs.bidask_lines, prefs.bidask_labels, prefs.clock, prefs.date_order, prefs.grid, prefs.watermark, analysis, show && { ...show }, earningsAt, ratingsAt, newsAt, dividendsAt, splitsAt, fillMarks, highlight, auto, liquidity];
     draw();
   });
 
@@ -4161,6 +4239,18 @@
   {#if staleNote}
     <div class="stale-note" role="status">{staleNote}</div>
   {/if}
+  {#if liquidity?.draw && !isHidden("liq_draw") && !geo.hidePrice}
+    {@const d = liquidity.draw}
+    <div class="liq-draw" role="group" aria-label="Draw on liquidity" style:left="{PAD.l + 8}px" style:top="{PAD.t + geo.priceH - (staleNote ? 44 : 8)}px">
+      <strong class={d.direction === "mixed" ? "" : d.direction}>{d.direction === "up" ? "▲ Likely up" : d.direction === "down" ? "▼ Likely down" : "• Mixed"}</strong>
+      {#each d.reasons as r (r.text)}
+        <div><span class={r.vote > 0 ? "up" : r.vote < 0 ? "down" : ""}>{r.vote > 0 ? "▲" : r.vote < 0 ? "▼" : "•"}</span> {r.text}</div>
+      {/each}
+      <div>Above: {d.above.map((l) => `${l.label} ${num(l.price)}`).join(", ") || "none untouched"}</div>
+      <div>Below: {d.below.map((l) => `${l.label} ${num(l.price)}`).join(", ") || "none untouched"}</div>
+      <div>A guide, not a signal. The call is yours.</div>
+    </div>
+  {/if}
   {#if countdown}
     <div class="countdown" title="Time until this candle closes">{countdown}</div>
   {/if}
@@ -4441,6 +4531,23 @@
     font-size: 11px;
     pointer-events: none;
   }
+  .liq-draw {
+    position: absolute;
+    transform: translateY(-100%);
+    max-width: min(340px, calc(100% - 120px));
+    padding: 6px 9px;
+    border: 1px solid var(--faint);
+    border-radius: 6px;
+    background: var(--tooltip-bg);
+    color: var(--muted);
+    font-size: 11px;
+    line-height: 1.45;
+    font-variant-numeric: tabular-nums;
+    pointer-events: none;
+  }
+  .liq-draw strong { color: var(--text); font-size: 12px; }
+  .liq-draw .up { color: var(--up); }
+  .liq-draw .down { color: var(--down); }
   .stale-note {
     position: absolute;
     left: 40px;
