@@ -322,10 +322,17 @@ if ta.crossunder(fast, slow)
 
   let snapshot: { title: string; rules: Rules | null; inputs: PineInputs } | null = null;
 
+  const draft = $derived(JSON.stringify({ ...current(), short_entry: shortEntry, short_exit: shortExit, mode, pine: script, inputs, from, to, symbols: symbolText, filters, futures: fut, stop_pct: stop ?? null, target_pct: target ?? null, sizing, intrabar: intrabarSetting, engine }));
+  function persist(text: string) {
+    try { localStorage.setItem(STORAGE_KEY, text); } catch { /* storage unavailable */ }
+  }
+  $effect(() => {
+    const text = draft;
+    const t = setTimeout(() => persist(text), 300);
+    return () => clearTimeout(t);
+  });
+
   function commit(rules: Rules) {
-    try {
-      localStorage.setItem(STORAGE_KEY, JSON.stringify({ ...rules, short_entry: shortEntry, short_exit: shortExit, mode, pine: script, inputs, from, to, symbols: symbolText, filters, futures: fut, stop_pct: stop ?? null, target_pct: target ?? null, sizing, intrabar: intrabarSetting, engine }));
-    } catch {}
     const applied = applyFilters(rules, filters);
     const lower: IntrabarSetting = { on: intrabarSetting.on && lowerOptions.length > 0, tf: lowerOptions.some((o) => o.id === intrabarSetting.tf) ? intrabarSetting.tf : "auto" };
     ranIntrabar = lower.on;
