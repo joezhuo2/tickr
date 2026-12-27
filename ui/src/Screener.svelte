@@ -241,6 +241,8 @@
   }
 
   function checkNewMatches() {
+    if (wantsFunds && pool.some((s) => !funds.has(s))) return;
+    if (split.post.length && targets.some((s) => !daily.has(s) && !dailyFailed.has(s))) return;
     const current = matches.map((r) => r.symbol);
     const k = `${key}|${JSON.stringify(rules)}`;
     if (k !== matchKey) {
