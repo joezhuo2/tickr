@@ -337,19 +337,26 @@
   let chainData = $state.raw<{ symbol: string; chains: Options[] } | null>(null);
   let insiderData = $state.raw<{ symbol: string; list: Insider[] } | null>(null);
   let gexData = $state.raw<{ symbol: string; g: Gex | null } | null>(null);
-  const autoPending = { chains: "", insiders: "", gex: "" };
+  const autoPending = { chains: "", insiders: "", gex: "", sr: "" };
+  const autoFailed: Partial<Record<keyof typeof autoPending, SeasonFailure>> = {};
+  const autoDue = (key: keyof typeof autoPending, sym: string) => autoPending[key] !== sym && seasonRetryDue(autoFailed[key] ?? null, sym, Date.now(), 60_000);
+  function autoFail(key: keyof typeof autoPending, sym: string) {
+    if (autoPending[key] !== sym) return;
+    autoPending[key] = "";
+    autoFailed[key] = { symbol: sym, at: Date.now() };
+  }
   $effect(() => {
     const sym = chart?.meta.symbol;
     if (!sym || replay) return;
     const want = { chains: active.em_cone && chainData?.symbol !== sym, insiders: active.insiders && insiderData?.symbol !== sym, gex: active.gex_levels && gexData?.symbol !== sym };
     untrack(() => {
-      if (want.chains && autoPending.chains !== sym) {
+      if (want.chains && autoDue("chains", sym)) {
         autoPending.chains = sym;
-        loadChains(sym).catch((): Options[] => []).then((chains) => { if (autoPending.chains === sym) chainData = { symbol: sym, chains }; });
+        loadChains(sym).then((chains) => { if (autoPending.chains === sym) chainData = { symbol: sym, chains }; }, () => autoFail("chains", sym));
       }
-      if (want.insiders && autoPending.insiders !== sym) {
+      if (want.insiders && autoDue("insiders", sym)) {
         autoPending.insiders = sym;
-        loadInsiders(sym).catch((): Insider[] => []).then((list) => { if (autoPending.insiders === sym) insiderData = { symbol: sym, list }; });
+        loadInsiders(sym).then((list) => { if (autoPending.insiders === sym) insiderData = { symbol: sym, list }; }, () => autoFail("insiders", sym));
       }
       if (want.gex && autoPending.gex !== sym) {
         autoPending.gex = sym;
@@ -358,16 +365,13 @@
     });
   });
   let srHistory = $state.raw<{ symbol: string; candles: Candle[] } | null>(null);
-  let srPending = "";
   $effect(() => {
     const sym = chart?.meta.symbol;
     if (!active.auto_sr || !sym || !isIntraday(chart!.interval)) return;
     untrack(() => {
-      if (srHistory?.symbol === sym || srPending === sym) return;
-      srPending = sym;
-      hourlyChart(sym)
-        .then((c) => c.candles, (): Candle[] => [])
-        .then((cs) => { if (srPending === sym) srHistory = { symbol: sym, candles: cs }; });
+      if (srHistory?.symbol === sym || !autoDue("sr", sym)) return;
+      autoPending.sr = sym;
+      hourlyChart(sym).then((c) => { if (autoPending.sr === sym) srHistory = { symbol: sym, candles: c.candles }; }, () => autoFail("sr", sym));
     });
   });
   const srLevels = $derived.by(() => {

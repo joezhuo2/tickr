@@ -55,8 +55,8 @@ export function seasonality(monthly: readonly Candle[], clock: Clock = { gmtoffs
 const RETRY_MS = 15_000;
 export interface SeasonFailure { symbol: string; at: number }
 
-export function seasonRetryDue(failed: SeasonFailure | null, symbol: string, now: number): boolean {
-  return !failed || failed.symbol !== symbol || now - failed.at >= RETRY_MS;
+export function seasonRetryDue(failed: SeasonFailure | null, symbol: string, now: number, wait = RETRY_MS): boolean {
+  return !failed || failed.symbol !== symbol || now - failed.at >= wait;
 }
 
 export function drawSeasonality(ctx: CanvasRenderingContext2D, stats: readonly MonthStat[], rect: { left: number; width: number; top: number; h: number }, colors: { up: string; down: string; text: string; grid: string }) {

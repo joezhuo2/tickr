@@ -74,4 +74,5 @@ it("retries a failed load on the next refresh or another symbol, not on every ti
   expect(seasonRetryDue(failed, "AAPL", 101_000)).toBe(false);
   expect(seasonRetryDue(failed, "AAPL", 115_000)).toBe(true);
   expect(seasonRetryDue(failed, "MSFT", 101_000)).toBe(true);
+  expect(seasonRetryDue(failed, "AAPL", 115_000, 60_000)).toBe(false);
 });
