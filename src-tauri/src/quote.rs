@@ -465,6 +465,14 @@ pub(crate) fn json_body(body: &[u8]) -> Result<Vec<u8>, String> {
     }
 }
 
+fn chart_url(symbol: &str) -> String {
+    let mut url = reqwest::Url::parse(CHART_URL).expect("chart URL");
+    if let Ok(mut path) = url.path_segments_mut() {
+        path.push(&symbol.trim().to_uppercase());
+    }
+    url.into()
+}
+
 pub(crate) async fn get(client: &reqwest::Client, url: &str, query: &[(&str, &str)]) -> Result<Vec<u8>, String> {
     get_with(&YAHOO, client, url, query).await
 }
@@ -486,7 +494,7 @@ async fn get_with(cooldown: &Cooldown, client: &reqwest::Client, url: &str, quer
 
 pub async fn fetch_chart(client: &reqwest::Client, symbol: &str, range: &str, interval: &str, extended: bool) -> Result<Chart, String> {
     let (interval, prepost) = resolve_interval(range, interval, extended).ok_or("unknown range")?;
-    let url = format!("{CHART_URL}/{}", symbol.trim().to_uppercase());
+    let url = chart_url(symbol);
     let flag = if prepost { "true" } else { "false" };
     let query = [("range", range), ("interval", interval), ("includePrePost", flag), ("events", "div,split")];
     let body = get(client, &url, &query).await?;
@@ -527,7 +535,7 @@ pub fn trim_period(chart: &mut Chart, start: i64, end: i64) {
 
 pub async fn fetch_period(client: &reqwest::Client, symbol: &str, interval: &str, start: i64, end: i64) -> Result<Chart, String> {
     let query = period_query(interval, start, end)?;
-    let url = format!("{CHART_URL}/{}", symbol.trim().to_uppercase());
+    let url = chart_url(symbol);
     let pairs: Vec<(&str, &str)> = query.iter().map(|(k, v)| (*k, v.as_str())).collect();
     let body = get(client, &url, &pairs).await?;
     parse_period(&body, interval, start, end)
@@ -540,7 +548,7 @@ pub async fn fetch_older(client: &reqwest::Client, symbol: &str, interval: &str,
     if start <= 0 || end <= start {
         return Err("bad date range".into());
     }
-    let url = format!("{CHART_URL}/{}", symbol.trim().to_uppercase());
+    let url = chart_url(symbol);
     let (from, to) = (start.to_string(), end.to_string());
     let prepost = extended && interval.ends_with('m');
     let query = [
@@ -559,7 +567,7 @@ pub async fn fetch_older(client: &reqwest::Client, symbol: &str, interval: &str,
 
 /// 1-minute 1d chart, for the freshest price and extended-hours value.
 pub async fn fetch_quote(client: &reqwest::Client, symbol: &str, now: i64) -> Result<Quote, String> {
-    let url = format!("{CHART_URL}/{}", symbol.trim().to_uppercase());
+    let url = chart_url(symbol);
     let body = get(client, &url, &[("range", "1d"), ("interval", "1m"), ("includePrePost", "true")]).await?;
     Ok(quote_from(&parse_chart(&body, "1d", "1m")?, now))
 }
@@ -614,6 +622,13 @@ mod tests {
         }
         let e = tauri::async_runtime::block_on(get_with(&Cooldown::new(), &http, "http://127.0.0.1:1/x", &[("crumb", "secret")])).unwrap_err();
         assert_eq!(e, "could not connect, check your network");
+    }
+
+    #[test]
+    fn symbols_stay_inside_the_chart_path() {
+        assert_eq!(chart_url(" btc/usd"), format!("{CHART_URL}/BTC%2FUSD"));
+        assert_eq!(chart_url("AAPL?x#y"), format!("{CHART_URL}/AAPL%3FX%23Y"));
+        assert_eq!(chart_url("EURUSD=X"), format!("{CHART_URL}/EURUSD=X"));
     }
 
     const DAY: &[u8] = include_bytes!("../../fixtures/chart-1d-post.json");
