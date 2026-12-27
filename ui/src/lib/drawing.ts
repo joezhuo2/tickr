@@ -114,12 +114,12 @@ export function rebaseHistory(state: History, list: Drawing[]): History {
 
 export function rulerMeasurement(a: DrawingPoint, b: DrawingPoint, times: number[]) {
   const delta = b.price - a.price;
-  const percent = delta / a.price * 100;
+  const percent = a.price ? delta / Math.abs(a.price) * 100 : 0;
   const bars = Math.round(Math.abs(timeToIndex(times, b.t) - timeToIndex(times, a.t)));
   const seconds = Math.abs(b.t - a.t);
   const elapsed = seconds >= 86400 ? `${+(seconds / 86400).toFixed(1)}d` : seconds >= 3600 ? `${+(seconds / 3600).toFixed(1)}h` : seconds >= 60 ? `${+(seconds / 60).toFixed(1)}m` : `${Math.round(seconds)}s`;
   const signed = (n: number) => `${n >= 0 ? "+" : ""}${n.toFixed(2)}`;
-  return { delta, percent, bars, elapsed, label: `${signed(delta)} (${signed(percent)}%) · ${bars} bars · ${elapsed}` };
+  return { delta, percent, bars, elapsed, label: `${signed(delta)}${a.price ? ` (${signed(percent)}%)` : ""} · ${bars} bars · ${elapsed}` };
 }
 
 /** Kinds drawn from two anchor points. */
@@ -139,13 +139,14 @@ export function clampReward(v: number): number {
 /** A long (stop below entry) or short trade with its target `reward` times the risk away. */
 export function positionLevels(entry: number, stop: number, reward = 2) {
   const risk = Math.abs(entry - stop);
-  return { long: stop < entry, risk, riskPct: (risk / entry) * 100, target: entry + (entry - stop) * reward, reward };
+  return { long: stop < entry, risk, riskPct: entry ? (risk / Math.abs(entry)) * 100 : 0, target: entry + (entry - stop) * reward, reward };
 }
 
 export function positionPoints(points: DrawingPoint[], reward: number): DrawingPoint[] {
   if (points.length >= 4) return points;
   const [entry, stop] = points;
-  return [entry, stop, { t: stop.t, price: Math.max(positionLevels(entry.price, stop.price, reward).target, Number.EPSILON) }, { t: entry.t, price: stop.price }];
+  const { target } = positionLevels(entry.price, stop.price, reward);
+  return [entry, stop, { t: stop.t, price: entry.price > 0 && stop.price > 0 ? Math.max(target, Number.EPSILON) : target }, { t: entry.t, price: stop.price }];
 }
 
 export function positionR(points: DrawingPoint[]): { stop: number; target: number } {
@@ -427,8 +428,8 @@ export function nextDrawingId(list: readonly Drawing[]): number {
   return id;
 }
 
-export function copyDrawing(d: Drawing, list: readonly Drawing[], times: number[], bars = 3, priceShift = 0.01): Drawing {
-  const points = d.points.map((p) => ({ t: Math.round(indexToTime(times, timeToIndex(times, p.t) + bars)), price: p.price * (1 - priceShift) }));
+export function copyDrawing(d: Drawing, list: readonly Drawing[], times: number[], bars = 3, priceShift = 0.01, drop = 0): Drawing {
+  const points = d.points.map((p) => ({ t: Math.round(indexToTime(times, timeToIndex(times, p.t) + bars)), price: p.price * (1 - priceShift) - drop }));
   return { ...d, id: nextDrawingId(list), points, locked: false, hidden: false };
 }
 

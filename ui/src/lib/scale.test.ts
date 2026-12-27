@@ -1,8 +1,12 @@
 import { describe, expect, it } from "vitest";
-import { fitScale, forward, fromY, inverse, scaleLabel, scaleTicks, shiftRange, stretchRange, toY, visibleExtremes } from "./scale";
+import { fitScale, forward, fromY, inverse, placeable, scaleLabel, scaleTicks, shiftRange, stretchRange, toY, visibleExtremes } from "./scale";
 import { niceTicks } from "./format";
 
 describe("price scales", () => {
+  it("takes any finite price except zero and below on a log scale", () => {
+    for (const scale of ["linear", "percent", "indexed"] as const) expect([-5, 0, 5, NaN, Infinity].map((p) => placeable(p, scale))).toEqual([true, true, true, false, false]);
+    expect([-5, 0, 5, NaN].map((p) => placeable(p, "log"))).toEqual([false, false, true, false]);
+  });
   it("preserves linear geometry and ticks", () => {
     const fit = fitScale([100, 200], [80, 220], "linear", 100);
     expect(fit).toEqual({ lo: 71.6, hi: 228.4, scale: "linear" });

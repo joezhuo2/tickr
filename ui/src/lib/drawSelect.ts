@@ -11,12 +11,12 @@ export function removeIds(list: readonly Drawing[], ids: readonly number[], lock
   return list.filter((d) => locked(d) || !drop.has(d.id));
 }
 
-export function moveGroup(list: readonly Drawing[], ids: readonly number[], move: (p: DrawingPoint) => DrawingPoint, locked = (d: Drawing) => !!d.locked): Drawing[] | null {
+export function moveGroup(list: readonly Drawing[], ids: readonly number[], move: (p: DrawingPoint) => DrawingPoint, locked = (d: Drawing) => !!d.locked, valid: (price: number) => boolean = Number.isFinite): Drawing[] | null {
   const moved: Drawing[] = [];
   for (const d of list) {
     if (locked(d) || !ids.includes(d.id)) continue;
     const points = d.points.map(move);
-    if (points.some((p) => !Number.isFinite(p.price) || p.price <= 0)) return null;
+    if ([...d.points, ...points].some((p) => !valid(p.price))) return null;
     moved.push({ ...d, points });
   }
   return moved;

@@ -8,7 +8,7 @@
   import { candleCountdown, classifyBars, displayOffset, fromDisplay, futureTimes, isExtendedSession, isIntraday, sessionBreaks, zoneLabel, type Clock, type Session } from "./lib/session";
   import { isDerivativeMarket, hasVolume, priceDigits } from "./lib/instrument";
   import type { Analysis, Article, Candle, Chart, ChartMode, ChartScale, ChartTimeZone, EarningsReport, Keybinds, Line, Overlays, Pattern, RatingChange } from "./lib/types";
-  import { fitScale, fromY, scaleLabel, scaleTicks, shiftRange, stretchRange, toY, visibleExtremes } from "./lib/scale";
+  import { fitScale, fromY, placeable, scaleLabel, scaleTicks, shiftRange, stretchRange, toY, visibleExtremes } from "./lib/scale";
   import type { Drawing, DrawingIcon, DrawingPoint } from "./lib/types";
   import { DRAWING_COLORS, POINT_COUNT, arrowHead, channelLines, measuredMoveEnd, fibExtLevels, pitchforkLines, snapPrice, anchoredVwap, fibLevels, hitBox, positionLevels, positionPoints, positionR, pressAction, clickSelects, rayEnd, timeToIndex, indexToTime, hitTest, hitPolyline, pathBounds, segmentDistance, simplifyPath, rebaseHistory, undoReducer, rulerMeasurement, type History, type Pixel } from "./lib/drawing";
   import { MAX_TEMPLATES, SHAPE_LABELS, calloutGeometry, patternRatios, hitCallout, inBounds, markerPath, necklineEnds, pointLabel, saveTemplate, shapeSegments, type DrawingStyle } from "./lib/drawing";
@@ -2907,7 +2907,7 @@
 
   function openPriceMenu(p: Pixel) {
     const at = anchor(p, false);
-    if (!Number.isFinite(at.price) || at.price <= 0) return;
+    if (!placeable(at.price, geo.scale)) return;
     priceMenu = { x: p.x, y: p.y, t: at.t, price: roundPrice(at.price, priceDigits(chart?.meta.symbol, at.price)) };
     plusY = null;
     hover = null;
@@ -3087,7 +3087,8 @@
   function pasteDrawing(d: Drawing) {
     if (drawingBusy) return;
     const shift = geo.hi > geo.lo && geo.hi > 0 ? Math.min(0.2, ((geo.hi - geo.lo) * 0.03) / geo.hi) : 0.01;
-    const copy = copyDrawing(d, list, axisTimes, 3, shift);
+    const log = geo.scale === "log";
+    const copy = copyDrawing(d, list, axisTimes, 3, log ? shift : 0, log ? 0 : (geo.hi - geo.lo) * 0.03);
     cancelDrawing();
     void changeDrawings([...list, copy]);
     selected = copy.id;
@@ -3288,7 +3289,7 @@
       return;
     }
     const point = anchor(p);
-    if (!Number.isFinite(point.price) || point.price <= 0) return;
+    if (!placeable(point.price, geo.scale)) return;
     wrap!.setPointerCapture(e.pointerId);
     hover = null;
     if (tool === "pen" || tool === "brush") {
@@ -3336,7 +3337,7 @@
     const from = screen(preview.points[preview.points.length - 1]);
     if (Math.hypot(c.x - from.x, c.y - from.y) < 1 || preview.points.length >= 2000) return;
     const point = anchor(c);
-    if (!Number.isFinite(point.price) || point.price <= 0) return;
+    if (!placeable(point.price, geo.scale)) return;
     preview = { ...preview, points: [...preview.points, point] };
   }
 
@@ -3368,14 +3369,14 @@
       return true;
     }
     const point = anchor(p);
-    if (!Number.isFinite(point.price) || point.price <= 0) return true;
+    if (!placeable(point.price, geo.scale)) return true;
     if (gesture) gesture.moved ||= Math.hypot(p.x - gesture.start.x, p.y - gesture.start.y) > 3;
     if (gesture?.original) {
       if (!gesture.moved) return true;
       const { original, endpoint, start } = gesture;
       if (endpoint < 0 && groupIds.length > 1 && groupIds.includes(original.id)) {
         const shift = (a: DrawingPoint) => { const old = screen(a); return anchor({ x: old.x + p.x - start.x, y: old.y + p.y - start.y }, false); };
-        groupMoved = moveGroup(list, groupIds, shift, isLocked) ?? groupMoved;
+        groupMoved = moveGroup(list, groupIds, shift, isLocked, (price) => placeable(price, geo.scale)) ?? groupMoved;
         hover = null;
         return true;
       }
@@ -3391,7 +3392,7 @@
         points[2] = { ...points[2], t };
         if (endpoint === 0) points[3] = { t: point.t, price: base[3].price + point.price - base[0].price };
       }
-      if (points.every((a) => a.price > 0 && Number.isFinite(a.price))) preview = { ...original, points };
+      if ([...base, ...points].every((a) => placeable(a.price, geo.scale))) preview = { ...original, points };
     } else if (preview) preview = { ...preview, points: preview.points.map((q, i) => (i < placed ? q : point)) };
     hover = null;
     return true;

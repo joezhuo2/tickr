@@ -69,6 +69,15 @@ describe("undo with two charts on one symbol", () => {
   });
 });
 
+it("measures and sizes from zero and negative prices", async () => {
+  const { positionLevels, positionPoints } = await import("./drawing");
+  expect(rulerMeasurement({ t: 0, price: 0 }, { t: 60, price: 2 }, [0, 60]).label).toBe("+2.00 · 1 bars · 1m");
+  expect(rulerMeasurement({ t: 0, price: -4 }, { t: 60, price: -2 }, [0, 60]).percent).toBe(50);
+  expect(positionLevels(-10, -12)).toMatchObject({ riskPct: 20, target: -6 });
+  expect(positionPoints([{ t: 0, price: 1 }, { t: 1, price: 2 }], 3)[2].price).toBe(Number.EPSILON);
+  expect(positionPoints([{ t: 0, price: -1 }, { t: 1, price: 2 }], 3)[2].price).toBe(-10);
+});
+
 it("measures signed price and percent with absolute bars and elapsed time", () => {
   const a = { t: 0, price: 100 }, b = { t: 10800, price: 101.25 };
   const bars = Array.from({ length: 13 }, (_, i) => i * 900);
