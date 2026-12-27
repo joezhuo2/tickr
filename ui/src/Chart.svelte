@@ -2864,7 +2864,15 @@
     ...geo.slots.map((s) => ({ ids: s.ids as Slot[], top: s.top })),
   ]);
 
+  let hidden = $state(document.hidden);
   $effect(() => {
+    const sync = () => (hidden = document.hidden);
+    document.addEventListener("visibilitychange", sync);
+    return () => document.removeEventListener("visibilitychange", sync);
+  });
+
+  $effect(() => {
+    if (hidden) return;
     // Redraw when any of these change.
     void [rr.reward, computed, pineOuts, onBalance, fund, pivotLevels, sessionKeys, redrawKey, list, preview, selected, tool, groupIds, marquee, groupMoved, erasing, hideDrawings, orderLines, orderDrag, candles, mode, width, height, geo, sessions, shadeSessions, zone, prefs.session_breaks, prefs.hilo_labels, bidAsk, prefs.bidask_lines, prefs.bidask_labels, prefs.clock, prefs.date_order, prefs.grid, prefs.watermark, analysis, show && { ...show }, earningsAt, ratingsAt, newsAt, dividendsAt, splitsAt, fillMarks, highlight, auto, liquidity];
     draw();
