@@ -42,7 +42,6 @@ jobs:
           - name: mac
             os: macos-latest
             args: --target universal-apple-darwin --runner cargo-universal
-            # Filling the cache needs no Intel binary, so nothing to wait for.
             warm: --target aarch64-apple-darwin --no-bundle
             files: |
               src-tauri/target/universal-apple-darwin/release/bundle/dmg/*.dmg
