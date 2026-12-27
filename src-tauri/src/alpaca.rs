@@ -70,10 +70,14 @@ pub fn trade(quote: &mut Quote, price: f64, t: i64, feed: Feed) {
 pub fn overlay(quote: &mut Quote, v: &Value, feed: Feed) -> Result<(), String> {
     let price = number(&v["latestTrade"]["p"]).filter(|p| *p > 0.0).ok_or("Missing Alpaca trade")?;
     let t = v["latestTrade"]["t"].as_str().and_then(parse_time).unwrap_or(quote.market_time);
-    quote.open = number(&v["dailyBar"]["o"]).or(quote.open);
-    quote.day_high = number(&v["dailyBar"]["h"]).or(quote.day_high);
-    quote.day_low = number(&v["dailyBar"]["l"]).or(quote.day_low);
-    quote.prev_close = number(&v["prevDailyBar"]["c"]).or(quote.prev_close);
+    let day = |t: i64| (t + new_york_offset(t)).div_euclid(86400);
+    let shown = day(if quote.session == Session::Regular { t } else { quote.market_time });
+    if v["dailyBar"]["t"].as_str().and_then(parse_time).is_none_or(|bar| day(bar) == shown) {
+        quote.open = number(&v["dailyBar"]["o"]).or(quote.open);
+        quote.day_high = number(&v["dailyBar"]["h"]).or(quote.day_high);
+        quote.day_low = number(&v["dailyBar"]["l"]).or(quote.day_low);
+        quote.prev_close = number(&v["prevDailyBar"]["c"]).or(quote.prev_close);
+    }
     quote.change = quote.prev_close.map(|p| quote.price - p);
     quote.change_pct = quote.prev_close.filter(|p| *p != 0.0).map(|p| (quote.price - p) / p * 100.0);
     quote.bid = number(&v["latestQuote"]["bp"]);
@@ -288,6 +292,27 @@ mod tests {
                 assert_eq!(q.change, Some(20.0));
                 assert_eq!(q.change_pct, Some(6.25));
             }
+        }
+    }
+
+    #[test]
+    fn a_daily_bar_from_another_day_does_not_change_the_previous_close() {
+        let c = chart();
+        let regular = c.meta.periods.unwrap().regular;
+        let snapshot = |trade: i64, bar: i64| serde_json::json!({"latestTrade":{"p":340,"t":format_time(trade)},"dailyBar":{"t":format_time(bar),"o":330,"h":345,"l":325,"c":339},"prevDailyBar":{"c":320}});
+        let (today, tomorrow) = (regular.start - 34200, regular.start - 34200 + 86400);
+        for (session, trade, bar, prev) in [
+            (Session::Pre, tomorrow + 8 * 3600, today, Some(320.0)),
+            (Session::Pre, tomorrow + 8 * 3600, tomorrow, c.meta.prev_close),
+            (Session::Regular, tomorrow + 34300, tomorrow, Some(320.0)),
+            (Session::Regular, regular.start + 60, today - 86400, c.meta.prev_close),
+        ] {
+            let mut q = Quote { session, ..crate::quote::quote_from(&c, regular.start) };
+            let open = q.open;
+            overlay(&mut q, &snapshot(trade, bar), Feed::Iex).unwrap();
+            assert_eq!(q.prev_close, prev);
+            assert_eq!(q.open, if prev == Some(320.0) { Some(330.0) } else { open });
+            assert_eq!(q.change, prev.map(|p| q.price - p));
         }
     }
 
