@@ -168,6 +168,7 @@
   const entries = $derived(watchEntries(watchDates ?? [], today, usToday));
   const range = $derived(weekOffset === 0 && usToday < week.start ? { ...week, start: usToday } : week);
   const merged = $derived(mergeCalendar(report?.events ?? [], entries, range, filter, offsetFor));
+  const watchOnly = $derived(tab === "calendar" && report === undefined && merged.length > 0);
   const options = $derived(countryOptions(report?.events ?? [], filter.countries));
   const hidden = $derived((report?.events.length ?? 0) - visible.length);
   const showCountry = $derived(filter.countries.length !== 1);
@@ -366,12 +367,12 @@
       Updated {ago(report.fetched, now)} · {visible.length} of {report.events.length} events{#if hidden > 0 && visible.length === 0}, all hidden by filters{/if}{#if report.total > report.events.length}{" "}· Yahoo lists {report.total}, showing the first {report.events.length}{/if}
     </p>
   {/if}
-  {#if report === undefined && error}
+  {#if report === undefined && error && !watchOnly}
     <div class="msg">
       Could not load events: {error}
       <button class="btn" onclick={onrefresh}>Retry</button>
     </div>
-  {:else if report === undefined}
+  {:else if report === undefined && !watchOnly}
     <div class="list" aria-busy="true" aria-label="Loading events">
       {#each [0, 1, 2, 3, 4, 5] as i (i)}
         <div class="row">
@@ -381,7 +382,11 @@
       {/each}
     </div>
   {:else}
-    {#if error}<p class="err" role="alert">{error}</p>{/if}
+    {#if error}
+      <p class="err" role="alert">Could not load economic events: {error} <button class="btn" onclick={onrefresh}>Retry</button></p>
+    {:else if watchOnly}
+      <p class="sub muted">Loading economic events…</p>
+    {/if}
     {#if tab === "calendar"}
       {#if watchError}<p class="err" role="alert">{watchError}</p>{/if}
       {#if merged.length === 0}
@@ -414,7 +419,7 @@
           {/each}
         </div>
       {/if}
-    {:else if report.events.length === 0}
+    {:else if !report?.events.length}
       <div class="msg">No economic events for {rangeLabel(week)}</div>
     {:else if visible.length === 0}
       <div class="msg">
