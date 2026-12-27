@@ -146,6 +146,8 @@ export function cleanHeatDefs(v: unknown): SavedHeatmap[] {
 }
 
 export function quoteRows(quotes: WatchQuote[], entries: { symbol: string; group: string; name?: string }[], caps: Map<string, number>): HeatQuote[] {
+  const failure = quotes.find((w) => w.error)?.error;
+  if (failure && quotes.every((w) => !w.quote)) throw failure;
   const bySymbol = new Map(quotes.map((w) => [w.symbol, w.quote]));
   return entries.flatMap((e) => {
     const q = bySymbol.get(e.symbol);

@@ -394,6 +394,9 @@
     {:else if rows === undefined}
       <div class="sk mapsk" aria-busy="true" aria-label="Loading heatmap"></div>
     {:else}
+      {#if mapError}
+        <div class="note err" role="alert">Could not refresh the heatmap: {mapError} <button class="btn" onclick={loadMap}>Retry</button></div>
+      {/if}
       {#if shown < total}
         <div class="note">{total - shown} of {total} symbols not shown: no quote or no {sizeLabel.toLowerCase()} data.</div>
       {/if}
@@ -460,6 +463,7 @@
   .mapwrap {
     flex: 1;
     min-height: 0;
+    overflow-y: auto;
     display: flex;
     flex-direction: column;
     gap: 8px;
@@ -530,7 +534,7 @@
   }
   .map {
     flex: 1;
-    min-height: 0;
+    min-height: 120px;
     position: relative;
     overflow: hidden;
     border-radius: 6px;

@@ -114,6 +114,12 @@ describe("quoteRows", () => {
     const rows = quoteRows(quotes, [{ symbol: "A", group: "" }, { symbol: "B", group: "G" }, { symbol: "C", group: "G" }, { symbol: "D", group: "G" }], new Map([["A", 5e9]]));
     expect(rows).toEqual([{ symbol: "A", name: "A Inc", sector: "Symbols", price: 10, change_pct: 1, market_cap: 5e9, volume: 100 }]);
   });
+
+  it("fails when no quote loaded, so a refresh does not empty the map", () => {
+    const quotes: WatchQuote[] = [{ symbol: "A", quote: null, error: "offline" }, { symbol: "B", quote: null, error: "offline" }];
+    expect(() => quoteRows(quotes, [{ symbol: "A", group: "" }], new Map())).toThrow("offline");
+    expect(quoteRows([], [], new Map())).toEqual([]);
+  });
 });
 
 describe("perfFromCandles", () => {
