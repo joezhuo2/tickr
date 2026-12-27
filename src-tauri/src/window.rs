@@ -240,11 +240,17 @@ fn record_geometry(win: &Window, shared: &Shared) {
     *lock(&shared.geometry) = Some(Geometry { x: pos.x, y: pos.y, w: size.width, h: size.height });
 }
 
-fn persist_geometry(shared: &Shared) {
+pub fn persist_geometry(shared: &Shared) {
     let g = *lock(&shared.geometry);
     if g.is_some() {
         shared.update_settings(|s| s.geometry = g);
     }
+}
+
+pub fn persist_all(shared: &Shared) {
+    persist_geometry(shared);
+    crate::ticker::persist_geometry(shared);
+    crate::chartwin::persist(shared);
 }
 
 fn visibility_changed(shared: &Shared, visible: bool) {

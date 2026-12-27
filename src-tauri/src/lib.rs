@@ -318,10 +318,10 @@ pub fn run() {
         .build(tauri::generate_context!())
         .expect("error while building tickr");
 
-    app.run(|_app, event| {
+    app.run(|app, event| match event {
         // Closing the window must not quit the tray app.
-        if let RunEvent::ExitRequested { api, code: None, .. } = event {
-            api.prevent_exit();
-        }
+        RunEvent::ExitRequested { api, code: None, .. } => api.prevent_exit(),
+        RunEvent::ExitRequested { .. } => window::persist_all(app.state::<Arc<Shared>>().inner()),
+        _ => {}
     });
 }

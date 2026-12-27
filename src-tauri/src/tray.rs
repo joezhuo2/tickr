@@ -273,9 +273,8 @@ fn on_menu(app: &AppHandle, ev: MenuEvent) {
     match id {
         "open" => crate::window::open(app),
         "quit" => {
-            crate::ticker::persist_geometry(&shared);
-            crate::chartwin::persist(&shared);
             app.exit(0);
+            return;
         }
         "tray_rotate" | "tray_top_mover" => {
             let picked = if id == "tray_rotate" { TrayMode::Rotate } else { TrayMode::TopMover };
@@ -438,13 +437,13 @@ pub fn update(app: &AppHandle, shared: &Shared) {
     };
     if lock(&LAST_ICON).as_ref() == Some(&key) {
         return;
+    }
     let mut rgba = trayicon::compose(logo.as_deref(), b, key.palette, key.dark);
     if key.alert {
         trayicon::alert_dot(&mut rgba);
     }
     *lock(&LAST_ICON) = Some(key);
     let _ = tray.set_icon(Some(Image::new_owned(rgba, trayicon::SIZE, trayicon::SIZE)));
-    }
 }
 
 #[cfg(test)]
@@ -512,6 +511,7 @@ mod tests {
         assert_eq!(long.chars().count(), TIP_MAX);
         assert!(long.ends_with("⚠ Hotkey Ctrl+Alt+K unavailable"));
     }
+
     #[test]
     fn a_failed_save_is_shown_until_one_works() {
         let dir = tempfile::tempdir().unwrap();
@@ -525,7 +525,6 @@ mod tests {
         assert!(warnings(&shared, &s).is_empty());
         assert_eq!(Settings::load(&shared.settings_path).symbol, "MSFT");
     }
-
 
     fn watch(moves: &[(&str, Option<f64>)]) -> Vec<Quote> {
         let base = state(|p| p.regular.start + 60).quote.unwrap();
