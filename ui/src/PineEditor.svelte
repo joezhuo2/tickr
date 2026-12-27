@@ -13,7 +13,8 @@
   import { addChartAlert, chartAlerts, setChartAlerts } from "./lib/chartAlertStore.svelte";
   import { ALERT_CALLS } from "./lib/chartAlerts";
   import { completionAt, hintAt, type Hint, type Item } from "./lib/pineComplete";
-  import { diffLines, lineCount, loadHistory, relTime, removeVersion, setLabel, snapshot, writeVersions, type Version } from "./lib/pineHistory";
+  import { FULL, mark, unsaved as failed } from "./lib/draft.svelte";
+  import { diffLines, HISTORY_KEY, lineCount, loadHistory, relTime, removeVersion, setLabel, snapshot, writeVersions, type Version } from "./lib/pineHistory";
   import PineSettings from "./PineSettings.svelte";
 
   let { symbol = "", interval = "", chart = null, onclose }: { symbol?: string; interval?: string; chart?: Chart | null; onclose: () => void } = $props();
@@ -274,7 +275,7 @@
 
   function commit(list: Version[]) {
     versions = list;
-    if (current) writeVersions(localStorage, current.id, list);
+    if (current) mark(HISTORY_KEY, writeVersions(localStorage, current.id, list));
   }
 
   function saveVersion() {
@@ -327,6 +328,7 @@
       <h2>Pine scripts</h2>
       <button class="close" aria-label="Close" title="Close (Esc)" onclick={onclose}>×</button>
     </header>
+    {#if failed.keys.length}<p class="error" role="alert">{FULL}</p>{/if}
     <div class="body">
       <nav aria-label="Saved scripts">
         <div class="tools">
