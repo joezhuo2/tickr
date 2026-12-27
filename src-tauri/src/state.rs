@@ -85,8 +85,8 @@ pub struct Shared {
     pub pending_update: Mutex<Option<tauri_plugin_updater::Update>>,
     pub watch_quotes: Mutex<Vec<Quote>>,
     pub watch_wake: Notify,
-    /// Chart window label to the symbol it shows.
-    pub chart_watch: Mutex<HashMap<String, String>>,
+    /// Chart window label to its latest answered request and the symbol it shows.
+    pub chart_watch: Mutex<HashMap<String, (u64, String)>>,
     pub chart_quotes: Mutex<HashMap<String, Quote>>,
 }
 

@@ -81,7 +81,19 @@ pub fn chart_trade(quotes: &mut HashMap<String, Quote>, symbol: &str, price: f64
 pub fn unwatch_chart(shared: &Shared, label: &str) {
     let mut watch = lock(&shared.chart_watch);
     if watch.remove(label).is_some() {
-        lock(&shared.chart_quotes).retain(|s, _| watch.values().any(|w| w == s));
+        lock(&shared.chart_quotes).retain(|s, _| watch.values().any(|(_, w)| w == s));
+        shared.stream_wake.notify_one();
+    }
+}
+
+fn watch_chart(shared: &Shared, label: &str, pick: u64, symbol: &str, q: &Quote) {
+    let mut watch = lock(&shared.chart_watch);
+    if watch.get(label).is_some_and(|(last, _)| *last > pick) { return; }
+    let changed = watch.insert(label.to_string(), (pick, symbol.to_string())).is_none_or(|(_, old)| old != symbol);
+    let mut quotes = lock(&shared.chart_quotes);
+    quotes.insert(symbol.to_string(), q.clone());
+    if changed {
+        quotes.retain(|s, _| watch.values().any(|(_, w)| w == s));
         shared.stream_wake.notify_one();
     }
 }
@@ -93,15 +105,9 @@ pub async fn chart_quote(window: tauri::WebviewWindow, shared: tauri::State<'_, 
     if symbol.is_empty() {
         return Err("empty symbol".into());
     }
+    let pick = shared.pick();
     let q = Provider::current(&shared).fetch_quote(&shared.http, &symbol, now_secs()).await?;
-    let mut watch = lock(&shared.chart_watch);
-    let changed = watch.insert(window.label().to_string(), symbol.clone()).as_ref() != Some(&symbol);
-    let mut quotes = lock(&shared.chart_quotes);
-    quotes.insert(symbol, q.clone());
-    if changed {
-        quotes.retain(|s, _| watch.values().any(|w| w == s));
-        shared.stream_wake.notify_one();
-    }
+    watch_chart(&shared, window.label(), pick, &symbol, &q);
     Ok(QuoteState { quote: Some(q), error: None, updated_at: now_secs() })
 }
 
@@ -195,7 +201,7 @@ pub fn spawn(app: AppHandle, shared: Arc<Shared>) {
                 notified.await;
                 continue;
             };
-            let symbols = stream_symbols(&symbol, lock(&shared.chart_watch).values());
+            let symbols = stream_symbols(&symbol, lock(&shared.chart_watch).values().map(|(_, s)| s));
             if symbols.is_empty() {
                 set_status(&app, &shared, Status::Off);
                 notified.await;
@@ -279,6 +285,24 @@ mod tests {
         let ext = chart_trade(&mut quotes, "MSFT", prev, after, Feed::Iex, after).unwrap().quote.unwrap();
         assert_eq!(ext.price, prev * 1.1, "after-hours trades go to the extended quote");
         assert_eq!(ext.extended.unwrap().price, prev);
+    }
+
+    #[test]
+    fn a_late_answer_does_not_move_a_chart_window_back() {
+        let dir = tempfile::tempdir().unwrap();
+        let shared = Shared::new(dir.path().join("settings.json"), Default::default());
+        let c = crate::quote::parse_chart(include_bytes!("../../fixtures/chart-1d-post.json"), "1d", "5m").unwrap();
+        let q = crate::quote::quote_from(&c, 0);
+        let (old, new, next) = (shared.pick(), shared.pick(), shared.pick());
+        let watched = || lock(&shared.chart_watch)["chart-1"].1.clone();
+        watch_chart(&shared, "chart-1", new, "MSFT", &q);
+        watch_chart(&shared, "chart-1", old, "AAPL", &q);
+        assert_eq!(watched(), "MSFT");
+        assert!(!lock(&shared.chart_quotes).contains_key("AAPL"));
+        watch_chart(&shared, "chart-2", old, "AAPL", &q);
+        watch_chart(&shared, "chart-1", next, "NVDA", &q);
+        assert_eq!(watched(), "NVDA");
+        assert!(!lock(&shared.chart_quotes).contains_key("MSFT") && lock(&shared.chart_quotes).contains_key("AAPL"));
     }
 
     #[test]
