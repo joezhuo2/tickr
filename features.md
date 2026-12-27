@@ -677,6 +677,22 @@ remembers its state.
   Which studies are on and their settings are remembered on this computer and
   are in Backup and indicator templates.
 
+  Three liquidity studies are off by default and work on intraday charts.
+  **Liquidity levels** draws the prior week (PWH, PWL), prior day (PDH, PDL) and
+  premarket (PMH, PML) highs and lows, equal highs and lows, and the nearest
+  swing highs and lows. Each named level is untouched (solid), swept (price
+  traded past it and closed back) or broken (a candle closed past it); every
+  shown candle counts, premarket and the forming one included. Equal and swing
+  levels leave the chart once taken. **Higher timeframe fair value gaps** shades
+  the nearest open gaps from closed 1h and daily candles, up to two above and
+  two below price for each, with a switch for each timeframe. **Draw on
+  liquidity** shows Likely up, Likely down or Mixed in a corner readout with its
+  reasons, and highlights the nearest untouched level that way. It weighs four
+  facts: 1h and daily structure, the last sweep today, distance to untouched
+  levels, and distance to open 1h and daily gaps. It is a rule of thumb that has
+  not been backtested, never changes the Technicals score, and leaves the call
+  to you.
+
   Seven more indicators are off by default. **Auto support and resistance**
   comes from swing clusters with touch counts, and **auto trendlines** are
   ones price still respects. **Divergence** marks RSI and MACD divergences on
@@ -718,7 +734,9 @@ remembers its state.
   island reversal, breakaway, runaway and exhaustion gaps, order blocks,
   break of structure and change of character, Gartley, Bat, Butterfly and
   Crab harmonics, NR4 and NR7 bars, inverse fair value gaps (a gap price
-  closed through, now read the other way until price closes back across it),
+  closed through, now read the other way until price closes back across it; it
+  shows a `?` until price comes back to the zone and closes away from it again,
+  then reads "retested"),
   and swing high and low markers labeled HH, LH, HL or LL against the last
   swing on the same side. Structure breaks and order blocks are drawn from
   confirmed swing points, so the latest ones can move as new bars arrive.

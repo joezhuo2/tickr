@@ -95,6 +95,7 @@ All layout markup is in `App.svelte` (`{#if ready}` block near the end of the fi
 | Chart hover tooltip | OHLC, news/earnings/grade/pattern notes | `ui/src/Chart.svelte` | `.tip` |
 | Chart axis + button | "+" at price axis, price menu (alert/level/order/copy) | `ui/src/Chart.svelte` + `ui/src/lib/priceMenu.ts` | `.axis-plus`, `.price-menu`, `priceActions` |
 | Chart overlays | Jump-to-latest, countdown, stale/older notes, note pop | `ui/src/Chart.svelte` | `.jump-latest`, `.countdown`, `.stale-note`, `.older-note`, `.note-pop` |
+| Draw on liquidity readout | Direction, reasons, nearest untouched levels | `ui/src/Chart.svelte` + `ui/src/lib/liquidity.ts` | `.liq-draw`, `liquidity`, `drawAuto` |
 | Chart compare box | Compare symbols input | `ui/src/Chart.svelte` | `.compare-box` |
 | Chart go-to-date | Date jump input | `ui/src/Chart.svelte` | `.goto` |
 | Second/extra chart panes | Split chart | `ui/src/ExtraChart.svelte` | `ExtraChart` |

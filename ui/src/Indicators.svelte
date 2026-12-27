@@ -399,6 +399,10 @@
             <select aria-label="Merge unit" value={studySettings.srMergeUnit} onchange={(e) => changeSettings((s) => (s.srMergeUnit = e.currentTarget.value === "$" ? "$" : "%"))}><option value="%">% of price</option><option value="$">$</option></select>
             </div>
             <p class="muted">{AUTO_NOTES[id]}</p>
+          {:else if id === "htf_fvg"}
+            <label><input type="checkbox" checked={studySettings.fvgHour} onchange={(e) => changeSettings((s) => (s.fvgHour = e.currentTarget.checked))} /> 1h gaps</label>
+            <label><input type="checkbox" checked={studySettings.fvgDay} onchange={(e) => changeSettings((s) => (s.fvgDay = e.currentTarget.checked))} /> Daily gaps</label>
+            <p class="muted">{AUTO_NOTES[id]}</p>
           {:else if AUTO_NOTES[id]}
             <p class="muted">{AUTO_NOTES[id]}</p>
           {:else}

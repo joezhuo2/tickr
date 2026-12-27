@@ -6,6 +6,29 @@ All notable changes to tickr are listed here. The format follows
 
 ## [Unreleased]
 
+## [0.12.30] - 2026-12-27
+
+### Added
+
+- **Liquidity levels** (off by default) draws prior week, prior day and
+  premarket highs and lows, equal highs and lows, and nearby swing points, and
+  marks which are untouched, swept or broken.
+- **Draw on liquidity** (off by default) shows which side price is more likely
+  to reach for next, with its reasons and the nearest untouched level. It is a
+  guide that has not been backtested; the call is yours.
+- **Higher timeframe fair value gaps** (off by default) shades open 1h and daily
+  gaps on an intraday chart.
+
+### Changed
+
+- An inverse fair value gap shows a `?` until price retests it and closes away
+  again, then reads "retested".
+
+### Fixed
+
+- Hovering an indicator name in the chart legend opens its own buttons, not those
+  of the name to its left.
+
 ## [0.12.29] - 2026-12-27
 
 ### Fixed
