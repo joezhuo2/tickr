@@ -444,9 +444,7 @@ fn observe(app: &AppHandle, shared: &Shared, symbol: &str, q: &Quote) {
             settings.alert_mode.unseen = Some(symbol.to_string());
         }
         if changed {
-            if let Err(e) = settings.save(&shared.settings_path) {
-                log::warn!("save triggered alerts: {e}");
-            }
+            let _ = shared.save(&settings);
         }
     }
     if changed {

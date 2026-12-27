@@ -198,9 +198,7 @@ pub async fn poll(app: &AppHandle, shared: &Shared) {
             settings.alert_mode.unseen = fired.clone();
         }
         if changed {
-            if let Err(e) = settings.save(&shared.settings_path) {
-                log::warn!("save event alerts: {e}");
-            }
+            let _ = shared.save(&settings);
         }
         changed
     };

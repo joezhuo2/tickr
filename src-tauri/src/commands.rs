@@ -443,7 +443,7 @@ pub async fn switch_symbol(app: &AppHandle, shared: &Shared, symbol: String) -> 
     let state = QuoteState { quote: Some(q), error: None, updated_at: now_secs() };
     settings.symbol = symbol.clone();
     crate::settings::push_recent(&mut settings.recent_symbols, &symbol);
-    if let Err(e) = settings.save(&shared.settings_path) { log::warn!("save settings: {e}"); }
+    let _ = shared.save(&settings);
     *lock(&shared.quote) = state.clone();
     drop(settings);
     shared.stream_wake.notify_one();
@@ -760,7 +760,7 @@ fn edit_alerts(shared: &Shared, edit: impl FnOnce(&mut Vec<PriceAlert>) -> Resul
     let mut settings = lock(&shared.settings);
     let mut next = settings.clone();
     edit(&mut next.alerts)?;
-    next.save(&shared.settings_path).map_err(|e| format!("Could not save alerts: {e}"))?;
+    shared.save(&next).map_err(|e| format!("Could not save alerts: {e}"))?;
     *settings = next;
     // Each edit resets baselines only for alerts that are no longer armed.
     lock(&shared.alert_prices).retain(|id, _| settings.alerts.iter().any(|a| a.id == *id && a.enabled));
@@ -1283,7 +1283,7 @@ fn edit_screens(shared: &Shared, edit: impl FnOnce(&mut Settings) -> Result<(), 
     let mut settings = lock(&shared.settings);
     let mut next = settings.clone();
     edit(&mut next)?;
-    next.save(&shared.settings_path).map_err(|e| format!("Could not save filters: {e}"))?;
+    shared.save(&next).map_err(|e| format!("Could not save filters: {e}"))?;
     *settings = next.clone();
     Ok(next.screens)
 }
@@ -1306,7 +1306,7 @@ fn edit_indicators(shared: &Shared, edit: impl FnOnce(&mut Settings) -> Result<(
     let mut next = settings.clone();
     edit(&mut next)?;
     validate_indicators(&next.indicators, &next.indicator_presets)?;
-    next.save(&shared.settings_path).map_err(|e| format!("Could not save indicators: {e}"))?;
+    shared.save(&next).map_err(|e| format!("Could not save indicators: {e}"))?;
     *settings = next.clone();
     Ok(next)
 }
@@ -1675,7 +1675,7 @@ pub fn set_data_provider(app: AppHandle, shared: State<'_, Arc<Shared>>, provide
     next.data_provider = provider.clone();
     next.alpaca_feed = feed;
     if has_keys { save_keys(&path, Some(&keys)).map_err(|_| "Could not save Alpaca keys")?; }
-    if next.save(&shared.settings_path).is_err() {
+    if shared.save(&next).is_err() {
         if has_keys { let _ = save_keys(&path, old.as_ref()); }
         return Err("Could not save market data settings".into());
     }
@@ -1692,9 +1692,9 @@ pub fn clear_alpaca_keys(app: AppHandle, shared: State<'_, Arc<Shared>>) -> Resu
     let mut settings = lock(&shared.settings);
     let mut next = settings.clone();
     next.data_provider = "yahoo".into();
-    next.save(&shared.settings_path).map_err(|_| "Could not save market data settings")?;
+    shared.save(&next).map_err(|_| "Could not save market data settings")?;
     if crate::alpaca::save_keys(&crate::ai::env_path(), None).is_err() {
-        let _ = settings.save(&shared.settings_path);
+        let _ = shared.save(&settings);
         return Err("Could not clear Alpaca keys".into());
     }
     *settings = next;
@@ -1749,7 +1749,7 @@ fn edit_drawings(shared: &Shared, symbol: String, drawings: Vec<crate::settings:
     if drawings.is_empty() { next.drawings.remove(&symbol); }
     else { next.drawings.insert(symbol, drawings); }
     crate::settings::validate_drawings(&next.drawings)?;
-    next.save(&shared.settings_path).map_err(|e| format!("Could not save drawings: {e}"))?;
+    shared.save(&next).map_err(|e| format!("Could not save drawings: {e}"))?;
     *settings = next;
     Ok(())
 }

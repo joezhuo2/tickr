@@ -164,6 +164,9 @@ fn warnings(shared: &Shared, s: &Settings) -> Vec<String> {
     if lock(&shared.hotkey_error).is_some() {
         w.push(format!("Hotkey {} unavailable", s.hotkey));
     }
+    if shared.save_failed.load(Ordering::Relaxed) {
+        w.push("Settings not saved, check disk space".into());
+    }
     if let Some(e) = lock(&shared.autostart_error).as_ref() {
         w.push(e.clone());
     }
@@ -509,6 +512,20 @@ mod tests {
         assert_eq!(long.chars().count(), TIP_MAX);
         assert!(long.ends_with("⚠ Hotkey Ctrl+Alt+K unavailable"));
     }
+    #[test]
+    fn a_failed_save_is_shown_until_one_works() {
+        let dir = tempfile::tempdir().unwrap();
+        let blocker = dir.path().join("file");
+        std::fs::write(&blocker, "x").unwrap();
+        let mut shared = Shared::new(blocker.join("settings.json"), Settings::default());
+        let s = shared.update_settings(|s| s.symbol = "MSFT".into());
+        assert_eq!(warnings(&shared, &s), ["Settings not saved, check disk space"]);
+        shared.settings_path = dir.path().join("settings.json");
+        let s = shared.update_settings(|_| {});
+        assert!(warnings(&shared, &s).is_empty());
+        assert_eq!(Settings::load(&shared.settings_path).symbol, "MSFT");
+    }
+
 
     fn watch(moves: &[(&str, Option<f64>)]) -> Vec<Quote> {
         let base = state(|p| p.regular.start + 60).quote.unwrap();

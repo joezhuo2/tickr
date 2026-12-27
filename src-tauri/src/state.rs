@@ -74,6 +74,7 @@ pub struct Shared {
     pub imports: crate::barimport::Memo,
     /// Why the saved hotkey is not registered, if it is not.
     pub hotkey_error: Mutex<Option<String>>,
+    pub save_failed: std::sync::atomic::AtomicBool,
     /// Set when the last "Launch at login" toggle failed.
     pub autostart_error: Mutex<Option<String>>,
     /// Where the update check or install stands.
@@ -122,6 +123,7 @@ impl Shared {
             bar_cache: Mutex::new(()),
             imports: Default::default(),
             hotkey_error: Mutex::new(None),
+            save_failed: Default::default(),
             autostart_error: Mutex::new(None),
             update_status: Mutex::new(Default::default()),
             pending_update: Mutex::new(None),
@@ -136,10 +138,14 @@ impl Shared {
     pub fn update_settings(&self, f: impl FnOnce(&mut Settings)) -> Settings {
         let mut s = lock(&self.settings);
         f(&mut s);
-        if let Err(e) = s.save(&self.settings_path) {
-            log::warn!("save settings: {e}");
-        }
+        let _ = self.save(&s);
         s.clone()
+    }
+
+    pub fn save(&self, s: &Settings) -> std::io::Result<()> {
+        let result = s.save(&self.settings_path).inspect_err(|e| log::warn!("save settings: {e}"));
+        self.save_failed.store(result.is_err(), std::sync::atomic::Ordering::Relaxed);
+        result
     }
 
     pub fn revision(&self) -> u64 { self.provider_revision.load(std::sync::atomic::Ordering::SeqCst) }
