@@ -22,7 +22,8 @@
     type HeatSizeBy,
     type HeatUniverse,
   } from "./lib/heatmapMetrics";
-  import { MAX_SAVED, MAX_SYMBOLS, decodeHeatCode, encodeHeatCode, heatListText, parseHeatList, perfFromCandles, quoteRows, watchlistText } from "./lib/customHeatmap";
+  import { MAX_SAVED, MAX_SYMBOLS, cleanHeatDraft, decodeHeatCode, encodeHeatCode, heatListText, parseHeatList, perfFromCandles, quoteRows, watchlistText, type HeatDraft } from "./lib/customHeatmap";
+  import { keepDraft, readDraft } from "./lib/draft.svelte";
   import { ETF_UNIVERSE } from "./lib/etfUniverse";
   import { deleteHeatmap, heatmaps, saveHeatmap } from "./lib/heatmapStore.svelte";
   import { saveHeatmapImage } from "./lib/heatmapImage";
@@ -72,9 +73,12 @@
   let mapW = $state(0);
   let mapH = $state(0);
   let mapEl = $state<HTMLElement>();
-  let editing = $state<{ id?: string; name: string; text: string; size?: HeatSizeBy; color?: HeatColorBy } | null>(null);
+  const DRAFT_KEY = "tickr.heatmapDraft";
+  const kept = readDraft(DRAFT_KEY);
+  let editing = $state<HeatDraft | null>(cleanHeatDraft(kept, heatmaps.list.map((h) => h.id)));
   let editError = $state<string | null>(null);
-  let importText = $state("");
+  let importText = $state(typeof kept.code === "string" ? kept.code : "");
+  keepDraft(DRAFT_KEY, () => (editing ? { ...editing, code: importText } : null));
   let copied = $state(false);
   const custom = $derived(heatmaps.list.find((h) => `custom:${h.id}` === heat.index));
   const customKey = $derived(custom ? JSON.stringify(custom.entries) : "");

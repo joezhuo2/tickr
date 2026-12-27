@@ -145,6 +145,25 @@ export function cleanHeatDefs(v: unknown): SavedHeatmap[] {
   return out;
 }
 
+export interface HeatDraft {
+  id?: string;
+  name: string;
+  text: string;
+  size?: HeatSizeBy;
+  color?: HeatColorBy;
+}
+
+export function cleanHeatDraft(v: Record<string, unknown>, ids: string[]): HeatDraft | null {
+  if (typeof v.name !== "string" || typeof v.text !== "string") return null;
+  return {
+    id: ids.find((id) => id === v.id),
+    name: v.name,
+    text: v.text,
+    size: SIZE_BY.find((s) => s.id === v.size)?.id,
+    color: COLOR_BY.find((c) => c.id === v.color)?.id,
+  };
+}
+
 export function quoteRows(quotes: WatchQuote[], entries: { symbol: string; group: string; name?: string }[], caps: Map<string, number>): HeatQuote[] {
   const failure = quotes.find((w) => w.error)?.error;
   if (failure && quotes.every((w) => !w.quote)) throw failure;

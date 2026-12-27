@@ -8,6 +8,7 @@ import {
   heatListText,
   parseHeatList,
   perfFromCandles,
+  cleanHeatDraft,
   quoteRows,
   watchlistText,
   type HeatDef,
@@ -100,6 +101,15 @@ describe("cleanHeatDefs", () => {
     const saved = { id: "abc1", ...def };
     expect(cleanHeatDefs([saved, { ...saved }, { ...saved, id: "BAD ID" }, { id: "x2", name: "y", entries: [], size: "equal", color: "change" }, null])).toEqual([saved]);
     expect(cleanHeatDefs("nope")).toEqual([]);
+  });
+});
+
+describe("cleanHeatDraft", () => {
+  it("restores an unfinished heatmap and ignores what it does not know", () => {
+    expect(cleanHeatDraft({ id: "a1", name: "Chips", text: "NVDA, AM", size: "custom", color: "change" }, ["a1"])).toEqual({ id: "a1", name: "Chips", text: "NVDA, AM", size: "custom", color: "change" });
+    expect(cleanHeatDraft({ id: "gone", name: "", text: "", size: "nope" }, ["a1"])).toEqual({ name: "", text: "" });
+    expect(cleanHeatDraft({}, [])).toBeNull();
+    expect(cleanHeatDraft({ name: "x", text: 5 }, [])).toBeNull();
   });
 });
 
