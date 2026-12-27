@@ -939,4 +939,7 @@
   .empty .hint {
     font-size: 12px;
   }
+  .empty .btn {
+    margin: 12px 0;
+  }
 </style>
