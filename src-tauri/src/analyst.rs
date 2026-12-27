@@ -11,7 +11,7 @@ use std::sync::Mutex;
 use serde::Serialize;
 use serde_json::Value;
 
-use crate::quote::USER_AGENT;
+use crate::quote::{json_body, network, Cooldown, USER_AGENT};
 use crate::state::lock;
 
 /// Any Yahoo page sets the A3 cookie; this one answers fast (with a 404).
@@ -100,14 +100,20 @@ pub fn parse(body: &[u8], symbol: &str) -> Result<Option<Consensus>, String> {
     Ok(covered.then_some(c))
 }
 
-fn network(e: reqwest::Error) -> String {
-    format!("network: {e}")
+fn crumb_text(status: u16, text: &str) -> Result<String, String> {
+    let text = text.trim();
+    // A rejection comes back as a JSON error body, a consent page as HTML.
+    if !(200..300).contains(&status) || text.is_empty() || text.len() > 64 || text.starts_with(['{', '<']) {
+        return Err("could not start a Yahoo session, try again later".into());
+    }
+    Ok(text.to_string())
 }
 
 pub struct Analysts {
     client: reqwest::Client,
     /// Held across the renewal requests so concurrent fetches share one crumb.
     crumb: tokio::sync::Mutex<Option<String>>,
+    cooldown: Cooldown,
     /// Symbol -> (fetched at, result).
     cache: Mutex<HashMap<String, (i64, Option<Consensus>)>>,
 }
@@ -126,7 +132,7 @@ impl Analysts {
             .timeout(std::time::Duration::from_secs(10))
             .build()
             .expect("http client");
-        Self { client, crumb: tokio::sync::Mutex::new(None), cache: Mutex::new(HashMap::new()) }
+        Self { client, crumb: tokio::sync::Mutex::new(None), cooldown: Cooldown::new(), cache: Mutex::new(HashMap::new()) }
     }
 
     /// The cached result, if fresh: Some(None) means "known to have no coverage".
@@ -149,23 +155,22 @@ impl Analysts {
         Ok(c)
     }
 
-    async fn crumb(&self, renew: bool) -> Result<String, String> {
+    async fn crumb(&self, rejected: Option<&str>) -> Result<String, String> {
         let mut crumb = self.crumb.lock().await;
-        if renew {
-            *crumb = None;
-        }
-        if let Some(c) = crumb.as_ref() {
+        if let Some(c) = crumb.as_ref().filter(|c| Some(c.as_str()) != rejected) {
             return Ok(c.clone());
         }
+        *crumb = None;
+        self.cooldown.check()?;
         self.client.get(COOKIE_URL).send().await.map_err(network)?;
-        let text = self.client.get(CRUMB_URL).send().await.map_err(network)?.text().await.map_err(network)?;
-        let text = text.trim();
-        // A rejection comes back as a JSON error body, a consent page as HTML.
-        if text.is_empty() || text.len() > 64 || text.starts_with(['{', '<']) {
-            return Err("could not start a Yahoo session".into());
+        let res = self.client.get(CRUMB_URL).send().await.map_err(network)?;
+        let status = res.status().as_u16();
+        if status == 429 {
+            return Err(self.cooldown.hit());
         }
-        *crumb = Some(text.to_string());
-        Ok(text.to_string())
+        let text = crumb_text(status, &res.text().await.map_err(network)?)?;
+        *crumb = Some(text.clone());
+        Ok(text)
     }
 
     async fn fetch(&self, symbol: &str) -> Result<Option<Consensus>, String> {
@@ -186,8 +191,10 @@ impl Analysts {
     }
 
     async fn send(&self, url: &str, query: &[(&str, &str)], body: Option<&Value>) -> Result<Vec<u8>, String> {
-        for renew in [false, true] {
-            let crumb = self.crumb(renew).await?;
+        let mut rejected = None;
+        for _ in 0..2 {
+            self.cooldown.check()?;
+            let crumb = self.crumb(rejected.as_deref()).await?;
             let req = match body {
                 Some(b) => self.client.post(url).header("content-type", "application/json").body(b.to_string()),
                 None => self.client.get(url),
@@ -202,10 +209,10 @@ impl Analysts {
             let body = res.bytes().await.map_err(network)?;
             match status {
                 // Stale cookie or crumb: renew once.
-                401 | 403 => continue,
-                429 => return Err("rate limited".into()),
+                401 | 403 => rejected = Some(crumb),
+                429 => return Err(self.cooldown.hit()),
                 // Unknown symbols and uncovered ones come back as 404 with a JSON body.
-                200..=299 | 404 => return Ok(body.to_vec()),
+                200..=299 | 404 => return json_body(&body),
                 _ => return Err(format!("HTTP {status}")),
             }
         }
@@ -251,6 +258,25 @@ mod tests {
     fn auth_error_is_an_error() {
         let body = br#"{"quoteSummary":{"result":null,"error":{"code":"Unauthorized","description":"Invalid Crumb"}}}"#;
         assert_eq!(parse(body, "X").unwrap_err(), "Invalid Crumb");
+    }
+
+    #[test]
+    fn a_refused_crumb_is_never_stored() {
+        assert_eq!(crumb_text(200, "a.bC/1\n").as_deref(), Ok("a.bC/1"));
+        for (status, text) in [(429, "Too Many Requests"), (500, "error"), (200, ""), (200, "<html>"), (200, "{}")] {
+            assert!(crumb_text(status, text).is_err(), "{status} {text}");
+        }
+    }
+
+    #[test]
+    fn a_crumb_renewed_by_another_request_is_reused() {
+        let a = Analysts::new();
+        tauri::async_runtime::block_on(async {
+            *a.crumb.lock().await = Some("new".into());
+            assert_eq!(a.crumb(Some("old")).await.as_deref(), Ok("new"));
+            a.cooldown.hit();
+            assert_eq!(a.crumb(Some("new")).await.unwrap_err(), crate::quote::RATE_LIMITED);
+        });
     }
 
     /// Hits Yahoo. Run with `cargo test -- --ignored live`.

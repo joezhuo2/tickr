@@ -582,7 +582,15 @@ pub fn analyze_with_config(chart: &Chart, config: &crate::settings::IndicatorCon
         let pre = if p.pre.end > p.pre.start { (p.pre.start + gmt).rem_euclid(86_400).min(start) } else { 0 };
         (pre, start, if end > start { end } else { 86_400 })
     });
-    let key_levels = if intraday { indicators::key_levels(c, gmt, session_pre, session_open, session_close) } else { vec![(None, None); n] };
+    let new_york = chart.meta.timezone == "America/New_York";
+    let early = if new_york && session_open == 34_200 { (57_600 - session_close).max(0) } else { 0 };
+    let session_close = session_close + early;
+    let by_session: Vec<Candle> = c.iter().map(|k| {
+        let clock = if new_york { crate::alpaca::new_york_offset(k.t) - gmt } else { 0 };
+        let closed = chart.meta.periods.is_some_and(|p| k.t >= p.regular.end && k.t < p.regular.start + 57_600);
+        Candle { t: k.t + clock + if closed { early } else { 0 }, ..*k }
+    }).collect();
+    let key_levels = if intraday { indicators::key_levels(&by_session, gmt, session_pre, session_open, session_close) } else { vec![(None, None); n] };
     let series = Series {
         t: c.iter().map(|k| k.t).collect(),
         mas: display_mas,
@@ -596,7 +604,7 @@ pub fn analyze_with_config(chart: &Chart, config: &crate::settings::IndicatorCon
         vwap: line("vwap", vwap_label.into(), 1, vwap_s, &config.vwap.color, config.vwap.visible),
         opening_range: {
             let or = &config.opening_range;
-            let ranges = if intraday { indicators::opening_range(c, gmt, session_open, session_close, or.minutes as i64 * 60) } else { vec![None; n] };
+            let ranges = if intraday { indicators::opening_range(&by_session, gmt, session_open, session_close, or.minutes as i64 * 60) } else { vec![None; n] };
             let ext = or.extension;
             let level = |f: fn(f64, f64, f64) -> f64| ranges.iter().map(|r| r.map(|(h, l)| f(h, l, ext))).collect::<Vec<_>>();
             let mut lines = vec![
@@ -660,6 +668,31 @@ mod tests {
 
     const DAY: &[u8] = include_bytes!("../../../fixtures/chart-1d-post.json");
     const MONTH: &[u8] = include_bytes!("../../../fixtures/chart-1mo.json");
+
+    #[test]
+    fn session_levels_follow_clock_changes_and_early_closes() {
+        let at = |s: &str| crate::barimport::parse_time(s).unwrap();
+        let bar = |s: &str, h: f64| Candle { t: at(s), o: 10.0, h, l: 9.0, c: 10.0, v: 1.0 };
+        let mut ch = chart([].into_iter());
+        ch.interval = "60m".into();
+        (ch.meta.gmtoffset, ch.meta.timezone) = (-18_000, "America/New_York".into());
+        let period = |a: &str, b: &str| crate::quote::Period { start: at(a), end: at(b) };
+        ch.meta.periods = Some(crate::quote::Periods {
+            pre: period("2026-12-24 04:00:00-05:00", "2026-12-24 09:30:00-05:00"),
+            regular: period("2026-12-24 09:30:00-05:00", "2026-12-24 13:00:00-05:00"),
+            post: period("2026-12-24 13:00:00-05:00", "2026-12-24 20:00:00-05:00"),
+        });
+        ch.candles = vec![
+            bar("2026-10-30 09:30:00-04:00", 11.0), bar("2026-10-30 10:30:00-04:00", 12.0),
+            bar("2026-12-23 09:30:00-05:00", 13.0), bar("2026-12-23 15:30:00-05:00", 20.0),
+            bar("2026-12-24 09:30:00-05:00", 14.0), bar("2026-12-24 14:00:00-05:00", 30.0),
+            bar("2026-12-28 09:30:00-05:00", 15.0),
+        ];
+        let a = analyze(&ch).unwrap();
+        assert_eq!(a.series.opening_range[0].values[1], Some(11.0));
+        assert_eq!(a.series.levels[0].values[4], Some(20.0));
+        assert_eq!(a.series.levels[0].values[6], Some(14.0));
+    }
 
     fn chart(closes: impl Iterator<Item = f64>) -> Chart {
         let mut prev: Option<f64> = None;

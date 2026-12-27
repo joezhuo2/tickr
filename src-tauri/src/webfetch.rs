@@ -54,13 +54,13 @@ pub async fn fetch_public(shared: State<'_, Arc<Shared>>, url: String) -> Result
     if host == "fred.stlouisfed.org" {
         req = req.header(reqwest::header::USER_AGENT, PLAIN_AGENT);
     }
-    let res = req.send().await.map_err(|e| format!("network: {e}"))?;
+    let res = req.send().await.map_err(crate::quote::network)?;
     allowed(res.url().as_str())?;
     let status = res.status();
     if !status.is_success() {
         return Err(format!("{host}: HTTP {}", status.as_u16()));
     }
-    let body = res.bytes().await.map_err(|e| format!("network: {e}"))?;
+    let body = res.bytes().await.map_err(crate::quote::network)?;
     if body.len() > MAX_BYTES {
         return Err(format!("{host}: response is too large"));
     }

@@ -229,12 +229,12 @@ pub async fn get_bars(shared: State<'_, Arc<Shared>>, symbol: String, interval: 
     };
     let cache = barcache::dir(&shared.settings_path);
     let (sh, dir, key) = (shared.inner().clone(), cache.clone(), barcache::key(provider.bar_source(&symbol), &symbol, &interval, extended));
-    let (held, newest) = with_imports(shared.inner(), &symbol, &interval, extended, move |imported| {
+    let iv = interval.clone();
+    let (imported, cached, from) = with_imports(shared.inner(), &symbol, &interval, extended, move |imported| {
         let cached = { let _bars = lock(&sh.bar_cache); barcache::load(&dir, &key) };
-        let newest = imported.last().into_iter().chain(cached.last()).map(|c| c.t).max();
-        (barimport::merge_range(&imported, &cached, start, end), newest)
+        let from = barimport::fetch_from(&imported, &iv, secs, start, end);
+        (barimport::merge_range(&imported, &[], start, end), cached, from)
     }).await?;
-    let from = newest.map_or(start, |n| n + secs).max(start).max(end - barimport::fetch_span(&interval));
     let (mut source, mut fresh, mut failed) = ("", Vec::new(), None);
     if from < end {
         match provider.fetch_older(&shared.http, &symbol, &interval, from, end, extended).await {
@@ -248,7 +248,8 @@ pub async fn get_bars(shared: State<'_, Arc<Shared>>, symbol: String, interval: 
             let _bars = lock(&sh.bar_cache);
             barcache::record(&cache, &barcache::key(source, &sym, &iv, extended), &fresh);
         }
-        barimport::merge_range(&held, &fresh, start, end)
+        let cached = if barcache::split_changed(&cached, &fresh) { Vec::new() } else { cached };
+        barimport::merge_range(&barimport::merge_range(&imported, &cached, start, end), &fresh, start, end)
     }).await.map_err(|e| e.to_string())?;
     match (bars.is_empty(), failed) {
         (false, _) => Ok(bars),

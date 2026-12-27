@@ -2,8 +2,12 @@
 //!
 //! These endpoints are unofficial and need a browser-like User-Agent.
 
+use std::sync::atomic::{AtomicI64, Ordering};
+
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
+
+use crate::state::now_secs;
 
 const CHART_URL: &str = "https://query1.finance.yahoo.com/v8/finance/chart";
 pub(crate) const SEARCH_URL: &str = "https://query1.finance.yahoo.com/v1/finance/search";
@@ -268,7 +272,7 @@ pub fn parse_chart(body: &[u8], range: &str, interval: &str) -> Result<Chart, St
     let ts = r["timestamp"].as_array().cloned().unwrap_or_default();
     let q = &r["indicators"]["quote"][0];
     let col = |k: &str, i: usize| f(&q[k][i]);
-    let candles: Vec<Candle> = ts
+    let mut candles: Vec<Candle> = ts
         .iter()
         .enumerate()
         .filter_map(|(i, t)| {
@@ -282,6 +286,7 @@ pub fn parse_chart(body: &[u8], range: &str, interval: &str) -> Result<Chart, St
             })
         })
         .collect();
+    merge_live_bar(&mut candles, interval, meta.gmtoffset);
     let events = |kind: &str| r["events"][kind].as_object().map(|o| o.values().cloned().collect::<Vec<_>>()).unwrap_or_default();
     let mut dividends: Vec<Dividend> = events("dividends")
         .iter()
@@ -296,6 +301,27 @@ pub fn parse_chart(body: &[u8], range: &str, interval: &str) -> Result<Chart, St
     let last_bar_time = candles.last().map(|c| c.t);
     let delay_secs = yahoo_delay(&meta.symbol, &meta.exchange);
     Ok(Chart { source: "yahoo".into(), meta, range: range.into(), interval: interval.into(), extended: false, candles, dividends, splits, last_bar_time, delay_secs, overnight: false, overnight_note: None })
+}
+
+fn merge_live_bar(candles: &mut Vec<Candle>, interval: &str, gmtoffset: i64) {
+    let period = |t: i64| {
+        let day = (t + gmtoffset).div_euclid(86_400);
+        match interval {
+            "1wk" => Some((day + 3).div_euclid(7).to_string()),
+            "1mo" => Some(crate::events::ymd(day * 86_400)[..7].to_string()),
+            _ => None,
+        }
+    };
+    let [.., bar, live] = candles.as_mut_slice() else { return };
+    // The bar can start an hour off local midnight when the clocks changed since.
+    if period(live.t).is_none() || period(bar.t + 7_200) != period(live.t) {
+        return;
+    }
+    if bar.c != live.c || bar.h < live.h || bar.l > live.l {
+        bar.v += live.v;
+    }
+    (bar.h, bar.l, bar.c) = (bar.h.max(live.h), bar.l.min(live.l), live.c);
+    candles.pop();
 }
 
 const YAHOO_DELAY_MINUTES: &[(&str, i64)] = &[
@@ -421,15 +447,68 @@ pub fn client() -> reqwest::Client {
         .expect("http client")
 }
 
+pub(crate) const RATE_LIMITED: &str = "rate limited, try again in a minute";
+const COOLDOWN_SECS: i64 = 20;
+
+pub(crate) struct Cooldown(AtomicI64);
+
+impl Cooldown {
+    pub(crate) const fn new() -> Self {
+        Self(AtomicI64::new(0))
+    }
+
+    pub(crate) fn check(&self) -> Result<(), String> {
+        let since = now_secs() - self.0.load(Ordering::Relaxed);
+        if (0..COOLDOWN_SECS).contains(&since) { Err(RATE_LIMITED.into()) } else { Ok(()) }
+    }
+
+    pub(crate) fn hit(&self) -> String {
+        self.0.store(now_secs(), Ordering::Relaxed);
+        RATE_LIMITED.into()
+    }
+}
+
+static YAHOO: Cooldown = Cooldown::new();
+
+pub(crate) fn network(e: reqwest::Error) -> String {
+    if e.is_timeout() {
+        "no answer in time, try again".into()
+    } else if e.is_connect() {
+        "could not connect, check your network".into()
+    } else {
+        format!("network: {}", e.without_url())
+    }
+}
+
+pub(crate) fn json_body(body: &[u8]) -> Result<Vec<u8>, String> {
+    match body.iter().find(|b| !b.is_ascii_whitespace()) {
+        Some(b'{' | b'[') => Ok(body.to_vec()),
+        _ => Err("Yahoo sent an unreadable answer, try again later".into()),
+    }
+}
+
+fn chart_url(symbol: &str) -> String {
+    let mut url = reqwest::Url::parse(CHART_URL).expect("chart URL");
+    if let Ok(mut path) = url.path_segments_mut() {
+        path.push(&symbol.trim().to_uppercase());
+    }
+    url.into()
+}
+
 pub(crate) async fn get(client: &reqwest::Client, url: &str, query: &[(&str, &str)]) -> Result<Vec<u8>, String> {
-    let res = client.get(url).query(query).send().await.map_err(|e| format!("network: {e}"))?;
+    get_with(&YAHOO, client, url, query).await
+}
+
+async fn get_with(cooldown: &Cooldown, client: &reqwest::Client, url: &str, query: &[(&str, &str)]) -> Result<Vec<u8>, String> {
+    cooldown.check()?;
+    let res = client.get(url).query(query).send().await.map_err(network)?;
     let status = res.status();
-    let body = res.bytes().await.map_err(|e| format!("network: {e}"))?;
+    let body = res.bytes().await.map_err(network)?;
     // Yahoo returns a JSON error body with 404 for unknown symbols.
     if status.is_success() || status.as_u16() == 404 {
-        Ok(body.to_vec())
+        json_body(&body)
     } else if status.as_u16() == 429 {
-        Err("rate limited".into())
+        Err(cooldown.hit())
     } else {
         Err(format!("HTTP {status}"))
     }
@@ -437,7 +516,7 @@ pub(crate) async fn get(client: &reqwest::Client, url: &str, query: &[(&str, &st
 
 pub async fn fetch_chart(client: &reqwest::Client, symbol: &str, range: &str, interval: &str, extended: bool) -> Result<Chart, String> {
     let (interval, prepost) = resolve_interval(range, interval, extended).ok_or("unknown range")?;
-    let url = format!("{CHART_URL}/{}", symbol.trim().to_uppercase());
+    let url = chart_url(symbol);
     let flag = if prepost { "true" } else { "false" };
     let query = [("range", range), ("interval", interval), ("includePrePost", flag), ("events", "div,split")];
     let body = get(client, &url, &query).await?;
@@ -478,7 +557,7 @@ pub fn trim_period(chart: &mut Chart, start: i64, end: i64) {
 
 pub async fn fetch_period(client: &reqwest::Client, symbol: &str, interval: &str, start: i64, end: i64) -> Result<Chart, String> {
     let query = period_query(interval, start, end)?;
-    let url = format!("{CHART_URL}/{}", symbol.trim().to_uppercase());
+    let url = chart_url(symbol);
     let pairs: Vec<(&str, &str)> = query.iter().map(|(k, v)| (*k, v.as_str())).collect();
     let body = get(client, &url, &pairs).await?;
     parse_period(&body, interval, start, end)
@@ -491,7 +570,7 @@ pub async fn fetch_older(client: &reqwest::Client, symbol: &str, interval: &str,
     if start <= 0 || end <= start {
         return Err("bad date range".into());
     }
-    let url = format!("{CHART_URL}/{}", symbol.trim().to_uppercase());
+    let url = chart_url(symbol);
     let (from, to) = (start.to_string(), end.to_string());
     let prepost = extended && interval.ends_with('m');
     let query = [
@@ -510,7 +589,7 @@ pub async fn fetch_older(client: &reqwest::Client, symbol: &str, interval: &str,
 
 /// 1-minute 1d chart, for the freshest price and extended-hours value.
 pub async fn fetch_quote(client: &reqwest::Client, symbol: &str, now: i64) -> Result<Quote, String> {
-    let url = format!("{CHART_URL}/{}", symbol.trim().to_uppercase());
+    let url = chart_url(symbol);
     let body = get(client, &url, &[("range", "1d"), ("interval", "1m"), ("includePrePost", "true")]).await?;
     Ok(quote_from(&parse_chart(&body, "1d", "1m")?, now))
 }
@@ -525,6 +604,75 @@ pub async fn search(client: &reqwest::Client, q: &str) -> Result<Vec<SearchHit>,
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    fn serve(status: &'static str, body: &'static str) -> (String, std::sync::Arc<std::sync::atomic::AtomicUsize>) {
+        use std::io::{Read, Write};
+        let listener = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+        let url = format!("http://{}/x", listener.local_addr().unwrap());
+        let hits = std::sync::Arc::new(std::sync::atomic::AtomicUsize::new(0));
+        let count = hits.clone();
+        std::thread::spawn(move || {
+            for stream in listener.incoming() {
+                let mut stream = stream.unwrap();
+                count.fetch_add(1, Ordering::SeqCst);
+                let _ = stream.read(&mut [0; 2048]);
+                let _ = write!(stream, "HTTP/1.1 {status}\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{body}", body.len());
+            }
+        });
+        (url, hits)
+    }
+
+    #[test]
+    fn rate_limit_stops_further_requests() {
+        let (url, hits) = serve("429 Too Many Requests", "Too Many Requests");
+        let (cooldown, http) = (Cooldown::new(), client());
+        for _ in 0..5 {
+            assert_eq!(tauri::async_runtime::block_on(get_with(&cooldown, &http, &url, &[])).unwrap_err(), RATE_LIMITED);
+        }
+        assert_eq!(hits.load(Ordering::SeqCst), 1);
+        cooldown.0.store(now_secs() - COOLDOWN_SECS, Ordering::Relaxed);
+        assert!(cooldown.check().is_ok());
+    }
+
+    #[test]
+    fn unreadable_answers_and_lost_connections_read_as_plain_text() {
+        let http = client();
+        for body in ["", "<html>consent</html>", "Not Found"] {
+            let (url, _) = serve("200 OK", body);
+            let e = tauri::async_runtime::block_on(get_with(&Cooldown::new(), &http, &url, &[])).unwrap_err();
+            assert_eq!(e, "Yahoo sent an unreadable answer, try again later");
+        }
+        let e = tauri::async_runtime::block_on(get_with(&Cooldown::new(), &http, "http://127.0.0.1:1/x", &[("crumb", "secret")])).unwrap_err();
+        assert_eq!(e, "could not connect, check your network");
+    }
+
+    #[test]
+    fn the_live_day_joins_its_week_and_month() {
+        let bar = |t: i64, h: f64, l: f64, c: f64, v: f64| Candle { t, o: 1.0, h, l, c, v };
+        let (week, live) = (bar(1_797_829_200, 345.83, 336.0, 345.67, 109.0), bar(1_798_135_201, 345.83, 342.6, 345.67, 13.0));
+        let mut done = vec![bar(1_797_224_400, 340.0, 323.0, 337.0, 350.0), week, live];
+        merge_live_bar(&mut done, "1wk", -18_000);
+        assert_eq!(done[1..], [week]);
+        let mut open = vec![bar(1_797_811_200, 50.0, 44.0, 49.0, 150.0), bar(1_798_380_134, 51.0, 48.0, 49.5, 12.0)];
+        merge_live_bar(&mut open, "1wk", 0);
+        assert_eq!(open, [bar(1_797_811_200, 51.0, 44.0, 49.5, 162.0)]);
+        let mut month = vec![bar(1_793_505_600, 2.0, 1.0, 2.0, 1.0), bar(1_795_000_000, 3.0, 1.0, 2.5, 1.0)];
+        merge_live_bar(&mut month, "1mo", -18_000);
+        assert_eq!((month.len(), month[0].c), (1, 2.5));
+        let mut next = vec![week, bar(1_798_434_000, 1.0, 1.0, 1.0, 1.0)];
+        merge_live_bar(&mut next, "1wk", -18_000);
+        assert_eq!(next.len(), 2);
+        let mut daily = vec![week, live];
+        merge_live_bar(&mut daily, "1d", -18_000);
+        assert_eq!(daily.len(), 2);
+    }
+
+    #[test]
+    fn symbols_stay_inside_the_chart_path() {
+        assert_eq!(chart_url(" btc/usd"), format!("{CHART_URL}/BTC%2FUSD"));
+        assert_eq!(chart_url("AAPL?x#y"), format!("{CHART_URL}/AAPL%3FX%23Y"));
+        assert_eq!(chart_url("EURUSD=X"), format!("{CHART_URL}/EURUSD=X"));
+    }
 
     const DAY: &[u8] = include_bytes!("../../fixtures/chart-1d-post.json");
     const MONTH: &[u8] = include_bytes!("../../fixtures/chart-1mo.json");
