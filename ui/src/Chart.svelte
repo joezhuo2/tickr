@@ -29,7 +29,7 @@
   import { COMPARE_COLORS, alignCloses, compareDue, rebase, refreshCompare } from "./lib/compare";
   import { prefs } from "./lib/prefsStore.svelte";
   import { addCompare, compare, fetchCandles, removeCompare } from "./lib/compareStore.svelte";
-  import { drawSeasonality, seasonality } from "./lib/seasonality";
+  import { drawSeasonality, seasonRetryDue, seasonality, type SeasonFailure } from "./lib/seasonality";
   import { axisRange, type GotoResult } from "./lib/scrollback";
   import { clamp } from "./lib/viewport";
   import { AUTOSCALE_STUDIES, CENTERED_STUDIES, HISTOGRAM_STUDIES, LEGEND_DIGITS, PANE_STUDIES, VOLUME_UNIT_STUDIES, instanceOutputs, lowerDelta, obv, pivotPeriod, pivots, studyTimeframe, type Series } from "./lib/studies";
@@ -317,20 +317,23 @@
   });
   let seasonData = $state.raw<{ symbol: string; candles: Candle[] } | null>(null);
   let seasonPending = "";
+  let seasonFailed = $state.raw<SeasonFailure | null>(null);
   $effect(() => {
     const sym = chart?.meta.symbol;
     if (!active.seasonality || !sym) return;
     untrack(() => {
-      if (seasonData?.symbol === sym || seasonPending === sym) return;
+      if (seasonData?.symbol === sym || seasonPending === sym || !seasonRetryDue(seasonFailed, sym, Date.now())) return;
       seasonPending = sym;
-      fetchCandles(sym, "max", "1mo", false)
-        .catch((): Candle[] => [])
-        .then((cs) => { if (seasonPending === sym) seasonData = { symbol: sym, candles: cs }; });
+      fetchCandles(sym, "max", "1mo", false).then(
+        (cs) => { if (seasonPending === sym) { seasonPending = ""; seasonFailed = null; seasonData = { symbol: sym, candles: cs }; } },
+        () => { if (seasonPending === sym) { seasonPending = ""; seasonFailed = { symbol: sym, at: Date.now() }; } },
+      );
     });
   });
   const fund = $derived(active.revenue || active.eps || active.pe ? fundamentalSeries(candles, fundamentals) : null);
   const fundIn = (id: PaneId) => (fund && (id === "revenue" || id === "eps" || id === "pe") && studies[id] && fund[id].some((x) => x != null) ? fund[id] : null);
   const seasonStats = $derived(active.seasonality && seasonData && chart && seasonData.symbol === chart.meta.symbol ? seasonality(seasonData.candles, clock) : null);
+  const seasonDown = $derived(!!active.seasonality && !!chart && seasonFailed?.symbol === chart.meta.symbol);
   let chainData = $state.raw<{ symbol: string; chains: Options[] } | null>(null);
   let insiderData = $state.raw<{ symbol: string; list: Insider[] } | null>(null);
   let gexData = $state.raw<{ symbol: string; g: Gex | null } | null>(null);
@@ -485,7 +488,7 @@
     ctx.restore();
     if (va) profileLevels(ctx, g, profile, va, x0, x1, v);
   }
-  const paneOn = (id: PaneId) => (/^pine(-\d+)?$/.test(id) ? !!pineIn(id) : id === "obv" ? !!onBalance : id === "seasonality" ? !!seasonStats : id === "revenue" || id === "eps" || id === "pe" ? !!fundIn(id) : byKey.has(id));
+  const paneOn = (id: PaneId) => (/^pine(-\d+)?$/.test(id) ? !!pineIn(id) : id === "obv" ? !!onBalance : id === "seasonality" ? !!seasonStats || seasonDown : id === "revenue" || id === "eps" || id === "pe" ? !!fundIn(id) : byKey.has(id));
   const shownPanes = $derived(visibleGroups(layout.groups, paneOn));
   const leftAxis = $derived(panes.left !== "off" || shownPanes.some((g) => g.length > 1));
   let maxPane = $state<Slot | null>(null);
@@ -2636,6 +2639,8 @@
       col = v("--accent");
       drawSeasonality(ctx, seasonStats, { left: PAD.l, width: g.plotW, top, h }, { up: v("--up"), down: v("--down"), text: v("--muted"), grid: v("--grid") });
       legend = () => `Seasonality  average return and % of years up by month · ${Math.max(...seasonStats.map((s) => s.years))} years`;
+    } else if (id === "seasonality" && seasonDown) {
+      legend = () => "Seasonality  could not load, trying again on the next refresh";
     }
     ctx.restore();
     ctx.textAlign = "left";
