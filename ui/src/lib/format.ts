@@ -64,6 +64,12 @@ export function volume(v: number | null | undefined): string {
   return String(Math.round(v));
 }
 
+export function compactMoney(v: number | null | undefined, currency: string | null | undefined): string {
+  if (v == null || !currency) return volume(v);
+  const sym = SYMBOLS[currency];
+  return sym ? `${sym}${volume(v)}` : `${volume(v)} ${currency}`;
+}
+
 const RATINGS: Record<string, string> = {
   strong_buy: "Strong buy",
   buy: "Buy",

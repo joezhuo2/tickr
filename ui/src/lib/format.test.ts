@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { amount, ago, alertSummary, alignTimes, axisTime, biasLabel, biasTone, byGain, candleAt, candlesCsv, change, direction, fullTime, netSentiment, newsDate, niceTicks, price, quarterLabel, ratingLabel, ratingTone, sentimentLabel, sentimentTone, sessionMove, signed, span, statTone, upside, volume } from "./format";
+import { amount, ago, alertSummary, alignTimes, axisTime, biasLabel, biasTone, byGain, candleAt, candlesCsv, change, compactMoney, direction, fullTime, netSentiment, newsDate, niceTicks, price, quarterLabel, ratingLabel, ratingTone, sentimentLabel, sentimentTone, sessionMove, signed, span, statTone, upside, volume } from "./format";
 import { accelerator, display } from "./hotkey";
 
 it("labels hourly bars on long ranges with the date and exchange-local time", () => {
@@ -35,6 +35,14 @@ describe("technicals", () => {
 });
 
 describe("format", () => {
+  it("compact money uses the symbol's currency and never guesses one", () => {
+    expect(compactMoney(2.5e9, "USD")).toBe("$2.5B");
+    expect(compactMoney(2.5e9, "EUR")).toBe("€2.5B");
+    expect(compactMoney(2.5e9, "CAD")).toBe("2.5B CAD");
+    expect(compactMoney(2.5e9, null)).toBe("2.5B");
+    expect(compactMoney(null, "USD")).toBe("—");
+  });
+
   it("prices", () => {
     expect(price(333.024)).toBe("$333.02");
     expect(price(1234.5)).toBe("$1,234.50");
