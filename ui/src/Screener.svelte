@@ -368,7 +368,8 @@
         },
       );
     } catch (e) {
-      console.warn(e);
+      const blank = { market_cap: null, pe: null, eps: null, dividend_yield: null, revenue_growth: null, profit_margin: null, beta: null, sector: null, error: String(e) };
+      if (mine === fundSeq) funds = new Map([...want.map((symbol): [string, ScreenFundamentals] => [symbol, { symbol, ...blank }]), ...funds]);
     } finally {
       if (mine === fundSeq) fundLoading = false;
     }
@@ -570,7 +571,7 @@
         · <span title={failed.map((r) => `${r.symbol}: ${r.error}`).join("\n")}>{failed.length} unavailable</span>
       {/if}
       {#if dailyMissing && !dailyLoading} · {dailyMissing} without daily bars{/if}
-      {#if (failed.length || cancelled || dailyMissing) && !loading && !dailyLoading}
+      {#if (failed.length || cancelled || dailyMissing || fundFailed) && !loading && !dailyLoading && !fundLoading}
         <button class="link" onclick={retry}>Retry</button>
       {/if}
       {#if fundFailed && !fundLoading}
