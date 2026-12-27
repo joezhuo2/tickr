@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { untrack } from "svelte";
   import NotAvailable from "./NotAvailable.svelte";
   import { HOURLY, dailyChart, hourlyChart } from "./lib/dailyBars";
   import { dividendHistory } from "./lib/dividends";
@@ -12,20 +13,37 @@
   const W = 300;
   const H = 90;
 
-  let daily = $state.raw<Chart | null | undefined>(undefined);
+  let daily = $state.raw<Chart | undefined>(undefined);
   let hourly = $state.raw<Chart | null>(null);
-  $effect(() => {
+  let dailyError = $state<string | null>(null);
+  let hourlyError = $state<string | null>(null);
+
+  function loadDaily() {
     const sym = symbol;
     daily = undefined;
-    hourly = null;
+    dailyError = null;
     dailyChart(sym).then(
       (c) => sym === symbol && (daily = c),
-      () => sym === symbol && (daily = null),
+      (e) => sym === symbol && (dailyError = String(e)),
     );
+  }
+
+  function loadHourly() {
+    const sym = symbol;
+    hourly = null;
+    hourlyError = null;
     hourlyChart(sym).then(
       (c) => sym === symbol && (hourly = c),
-      () => {},
+      (e) => sym === symbol && (hourlyError = String(e)),
     );
+  }
+
+  $effect(() => {
+    symbol;
+    untrack(() => {
+      loadDaily();
+      loadHourly();
+    });
   });
 
   const weekdays = $derived(daily ? weekdaySeasonality(daily.candles, daily.meta) : null);
@@ -63,13 +81,18 @@
   ];
 </script>
 
-{#if daily === undefined}
+{#if dailyError}
+  <div class="msg">
+    Could not load price statistics: {dailyError}
+    <button class="btn" onclick={loadDaily}>Retry</button>
+  </div>
+{:else if daily === undefined}
   <div class="grid" aria-busy="true" aria-label="Loading price statistics">
     {#each [0, 1, 2, 3] as i (i)}
       <span class="sk" style="width: 100%; height: {H + 30}px"></span>
     {/each}
   </div>
-{:else if !daily?.candles.length}
+{:else if !daily.candles.length}
   <NotAvailable {symbol} what="Price statistics" />
 {:else}
   <div class="grid">
@@ -102,6 +125,8 @@
         <div class="axis" style="grid-template-columns: repeat({hours.length}, 1fr)">
           {#each hours as s (s.key)}<span>{s.key}</span>{/each}
         </div>
+      {:else if hourlyError}
+        <p class="none" role="alert">Could not load intraday history: {hourlyError} <button class="btn" onclick={loadHourly}>Retry</button></p>
       {:else}
         <p class="none">No intraday history</p>
       {/if}
@@ -138,6 +163,14 @@
 {/if}
 
 <style>
+  .msg {
+    flex: 1;
+    display: grid;
+    place-content: center;
+    gap: 8px;
+    color: var(--muted);
+    text-align: center;
+  }
   .grid {
     display: grid;
     grid-template-columns: repeat(auto-fill, minmax(260px, 1fr));
