@@ -6,6 +6,45 @@ All notable changes to tickr are listed here. The format follows
 
 ## [Unreleased]
 
+### Fixed
+
+**Your data**
+- Importing a backup with an unreadable part keeps the rest and names what it
+  skipped.
+- Unsaved option legs, a custom heatmap being edited, the last backtest and
+  sweep, and half-filled strategy, account and script forms stay when the window
+  is minimized. So does a running practice exercise or quiz.
+- Two windows keep their own pane layout and compare list.
+- API keys save safely while another program holds the file.
+
+**Market, options and news**
+- The market overview, calendar and heatmap keep the parts that loaded, name the
+  ones that failed and offer Retry. Analysts and seasonality offer it too.
+- The Screener keeps its old rows when a refresh fails.
+- US earnings due today stay listed for people east of New York.
+- Merging a repeated option leg averages its price and keeps expiries apart.
+- Ownership values use the symbol's own currency.
+
+**Chart and watchlist**
+- Drawings work at zero and negative prices.
+- Undo in a split chart takes back only that chart's drawings.
+- Picking symbols quickly always ends on the last one, in chart windows too.
+- Futures and currencies read as closed, not days old, at weekends and in the
+  daily break.
+- A session's last candle is saved with its final values.
+- Sorting a watchlist of 1,000 symbols is much faster.
+- Windows keep their size on a monitor with another scale.
+- Prices from Alpaca compare with the right previous close before the open.
+
+**Backtests, Pine and alerts**
+- A backtest that fails to start no longer blocks the next one.
+- Multi-symbol tests, the dashboard and Pine scans use each symbol's own trading
+  hours, and exported times are right on both sides of a clock change.
+- Pine accepts several statements on one line, separated by commas, and
+  `math.round` rounds halves up like TradingView.
+- A recurring relative-volume alert no longer repeats after a restart.
+- A symbol whose quote keeps failing is asked for less often.
+
 ## [0.12.28] - 2026-12-27
 
 ### Fixed
