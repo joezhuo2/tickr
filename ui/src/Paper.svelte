@@ -1,6 +1,6 @@
 <script lang="ts">
   import Icon from "./Icon.svelte";
-  import { num, price, signed } from "./lib/format";
+  import { amount, num, price, signed } from "./lib/format";
   import { expand } from "./lib/motion";
   import { accountStats } from "./lib/paperStats";
   import Broker from "./Broker.svelte";
@@ -136,7 +136,7 @@
   }
 
   function money(v: number): string {
-    return `${v < 0 ? "−" : ""}${price(Math.abs(v), acct)}`;
+    return amount(v, acct);
   }
 
   function pnl(v: number): string {
@@ -292,7 +292,7 @@
   </div>
 
   {#if viaAlpaca}
-    <Broker bind:this={brokerView} {currency} />
+    <Broker bind:this={brokerView} />
   {:else}
 
   <div class="stats" role="group" aria-label="Simulated account">

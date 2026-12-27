@@ -1,6 +1,6 @@
 import { monthlyReturns, thin, type Report, type Rules, type SymbolRow, type Trade } from "./backtest";
 import { INTRABAR_HINT } from "./intrabar";
-import { num, price, signed } from "./format";
+import { amount, num, price, signed } from "./format";
 import { moreMetrics } from "./metrics";
 import { intervalSpec } from "./types";
 import { escapeXml, type Cell, type Sheet } from "./xlsx";
@@ -75,7 +75,7 @@ export function reportStats(report: Report, currency: string): Stat[] {
     ratio("Sortino", m.sortino),
     pct("Expectancy", m.expectancy),
   ];
-  if (m.expectancy_cash != null) stats.push({ label: "Expectancy (cash)", value: m.expectancy_cash, fmt: "num", text: price(m.expectancy_cash, currency), tone: false });
+  if (m.expectancy_cash != null) stats.push({ label: "Expectancy (cash)", value: m.expectancy_cash, fmt: "num", text: amount(m.expectancy_cash, currency), tone: false });
   stats.push(
     pct("Average win", m.avg_win),
     pct("Average loss", m.avg_loss),

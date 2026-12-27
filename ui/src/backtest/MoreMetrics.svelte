@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { num, price, signed } from "../lib/format";
+  import { num, amount, signed } from "../lib/format";
   import { moreMetrics } from "../lib/metrics";
   import type { Report } from "../lib/backtest";
 
@@ -21,7 +21,7 @@
   <h3>More metrics</h3>
   <div class="more">
     <div><span title="Like Sharpe, but divides by the deviation of losing bars only">Sortino</span><strong>{ratio(m.sortino)}</strong></div>
-    <div><span title="Average result per trade">Expectancy</span><strong class={tone(m.expectancy)}>{m.expectancy_cash != null ? `${price(m.expectancy_cash, currency)} · ` : ""}{pct(m.expectancy)}</strong></div>
+    <div><span title="Average result per trade">Expectancy</span><strong class={tone(m.expectancy)}>{m.expectancy_cash != null ? `${amount(m.expectancy_cash, currency)} · ` : ""}{pct(m.expectancy)}</strong></div>
     <div><span>Average win</span><strong class={tone(m.avg_win)}>{pct(m.avg_win)}</strong></div>
     <div><span>Average loss</span><strong class={tone(m.avg_loss)}>{pct(m.avg_loss)}</strong></div>
     <div><span title="Average win over average loss">Payoff ratio</span><strong>{ratio(m.payoff)}</strong></div>
