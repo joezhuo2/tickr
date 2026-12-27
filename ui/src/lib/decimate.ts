@@ -42,6 +42,58 @@ export function columnPen(sink: Sink, perPx: number) {
   };
 }
 
+export interface Boxes {
+  fillRect(x: number, y: number, w: number, h: number): void;
+}
+
+export function columnBoxes(sink: Boxes, perPx: number) {
+  let key = 0, top = 0, bottom = 0, open = false;
+  const flush = () => {
+    if (open) sink.fillRect(key / perPx, top, 1 / perPx, bottom - top);
+    open = false;
+  };
+  return {
+    add(px: number, y0: number, y1: number) {
+      const k = Math.floor(px * perPx);
+      const lo = Math.min(y0, y1);
+      const hi = Math.max(y0, y1);
+      if (open && k === key) {
+        top = Math.min(top, lo);
+        bottom = Math.max(bottom, hi);
+        return;
+      }
+      flush();
+      key = k;
+      top = lo;
+      bottom = hi;
+      open = true;
+    },
+    flush,
+  };
+}
+
+export function boxPen(sink: Boxes, perPx: number, width: number) {
+  const boxes = columnBoxes(sink, perPx);
+  const r = width / 2;
+  let x = 0, last = 0, down = false;
+  return {
+    to(px: number, y: number) {
+      if (down) {
+        const mid = (last + y) / 2;
+        boxes.add(x, Math.min(last, mid) - r, Math.max(last, mid) + r);
+        boxes.add(px, Math.min(mid, y) - r, Math.max(mid, y) + r);
+      } else boxes.add(px, y - r, y + r);
+      x = px;
+      last = y;
+      down = true;
+    },
+    lift() {
+      boxes.flush();
+      down = false;
+    },
+  };
+}
+
 export interface Column extends Candle {
   x: number;
 }

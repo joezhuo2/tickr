@@ -123,20 +123,26 @@ function average(values: Series, n: number): Series {
   });
 }
 
-function extremes(candles: readonly Candle[], i: number, n: number): [number, number] | null {
-  if (i < n - 1) return null;
-  let hi = -Infinity;
-  let lo = Infinity;
-  for (let k = i - n + 1; k <= i; k++) {
-    hi = Math.max(hi, candles[k].h);
-    lo = Math.min(lo, candles[k].l);
-  }
-  return [hi, lo];
+function extremes(candles: readonly Candle[], n: number): ([number, number] | null)[] {
+  const highs: number[] = [];
+  const lows: number[] = [];
+  let h0 = 0;
+  let l0 = 0;
+  return candles.map((c, i) => {
+    while (highs.length > h0 && !(candles[highs[highs.length - 1]].h > c.h)) highs.pop();
+    while (lows.length > l0 && !(candles[lows[lows.length - 1]].l < c.l)) lows.pop();
+    highs.push(i);
+    lows.push(i);
+    if (highs[h0] <= i - n) h0++;
+    if (lows[l0] <= i - n) l0++;
+    return i < n - 1 ? null : [candles[highs[h0]].h, candles[lows[l0]].l];
+  });
 }
 
 export function stochastic(candles: readonly Candle[], length = 14, smooth = 3, signal = 3): { k: Series; d: Series } {
+  const ranges = extremes(candles, length);
   const raw: Series = candles.map((c, i) => {
-    const x = extremes(candles, i, length);
+    const x = ranges[i];
     if (!x) return null;
     return x[0] === x[1] ? 50 : ((c.c - x[1]) / (x[0] - x[1])) * 100;
   });
@@ -145,10 +151,7 @@ export function stochastic(candles: readonly Candle[], length = 14, smooth = 3, 
 }
 
 export function ichimoku(candles: readonly Candle[], fast = 9, base = 26, slow = 52, shift = base) {
-  const mid = (n: number): Series => candles.map((_, i) => {
-    const x = extremes(candles, i, n);
-    return x ? (x[0] + x[1]) / 2 : null;
-  });
+  const mid = (n: number): Series => extremes(candles, n).map((x) => x && (x[0] + x[1]) / 2);
   const tenkan = mid(fast);
   const kijun = mid(base);
   const slowMid = mid(slow);
@@ -226,7 +229,7 @@ export function keltner(candles: readonly Candle[], emaLength = 20, atrLength = 
 }
 
 export function donchian(candles: readonly Candle[], length = 20): { upper: Series; mid: Series; lower: Series } {
-  const x = candles.map((_, i) => extremes(candles, i, length));
+  const x = extremes(candles, length);
   return { upper: x.map((e) => e && e[0]), mid: x.map((e) => e && (e[0] + e[1]) / 2), lower: x.map((e) => e && e[1]) };
 }
 
@@ -242,8 +245,9 @@ export function cci(candles: readonly Candle[], length = 20): Series {
 }
 
 export function williamsR(candles: readonly Candle[], length = 14): Series {
+  const ranges = extremes(candles, length);
   return candles.map((c, i) => {
-    const x = extremes(candles, i, length);
+    const x = ranges[i];
     if (!x) return null;
     return x[0] === x[1] ? -50 : ((x[0] - c.c) / (x[0] - x[1])) * -100;
   });
@@ -570,8 +574,9 @@ export function vortex(candles: readonly Candle[], length = 14): { plus: Series;
 
 export function choppiness(candles: readonly Candle[], length = 14): Series {
   const tr = trueRange(candles);
+  const ranges = extremes(candles, length);
   return candles.map((_, i) => {
-    const x = extremes(candles, i, length);
+    const x = ranges[i];
     if (!x || x[0] === x[1] || length < 2) return null;
     let sum = 0;
     for (let k = i - length + 1; k <= i; k++) sum += tr[k];
@@ -762,8 +767,9 @@ export function squeeze(candles: readonly Candle[], length = 20, bb = 2, kc = 1.
   const basis = average(closes, length);
   const range = average(trueRange(candles), length);
   const tight = bands(closes, length, bb).map((b, i) => (b && range[i] != null ? b.upper < b.mid + kc * range[i]! && b.lower > b.mid - kc * range[i]! : null));
+  const ranges = extremes(candles, length);
   const detrended: Series = candles.map((c, i) => {
-    const x = extremes(candles, i, length);
+    const x = ranges[i];
     return x && basis[i] != null ? c.c - ((x[0] + x[1]) / 2 + basis[i]!) / 2 : null;
   });
   return { value: regressionEnd(detrended, length), on: tight.map((t) => (t ? 0 : null)), off: tight.map((t) => (t === false ? 0 : null)) };
@@ -793,8 +799,9 @@ export function ultimate(candles: readonly Candle[], fast = 7, mid = 14, slow = 
 export function fisher(candles: readonly Candle[], length = 9): { value: Series; signal: Series } {
   let v = 0;
   let f = 0;
+  const ranges = extremes(candles, length);
   const value: Series = candles.map((c, i) => {
-    const x = extremes(candles, i, length);
+    const x = ranges[i];
     if (!x) return null;
     v = 0.66 * (x[0] === x[1] ? 0 : ((c.h + c.l) / 2 - x[1]) / (x[0] - x[1]) - 0.5) + 0.67 * v;
     v = Math.min(0.999, Math.max(-0.999, v));
@@ -924,8 +931,9 @@ export function chandelier(candles: readonly Candle[], length = 22, multiplier =
   let long = -Infinity;
   let short = Infinity;
   let rising = true;
+  const ranges = extremes(candles, length);
   candles.forEach((c, i) => {
-    const x = extremes(candles, i, length);
+    const x = ranges[i];
     const r = range[i];
     if (!x || r == null) { value.push(null); up.push(true); return; }
     const pc = candles[i - 1]?.c ?? c.c;

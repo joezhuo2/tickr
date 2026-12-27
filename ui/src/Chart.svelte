@@ -22,7 +22,7 @@
   import DateInput from "./DateInput.svelte";
   import { rr } from "./lib/rrStore.svelte";
   import { legendText, orSignals, valueArea, volumeProfile } from "./lib/indicators";
-  import { columnPen, columns, type Sink } from "./lib/decimate";
+  import { boxPen, columnBoxes, columnPen, columns } from "./lib/decimate";
   import { LEFT_SCALES, mergeUp, movePane, paneName, paneRects, resizePanes, unmerge, visibleGroups, withPanes, type PaneId, type PaneSizes, type Slot } from "./lib/panes";
   import { panes, setPanes } from "./lib/paneStore.svelte";
   import { untrack } from "svelte";
@@ -553,6 +553,22 @@
     }
     return m;
   });
+  const placedPatterns = $derived(show?.chart_patterns ? chartPatterns.flatMap((p) => {
+    const xs = p.points.map((q) => indexOf.get(q.t));
+    if (xs.some((i) => i == null)) return [];
+    const [z0, z1] = p.lines;
+    const zone = z0 && z1 ? [z0[0], z0[1], z1[1], z1[0]] : [];
+    const zi = zone.map((q) => indexOf.get(q.t));
+    return [{
+      p,
+      xs: xs as number[],
+      zone: ZONE_KINDS.has(p.kind) && zi.every((i) => i != null) ? zone.map((q, k) => ({ i: zi[k]!, price: q.price })) : [],
+      lines: p.lines.flatMap(([a, b]) => {
+        const [i, j] = [indexOf.get(a.t), indexOf.get(b.t)];
+        return i == null || j == null ? [] : [{ i, j, a: a.price, b: b.price }];
+      }),
+    }];
+  }) : []);
   const earningsAt = $derived.by(() => {
     const times = candles.map((c) => c.t);
     const m = new Map<number, EarningsReport>();
@@ -685,6 +701,7 @@
     const step = plotW / Math.max(view.count, 1);
     const start = view.start;
     const invert = prefs.invert_scale;
+    const { l: left, t: topPad } = PAD;
     return {
       n,
       i0,
@@ -709,8 +726,8 @@
       overlays: lay.overlays,
       slots: lay.slots.map((r) => ({ ...r, top: PAD.t + r.top })),
       sizes: lay.sizes,
-      x: (i: number) => PAD.l + step * (i - start + 0.5),
-      y: (v: number) => PAD.t + toY(v, lo, hi, activeScale, invert) * priceH,
+      x: (i: number) => left + step * (i - start + 0.5),
+      y: (v: number) => topPad + toY(v, lo, hi, activeScale, invert) * priceH,
       price: (y: number) => fromY((y - PAD.t) / priceH, lo, hi, activeScale, invert),
       vy: (v: number) => volTop + volH - (vmax > 0 ? (v / vmax) * volH : 0),
     };
@@ -867,14 +884,12 @@
     if (cols) {
       ctx.globalAlpha = 0.28;
       for (const rising of [true, false]) {
-        ctx.beginPath();
+        ctx.fillStyle = rising ? up : down;
         for (const c of cols) {
           if (c.c >= c.o !== rising) continue;
           const y = g.vy(c.v);
-          ctx.rect(c.x - 0.5 / dpr, y, 1 / dpr, g.volTop + g.volH - y);
+          ctx.fillRect(c.x - 0.5 / dpr, y, 1 / dpr, g.volTop + g.volH - y);
         }
-        ctx.fillStyle = rising ? up : down;
-        ctx.fill();
       }
     } else {
       for (let i = g.from; i <= g.to; i++) {
@@ -1109,20 +1124,16 @@
           ctx.rect(0, above ? 0 : baseY, width, above ? baseY : height - baseY);
           ctx.clip();
         }
-        ctx.beginPath();
-        const pen = columnPen(ctx, dpr);
-        for (let i = g.from; i <= g.to; i++) {
-          if (mode === "stepline" && i > g.from) pen.to(g.x(i), g.y(candles[i - 1].c));
-          pen.to(g.x(i), g.y(candles[i].c));
-        }
-        pen.lift();
         ctx.strokeStyle = col;
         ctx.lineWidth = 1.6;
         ctx.lineJoin = "round";
-        ctx.stroke();
-        ctx.lineTo(g.x(g.to), baseY);
-        ctx.lineTo(g.x(g.from), baseY);
-        ctx.closePath();
+        traceLine(ctx, g, true, (pen) => {
+          for (let i = g.from; i <= g.to; i++) {
+            if (mode === "stepline" && i > g.from) pen.to(g.x(i), g.y(candles[i - 1].c));
+            pen.to(g.x(i), g.y(candles[i].c));
+          }
+          pen.lift();
+        });
         if (mode === "line" || mode === "stepline" || mode === "markers") {
           const grad = ctx.createLinearGradient(0, PAD.t, 0, priceBottom);
           grad.addColorStop(0, col);
@@ -1130,7 +1141,16 @@
           ctx.fillStyle = grad;
         } else ctx.fillStyle = col;
         ctx.globalAlpha = 0.18;
-        ctx.fill();
+        if (dense(g)) {
+          const boxes = columnBoxes(ctx, dpr);
+          for (let i = g.from; i <= g.to; i++) boxes.add(g.x(i), g.y(candles[i].c), baseY);
+          boxes.flush();
+        } else {
+          ctx.lineTo(g.x(g.to), baseY);
+          ctx.lineTo(g.x(g.from), baseY);
+          ctx.closePath();
+          ctx.fill();
+        }
         ctx.globalAlpha = 1;
         ctx.restore();
       }
@@ -1395,15 +1415,78 @@
     ctx.clip();
   }
 
-  function linePen(sink: Sink) {
-    return columnPen(sink, window.devicePixelRatio || 1);
+  const dense = (g: Geo) => g.step * (window.devicePixelRatio || 1) < 1;
+
+  function traceLine(ctx: CanvasRenderingContext2D, g: Geo, solid: boolean, trace: (pen: { to(x: number, y: number): void; lift(): void }) => void) {
+    const dpr = window.devicePixelRatio || 1;
+    if (solid && dense(g)) {
+      const fill = ctx.fillStyle;
+      ctx.fillStyle = ctx.strokeStyle;
+      trace(boxPen(ctx, dpr, ctx.lineWidth));
+      ctx.fillStyle = fill;
+      return;
+    }
+    ctx.beginPath();
+    trace(columnPen(ctx, dpr));
+    ctx.stroke();
   }
 
-  function collect(out: [number, number][]): Sink {
-    const add = (x: number, y: number) => {
-      out.push([x, y]);
-    };
-    return { moveTo: add, lineTo: add };
+  function fillBetween(ctx: CanvasRenderingContext2D, g: Geo, a: (i: number) => number | null, b: (i: number) => number | null) {
+    if (dense(g)) {
+      const boxes = columnBoxes(ctx, window.devicePixelRatio || 1);
+      for (let i = g.from; i <= g.to; i++) {
+        const [p, q] = [a(i), b(i)];
+        if (p == null || q == null) boxes.flush();
+        else boxes.add(g.x(i), g.y(p), g.y(q));
+      }
+      boxes.flush();
+      return;
+    }
+    let from = g.from;
+    for (let i = g.from; i <= g.to + 1; i++) {
+      if (i <= g.to && a(i) != null && b(i) != null) continue;
+      if (i - from > 1) {
+        ctx.beginPath();
+        for (let k = from; k < i; k++) ctx.lineTo(g.x(k), g.y(a(k)!));
+        for (let k = i - 1; k >= from; k--) ctx.lineTo(g.x(k), g.y(b(k)!));
+        ctx.closePath();
+        ctx.fill();
+      }
+      from = i + 1;
+    }
+  }
+
+  function fillBand(ctx: CanvasRenderingContext2D, g: Geo, a: Series, b: Series, keep: (a: number, b: number) => boolean = () => true) {
+    const boxes = dense(g) ? columnBoxes(ctx, window.devicePixelRatio || 1) : null;
+    if (!boxes) ctx.beginPath();
+    for (let i = Math.max(1, g.i0); i <= Math.min(a.length - 1, g.j1 + 1); i++) {
+      const a0 = a[i - 1], a1 = a[i], b0 = b[i - 1], b1 = b[i];
+      if (a0 == null || a1 == null || b0 == null || b1 == null || !keep(a1, b1)) continue;
+      if (boxes) {
+        boxes.add(g.x(i), g.y(a1), g.y(b1));
+        continue;
+      }
+      ctx.moveTo(g.x(i - 1), g.y(a0));
+      ctx.lineTo(g.x(i), g.y(a1));
+      ctx.lineTo(g.x(i), g.y(b1));
+      ctx.lineTo(g.x(i - 1), g.y(b0));
+    }
+    if (boxes) boxes.flush();
+    else ctx.fill();
+  }
+
+  function bars(ctx: CanvasRenderingContext2D, g: Geo, y: (v: number) => number, value: (i: number) => number | null) {
+    const zero = y(0);
+    const w = g.step * 0.6;
+    const boxes = w < 1 ? columnBoxes(ctx, window.devicePixelRatio || 1) : null;
+    for (let i = g.i0; i <= g.i1; i++) {
+      const val = value(i);
+      if (val == null) continue;
+      const top = y(val);
+      if (boxes) boxes.add(g.x(i), top, zero);
+      else ctx.fillRect(g.x(i) - g.step * 0.3, Math.min(top, zero), w, Math.abs(top - zero));
+    }
+    boxes?.flush();
   }
 
   /** Strokes a series in two parts: dashed during warm-up, solid after. */
@@ -1412,18 +1495,45 @@
     const { values } = line;
     for (const warm of [true, false]) {
       ctx.setLineDash(warm ? [3, 3] : []);
-      ctx.beginPath();
-      const pen = linePen(ctx);
-      for (let i = g.from; i <= g.to; i++) {
-        const k = at[i];
-        const val = k == null || k < 0 ? null : (values[k] ?? null);
-        if (val == null || (y === g.y && g.scale === "log" && val <= 0) || (warm ? k > line.full_from : k < line.full_from)) pen.lift();
-        else pen.to(g.x(i), y(val));
-      }
-      pen.lift();
-      ctx.stroke();
+      traceLine(ctx, g, !warm, (pen) => {
+        for (let i = g.from; i <= g.to; i++) {
+          const k = at[i];
+          const val = k == null || k < 0 ? null : (values[k] ?? null);
+          if (val == null || (y === g.y && g.scale === "log" && val <= 0) || (warm ? k > line.full_from : k < line.full_from)) pen.lift();
+          else pen.to(g.x(i), y(val));
+        }
+        pen.lift();
+      });
     }
     ctx.setLineDash([]);
+  }
+
+  function dotRow(ctx: CanvasRenderingContext2D, g: Geo, values: Series, y: (v: number) => number) {
+    const small = dense(g);
+    if (!small) ctx.beginPath();
+    let last = -Infinity;
+    for (let i = Math.max(0, g.i0); i <= g.i1; i++) {
+      const val = values[i];
+      if (val == null) continue;
+      const x = g.x(i);
+      if (small) {
+        if (x - last < 1) continue;
+        last = x;
+        ctx.fillRect(x - 1.3, y(val) - 1.3, 2.6, 2.6);
+        continue;
+      }
+      ctx.moveTo(x + 1.5, y(val));
+      ctx.arc(x, y(val), 1.5, 0, Math.PI * 2);
+    }
+    if (!small) ctx.fill();
+  }
+
+  let widthFont = "";
+  const widths = new Map<string, number>();
+  function labelWidth(ctx: CanvasRenderingContext2D, text: string): number {
+    let w = widths.get(text);
+    if (w === undefined) widths.set(text, (w = ctx.measureText(text).width));
+    return w;
   }
 
   function hoverBox(ctx: CanvasRenderingContext2D, v: (name: string) => string, x: number, y: number, w: number, h: number) {
@@ -1529,24 +1639,8 @@
     const legendRaw = (text: string, col: string) => group.push({ text: () => text, col: () => col });
     if (s.bollinger) {
       const [up, mid, lo] = a.series.bollinger;
-      const pts = (line: Line) => {
-        const out: [number, number][] = [];
-        const pen = linePen(collect(out));
-        for (let i = g.from; i <= g.to; i++) {
-          const val = valueAt(line, i);
-          if (val != null) pen.to(g.x(i), g.y(val));
-        }
-        pen.lift();
-        return out;
-      };
-      const band = [...pts(up), ...pts(lo).reverse()];
-      if (band.length) {
-        ctx.beginPath();
-        band.forEach(([x, y], k) => (k ? ctx.lineTo(x, y) : ctx.moveTo(x, y)));
-        ctx.closePath();
-        ctx.fillStyle = up.color ? `${up.color}18` : v("--bb-fill");
-        ctx.fill();
-      }
+      ctx.fillStyle = up.color ? `${up.color}18` : v("--bb-fill");
+      fillBetween(ctx, g, (i) => valueAt(up, i), (i) => valueAt(lo, i));
       ctx.lineWidth = 1;
       ctx.strokeStyle = mid.color || v("--bb");
       for (const line of [up, mid, lo]) strokeLine(ctx, line, g.y, g);
@@ -1567,30 +1661,7 @@
       const [orHigh, orLow] = a.series.opening_range;
       ctx.fillStyle = col;
       ctx.globalAlpha = 0.08;
-      const top: [number, number][] = [];
-      const bot: [number, number][] = [];
-      const hiPen = linePen(collect(top));
-      const loPen = linePen(collect(bot));
-      for (let i = g.from; i <= g.to + 1; i++) {
-        const hi = i <= g.to ? valueAt(orHigh, i) : null;
-        const lo = i <= g.to ? valueAt(orLow, i) : null;
-        if (hi != null && lo != null) {
-          hiPen.to(g.x(i), g.y(hi));
-          loPen.to(g.x(i), g.y(lo));
-          continue;
-        }
-        hiPen.lift();
-        loPen.lift();
-        if (top.length > 1) {
-          ctx.beginPath();
-          top.forEach(([x, y], k) => (k ? ctx.lineTo(x, y) : ctx.moveTo(x, y)));
-          for (let k = bot.length - 1; k >= 0; k--) ctx.lineTo(bot[k][0], bot[k][1]);
-          ctx.closePath();
-          ctx.fill();
-        }
-        top.length = 0;
-        bot.length = 0;
-      }
+      fillBetween(ctx, g, (i) => valueAt(orHigh, i), (i) => valueAt(orLow, i));
       ctx.globalAlpha = 1;
       ctx.strokeStyle = col;
       a.series.opening_range.forEach((line, k) => {
@@ -1706,62 +1777,72 @@
     }
     if (s.chart_patterns) {
       ctx.font = `10px ${v("--font")}`;
+      if (widthFont !== v("--font") || widths.size > 5000) {
+        widths.clear();
+        widthFont = v("--font");
+      }
+      const drawn = dense(g) ? new Set<number>() : null;
       ctx.textAlign = "center";
       ctx.textBaseline = "bottom";
       const label = (text: string, col: string, x: number, y: number, dir: 1 | -1, first: number, last: number) =>
-        patternLabels.push({ text, col, x, y, w: ctx.measureText(text).width, h: 12, dir, first, last });
-      for (const p of chartPatterns) {
-        const xs = p.points.map((q) => indexOf.get(q.t));
-        if (xs.some((i) => i == null) || xs[xs.length - 1]! < g.from || xs[0]! > g.to) continue;
+        patternLabels.push({ text, col, x, y, w: labelWidth(ctx, text), h: 12, dir, first, last });
+      for (const { p, xs, zone, lines } of placedPatterns) {
+        if (xs[xs.length - 1] < g.from || xs[0] > g.to) continue;
         const st = chartStyle(chartPatternStyles.map, p.kind);
         const col = st.color || v(p.bias === "bullish" ? "--up" : p.bias === "bearish" ? "--down" : "--muted");
         ctx.strokeStyle = col;
         ctx.fillStyle = col;
         if (SWING_KINDS.has(p.kind)) {
           const high = p.kind === "swing_high";
-          const x = g.x(xs[0]!);
+          const x = g.x(xs[0]);
           const y = g.y(p.points[0].price) + (high ? -4 : 4);
-          const mk = markerGeometry("triangle", 0.75, !high, x, y);
-          ctx.beginPath();
-          for (const poly of mk.polys) poly.forEach(([px, py], k) => (k ? ctx.lineTo(px, py) : ctx.moveTo(px, py)));
-          ctx.fill();
+          const spot = (Math.round(x / 3) * 8192 + Math.round(y / 3)) * 2 + (high ? 1 : 0);
+          if (!drawn?.has(spot)) {
+            drawn?.add(spot);
+            const mk = markerGeometry("triangle", 0.75, !high, x, y);
+            ctx.beginPath();
+            for (const poly of mk.polys) poly.forEach(([px, py], k) => (k ? ctx.lineTo(px, py) : ctx.moveTo(px, py)));
+            ctx.fill();
+          }
           const ly = y + (high ? -1 : 1) * (markerHeight(0.75) + 1);
-          label(p.label ?? p.name, col, x, high ? ly - 12 : ly, high ? -1 : 1, xs[0]!, xs[0]!);
+          label(p.label ?? p.name, col, x, high ? ly - 12 : ly, high ? -1 : 1, xs[0], xs[0]);
           continue;
         }
-        const [z0, z1] = p.lines;
-        const zi = z0 && z1 ? [z0[0], z0[1], z1[1], z1[0]].map((q) => indexOf.get(q.t)) : [];
-        if (st.shade && ZONE_KINDS.has(p.kind) && zi.length && zi.every((i) => i != null)) {
+        if (st.shade && zone.length) {
           ctx.save();
           ctx.globalAlpha = 0.18;
           ctx.fillStyle = st.fill || col;
           ctx.beginPath();
-          [z0[0], z0[1], z1[1], z1[0]].forEach((q, k) => (k ? ctx.lineTo(g.x(zi[k]!), g.y(q.price)) : ctx.moveTo(g.x(zi[k]!), g.y(q.price))));
+          for (const q of zone) ctx.lineTo(g.x(q.i), g.y(q.price));
           ctx.closePath();
           ctx.fill();
           ctx.restore();
         }
         ctx.lineWidth = st.width + 0.4;
         if (!/fvg$/.test(p.kind)) {
-          ctx.beginPath();
-          p.points.forEach((q, k) => (k ? ctx.lineTo(g.x(xs[k]!), g.y(q.price)) : ctx.moveTo(g.x(xs[k]!), g.y(q.price))));
-          ctx.stroke();
+          if (g.step * (xs[xs.length - 1] - xs[0]) < 2) {
+            const ys = p.points.map((q) => g.y(q.price));
+            const top = Math.min(...ys);
+            ctx.fillRect(g.x(xs[0]) - ctx.lineWidth / 2, top, ctx.lineWidth, Math.max(...ys) - top);
+          } else {
+            ctx.beginPath();
+            p.points.forEach((q, k) => ctx.lineTo(g.x(xs[k]), g.y(q.price)));
+            ctx.stroke();
+          }
         }
         ctx.lineWidth = st.width;
         ctx.setLineDash(lineDash(st.line, st.width));
-        for (const [a, b] of p.lines) {
-          const i = indexOf.get(a.t);
-          const j = indexOf.get(b.t);
-          if (i == null || j == null) continue;
+        for (const l of lines) {
+          if (g.step * Math.abs(l.j - l.i) < 1 && Math.abs(g.y(l.a) - g.y(l.b)) < 1) continue;
           ctx.beginPath();
-          ctx.moveTo(g.x(i), g.y(a.price));
-          ctx.lineTo(g.x(j), g.y(b.price));
+          ctx.moveTo(g.x(l.i), g.y(l.a));
+          ctx.lineTo(g.x(l.j), g.y(l.b));
           ctx.stroke();
         }
         ctx.setLineDash([]);
         ctx.lineWidth = 1;
         const k = p.points.reduce((best, q, n) => (q.price > p.points[best].price ? n : best), 0);
-        label(`${p.name}${p.confirmed ? (p.label ? ` ${p.label}` : "") : "?"}`, col, g.x(xs[k]!), g.y(p.points[k].price) - 18, -1, xs[0]!, xs[xs.length - 1]!);
+        label(`${p.name}${p.confirmed ? (p.label ? ` ${p.label}` : "") : "?"}`, col, g.x(xs[k]), g.y(p.points[k].price) - 18, -1, xs[0], xs[xs.length - 1]);
       }
       ctx.textAlign = "left";
       ctx.textBaseline = "top";
@@ -1785,18 +1866,17 @@
   }
 
   function plot(ctx: CanvasRenderingContext2D, g: Geo, values: (number | null)[], y: (v: number) => number, step = false) {
-    ctx.beginPath();
-    const pen = linePen(ctx);
-    let prev: number | null = null;
-    for (let i = Math.max(0, g.i0 - 1); i <= Math.min(values.length - 1, g.j1 + 1); i++) {
-      const val = values[i];
-      if (val == null || !Number.isFinite(val)) { pen.lift(); prev = null; continue; }
-      if (step && prev != null && prev !== val) pen.to(g.x(i), y(prev));
-      pen.to(g.x(i), y(val));
-      prev = val;
-    }
-    pen.lift();
-    ctx.stroke();
+    traceLine(ctx, g, !ctx.getLineDash().length, (pen) => {
+      let prev: number | null = null;
+      for (let i = Math.max(0, g.i0 - 1); i <= Math.min(values.length - 1, g.j1 + 1); i++) {
+        const val = values[i];
+        if (val == null || !Number.isFinite(val)) { pen.lift(); prev = null; continue; }
+        if (step && prev != null && prev !== val) pen.to(g.x(i), y(prev));
+        pen.to(g.x(i), y(val));
+        prev = val;
+      }
+      pen.lift();
+    });
   }
 
   function drawCompare(ctx: CanvasRenderingContext2D, g: Geo, v: (name: string) => string) {
@@ -1960,18 +2040,8 @@
       if (inst.study === "ichimoku") {
         ctx.globalAlpha = 0.1;
         for (const rising of [true, false]) {
-          ctx.beginPath();
-          for (let i = Math.max(1, g.i0); i <= Math.min(r.spanA.length - 1, g.j1 + 1); i++) {
-            const a0 = r.spanA[i - 1], a1 = r.spanA[i], b0 = r.spanB[i - 1], b1 = r.spanB[i];
-            if (a0 == null || a1 == null || b0 == null || b1 == null || a1 >= b1 !== rising) continue;
-            ctx.moveTo(g.x(i - 1), g.y(a0));
-            ctx.lineTo(g.x(i), g.y(a1));
-            ctx.lineTo(g.x(i), g.y(b1));
-            ctx.lineTo(g.x(i - 1), g.y(b0));
-            ctx.closePath();
-          }
           ctx.fillStyle = v(rising ? "--up" : "--down");
-          ctx.fill();
+          fillBand(ctx, g, r.spanA, r.spanB, (a, b) => a >= b === rising);
         }
         ctx.globalAlpha = 1;
         for (const [values, col] of [[r.tenkan, "--ma-1"], [r.kijun, "--ma-2"], [r.spanA, "--up"], [r.spanB, "--down"], [r.chikou, "--muted"]] as const) line(values, col);
@@ -1987,18 +2057,8 @@
           const upper = r[`upper${n}`];
           const lower = r[`lower${n}`];
           if (!upper) continue;
-          ctx.beginPath();
-          for (let i = Math.max(1, g.i0); i <= Math.min(upper.length - 1, g.j1 + 1); i++) {
-            const a0 = upper[i - 1], a1 = upper[i], b0 = lower[i - 1], b1 = lower[i];
-            if (a0 == null || a1 == null || b0 == null || b1 == null) continue;
-            ctx.moveTo(g.x(i - 1), g.y(a0));
-            ctx.lineTo(g.x(i), g.y(a1));
-            ctx.lineTo(g.x(i), g.y(b1));
-            ctx.lineTo(g.x(i - 1), g.y(b0));
-            ctx.closePath();
-          }
           ctx.globalAlpha = 0.05;
-          ctx.fill();
+          fillBand(ctx, g, upper, lower);
           ctx.globalAlpha = 0.6;
           plot(ctx, g, upper, g.y);
           plot(ctx, g, lower, g.y);
@@ -2027,14 +2087,7 @@
         for (const rising of [true, false]) {
           const dots = rising ? r.up : r.down;
           ctx.fillStyle = v(rising ? "--up" : "--down");
-          ctx.beginPath();
-          for (let i = Math.max(0, g.i0); i <= g.i1; i++) {
-            const val = dots[i];
-            if (val == null) continue;
-            ctx.moveTo(g.x(i) + 1.5, g.y(val));
-            ctx.arc(g.x(i), g.y(val), 1.5, 0, Math.PI * 2);
-          }
-          ctx.fill();
+          dotRow(ctx, g, dots, g.y);
         }
         legend((at) => legendText(name, [r.value[at]]), (at) => v(r.up[at] != null ? "--up" : "--down"), inst.key);
       } else if (inst.study === "alligator") {
@@ -2052,7 +2105,6 @@
             ctx.moveTo(g.x(i) - 3, y);
             ctx.lineTo(g.x(i) + 3, y);
             ctx.lineTo(g.x(i), y + (high ? -5 : 5));
-            ctx.closePath();
           }
           ctx.fill();
         }
@@ -2656,34 +2708,26 @@
         legend = (at) => legendText(name, [a[at], b[at]], inst.study === "vortex" ? 3 : (LEGEND_DIGITS[inst.study] ?? 1));
       } else if (HISTOGRAM_STUDIES.includes(inst.study)) {
         for (const rising of [true, false]) {
-          ctx.beginPath();
-          for (let i = g.i0; i <= g.i1; i++) {
-            const value = r.value[i];
-            if (value == null || (value >= (inst.study === "vdelta" ? 0 : (r.value[i - 1] ?? value))) !== rising) continue;
-            ctx.rect(g.x(i) - g.step * 0.3, Math.min(y(value), y(0)), Math.max(1, g.step * 0.6), Math.abs(y(value) - y(0)));
-          }
           ctx.fillStyle = v(rising ? "--up" : "--down");
-          ctx.fill();
+          bars(ctx, g, y, (i) => {
+            const value = r.value[i];
+            return value == null || (value >= (inst.study === "vdelta" ? 0 : (r.value[i - 1] ?? value))) !== rising ? null : value;
+          });
         }
         for (const [dots, c] of [[r.on, "--down"], [r.off, "--up"]] as const) {
           if (!dots) continue;
           ctx.fillStyle = v(c);
-          ctx.beginPath();
-          for (let i = g.i0; i <= g.i1; i++) if (dots[i] != null) { ctx.moveTo(g.x(i) + 1.5, y(0)); ctx.arc(g.x(i), y(0), 1.5, 0, Math.PI * 2); }
-          ctx.fill();
+          dotRow(ctx, g, dots, () => y(0));
         }
         legend = (at) => inst.study === "vdelta" ? `${name}  ${volume(r.value[at] ?? 0)}` : legendText(name, [r.value[at]], LEGEND_DIGITS[inst.study] ?? 2);
       } else if (r.hist) {
         ctx.globalAlpha = 0.5;
         for (const rising of [true, false]) {
-          ctx.beginPath();
-          for (let i = g.i0; i <= g.i1; i++) {
-            const value = r.hist[i];
-            if (value == null || value >= 0 !== rising) continue;
-            ctx.rect(g.x(i) - g.step * 0.3, Math.min(y(value), y(0)), Math.max(1, g.step * 0.6), Math.abs(y(value) - y(0)));
-          }
           ctx.fillStyle = v(rising ? "--up" : "--down");
-          ctx.fill();
+          bars(ctx, g, y, (i) => {
+            const value = r.hist![i];
+            return value == null || value >= 0 !== rising ? null : value;
+          });
         }
         ctx.globalAlpha = 1;
         line(r.line, col);

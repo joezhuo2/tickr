@@ -69,10 +69,10 @@ export function fitScale(candles: number[], values: number[], requested: ChartSc
     || requested === "indexed" && !(base > 0 && Number.isFinite(base)) ? "linear" : requested;
   let lo = Infinity;
   let hi = -Infinity;
-  for (const value of [...candles, ...values]) {
+  for (const list of [candles, values]) for (const value of list) {
     if (!Number.isFinite(value) || (scale === "log" && value <= 0)) continue;
-    lo = Math.min(lo, value);
-    hi = Math.max(hi, value);
+    if (value < lo) lo = value;
+    if (value > hi) hi = value;
   }
   if (!Number.isFinite(lo)) { lo = 0; hi = 1; }
   if (scale === "log") {
