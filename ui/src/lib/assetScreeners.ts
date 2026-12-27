@@ -450,8 +450,9 @@ export async function loadAssets(kind: AssetKind, f: AssetFilter, fresh: boolean
     if (!rows.length && kind !== "dex") throw new Error("no rows in the response");
     return rows;
   }));
+  const rows = done.flatMap((d) => (d.status === "fulfilled" ? d.value : []));
   return {
-    rows: done.flatMap((d) => (d.status === "fulfilled" ? d.value : [])),
+    rows: [...new Map(rows.map((r) => [r.id, r])).values()],
     errors: done.flatMap((d, i) => (d.status === "rejected" ? [`${jobs[i][0]}: ${String(d.reason)}`] : [])),
   };
 }
