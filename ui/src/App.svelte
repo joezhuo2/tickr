@@ -665,6 +665,7 @@
       return true;
     } catch {
       olderDone.add(key);
+      setTimeout(() => olderDone.delete(key), 30_000);
       return false;
     } finally {
       olderBusy = false;
