@@ -1,4 +1,4 @@
-import { RISK_FREE, bsPrice, cdf, greeks, type Greeks } from "./greeks";
+import { RISK_FREE, bsPrice, cdf, expiryClose, greeks, type Greeks } from "./greeks";
 
 export const MULTIPLIER = 100;
 export const MAX_SAVED = 4;
@@ -354,7 +354,7 @@ function priced(legs: Leg[], m: Market): Priced[] | null {
     const quote = expiry === m.expiry ? (leg.kind === "call" ? m.chain.calls : m.chain.puts).find((q) => q.strike === leg.strike) : undefined;
     const iv = goodIv(leg.iv) ? leg.iv : goodIv(quote?.iv) ? (quote?.iv as number) : atm;
     if (iv == null || expiry == null) return null;
-    out.push({ leg, iv: iv * (1 + (m.ivShift ?? 0)), years: Math.max(0, (expiry - now) / 86400 / 365) });
+    out.push({ leg, iv: iv * (1 + (m.ivShift ?? 0)), years: Math.max(0, (expiryClose(expiry) - now) / 86400 / 365) });
   }
   return out;
 }
@@ -462,7 +462,7 @@ export function pnlGrid(legs: Leg[], m: Market, s: Scenario, prices: number[], d
 
 export function daysLeft(sets: Leg[][], expiry: number | null, now = Date.now() / 1000): number {
   const all = [expiry, ...sets.flat().map((l) => (l.kind === "stock" ? null : l.expiry))].filter((e): e is number => e != null);
-  return all.length ? Math.max(0, Math.ceil((Math.max(...all) - now) / 86400)) : 0;
+  return all.length ? Math.max(0, Math.ceil((expiryClose(Math.max(...all)) - now) / 86400)) : 0;
 }
 
 export function occSymbol(root: string, expiry: number, kind: "call" | "put", strike: number): string {

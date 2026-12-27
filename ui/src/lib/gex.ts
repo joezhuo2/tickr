@@ -1,4 +1,4 @@
-import { greeks, yearsTo } from "./greeks";
+import { expiryClose, greeks, yearsTo } from "./greeks";
 import type { Options } from "./types";
 
 export interface StrikeGex { strike: number; gex: number }
@@ -27,7 +27,7 @@ function totalGexAt(legs: readonly Leg[], spot: number): number {
 }
 
 export function gex(chains: readonly Options[], now = Date.now() / 1000): Gex | null {
-  const live = chains.filter((o) => o.expiry != null && o.expiry > now);
+  const live = chains.filter((o) => o.expiry != null && expiryClose(o.expiry) > now);
   const spot = live.find((o) => o.price != null && o.price > 0)?.price;
   if (spot == null) return null;
   const legs: Leg[] = [];

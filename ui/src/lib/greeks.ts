@@ -15,8 +15,14 @@ export function cdf(x: number): number {
   return x >= 0 ? 1 - p : p;
 }
 
+const NY_HOUR = new Intl.DateTimeFormat("en-US", { timeZone: "America/New_York", hour: "2-digit", hourCycle: "h23" });
+
+export function expiryClose(expiry: number): number {
+  return expiry % 86400 ? expiry : expiry + (28 - Number(NY_HOUR.format((expiry + 43200) * 1000))) * 3600;
+}
+
 export function yearsTo(expiry: number | null, now = Date.now() / 1000): number {
-  return Math.max(MIN_YEARS, expiry == null ? 0 : (expiry - now) / 86400 / 365);
+  return Math.max(MIN_YEARS, expiry == null ? 0 : (expiryClose(expiry) - now) / 86400 / 365);
 }
 
 export function greeks(kind: "call" | "put", spot: number | null, strike: number, years: number, iv: number | null, rate = RISK_FREE): Greeks | null {
