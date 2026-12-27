@@ -19,7 +19,7 @@ const store = new WeakMap<readonly Candle[], { sig: string; cols: Columns }>();
 // shortcut: the signature only sees length, the last bar and the clock, so an in-place edit of an earlier bar would reuse stale columns.
 function columnsFor(candles: readonly Candle[], clock: SessionClock): Columns {
   const last = candles[candles.length - 1];
-  const sig = `${candles.length}|${last?.t}|${last?.o}|${last?.h}|${last?.l}|${last?.c}|${last?.v}|${clock.gmtoffset}|${clock.open}|${clock.close}`;
+  const sig = `${candles.length}|${last?.t}|${last?.o}|${last?.h}|${last?.l}|${last?.c}|${last?.v}|${clock.gmtoffset}|${clock.timezone}|${clock.open}|${clock.close}`;
   let s = store.get(candles);
   if (!s || s.sig !== sig || s.cols.size > MAX_COLUMNS) store.set(candles, (s = { sig, cols: new Map() }));
   return s.cols;
