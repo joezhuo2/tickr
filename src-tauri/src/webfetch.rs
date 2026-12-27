@@ -1,9 +1,7 @@
-use std::sync::Arc;
+use std::sync::LazyLock;
 use std::time::Duration;
 
-use tauri::State;
-
-use crate::state::Shared;
+use reqwest::redirect::Policy;
 
 pub const HOSTS: &[&str] = &[
     "fred.stlouisfed.org",
@@ -44,18 +42,31 @@ pub fn allowed(url: &str) -> Result<reqwest::Url, String> {
     Ok(parsed)
 }
 
+const MAX_REDIRECTS: usize = 10;
+
+static CLIENT: LazyLock<reqwest::Client> = LazyLock::new(|| crate::quote::client_with(checked(|url| allowed(url).is_ok())));
+
+fn checked(ok: impl Fn(&str) -> bool + Send + Sync + 'static) -> Policy {
+    Policy::custom(move |hop| {
+        if hop.previous().len() > MAX_REDIRECTS || !ok(hop.url().as_str()) { hop.error("redirect refused") } else { hop.follow() }
+    })
+}
+
+fn failure(host: &str, e: reqwest::Error) -> String {
+    if e.is_redirect() { format!("{host}: redirected to a source that is not allowed") } else { crate::quote::network(e) }
+}
+
 #[tauri::command]
-pub async fn fetch_public(shared: State<'_, Arc<Shared>>, url: String) -> Result<String, String> {
+pub async fn fetch_public(url: String) -> Result<String, String> {
     let target = allowed(&url)?;
     let host = target.host_str().unwrap_or_default().to_string();
-    let mut req = shared.http.get(target)
+    let mut req = CLIENT.get(target)
         .header(reqwest::header::ACCEPT, "application/json, text/plain, */*")
         .timeout(Duration::from_secs(25));
     if host == "fred.stlouisfed.org" {
         req = req.header(reqwest::header::USER_AGENT, PLAIN_AGENT);
     }
-    let res = req.send().await.map_err(crate::quote::network)?;
-    allowed(res.url().as_str())?;
+    let res = req.send().await.map_err(|e| failure(&host, e))?;
     let status = res.status();
     if !status.is_success() {
         return Err(format!("{host}: HTTP {}", status.as_u16()));
@@ -70,6 +81,20 @@ pub async fn fetch_public(shared: State<'_, Arc<Shared>>, url: String) -> Result
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_redirect_outside_the_list_is_never_requested() {
+        use crate::quote::tests::serve_with;
+        let get = |ok: fn(&str) -> bool, url: String| tauri::async_runtime::block_on(async move { crate::quote::client_with(checked(ok)).get(url).send().await });
+        let (target, hits) = serve_with(|_| ("200 OK".into(), "{}".into()));
+        let outside = target.replace("/x", "/outside");
+        let (start, _) = serve_with(move |_| (format!("302 Found\r\nLocation: {outside}"), String::new()));
+        let e = get(|url| !url.contains("outside"), start.clone()).unwrap_err();
+        assert_eq!(failure("start", e), "start: redirected to a source that is not allowed");
+        assert_eq!(hits.load(std::sync::atomic::Ordering::SeqCst), 0);
+        assert!(get(|_| true, start).unwrap().status().is_success());
+        assert_eq!(hits.load(std::sync::atomic::Ordering::SeqCst), 1);
+    }
 
     #[test]
     fn allows_listed_https_hosts_only() {

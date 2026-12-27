@@ -238,16 +238,13 @@ static ENV_WRITE: std::sync::Mutex<()> = std::sync::Mutex::new(());
 
 pub fn save_env(path: &Path, values: &[(&str, &str)]) -> std::io::Result<()> {
     let _guard = lock(&ENV_WRITE);
-    if let Some(dir) = path.parent() { std::fs::create_dir_all(dir)?; }
-    let mut text = match std::fs::read_to_string(path) {
+    let mut text = match crate::settings::retry_locked(|| std::fs::read_to_string(path)) {
         Ok(text) => text,
         Err(e) if e.kind() == std::io::ErrorKind::NotFound => String::new(),
         Err(e) => return Err(e),
     };
     for (key, value) in values { text = env_set(&text, key, value); }
-    let tmp = path.with_extension("local.tmp");
-    std::fs::write(&tmp, text)?;
-    std::fs::rename(tmp, path)
+    crate::settings::write_file(path, text.as_bytes())
 }
 
 const SYSTEM_PROMPT: &str = "You classify stock news headlines. For each numbered headline, judge its likely effect on the named stock's price or tone: \"positive\", \"neutral\" or \"negative\". Reply with only a JSON array of those strings, one per headline, in order. No prose, no code fences.";
@@ -490,6 +487,24 @@ pub async fn apply(shared: &Shared, symbol: &str, articles: &mut [Article]) {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[cfg(windows)]
+    #[test]
+    fn keys_are_saved_when_another_program_holds_the_file_for_a_moment() {
+        use std::os::windows::fs::OpenOptionsExt;
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join(".env.local");
+        save_env(&path, &[("A", "1"), ("B", "2")]).unwrap();
+        let file = std::fs::OpenOptions::new().read(true).share_mode(0).open(&path).unwrap();
+        let held = std::thread::spawn(move || {
+            std::thread::sleep(std::time::Duration::from_millis(60));
+            drop(file);
+        });
+        save_env(&path, &[("B", "3")]).unwrap();
+        held.join().unwrap();
+        assert_eq!(std::fs::read_to_string(&path).unwrap(), "A=1\nB=3\n");
+        assert_eq!(std::fs::read_dir(dir.path()).unwrap().count(), 1);
+    }
 
     #[test]
     fn reads_plain_quoted_and_crlf_values() {

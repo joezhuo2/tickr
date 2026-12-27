@@ -4,7 +4,7 @@ use std::sync::Arc;
 use std::time::Duration;
 
 use serde::Serialize;
-use tauri::{AppHandle, Emitter, Manager, PhysicalPosition, PhysicalSize, State, WebviewUrl, WebviewWindowBuilder, Window, WindowEvent};
+use tauri::{AppHandle, Emitter, Manager, State, WebviewUrl, WebviewWindowBuilder, Window, WindowEvent};
 
 use crate::quote::{Quote, Session};
 use crate::settings::{Geometry, Palette, Settings, Theme};
@@ -143,10 +143,7 @@ fn create(app: &AppHandle, shared: &Shared) -> tauri::Result<()> {
         .visible(false)
         .build()?;
     match s.mini_ticker_geometry.filter(|g| crate::window::on_screen(&win, g)) {
-        Some(g) => {
-            win.set_size(PhysicalSize::new(g.w, g.h))?;
-            win.set_position(PhysicalPosition::new(g.x, g.y))?;
-        }
+        Some(g) => crate::window::place(&win, &g)?,
         None => win.center()?,
     }
     win.show()?;

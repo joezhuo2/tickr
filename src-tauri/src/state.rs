@@ -48,6 +48,8 @@ pub struct Shared {
     pub screener: crate::screener::Screener,
     pub ivrank: crate::ivrank::Cache,
     pub quote: Mutex<QuoteState>,
+    picks: std::sync::atomic::AtomicU64,
+    applied_pick: std::sync::atomic::AtomicU64,
     pub connections: Mutex<crate::connections::Connections>,
     /// Wakes the poller early (symbol changed).
     pub wake: Notify,
@@ -83,8 +85,8 @@ pub struct Shared {
     pub pending_update: Mutex<Option<tauri_plugin_updater::Update>>,
     pub watch_quotes: Mutex<Vec<Quote>>,
     pub watch_wake: Notify,
-    /// Chart window label to the symbol it shows.
-    pub chart_watch: Mutex<HashMap<String, String>>,
+    /// Chart window label to its latest answered request and the symbol it shows.
+    pub chart_watch: Mutex<HashMap<String, (u64, String)>>,
     pub chart_quotes: Mutex<HashMap<String, Quote>>,
 }
 
@@ -112,6 +114,8 @@ impl Shared {
             screener: crate::screener::Screener::new(),
             ivrank: Default::default(),
             quote: Mutex::new(QuoteState::default()),
+            picks: Default::default(),
+            applied_pick: Default::default(),
             connections: Mutex::new(Default::default()),
             wake: Notify::new(),
             alert_prices: Mutex::new(HashMap::new()),
@@ -149,6 +153,10 @@ impl Shared {
     }
 
     pub fn revision(&self) -> u64 { self.provider_revision.load(std::sync::atomic::Ordering::SeqCst) }
+
+    pub fn pick(&self) -> u64 { self.picks.fetch_add(1, std::sync::atomic::Ordering::SeqCst) + 1 }
+
+    pub fn apply_pick(&self, pick: u64) -> bool { self.applied_pick.fetch_max(pick, std::sync::atomic::Ordering::SeqCst) < pick }
 
     pub fn symbol(&self) -> String {
         lock(&self.settings).symbol.clone()

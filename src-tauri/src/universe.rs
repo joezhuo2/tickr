@@ -1,7 +1,7 @@
 use std::collections::HashMap;
 use std::sync::Arc;
 
-use futures_util::future::try_join_all;
+use futures_util::future::join_all;
 use serde_json::{json, Value};
 use tauri::State;
 
@@ -103,18 +103,31 @@ fn parse_spark(body: &[u8]) -> Result<HashMap<String, Perf>, String> {
         .collect())
 }
 
-async fn fill_perf(analysts: &Analysts, rows: &mut [HeatQuote]) -> Result<(), String> {
+async fn fill_perf(analysts: &Analysts, url: &str, rows: &mut [HeatQuote]) -> Result<(), String> {
     let symbols: Vec<String> = rows.iter().map(|r| r.symbol.clone()).collect();
     let mut found = HashMap::new();
+    let (mut loaded, mut failed) = (false, None);
     for group in symbols.chunks(SPARK_CHUNK * SPARK_PARALLEL) {
-        let bodies = try_join_all(group.chunks(SPARK_CHUNK).map(|chunk| {
+        let answers = join_all(group.chunks(SPARK_CHUNK).map(|chunk| {
             let joined = chunk.join(",");
-            async move { analysts.request(SPARK_URL, &[("symbols", joined.as_str()), ("range", "3mo"), ("interval", "1d")]).await }
+            async move { parse_spark(&analysts.request(url, &[("symbols", joined.as_str()), ("range", "3mo"), ("interval", "1d")]).await?) }
         }))
-        .await?;
-        for body in bodies {
-            found.extend(parse_spark(&body)?);
+        .await;
+        for answer in answers {
+            match answer {
+                Ok(perf) => {
+                    loaded = true;
+                    found.extend(perf);
+                }
+                Err(e) => {
+                    log::warn!("heatmap performance: {e}");
+                    failed.get_or_insert(e);
+                }
+            }
         }
+    }
+    if let Some(e) = failed.filter(|_| !loaded) {
+        return Err(e);
     }
     for r in rows.iter_mut() {
         if let Some(&(w, m)) = found.get(&r.symbol) {
@@ -128,7 +141,7 @@ pub async fn heatmap(analysts: &Analysts, id: &str, perf: bool) -> Result<Vec<He
     let list = list(id).ok_or_else(|| format!("Unknown index {id}"))?;
     let mut out = sp500::quotes(analysts, &sp500::rows(list)).await?;
     if perf {
-        fill_perf(analysts, &mut out).await?;
+        fill_perf(analysts, SPARK_URL, &mut out).await?;
     }
     Ok(out)
 }
@@ -190,6 +203,24 @@ mod tests {
         assert!((m - (139.0 / 109.0 - 1.0) * 100.0).abs() < 1e-9);
         assert_eq!(change_over(&points[..5], 7), None);
         assert_eq!(change_over(&[], 7), None);
+    }
+
+    #[test]
+    fn one_failed_chunk_keeps_the_performance_that_loaded() {
+        const SPARK: &str = r#"{"spark":{"result":[{"symbol":"S0","response":[{"timestamp":[0,2592000],"indicators":{"quote":[{"close":[100,110]}]}}]}]}}"#;
+        let quotes = || (0..40).map(|i| HeatQuote { symbol: format!("S{i}"), ..Default::default() }).collect::<Vec<_>>();
+        let fill = |url: &str, rows: &mut [HeatQuote]| tauri::async_runtime::block_on(fill_perf(&Analysts::signed_in(), url, rows));
+        let (url, hits) = crate::quote::tests::serve_with(|request| {
+            if request.contains("S20") { ("500 Internal Server Error".into(), String::new()) } else { ("200 OK".into(), SPARK.into()) }
+        });
+        let mut rows = quotes();
+        fill(&url, &mut rows).unwrap();
+        assert_eq!(hits.load(std::sync::atomic::Ordering::SeqCst), 2);
+        assert!((rows[0].perf_1m.unwrap() - 10.0).abs() < 1e-9);
+        assert!(rows[20..].iter().all(|r| r.perf_1w.is_none() && r.perf_1m.is_none()));
+
+        let (url, _) = crate::quote::tests::serve_with(|_| ("500 Internal Server Error".into(), String::new()));
+        assert_eq!(fill(&url, &mut quotes()).unwrap_err(), "HTTP 500");
     }
 
     #[test]
