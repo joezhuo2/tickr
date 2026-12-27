@@ -2,8 +2,12 @@
 //!
 //! These endpoints are unofficial and need a browser-like User-Agent.
 
+use std::sync::atomic::{AtomicI64, Ordering};
+
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
+
+use crate::state::now_secs;
 
 const CHART_URL: &str = "https://query1.finance.yahoo.com/v8/finance/chart";
 pub(crate) const SEARCH_URL: &str = "https://query1.finance.yahoo.com/v1/finance/search";
@@ -421,15 +425,60 @@ pub fn client() -> reqwest::Client {
         .expect("http client")
 }
 
+pub(crate) const RATE_LIMITED: &str = "rate limited, try again in a minute";
+const COOLDOWN_SECS: i64 = 20;
+
+pub(crate) struct Cooldown(AtomicI64);
+
+impl Cooldown {
+    pub(crate) const fn new() -> Self {
+        Self(AtomicI64::new(0))
+    }
+
+    pub(crate) fn check(&self) -> Result<(), String> {
+        let since = now_secs() - self.0.load(Ordering::Relaxed);
+        if (0..COOLDOWN_SECS).contains(&since) { Err(RATE_LIMITED.into()) } else { Ok(()) }
+    }
+
+    pub(crate) fn hit(&self) -> String {
+        self.0.store(now_secs(), Ordering::Relaxed);
+        RATE_LIMITED.into()
+    }
+}
+
+static YAHOO: Cooldown = Cooldown::new();
+
+pub(crate) fn network(e: reqwest::Error) -> String {
+    if e.is_timeout() {
+        "no answer in time, try again".into()
+    } else if e.is_connect() {
+        "could not connect, check your network".into()
+    } else {
+        format!("network: {}", e.without_url())
+    }
+}
+
+pub(crate) fn json_body(body: &[u8]) -> Result<Vec<u8>, String> {
+    match body.iter().find(|b| !b.is_ascii_whitespace()) {
+        Some(b'{' | b'[') => Ok(body.to_vec()),
+        _ => Err("Yahoo sent an unreadable answer, try again later".into()),
+    }
+}
+
 pub(crate) async fn get(client: &reqwest::Client, url: &str, query: &[(&str, &str)]) -> Result<Vec<u8>, String> {
-    let res = client.get(url).query(query).send().await.map_err(|e| format!("network: {e}"))?;
+    get_with(&YAHOO, client, url, query).await
+}
+
+async fn get_with(cooldown: &Cooldown, client: &reqwest::Client, url: &str, query: &[(&str, &str)]) -> Result<Vec<u8>, String> {
+    cooldown.check()?;
+    let res = client.get(url).query(query).send().await.map_err(network)?;
     let status = res.status();
-    let body = res.bytes().await.map_err(|e| format!("network: {e}"))?;
+    let body = res.bytes().await.map_err(network)?;
     // Yahoo returns a JSON error body with 404 for unknown symbols.
     if status.is_success() || status.as_u16() == 404 {
-        Ok(body.to_vec())
+        json_body(&body)
     } else if status.as_u16() == 429 {
-        Err("rate limited".into())
+        Err(cooldown.hit())
     } else {
         Err(format!("HTTP {status}"))
     }
@@ -525,6 +574,47 @@ pub async fn search(client: &reqwest::Client, q: &str) -> Result<Vec<SearchHit>,
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    fn serve(status: &'static str, body: &'static str) -> (String, std::sync::Arc<std::sync::atomic::AtomicUsize>) {
+        use std::io::{Read, Write};
+        let listener = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+        let url = format!("http://{}/x", listener.local_addr().unwrap());
+        let hits = std::sync::Arc::new(std::sync::atomic::AtomicUsize::new(0));
+        let count = hits.clone();
+        std::thread::spawn(move || {
+            for stream in listener.incoming() {
+                let mut stream = stream.unwrap();
+                count.fetch_add(1, Ordering::SeqCst);
+                let _ = stream.read(&mut [0; 2048]);
+                let _ = write!(stream, "HTTP/1.1 {status}\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{body}", body.len());
+            }
+        });
+        (url, hits)
+    }
+
+    #[test]
+    fn rate_limit_stops_further_requests() {
+        let (url, hits) = serve("429 Too Many Requests", "Too Many Requests");
+        let (cooldown, http) = (Cooldown::new(), client());
+        for _ in 0..5 {
+            assert_eq!(tauri::async_runtime::block_on(get_with(&cooldown, &http, &url, &[])).unwrap_err(), RATE_LIMITED);
+        }
+        assert_eq!(hits.load(Ordering::SeqCst), 1);
+        cooldown.0.store(now_secs() - COOLDOWN_SECS, Ordering::Relaxed);
+        assert!(cooldown.check().is_ok());
+    }
+
+    #[test]
+    fn unreadable_answers_and_lost_connections_read_as_plain_text() {
+        let http = client();
+        for body in ["", "<html>consent</html>", "Not Found"] {
+            let (url, _) = serve("200 OK", body);
+            let e = tauri::async_runtime::block_on(get_with(&Cooldown::new(), &http, &url, &[])).unwrap_err();
+            assert_eq!(e, "Yahoo sent an unreadable answer, try again later");
+        }
+        let e = tauri::async_runtime::block_on(get_with(&Cooldown::new(), &http, "http://127.0.0.1:1/x", &[("crumb", "secret")])).unwrap_err();
+        assert_eq!(e, "could not connect, check your network");
+    }
 
     const DAY: &[u8] = include_bytes!("../../fixtures/chart-1d-post.json");
     const MONTH: &[u8] = include_bytes!("../../fixtures/chart-1mo.json");
