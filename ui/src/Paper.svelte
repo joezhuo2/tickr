@@ -94,6 +94,7 @@
   let sizeStop = $state<number | undefined>(undefined);
   let tif = $state<Tif>("day");
   let sending = $state(false);
+  let placedAt = -Infinity;
   let brokerView: Broker | undefined = $state();
   const viaAlpaca = $derived(brokerAvailable && brokerOn);
 
@@ -207,8 +208,10 @@
       trail_pct: trailing && trailUnit === "pct" ? Number(trail) : null,
       bracket: viaAlpaca ? null : { stop: exit(stopLoss), target: exit(takeProfit) },
     };
-    if (viaAlpaca) void sendToAlpaca(req);
-    else onorder(req);
+    if (viaAlpaca) return void sendToAlpaca(req);
+    if (performance.now() - placedAt < 500) return;
+    placedAt = performance.now();
+    onorder(req);
   }
 
   async function sendToAlpaca(req: OrderRequest) {
