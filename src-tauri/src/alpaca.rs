@@ -49,7 +49,8 @@ pub async fn snapshots(client: &reqwest::Client, keys: &AlpacaCreds, feed: Feed,
 fn number(v: &Value) -> Option<f64> { v.as_f64().filter(|n| n.is_finite()) }
 
 pub fn trade(quote: &mut Quote, price: f64, t: i64, feed: Feed) {
-    if matches!(quote.session, Session::Pre | Session::Post) || (quote.session == Session::Closed && quote.extended.is_some()) {
+    let after_close = quote.session == Session::Closed && (quote.extended.is_some() || (quote.periods.is_some() && t > quote.market_time));
+    if matches!(quote.session, Session::Pre | Session::Post) || after_close {
         let change = price - quote.price;
         quote.extended = Some(Extended {
             label: if quote.session == Session::Pre { "Pre-market" } else { "After hours" },
@@ -306,6 +307,18 @@ mod tests {
         trade(&mut q, 342.0, p.post.start, Feed::Sip);
         assert_eq!(q.price, 341.0);
         assert_eq!(q.extended.unwrap().change, 1.0);
+    }
+
+    #[test]
+    fn overnight_quote_keeps_the_official_close() {
+        let c = chart();
+        let mut q = crate::quote::quote_from(&c, c.meta.periods.unwrap().pre.start - 3600);
+        assert_eq!((q.session, q.extended.is_none()), (Session::Closed, true));
+        let close = q.price;
+        let late = q.market_time + 7200;
+        trade(&mut q, close + 5.0, late, Feed::Iex);
+        assert_eq!(q.price, close);
+        assert_eq!(q.extended.unwrap().price, close + 5.0);
     }
 
     #[test]
