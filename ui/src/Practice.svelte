@@ -373,7 +373,7 @@
       </div>
       <dl>
         <dt>Decision</dt>
-        <dd>{LABELS[r.decision]}{#if r.status === "unfilled"} · ended before the entry candle, not filled{/if}</dd>
+        <dd>{LABELS[r.decision]}{#if r.status === "unfilled"}{" "}· ended before the entry candle, not filled{/if}</dd>
         {#if r.entry != null}
           <dt>Entry</dt>
           <dd>{price(r.entry_price, currency)} <span class="muted">open · {whenAt(r.entry)}</span></dd>

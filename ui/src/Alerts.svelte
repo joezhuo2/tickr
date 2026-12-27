@@ -295,7 +295,7 @@
             <span class="status {status}">{status === "armed" ? "Armed" : status === "triggered" ? "Triggered" : "Paused"}</span>
             {#if fired}
               <span class="fired">
-                {fired.label}{#if fired.price} at <strong>{fired.price}</strong>{/if} on <time datetime={new Date(alert.triggered_at! * 1000).toISOString()}>{fired.time}</time>
+                {fired.label}{#if fired.price}{" "}at <strong>{fired.price}</strong>{/if} on <time datetime={new Date(alert.triggered_at! * 1000).toISOString()}>{fired.time}</time>
               </span>
             {/if}
           </div>

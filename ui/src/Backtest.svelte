@@ -948,7 +948,7 @@ if ta.crossunder(fast, slow)
           <button type="button" class="btn primary" disabled={sweeping || !plan.points.length || !bars} onclick={sweep}>{sweeping ? `Sweeping ${num(sweepDone, 0)} of ${num(plan.points.length, 0)}…` : `Run sweep${plan.points.length ? ` (${num(plan.points.length, 0)})` : ""}`}</button>
           {#if chosen.length === 2}<button type="button" class="link" disabled={sweeping} title="Spread each numeric range over 32 values: 1,024 combinations for two numeric parameters" onclick={spread32}>32 × 32 grid</button>{/if}
         </div>
-        {#if plan.capped}<p class="error" role="alert">That grid is {num(plan.total, 0)} runs; the limit is {num(prefs.sweep_runs, 0)}. Narrow a range, raise a step, or raise the limit{#if raise}: <button type="button" class="link" onclick={() => setPref("sweep_runs", raise)}>raise it to {num(raise, 0)}</button>{:else} in Settings{/if}.</p>{/if}
+        {#if plan.capped}<p class="error" role="alert">That grid is {num(plan.total, 0)} runs; the limit is {num(prefs.sweep_runs, 0)}. Narrow a range, raise a step, or raise the limit{#if raise}: <button type="button" class="link" onclick={() => setPref("sweep_runs", raise)}>raise it to {num(raise, 0)}</button>{:else}{" "}in Settings{/if}.</p>{/if}
         {#if swept && !sweeping}
           {#if swept.skipped}<p class="note">{swept.skipped} of {swept.rows.length + swept.skipped} runs were skipped because the rules failed with those values.</p>{/if}
           <BestConfig params={swept.params} rows={swept.rows} skipped={swept.skipped} onapply={applyRow} onsave={saveVariant} />

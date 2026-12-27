@@ -564,7 +564,7 @@
       Could not load: {loadError}
       <button class="link" onclick={retry}>Retry</button>
     {:else}
-      {matches.length} of {loaded.length - failed.length} match{drafts.length ? "" : " (no filters yet)"}{#if loading && builtIn} · loading {done} of {pool.length}…{/if}
+      {matches.length} of {loaded.length - failed.length} match{drafts.length ? "" : " (no filters yet)"}{#if loading && builtIn}{" "}· loading {done} of {pool.length}…{/if}
       {#if fundLoading} · loading fundamentals {fundDone} of {fundTotal}…{/if}
       {#if dailyLoading} · daily bars {dailyDone} of {dailyTotal}…{/if}
       {#if loading || fundLoading || dailyLoading}<button class="link" onclick={cancel}>Cancel</button>{/if}

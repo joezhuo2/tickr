@@ -113,7 +113,7 @@
                 <dl>
                   <dt>Instrument</dt><dd>{c.instrument || "chart symbol"}{#if c.instrument && symbol && c.instrument !== symbol} <span class="muted">(runs on the current chart symbol, {symbol})</span>{/if}</dd>
                   <dt>Side</dt><dd>{c.side === "both" ? "Long and short" : c.side === "short" ? "Short" : "Long"}</dd>
-                  <dt>Entry</dt><dd><code>{c.entry}</code>{#if c.entry_stop} through <code>{c.entry_stop}</code>{/if}</dd>
+                  <dt>Entry</dt><dd><code>{c.entry}</code>{#if c.entry_stop}{" "}through <code>{c.entry_stop}</code>{/if}</dd>
                   <dt>Exit</dt><dd>{#if c.exit}<code>{c.exit}</code>{:else}<span class="muted">none</span>{/if}</dd>
                   {#if c.side === "both"}
                     <dt>Short entry</dt><dd><code>{c.short_entry}</code></dd>

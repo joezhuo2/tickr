@@ -72,7 +72,7 @@
   <span class="source" title={dataProvider.stream.message ? `${detail}. ${dataProvider.stream.message}` : detail}>
     {#if quoteLabel}<span class:stale={quoteLabel.stale}>{quoteLabel.text}</span> · {/if}
     {#if chartLabel}<span class:stale={chartLabel.stale}>{chartLabel.text}</span> · {/if}
-    {sourceLabel}{#if delayText} · {delayText}{/if}
+    {sourceLabel}{#if delayText}{" "}· {delayText}{/if}
   </span>
   <span class="status {status.kind}" title={status.text}><i></i>{status.text}</span>
 </footer>

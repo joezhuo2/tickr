@@ -80,8 +80,7 @@
         {@const left = daysToReport(u.date)}
         <div class="big">{day(u.date)}</div>
         <div class="sub">
-          {u.estimated ? "Estimated date" : "Confirmed"}{#if left != null}
-            · {left === 0 ? "today" : `in ${left} day${left === 1 ? "" : "s"}`}{/if}
+          {u.estimated ? "Estimated date" : "Confirmed"}{#if left != null}{" "}· {left === 0 ? "today" : `in ${left} day${left === 1 ? "" : "s"}`}{/if}
         </div>
         <dl>
           <dt>EPS estimate</dt>

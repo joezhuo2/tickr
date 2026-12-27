@@ -1,6 +1,6 @@
 <script lang="ts">
   import { hasVolume, priceDigits } from "./lib/instrument";
-  import { change, direction, num, price, ratingLabel, ratingTone, signed, span, upside, volume } from "./lib/format";
+  import { change, digitsFor, direction, num, price, ratingLabel, ratingTone, signed, span, upside, volume } from "./lib/format";
   import type { Candle, Consensus, Quote } from "./lib/types";
   import AnimatedNumber from "./AnimatedNumber.svelte";
   import PerfStrip from "./PerfStrip.svelte";
@@ -36,6 +36,7 @@
   } = $props();
 
   const move = $derived(period ?? quote);
+  const moveDigits = $derived(quote ? (priceDigits(symbol, quote.price) ?? digitsFor(quote.price)) : 2);
   const home = $derived(quote ? homePrice(quote.price, quote.currency, symbol) : null);
   const up = $derived(upside(analyst?.target_mean, quote?.price));
   // Whole numbers once prices reach 100, so the range fits the panel.
@@ -76,11 +77,11 @@
   </div>
   {#if replay?.name != null}
     <div class="name" title={replay.name}>
-      {replay.name || "—"}{#if replay.exchange}<span> · {replay.exchange}</span>{/if}
+      {replay.name || "—"}{#if replay.exchange}<span>{" "}· {replay.exchange}</span>{/if}
     </div>
   {:else if quote}
     <div class="name" title={quote.name}>
-      {quote.name || "—"}{#if quote.exchange}<span> · {quote.exchange}</span>{/if}
+      {quote.name || "—"}{#if quote.exchange}<span>{" "}· {quote.exchange}</span>{/if}
     </div>
   {:else}
     <span class="sk" style="width: 150px; height: 14px; margin: 3px 0 13px"></span>
@@ -102,7 +103,7 @@
     {#key symbol}
       <div class="price"><AnimatedNumber value={quote.price} format={(v) => price(v, quote.currency, symbol)} /></div>
       <div class="chg {direction(move?.change)}" title={period ? `Change since the start of the ${period.label} range` : undefined}>
-        {#if move?.change == null || move.change_pct == null}—{:else}<AnimatedNumber value={move.change} format={(v) => signed(v, priceDigits(symbol, quote.price))} /> (<AnimatedNumber value={move.change_pct} format={(v) => `${signed(v)}%`} />){#if period}<span class="period"> {period.label}</span>{/if}{/if}
+        {#if move?.change == null || move.change_pct == null}—{:else}<AnimatedNumber value={move.change} format={(v) => signed(v, moveDigits)} /> (<AnimatedNumber value={move.change_pct} format={(v) => `${signed(v)}%`} />){#if period}<span class="period"> {period.label}</span>{/if}{/if}
       </div>
     {/key}
     {#if home}<div class="home" title="Converted at the latest Yahoo exchange rate; the native price is above">{home}</div>{/if}
@@ -113,7 +114,7 @@
         <span class="label">{quote.extended.label}</span>
         {#key symbol}
           <span><AnimatedNumber value={quote.extended.price} format={(v) => price(v, quote.currency, symbol)} /></span>
-          <span class={direction(quote.extended.change)}><AnimatedNumber value={quote.extended.change} format={(v) => signed(v)} /> (<AnimatedNumber value={quote.extended.change_pct} format={(v) => `${signed(v)}%`} />)</span>
+          <span class={direction(quote.extended.change)}><AnimatedNumber value={quote.extended.change} format={(v) => signed(v, moveDigits)} /> (<AnimatedNumber value={quote.extended.change_pct} format={(v) => `${signed(v)}%`} />)</span>
         {/key}
       </div>
     {/if}
@@ -131,8 +132,7 @@
           {/if}
         </span>
         <span class="line sub">
-          Target{#if analyst.analysts} · {analyst.analysts} analysts{/if}{#if analyst.target_low != null && analyst.target_high != null}
-            · {compact(analyst.target_low)}–{compact(analyst.target_high)}{/if}
+          Target{#if analyst.analysts}{" "}· {analyst.analysts} analysts{/if}{#if analyst.target_low != null && analyst.target_high != null}{" "}· {compact(analyst.target_low)}–{compact(analyst.target_high)}{/if}
         </span>
       </button>
     {/if}

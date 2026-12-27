@@ -32,7 +32,7 @@
       <h2>Keyboard shortcuts</h2>
       <button class="close" aria-label="Close" title="Close (Esc)" onclick={onclose}>×</button>
     </header>
-    <p class="lead">Press {#if keybinds.search}<kbd>{keyLabel(keybinds.search)}</kbd> or {/if}<kbd>{mod}+K</kbd> for the command search: open symbols, run commands and find settings by typing. Rebind keys in Settings, Hotkeys.</p>
+    <p class="lead">Press {#if keybinds.search}<kbd>{keyLabel(keybinds.search)}</kbd> or{" "}{/if}<kbd>{mod}+K</kbd> for the command search: open symbols, run commands and find settings by typing. Rebind keys in Settings, Hotkeys.</p>
     <input bind:this={input} type="search" placeholder="Filter shortcuts…" aria-label="Filter shortcuts" spellcheck="false" autocomplete="off" bind:value={q} />
     <div class="list">
       {#each groups as g (g.label)}

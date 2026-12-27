@@ -54,7 +54,7 @@
 </script>
 
 <section class="peers">
-  <h2>Sector peers{#if sector} · {sector}{/if}</h2>
+  <h2>Sector peers{#if sector}{" "}· {sector}{/if}</h2>
   {#if error}
     <p class="muted">Could not load peers: {error} <button class="btn" onclick={() => load(symbol)}>Retry</button></p>
   {:else if peers === undefined}

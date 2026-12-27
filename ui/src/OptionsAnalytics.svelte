@@ -92,7 +92,7 @@
 
 <div class="analytics">
   <section>
-    <h2>Open interest by strike{#if options.expiry != null} · {iso(options.expiry)}{/if}</h2>
+    <h2>Open interest by strike{#if options.expiry != null}{" "}· {iso(options.expiry)}{/if}</h2>
     <div class="stats">
       <span>Max pain <b>{pain == null ? "—" : num(pain)}</b></span>
       <span class="legend"><i class="c"></i>Calls</span>
@@ -132,7 +132,7 @@
   </section>
 
   <section>
-    <h2>IV term structure (at the money){#if loadingTerm} · loading…{/if}</h2>
+    <h2>IV term structure (at the money){#if loadingTerm}{" "}· loading…{/if}</h2>
     {#if points.length > 1}
       <svg viewBox="0 0 {W} {H}" role="img" aria-label="At-the-money implied volatility by expiry">
         <polyline points={points.map((p) => `${termX(p.expiry)},${termY(p.iv)}`).join(" ")} class="line" />

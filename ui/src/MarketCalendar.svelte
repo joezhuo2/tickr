@@ -76,7 +76,7 @@
   </div>
 {:else}
   <p class="sub muted">
-    {visible.length} {kind === "earnings" ? "earnings reports" : "ex-dividend dates"} · Nasdaq calendar{#if visible.length > limit} · showing {limit}{/if}
+    {visible.length} {kind === "earnings" ? "earnings reports" : "ex-dividend dates"} · Nasdaq calendar{#if visible.length > limit}{" "}· showing {limit}{/if}
   </p>
   {#if error}<p class="err" role="alert">{error}</p>{/if}
   {#if days.length === 0}

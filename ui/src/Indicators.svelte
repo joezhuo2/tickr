@@ -250,7 +250,7 @@
             {@const fav = indicatorPrefs.favorites.includes(x.id)}
             <li class:on={x.id === selected}>
               {#if x.kind === "pine" && pineLibraryName(pineScripts.list.find((s) => String(s.id) === ref(x))?.source ?? "")}<small class="muted" title="Libraries are imported by other scripts, not drawn">Library</small>{:else}<input type="checkbox" role="switch" aria-label={`Show ${x.label}`} checked={isOn(x)} disabled={x.kind !== "study" && x.kind !== "pine" && (!config || busy)} onchange={(e) => turn(x, e.currentTarget.checked)} />{/if}
-              <button type="button" class="pick" aria-current={x.id === selected} onclick={() => (selected = x.id)}>{x.label}{#if indicatorPrefs.hidden.includes(hiddenKey(x))}<small> hidden</small>{/if}</button>
+              <button type="button" class="pick" aria-current={x.id === selected} onclick={() => (selected = x.id)}>{x.label}{#if indicatorPrefs.hidden.includes(hiddenKey(x))}<small>{" "}hidden</small>{/if}</button>
               <button type="button" class="star" class:fav aria-label={fav ? `Remove ${x.label} from favorites` : `Add ${x.label} to favorites`} aria-pressed={fav} onclick={() => toggleFavorite(x.id)}>{fav ? "★" : "☆"}</button>
             </li>
           {:else}
