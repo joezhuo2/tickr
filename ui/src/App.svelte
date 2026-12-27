@@ -1611,10 +1611,12 @@
         backtestOut = { report: e.data.report, unfiltered: e.data.unfiltered, error: e.data.error };
       };
       backtestWorker.onerror = (e) => {
+        backtestWorker?.terminate();
+        backtestWorker = undefined;
         backtestRunning = false;
         backtestSent = null;
         backtestSentLower = null;
-        backtestOut = { report: null, unfiltered: null, error: e.message || "Backtest failed" };
+        backtestOut = { report: null, unfiltered: null, error: e.message || "The backtest could not start. Run it again, or restart tickr if it keeps failing." };
       };
       backtestRunning = true;
       const meta = mainChart.meta;
