@@ -296,6 +296,8 @@
   async function load(fresh = false) {
     const mine = ++seq;
     cancelled = false;
+    loading = false;
+    loadError = null;
     const u = universe;
     if (isMarketUniverse(u)) {
       if (fresh || !market[u]) return loadMarket(u, mine);
