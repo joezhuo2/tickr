@@ -15,8 +15,7 @@
   let dataSeq = 0;
   let filingsSeq = 0;
 
-  const offset = -new Date().getTimezoneOffset() * 60;
-  const day = (t: number | null) => (t == null ? "—" : fullTime(t, offset, "1d"));
+  const day = (t: number | null) => (t == null ? "—" : fullTime(t, 0, "1d"));
   const pct = (v: number | null) => (v == null ? "—" : `${(v * 100).toFixed(2)}%`);
   const money = (v: number | null) => (v == null ? "—" : `$${volume(v)}`);
 
