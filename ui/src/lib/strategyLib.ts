@@ -24,9 +24,7 @@ export interface SavedStrategy {
   grade: string;
 }
 
-export const MAX_STRATEGIES = 200;
-
-const str = (v: unknown, max = 2_000) => (typeof v === "string" ? v.slice(0, max) : "");
+const str = (v: unknown, max?: number) => (typeof v === "string" ? v.slice(0, max) : "");
 const fin = (v: unknown): number | null => (typeof v === "number" && Number.isFinite(v) ? v : null);
 
 function cleanRules(v: unknown): Rules | null {
@@ -68,7 +66,7 @@ function cleanOne(v: unknown, id: number, now: number): SavedStrategy {
     symbol: str(o.symbol, 32),
     mode: o.mode === "pine" ? "pine" : "rules",
     rules: cleanRules(o.rules),
-    pine: str(o.pine, 100_000),
+    pine: str(o.pine),
     inputs: cleanInputs(o.inputs),
     from: str(o.from, 10),
     to: str(o.to, 10),
@@ -86,7 +84,7 @@ export function cleanStrategies(raw: unknown): SavedStrategy[] {
   const now = Date.now();
   const seen = new Set<number>();
   let next = raw.reduce((m: number, x) => Math.max(m, Math.floor(fin(record(x).id) ?? 0)), 0) + 1;
-  return raw.slice(0, MAX_STRATEGIES).map((x) => {
+  return raw.map((x) => {
     const want = record(x).id;
     const id = typeof want === "number" && Number.isInteger(want) && want > 0 && !seen.has(want) ? want : next++;
     seen.add(id);
@@ -97,7 +95,7 @@ export function cleanStrategies(raw: unknown): SavedStrategy[] {
 export function addStrategy(list: readonly SavedStrategy[], partial: Partial<Omit<SavedStrategy, "id">>): { list: SavedStrategy[]; id: number } {
   const id = list.reduce((m, x) => Math.max(m, x.id), 0) + 1;
   const now = Date.now();
-  return { list: [...list, cleanOne({ ...partial, created: now, updated: now }, id, now)].slice(-MAX_STRATEGIES), id };
+  return { list: [...list, cleanOne({ ...partial, created: now, updated: now }, id, now)], id };
 }
 
 export function updateStrategy(list: readonly SavedStrategy[], id: number, patch: Partial<Omit<SavedStrategy, "id" | "created">>): SavedStrategy[] {

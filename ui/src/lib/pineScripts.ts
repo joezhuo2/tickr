@@ -3,7 +3,6 @@ import { record, type PineStyles } from "./pineStyle";
 
 export interface PineScript { id: number; name: string; source: string; inputs: PineInputs; styles: PineStyles; on: boolean }
 
-export const MAX_SCRIPTS = 100;
 export const EXAMPLE = `//@version=6
 indicator("Momentum", overlay=false)
 len = input.int(10, "Length")
@@ -22,7 +21,7 @@ export function paneOf(id: number): "pine" | `pine-${number}` {
 
 function cleanOne(v: unknown): Omit<PineScript, "id"> & { id: unknown } {
   const o = record(v);
-  const source = typeof o.source === "string" ? o.source.slice(0, 100_000) : "";
+  const source = typeof o.source === "string" ? o.source : "";
   return { id: o.id, name: typeof o.name === "string" && o.name.trim() ? o.name.trim().slice(0, 60) : scriptName(source), source, inputs: record(o.inputs) as PineInputs, styles: record(o.styles) as PineStyles, on: o.on === true };
 }
 
@@ -30,7 +29,7 @@ export function cleanScripts(v: unknown): PineScript[] {
   if (!Array.isArray(v)) return [];
   const seen = new Set<number>();
   const out: PineScript[] = [];
-  for (const raw of v.slice(0, MAX_SCRIPTS)) {
+  for (const raw of v) {
     const s = cleanOne(raw);
     let id = typeof s.id === "number" && Number.isInteger(s.id) && s.id > 0 ? s.id : 0;
     if (!id || seen.has(id)) id = Math.max(0, ...seen, ...v.map((x) => (typeof record(x).id === "number" ? (record(x).id as number) : 0))) + 1;
