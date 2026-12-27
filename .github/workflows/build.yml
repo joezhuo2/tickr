@@ -87,7 +87,7 @@ jobs:
           cache: npm
       - run: npm ci
         if: steps.go.outputs.yes
-      - if: steps.go.outputs.yes && matrix.name == 'mac-intel'
+      - if: steps.go.outputs.yes && startsWith(matrix.name, 'mac')
         run: rustup target add x86_64-apple-darwin
       - if: steps.go.outputs.yes && matrix.name == 'mac'
         run: |
