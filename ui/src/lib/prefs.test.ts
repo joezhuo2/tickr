@@ -14,7 +14,7 @@ describe("prefs", () => {
 
   it("round-trips through a backup", () => {
     const data = new Map<string, string>([["tickr.prefs", JSON.stringify({ ...DEFAULT_PREFS, compare_max: 6, junk: true })]]);
-    const store = { getItem: (k: string) => data.get(k) ?? null, setItem: (k: string, v: string) => void data.set(k, v) };
+    const store = { getItem: (k: string) => data.get(k) ?? null, setItem: (k: string, v: string) => void data.set(k, v), removeItem: (k: string) => void data.delete(k) };
     const local = collectLocal(store);
     expect(local.prefs).toEqual({ ...DEFAULT_PREFS, compare_max: 6 });
     const parsed = parseLocal(JSON.stringify({ local }));

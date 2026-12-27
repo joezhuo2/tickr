@@ -229,12 +229,12 @@ pub async fn get_bars(shared: State<'_, Arc<Shared>>, symbol: String, interval: 
     };
     let cache = barcache::dir(&shared.settings_path);
     let (sh, dir, key) = (shared.inner().clone(), cache.clone(), barcache::key(provider.bar_source(&symbol), &symbol, &interval, extended));
-    let (held, newest) = with_imports(shared.inner(), &symbol, &interval, extended, move |imported| {
+    let iv = interval.clone();
+    let (imported, cached, from) = with_imports(shared.inner(), &symbol, &interval, extended, move |imported| {
         let cached = { let _bars = lock(&sh.bar_cache); barcache::load(&dir, &key) };
-        let newest = imported.last().into_iter().chain(cached.last()).map(|c| c.t).max();
-        (barimport::merge_range(&imported, &cached, start, end), newest)
+        let from = barimport::fetch_from(&imported, &iv, secs, start, end);
+        (barimport::merge_range(&imported, &[], start, end), cached, from)
     }).await?;
-    let from = newest.map_or(start, |n| n + secs).max(start).max(end - barimport::fetch_span(&interval));
     let (mut source, mut fresh, mut failed) = ("", Vec::new(), None);
     if from < end {
         match provider.fetch_older(&shared.http, &symbol, &interval, from, end, extended).await {
@@ -248,7 +248,8 @@ pub async fn get_bars(shared: State<'_, Arc<Shared>>, symbol: String, interval: 
             let _bars = lock(&sh.bar_cache);
             barcache::record(&cache, &barcache::key(source, &sym, &iv, extended), &fresh);
         }
-        barimport::merge_range(&held, &fresh, start, end)
+        let cached = if barcache::split_changed(&cached, &fresh) { Vec::new() } else { cached };
+        barimport::merge_range(&barimport::merge_range(&imported, &cached, start, end), &fresh, start, end)
     }).await.map_err(|e| e.to_string())?;
     match (bars.is_empty(), failed) {
         (false, _) => Ok(bars),
@@ -443,7 +444,7 @@ pub async fn switch_symbol(app: &AppHandle, shared: &Shared, symbol: String) -> 
     let state = QuoteState { quote: Some(q), error: None, updated_at: now_secs() };
     settings.symbol = symbol.clone();
     crate::settings::push_recent(&mut settings.recent_symbols, &symbol);
-    if let Err(e) = settings.save(&shared.settings_path) { log::warn!("save settings: {e}"); }
+    let _ = shared.save(&settings);
     *lock(&shared.quote) = state.clone();
     drop(settings);
     shared.stream_wake.notify_one();
@@ -602,10 +603,27 @@ pub fn export_settings(shared: State<'_, Arc<Shared>>) -> Result<String, String>
     crate::backup::with_paper(&text, &lock(&shared.paper))
 }
 
+fn store_import(shared: &Shared, settings: &mut Settings, next: Settings, paper: Option<crate::paper::PaperStore>) -> Result<(), String> {
+    let old_paper = lock(&shared.paper).clone();
+    let replaced = paper.is_some();
+    if let Some(paper) = paper {
+        crate::paper::replace(shared, paper)?;
+    }
+    if let Err(e) = shared.save(&next) {
+        if replaced {
+            crate::paper::replace(shared, old_paper)?;
+        }
+        return Err(format!("Could not save imported settings: {e}"));
+    }
+    *settings = next;
+    Ok(())
+}
+
 #[tauri::command]
 pub fn import_settings(app: AppHandle, shared: State<'_, Arc<Shared>>, text: String) -> Result<(), String> {
     let mut next = crate::backup::parse(&text)?;
     let paper = crate::backup::parse_paper(&text)?;
+    alerts::forget_baselines(&mut next.alerts);
     let mut settings = lock(&shared.settings);
     next.data_provider = settings.data_provider.clone();
     next.alpaca_feed = settings.alpaca_feed.clone();
@@ -617,24 +635,26 @@ pub fn import_settings(app: AppHandle, shared: State<'_, Arc<Shared>>, text: Str
     next.backup_schedule = settings.backup_schedule.clone();
     next.paper_alpaca = settings.paper_alpaca;
     let old_hotkey = settings.hotkey.clone();
-    crate::hotkey::swap(&app, &old_hotkey, &next.hotkey)?;
+    let hotkey_changed = crate::hotkey::swap(&app, &old_hotkey, &next.hotkey).is_ok();
+    if !hotkey_changed {
+        next.hotkey = old_hotkey.clone();
+    }
     let old_quote = settings.quote_hotkey.clone();
     if crate::quickquote::swap(&app, &old_quote, &next.quote_hotkey).is_err() {
         next.quote_hotkey = old_quote.clone();
     }
-    if let Err(e) = next.save(&shared.settings_path) {
-        let _ = crate::hotkey::swap(&app, &next.hotkey, &old_hotkey);
-        let _ = crate::quickquote::swap(&app, &next.quote_hotkey, &old_quote);
-        return Err(format!("Could not save imported settings: {e}"));
-    }
-    *settings = next;
-    if let Some(paper) = paper {
-        crate::paper::replace(&shared, paper)?;
+    let (new_hotkey, new_quote) = (next.hotkey.clone(), next.quote_hotkey.clone());
+    if let Err(e) = store_import(&shared, &mut settings, next, paper) {
+        let _ = crate::hotkey::swap(&app, &new_hotkey, &old_hotkey);
+        let _ = crate::quickquote::swap(&app, &new_quote, &old_quote);
+        return Err(e);
     }
     let (theme, text_size) = (settings.theme, settings.text_size);
     drop(settings);
     lock(&shared.alert_prices).clear();
-    *lock(&shared.hotkey_error) = None;
+    if hotkey_changed {
+        *lock(&shared.hotkey_error) = None;
+    }
     for win in app.webview_windows().into_values() {
         let _ = win.set_background_color(Some(crate::window::background(theme)));
         let _ = win.set_zoom(f64::from(text_size) / 100.0);
@@ -760,7 +780,7 @@ fn edit_alerts(shared: &Shared, edit: impl FnOnce(&mut Vec<PriceAlert>) -> Resul
     let mut settings = lock(&shared.settings);
     let mut next = settings.clone();
     edit(&mut next.alerts)?;
-    next.save(&shared.settings_path).map_err(|e| format!("Could not save alerts: {e}"))?;
+    shared.save(&next).map_err(|e| format!("Could not save alerts: {e}"))?;
     *settings = next;
     // Each edit resets baselines only for alerts that are no longer armed.
     lock(&shared.alert_prices).retain(|id, _| settings.alerts.iter().any(|a| a.id == *id && a.enabled));
@@ -1005,10 +1025,8 @@ pub fn set_event_filter(shared: State<'_, Arc<Shared>>, filter: EventFilter) -> 
 
 #[tauri::command]
 pub async fn get_watch_calendar(shared: State<'_, Arc<Shared>>, force: Option<bool>) -> Result<Vec<crate::calendar::Dates>, String> {
-    let symbols = clean_symbols(lock(&shared.settings).watchlist.clone());
-    if symbols.len() > crate::calendar::MAX_SYMBOLS {
-        return Err(format!("The calendar supports at most {} watchlist symbols", crate::calendar::MAX_SYMBOLS));
-    }
+    let mut symbols = clean_symbols(lock(&shared.settings).watchlist.clone());
+    symbols.truncate(crate::calendar::MAX_SYMBOLS);
     let (now, force) = (now_secs(), force.unwrap_or(false));
     let shared: Arc<Shared> = shared.inner().clone();
     let tasks: Vec<_> = symbols
@@ -1283,7 +1301,7 @@ fn edit_screens(shared: &Shared, edit: impl FnOnce(&mut Settings) -> Result<(), 
     let mut settings = lock(&shared.settings);
     let mut next = settings.clone();
     edit(&mut next)?;
-    next.save(&shared.settings_path).map_err(|e| format!("Could not save filters: {e}"))?;
+    shared.save(&next).map_err(|e| format!("Could not save filters: {e}"))?;
     *settings = next.clone();
     Ok(next.screens)
 }
@@ -1306,7 +1324,7 @@ fn edit_indicators(shared: &Shared, edit: impl FnOnce(&mut Settings) -> Result<(
     let mut next = settings.clone();
     edit(&mut next)?;
     validate_indicators(&next.indicators, &next.indicator_presets)?;
-    next.save(&shared.settings_path).map_err(|e| format!("Could not save indicators: {e}"))?;
+    shared.save(&next).map_err(|e| format!("Could not save indicators: {e}"))?;
     *settings = next.clone();
     Ok(next)
 }
@@ -1594,6 +1612,28 @@ mod tests {
     }
 
     #[test]
+    fn a_failed_import_changes_neither_settings_nor_paper() {
+        let dir = tempfile::tempdir().unwrap();
+        let shared = Shared::new(dir.path().join("settings.json"), Default::default());
+        crate::paper::replace(&shared, Default::default()).unwrap();
+        let mut paper = crate::paper::PaperStore::default();
+        paper.create("Swing", "CAD", 50_000.0, 5.0).unwrap();
+        let next = Settings { symbol: "NVDA".into(), ..Settings::default() };
+        std::fs::create_dir(dir.path().join("paper.json.tmp")).unwrap();
+        let mut settings = lock(&shared.settings);
+        assert!(store_import(&shared, &mut settings, next.clone(), Some(paper.clone())).is_err());
+        assert_eq!((settings.symbol.as_str(), shared.settings_path.exists()), ("AAPL", false));
+        std::fs::remove_dir(dir.path().join("paper.json.tmp")).unwrap();
+        std::fs::create_dir(dir.path().join("settings.json.tmp")).unwrap();
+        assert!(store_import(&shared, &mut settings, next.clone(), Some(paper.clone())).is_err());
+        assert_eq!(settings.symbol, "AAPL");
+        assert_eq!(crate::paper::PaperStore::load(&shared.paper_path), Default::default());
+        std::fs::remove_dir(dir.path().join("settings.json.tmp")).unwrap();
+        store_import(&shared, &mut settings, next, Some(paper.clone())).unwrap();
+        assert_eq!((settings.symbol.as_str(), &*lock(&shared.paper)), ("NVDA", &paper));
+    }
+
+    #[test]
     fn failed_alert_save_does_not_change_live_settings() {
         let dir = tempfile::tempdir().unwrap();
         let blocker = dir.path().join("file");
@@ -1675,7 +1715,7 @@ pub fn set_data_provider(app: AppHandle, shared: State<'_, Arc<Shared>>, provide
     next.data_provider = provider.clone();
     next.alpaca_feed = feed;
     if has_keys { save_keys(&path, Some(&keys)).map_err(|_| "Could not save Alpaca keys")?; }
-    if next.save(&shared.settings_path).is_err() {
+    if shared.save(&next).is_err() {
         if has_keys { let _ = save_keys(&path, old.as_ref()); }
         return Err("Could not save market data settings".into());
     }
@@ -1692,9 +1732,9 @@ pub fn clear_alpaca_keys(app: AppHandle, shared: State<'_, Arc<Shared>>) -> Resu
     let mut settings = lock(&shared.settings);
     let mut next = settings.clone();
     next.data_provider = "yahoo".into();
-    next.save(&shared.settings_path).map_err(|_| "Could not save market data settings")?;
+    shared.save(&next).map_err(|_| "Could not save market data settings")?;
     if crate::alpaca::save_keys(&crate::ai::env_path(), None).is_err() {
-        let _ = settings.save(&shared.settings_path);
+        let _ = shared.save(&settings);
         return Err("Could not clear Alpaca keys".into());
     }
     *settings = next;
@@ -1749,7 +1789,7 @@ fn edit_drawings(shared: &Shared, symbol: String, drawings: Vec<crate::settings:
     if drawings.is_empty() { next.drawings.remove(&symbol); }
     else { next.drawings.insert(symbol, drawings); }
     crate::settings::validate_drawings(&next.drawings)?;
-    next.save(&shared.settings_path).map_err(|e| format!("Could not save drawings: {e}"))?;
+    shared.save(&next).map_err(|e| format!("Could not save drawings: {e}"))?;
     *settings = next;
     Ok(())
 }

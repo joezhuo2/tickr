@@ -6,7 +6,7 @@ use tauri::AppHandle;
 use tauri_plugin_notification::NotificationExt;
 
 use crate::quote::{self, Quote};
-use crate::state::{lock, now_secs, Shared};
+use crate::state::{lock, now_secs, within, Shared};
 
 const DAY_MINUTES: u16 = 1440;
 const DIGEST_WINDOW: u16 = 180;
@@ -76,7 +76,7 @@ pub fn suppressed(q: &Quiet, now: i64) -> bool {
 
 fn digest_due(q: &Quiet, now: i64) -> bool {
     let since = (local_minute(now, q.offset_at(now)) + DAY_MINUTES - q.digest_time) % DAY_MINUTES;
-    q.digest && since < DIGEST_WINDOW && now - q.digest_last >= DIGEST_GAP
+    q.digest && since < DIGEST_WINDOW && !within(q.digest_last, now, DIGEST_GAP)
 }
 
 /// A suppressed notification counts as delivered so the alert still records Triggered.
@@ -242,6 +242,7 @@ mod tests {
         assert!(!digest_due(&q, day + 700 * 60));
         assert!(!digest_due(&Quiet { digest: false, ..q.clone() }, day + 480 * 60));
         assert!(!digest_due(&Quiet { digest_last: day + 480 * 60, ..q.clone() }, day + 500 * 60));
+        assert!(digest_due(&Quiet { digest_last: day + 86_400 * 400, ..q.clone() }, day + 480 * 60));
         assert!(digest_due(&Quiet { digest_last: day - 86_400, ..q }, day + 480 * 60));
     }
 

@@ -1,3 +1,5 @@
+import { tick } from "svelte";
+
 export type Stop = { group?: string; checked?: boolean; mark?: boolean };
 
 export function nextStop(stops: readonly Stop[], current: number, back: boolean): number {
@@ -75,6 +77,14 @@ if (typeof document !== "undefined") {
   document.addEventListener("keydown", onDown, true);
   document.addEventListener("keydown", onKey);
   document.addEventListener("focusin", onFocus);
+}
+
+export function keepFocus(): () => void {
+  const el = document.activeElement;
+  return () =>
+    void tick().then(() => {
+      if (el instanceof HTMLElement && el.isConnected && document.activeElement === document.body) el.focus({ preventScroll: true });
+    });
 }
 
 export function modal(node: HTMLElement, open = true) {

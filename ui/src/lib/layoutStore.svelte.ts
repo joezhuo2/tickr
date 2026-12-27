@@ -6,7 +6,8 @@ addEventListener("storage", (e) => {
   if (e.key === LAYOUTS_KEY) chartLayouts.list = loadLayouts(localStorage);
 });
 
-export function setChartLayouts(list: NamedLayout[]) {
-  chartLayouts.list = list;
-  storeLayouts(localStorage, list);
+export function setChartLayouts(list: NamedLayout[]): boolean {
+  const stored = storeLayouts(localStorage, list);
+  if (stored) chartLayouts.list = list;
+  return stored;
 }

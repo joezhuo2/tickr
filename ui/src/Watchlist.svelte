@@ -89,7 +89,9 @@
   function addGroup() {
     const name = draft?.trim() ?? "";
     draft = null;
-    if (!name || groups.some((g) => g.name.toLowerCase() === name.toLowerCase())) return;
+    if (!name) return;
+    const same = groups.find((g) => g.name.toLowerCase() === name.toLowerCase());
+    if (same) return pick(same);
     ongroups([...groups, { name, symbols: [] }]);
     tab = shownTab = name;
     editing = true;
@@ -311,11 +313,12 @@
   });
 </script>
 
-{#if symbols.length === 0}
+{#if symbols.length === 0 && !screening}
   <div class="empty" in:paneIn>
     <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3.5l2.6 5.3 5.9.9-4.3 4.1 1 5.8L12 16.9l-5.2 2.7 1-5.8-4.3-4.1 5.9-.9z" /></svg>
     <p>No starred stocks yet.</p>
     <p class="hint">Click the star next to a ticker to add it here, or import a list.</p>
+    <button class="btn" onclick={screen}>Open the screener</button>
     <WatchIO symbols={[]} {meta} label="Watchlist" onimport={importList} />
   </div>
 {:else}
@@ -357,7 +360,7 @@
       <button class="btn edit" class:icon={!editing} title={editing ? "Finish editing the group" : "Edit group"} aria-label={editing ? "Done" : "Edit group"} aria-pressed={editing} onclick={() => (editing = !editing)}>{#if editing}Done{:else}<Icon name="edit" />{/if}</button>
     {/if}
   </div>
-  {#if !shown.length}
+  {#if !shown.length && !screening}
     <div class="empty" in:paneIn>
       <p>No stocks in {group?.name} yet.</p>
       <p class="hint">Click the pencil to pick some from your starred stocks, or import a list.</p>
@@ -365,7 +368,7 @@
     </div>
   {:else}
     <div class="sort">
-      {#if !mapOn}
+      {#if !mapOn && shown.length}
         <span class="keys" role="group" aria-label="Sort watchlist">
           {#each WATCHLIST_SORT_KEYS as k (k.key)}
             {@const on = sort.key === k.key}
@@ -458,7 +461,7 @@
         class="grid"
         class:editing
         bind:clientHeight={gridH}
-        style="--fill-h: {Math.max(48, (gridH - 24) / 4)}px"
+        style="--fill-h: {Math.max(92, (gridH - 24) / 4)}px"
         use:reorder={{ enabled: canReorder, onmove: moveRow }}
       >
         {#each rows as row, i (rowKey(row))}
@@ -752,7 +755,8 @@
     overscroll-behavior: contain;
     display: grid;
     grid-template-columns: repeat(3, minmax(0, 1fr));
-    grid-auto-rows: auto;
+    grid-auto-rows: max-content;
+    align-content: start;
     --row-h: var(--fill-h);
     gap: var(--gap);
     padding-bottom: 2px;
@@ -771,8 +775,8 @@
   }
   .cell {
     position: relative;
-    min-height: 0;
-    height: var(--row-h);
+    display: grid;
+    min-height: var(--row-h);
   }
   .divider {
     grid-column: 1 / -1;
@@ -838,7 +842,6 @@
   .card {
     position: relative;
     width: 100%;
-    height: 100%;
     min-height: 0;
     display: flex;
     flex-direction: column;
@@ -935,5 +938,8 @@
   }
   .empty .hint {
     font-size: 12px;
+  }
+  .empty .btn {
+    margin: 12px 0;
   }
 </style>

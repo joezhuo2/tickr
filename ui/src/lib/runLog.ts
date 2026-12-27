@@ -1,4 +1,5 @@
 import { thin, type CurvePoint, type Report, type Rules } from "./backtest";
+import { readSetup, type FuturesSetup } from "./futures";
 import { pineInputs, type PineInputs } from "./pine";
 import type { Candle } from "./types";
 
@@ -74,6 +75,11 @@ export function paramsRules(p: RunParams): Rules {
   };
 }
 
+export function paramsFutures(p: RunParams): FuturesSetup | null {
+  if (!("tick_size" in p)) return null;
+  return readSetup({ on: true, tick: p.tick_size, point: p.point_value, stop_ticks: p.stop_ticks, target_ticks: p.target_ticks, sizing: p.size_mode, size: p.size });
+}
+
 export function hashSource(src: string): string {
   let h = 0x811c9dc5;
   for (let i = 0; i < src.length; i++) h = Math.imul(h ^ src.charCodeAt(i), 0x01000193);
@@ -86,13 +92,13 @@ export function scriptName(src: string): string {
   return (m?.[2] || line).slice(0, 40);
 }
 
-export function pineParams(src: string, inputs: PineInputs): RunParams {
-  const resolved = Object.fromEntries(pineInputs(src).map((i) => [i.id, inputs[i.id] ?? i.defval]));
+export function pineParams(src: string, inputs: PineInputs, libraries?: Record<string, string>): RunParams {
+  const resolved = Object.fromEntries(pineInputs(src, "strategy", { libraries }).map((i) => [i.id, inputs[i.id] ?? i.defval]));
   return { ...resolved, script: scriptName(src), hash: hashSource(src) };
 }
 
-export function paramsInputs(src: string, p: RunParams): PineInputs {
-  return Object.fromEntries(pineInputs(src).flatMap((i) => (i.id in p && p[i.id] !== i.defval ? [[i.id, p[i.id]]] : [])));
+export function paramsInputs(src: string, p: RunParams, libraries?: Record<string, string>): PineInputs {
+  return Object.fromEntries(pineInputs(src, "strategy", { libraries }).flatMap((i) => (i.id in p && p[i.id] !== i.defval ? [[i.id, p[i.id]]] : [])));
 }
 
 export function makeRun(o: { id: number; time: number; symbol: string; mode: "rules" | "pine"; params: RunParams; report: Report; candles: readonly Candle[]; source?: "ai" }): RunEntry {

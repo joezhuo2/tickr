@@ -1,4 +1,4 @@
-import { greeks, yearsTo } from "./greeks";
+import { MIN_IV, expiryClose, greeks, yearsTo } from "./greeks";
 import type { Options } from "./types";
 
 export interface StrikeGex { strike: number; gex: number }
@@ -27,7 +27,7 @@ function totalGexAt(legs: readonly Leg[], spot: number): number {
 }
 
 export function gex(chains: readonly Options[], now = Date.now() / 1000): Gex | null {
-  const live = chains.filter((o) => o.expiry != null && o.expiry > now);
+  const live = chains.filter((o) => o.expiry != null && expiryClose(o.expiry) > now);
   const spot = live.find((o) => o.price != null && o.price > 0)?.price;
   if (spot == null) return null;
   const legs: Leg[] = [];
@@ -38,7 +38,7 @@ export function gex(chains: readonly Options[], now = Date.now() / 1000): Gex | 
       for (const c of list) {
         if (kind === "call") { sums.callOi += c.open_interest ?? 0; sums.callVol += c.volume ?? 0; }
         else { sums.putOi += c.open_interest ?? 0; sums.putVol += c.volume ?? 0; }
-        if (c.iv == null || !(c.iv > 0) || !(c.open_interest != null && c.open_interest > 0) || !(c.strike > 0)) continue;
+        if (c.iv == null || !(c.iv >= MIN_IV) || !(c.open_interest != null && c.open_interest > 0) || !(c.strike > 0)) continue;
         legs.push({ sign: kind === "call" ? 1 : -1, kind, strike: c.strike, oi: c.open_interest, iv: c.iv, years });
       }
     }

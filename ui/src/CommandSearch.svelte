@@ -1,6 +1,6 @@
 <script lang="ts">
   import { invoke } from "@tauri-apps/api/core";
-  import { onMount, untrack } from "svelte";
+  import { onMount, tick, untrack } from "svelte";
   import type { SearchHit } from "./lib/types";
   import { econHits } from "./lib/econSeries";
   import { backdrop, dialog, fadeOut } from "./lib/motion";
@@ -38,6 +38,7 @@
 
   const parsed = $derived(parse(q, { symbol: current, groups, layouts: chartLayouts.list.map((l) => l.name) }));
   const remote = $derived(searchable(q, parsed));
+  const pending = $derived(remote && searched !== normalize(q));
   const results = $derived(remote && searched === normalize(q) ? found : []);
   const exchanges = $derived(exchangesOf(results));
   const plain = (r: CommandRow) => r.command?.kind === "open" && !r.command.range && !r.command.interval;
@@ -48,7 +49,7 @@
     }
     const hits = searchView(results, q, type, exchange).map((h) => ({ command: { kind: "open", symbol: h.symbol }, tag: "Symbol", title: h.symbol, detail: [h.name, hitLabel(h)].filter(Boolean).join(" · ") || `Opens ${h.symbol}` }) as CommandRow);
     const typed = parsed.find(plain);
-    const commands = parsed.filter((r) => !plain(r) && !(hits.length && r.tag === "Search"));
+    const commands = parsed.filter((r) => !plain(r) && !(hits.length && r.tag === "Search")).map((r) => (pending && r.tag === "Search" ? { ...r, detail: "Searching…" } : r));
     const extra = typed && !hits.some((h) => h.title === typed.title) ? [typed] : [];
     return [...commands, ...hits, ...extra];
   });
@@ -88,7 +89,10 @@
         if (exchange && !exchangesOf(res).includes(exchange)) exchange = "";
         active = 0;
       } catch (e) {
-        if (mine === seq) error = String(e);
+        if (mine !== seq) return;
+        error = String(e);
+        found = [];
+        searched = normalize(query);
       }
     }, 250);
   }
@@ -109,7 +113,9 @@
       try { localStorage.setItem(HISTORY_KEY, JSON.stringify(rememberCommand(history, typed))); } catch { /* storage unavailable */ }
     }
     busy = false;
-    if (error) input?.focus();
+    if (!error) return;
+    await tick();
+    input?.focus();
   }
 
   function onKey(e: KeyboardEvent) {

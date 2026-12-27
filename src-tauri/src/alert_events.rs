@@ -5,7 +5,7 @@ use tauri::AppHandle;
 
 use crate::alerts::{self, AlertKind, PriceAlert};
 use crate::quote::{self, Session};
-use crate::state::{lock, now_secs, Shared};
+use crate::state::{lock, now_secs, within, Shared};
 
 static LAST: Mutex<BTreeMap<String, i64>> = Mutex::new(BTreeMap::new());
 
@@ -84,7 +84,7 @@ pub fn evaluate(
         if let Some(s) = state {
             states.insert(alert.id, s);
         }
-        let cooling = alert.recurring && alert.triggered_at.is_some_and(|t| now - t < i64::from(alert.cooldown_mins) * 60);
+        let cooling = alert.recurring && alert.triggered_at.is_some_and(|t| within(t, now, i64::from(alert.cooldown_mins) * 60));
         if !hit || cooling {
             continue;
         }
@@ -114,7 +114,7 @@ pub fn evaluate(
 
 fn due(key: String, every: i64, now: i64) -> bool {
     let mut last = lock(&LAST);
-    if last.get(&key).is_some_and(|t| now - t < every) {
+    if last.get(&key).is_some_and(|t| within(*t, now, every)) {
         return false;
     }
     last.insert(key, now);
@@ -198,9 +198,7 @@ pub async fn poll(app: &AppHandle, shared: &Shared) {
             settings.alert_mode.unseen = fired.clone();
         }
         if changed {
-            if let Err(e) = settings.save(&shared.settings_path) {
-                log::warn!("save event alerts: {e}");
-            }
+            let _ = shared.save(&settings);
         }
         changed
     };

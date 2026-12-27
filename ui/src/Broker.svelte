@@ -1,17 +1,16 @@
 <script lang="ts">
   import { invoke } from "@tauri-apps/api/core";
   import { onMount } from "svelte";
-  import { num, price, signed } from "./lib/format";
+  import { amount, num, price, signed } from "./lib/format";
   import { KIND_LABEL, type OrderKind } from "./lib/paper";
   import { dayChange, orderRow, positionRow, type BrokerOrder, type BrokerRequest, type BrokerState } from "./lib/broker";
-
-  let { currency }: { currency: string } = $props();
 
   let data = $state.raw<BrokerState | null>(null);
   let error = $state<string | null>(null);
   let notice = $state<string | null>(null);
 
-  const money = (v: number) => `${v < 0 ? "−" : ""}${price(Math.abs(v), data?.account.currency ?? "USD")}`;
+  const currency = $derived(data?.account.currency ?? "USD");
+  const money = (v: number) => amount(v, currency);
   const change = $derived(data ? dayChange(data.account) : null);
   const orders = $derived((data?.orders ?? []).map((o) => orderRow(o, (v) => price(v, currency))));
   const positions = $derived((data?.positions ?? []).map(positionRow));

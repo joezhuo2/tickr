@@ -5,6 +5,7 @@ import {
   classifyBars,
   classifySession,
   displayOffset,
+  fromDisplay,
   exchangeOffset,
   futureTimes,
   isExtendedSession,
@@ -253,6 +254,12 @@ describe("classifying bars", () => {
     expect(kinds.every(isExtendedSession)).toBe(true);
   });
 
+  it("keeps full days whole when today is an early close, and the early close short on a full day", () => {
+    const early = { pre: period("2026-12-24T09:00:00Z", "2026-12-24T14:30:00Z"), regular: period("2026-12-24T14:30:00Z", "2026-12-24T18:00:00Z"), post: period("2026-12-24T18:00:00Z", "2026-12-24T22:00:00Z") };
+    const at = ["2026-12-23T20:55:00Z", "2026-12-23T21:00:00Z", "2026-12-24T17:55:00Z", "2026-12-24T18:00:00Z"].map(utc);
+    for (const periods of [early, NY_WINTER]) expect(classifyBars(at, NY, periods, "5m")).toEqual(["regular", "post", "regular", "post"]);
+  });
+
   it("treats daily and longer bars as regular", () => {
     for (const interval of ["1d", "1wk", "1mo"]) expect(classifyBars(times, NY, NY_WINTER, interval)).toEqual(["regular", "regular", "regular"]);
   });
@@ -432,4 +439,13 @@ it("reads the same offset as Intl on both sides of every clock change", async ()
       expect(offsetAt(t, zone, 1)).toBe(sign ? (sign === "-" ? -1 : 1) * (Number(h) * 3600 + Number(m) * 60) : 0);
     }
   }
+});
+
+describe("fromDisplay", () => {
+  it("reads a shown date back to the same bar on both sides of a clock change", () => {
+    const clock = { timezone: "America/New_York", gmtoffset: -18_000 };
+    for (const t of [Date.UTC(2026, 0, 5, 5) / 1000, Date.UTC(2026, 6, 6, 4) / 1000]) {
+      expect(fromDisplay(t + displayOffset(t, "exchange", clock, "1d"), "exchange", clock, "1d")).toBe(t);
+    }
+  });
 });

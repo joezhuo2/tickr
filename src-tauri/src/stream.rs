@@ -41,9 +41,12 @@ pub fn parse(text: &str) -> Result<Vec<Event>, String> {
     Ok(events)
 }
 
+const PING_EVERY: Duration = Duration::from_secs(20);
+const SILENT_AFTER: Duration = Duration::from_secs(60);
+
 pub fn backoff(failures: u32) -> Duration { Duration::from_secs((1u64 << failures.min(6)).min(60)) }
 pub fn retry_failures(failures: u32, healthy: Duration) -> u32 { if healthy >= Duration::from_secs(60) { 0 } else { failures } }
-pub fn terminal(code: u64) -> bool { matches!(code, 402 | 406 | 409) }
+pub fn terminal(code: u64) -> bool { matches!(code, 402 | 409) }
 fn error_message(code: u64) -> String {
     match code { 402 => "Authentication failed", 406 => "Connection limit reached", 409 => "Insufficient subscription", _ => "Stream error" }.to_string() + &format!(" ({code})")
 }
@@ -113,6 +116,8 @@ async fn connection(app: &AppHandle, shared: &Shared, config: &Config<'_>, live_
     let mut tick = tokio::time::interval(Duration::from_millis(every));
     tick.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Skip);
     let deadline = tokio::time::Instant::now() + Duration::from_secs(15);
+    let mut ping = tokio::time::interval(PING_EVERY);
+    let mut heard = tokio::time::Instant::now();
     loop {
         tokio::select! {
             _ = tokio::time::sleep_until(deadline), if stage < 2 => return Err(None),
@@ -140,7 +145,12 @@ async fn connection(app: &AppHandle, shared: &Shared, config: &Config<'_>, live_
                     crate::alerts::observe_selected(app, shared, symbol);
                 }
             }
+            _ = ping.tick(), if stage == 2 => {
+                if heard.elapsed() > SILENT_AFTER { return Err(None); }
+                socket.send(Message::Ping(Default::default())).await.map_err(|_| None)?;
+            }
             message = socket.next() => {
+                heard = tokio::time::Instant::now();
                 match message {
                     Some(Ok(Message::Text(text))) => {
                         for event in parse(&text).map_err(|_| None)? {
@@ -207,7 +217,7 @@ pub fn spawn(app: AppHandle, shared: Arc<Shared>) {
                         }
                     }
                     failures = retry_failures(failures, live_since.map(|t| t.elapsed()).unwrap_or_default());
-                    set_status(&app, &shared, Status::Retrying);
+                    set_status(&app, &shared, match result { Err(Some(code @ 406)) => Status::Error(error_message(code)), _ => Status::Retrying });
                     tokio::time::sleep(backoff(failures)).await;
                     failures = failures.saturating_add(1);
                 }
@@ -276,7 +286,7 @@ mod tests {
         assert_eq!((0..8).map(|n| backoff(n).as_secs()).collect::<Vec<_>>(), [1,2,4,8,16,32,60,60]);
         assert_eq!(retry_failures(6, Duration::from_secs(59)), 6);
         assert_eq!(retry_failures(6, Duration::from_secs(60)), 0);
-        for code in [402,406,409] { assert!(terminal(code)); }
-        for code in [400,401,403,500] { assert!(!terminal(code)); }
+        for code in [402,409] { assert!(terminal(code)); }
+        for code in [400,401,403,406,500] { assert!(!terminal(code)); }
     }
 }

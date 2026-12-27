@@ -144,6 +144,8 @@ describe("follow", () => {
 describe("visible", () => {
   it("includes partly shown bars", () => {
     expect(visible({ start: 12.5, count: 20 }, 100)).toEqual([12, 32]);
+    expect(visible({ start: 150, count: 60 }, 30)).toEqual([29, 29]);
+    expect(visible({ start: 150, count: 60 }, 0)).toEqual([0, -1]);
     expect(visible({ start: 12, count: 20 }, 100)).toEqual([12, 31]);
   });
 

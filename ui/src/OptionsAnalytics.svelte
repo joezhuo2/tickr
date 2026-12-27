@@ -30,20 +30,24 @@
       .filter((p): p is { expiry: number; iv: number } => p.iv != null);
   });
   let loadingTerm = $state(false);
+  let termError = $state<string | null>(null);
+  let attempt = $state(0);
 
   $effect(() => {
     const sym = symbol;
     const current = options.expiry;
     const wanted = expiries.filter((e) => e !== current);
+    attempt;
     let alive = true;
     (async () => {
       loadingTerm = true;
+      termError = null;
       for (const e of wanted) {
         if (cachedChain(sym, e)) continue;
         try {
           await loadChain(sym, e);
         } catch (err) {
-          console.warn(err);
+          if (alive) termError = String(err);
           break;
         }
         if (!alive) return;
@@ -88,7 +92,7 @@
 
 <div class="analytics">
   <section>
-    <h2>Open interest by strike{#if options.expiry != null} · {iso(options.expiry)}{/if}</h2>
+    <h2>Open interest by strike{#if options.expiry != null}{" "}· {iso(options.expiry)}{/if}</h2>
     <div class="stats">
       <span>Max pain <b>{pain == null ? "—" : num(pain)}</b></span>
       <span class="legend"><i class="c"></i>Calls</span>
@@ -128,7 +132,7 @@
   </section>
 
   <section>
-    <h2>IV term structure (at the money){#if loadingTerm} · loading…{/if}</h2>
+    <h2>IV term structure (at the money){#if loadingTerm}{" "}· loading…{/if}</h2>
     {#if points.length > 1}
       <svg viewBox="0 0 {W} {H}" role="img" aria-label="At-the-money implied volatility by expiry">
         <polyline points={points.map((p) => `${termX(p.expiry)},${termY(p.iv)}`).join(" ")} class="line" />
@@ -139,9 +143,10 @@
         <text x={W - PAD} y={H - 6} text-anchor="end">{iso(points[points.length - 1].expiry)}</text>
         <text x={PAD} y={12}>{pct(Math.max(...points.map((p) => p.iv)))}</text>
       </svg>
-    {:else if !loadingTerm}
+    {:else if !loadingTerm && !termError}
       <div class="sub">Not enough expiries with implied volatility.</div>
     {/if}
+    {#if termError}<div class="sub" role="alert">Could not load every expiry: {termError} <button class="btn" onclick={() => attempt++}>Retry</button></div>{/if}
   </section>
 
   <section>

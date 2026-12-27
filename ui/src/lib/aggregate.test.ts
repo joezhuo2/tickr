@@ -77,6 +77,27 @@ describe("withTick", () => {
     expect(withTick(chartOf("5m", []), 9, 1).candles).toEqual([]);
   });
 
+  it("opens multi-day bars on the same day a refetch does", () => {
+    const list: Candle[] = [];
+    for (let d = Date.UTC(2026, 0, 2) / 86_400_000; d <= Date.UTC(2027, 0, 8) / 86_400_000; d++) {
+      if (isTradingDay(d)) list.push({ t: d * 86_400 + 52_200, o: 1, h: 1, l: 1, c: 1, v: 1 });
+    }
+    for (const n of [2, 3, 5]) {
+      for (let cut = list.length - 14; cut < list.length; cut++) {
+        const chart = chartOf(`${n}d`, aggregate(list.slice(0, cut), `${n}d`, { clock: NY }));
+        const next = withTick(chart, 2, list[cut].t + 3600).candles.length;
+        expect(next, `${n}D ${iso(list[cut].t)}`).toBe(aggregate(list.slice(0, cut + 1), `${n}d`, { clock: NY }).length);
+      }
+    }
+  });
+
+  it("counts weekends into multi-day crypto bars", () => {
+    const fri = utc("2026-06-05T00:00:00Z");
+    const chart = { ...chartOf("3d", [{ t: fri, o: 1, h: 1, l: 1, c: 1, v: 1 }]), meta: { symbol: "BTC-USD", timezone: "UTC", gmtoffset: 0, periods: null } } as unknown as Chart;
+    expect(withTick(chart, 2, fri + 2 * 86_400 + 60).candles).toHaveLength(1);
+    expect(withTick(chart, 2, fri + 3 * 86_400 + 60).candles).toHaveLength(2);
+  });
+
   it("keeps a daily bar for the whole exchange day and starts a new one the next day", () => {
     const base = days(["2026-01-05", "2026-01-06"]);
     const chart = chartOf("1d", base);

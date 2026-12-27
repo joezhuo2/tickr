@@ -3,10 +3,43 @@ import { applyLocal, parseLocal, withLocal } from "./backupLocal";
 
 function fake(init: Record<string, string> = {}) {
   const m = new Map(Object.entries(init));
-  return { getItem: (k: string) => m.get(k) ?? null, setItem: (k: string, v: string) => void m.set(k, v) };
+  return { getItem: (k: string) => m.get(k) ?? null, setItem: (k: string, v: string) => void m.set(k, v), removeItem: (k: string) => void m.delete(k) };
 }
 
 const alert = { id: 1, symbol: "AAPL", interval: "1d", label: "x", expr: "rsi(14) > 70", line: null, enabled: true, fired_at: null };
+
+describe("restoring into full storage", () => {
+  const limited = (init: Record<string, string>, room: number) => {
+    const s = fake(init);
+    let used = Object.values(init).join("").length;
+    return {
+      ...s,
+      setItem(k: string, v: string) {
+        const next = used - (s.getItem(k)?.length ?? 0) + v.length;
+        if (next > room) throw new DOMException("full", "QuotaExceededError");
+        used = next;
+        s.setItem(k, v);
+      },
+      removeItem(k: string) {
+        used -= s.getItem(k)?.length ?? 0;
+        s.removeItem(k);
+      },
+    };
+  };
+  it("puts every old value back and says so", () => {
+    const old = { "tickr.rr": "2", "tickr.magnet": "0" };
+    const store = limited(old, 20);
+    expect(() => applyLocal(store, { rr: 5, compare: ["AAPL", "MSFT", "NVDA", "AMZN", "GOOGL"], magnet: true })).toThrow("storage is full");
+    expect([store.getItem("tickr.rr"), store.getItem("tickr.magnet"), store.getItem("tickr.compare")]).toEqual(["2", "0", null]);
+  });
+  it("can be undone when the rest of the restore fails", () => {
+    const store = fake({ "tickr.rr": "2" });
+    const undo = applyLocal(store, { rr: 5, magnet: true });
+    expect(store.getItem("tickr.rr")).toBe("5");
+    undo();
+    expect([store.getItem("tickr.rr"), store.getItem("tickr.magnet")]).toEqual(["2", null]);
+  });
+});
 
 describe("backup local state", () => {
   it("round-trips theme colors, studies, indicator alerts and magnet", () => {

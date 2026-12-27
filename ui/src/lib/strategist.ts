@@ -42,6 +42,17 @@ export function strategistUser(history: readonly ChatMsg[], message: string, cha
   return build(turns.slice(start)).slice(0, MAX_USER);
 }
 
+export function readMessages(v: unknown): ChatMsg[] {
+  if (!Array.isArray(v)) return [];
+  return capMessages(v.flatMap((m): ChatMsg[] => {
+    if (!isObj(m) || typeof m.text !== "string") return [];
+    if (m.role === "user") return [{ role: "user", text: m.text }];
+    if (m.role !== "assistant") return [];
+    const parsed = isObj(m.card) ? parseStrategist(JSON.stringify({ card: m.card }), "") : null;
+    return [{ role: "assistant", text: m.text, card: parsed?.ok ? parsed.value.card : null, ...(typeof m.error === "string" ? { error: m.error } : {}), ...(typeof m.thinking === "string" ? { thinking: m.thinking } : {}) }];
+  }));
+}
+
 export function capMessages(list: readonly ChatMsg[]): ChatMsg[] {
   return list.slice(-MAX_MESSAGES);
 }

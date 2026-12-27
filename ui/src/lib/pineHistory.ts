@@ -5,7 +5,6 @@ type Store = Pick<Storage, "getItem" | "setItem">;
 
 export const HISTORY_KEY = "tickr.pineHistory";
 export const MAX_VERSIONS = 50;
-const MAX_SOURCE = 100_000;
 const MAX_CELLS = 4_000_000;
 
 export function snapshot(list: readonly Version[], source: string, now: number, label = ""): Version[] {
@@ -80,7 +79,7 @@ function cleanVersions(v: unknown): Version[] {
     let id = typeof o.id === "number" && Number.isInteger(o.id) && o.id > 0 ? o.id : 0;
     if (!id || seen.has(id)) id = Math.max(0, ...seen, ...v.map((x) => (typeof x?.id === "number" ? x.id : 0))) + 1;
     seen.add(id);
-    out.push({ id, t: o.t, source: o.source.slice(0, MAX_SOURCE), label: typeof o.label === "string" ? o.label.slice(0, 60) : "" });
+    out.push({ id, t: o.t, source: o.source, label: typeof o.label === "string" ? o.label.slice(0, 60) : "" });
   }
   return out.slice(0, MAX_VERSIONS);
 }

@@ -513,6 +513,20 @@ describe("positionSize", () => {
 });
 
 describe("bracket orders", () => {
+  it("drops the exits when the position is closed by hand, and never exits more than is held", async () => {
+    const P = await import("./paper");
+    const buy = P.marketOrder(P.newAccount(), "AAPL", "buy", 10, 100, 0, { stop: 95, target: 110 });
+    if (!buy.ok) throw new Error(buy.error);
+    const shut = P.marketOrder(buy.account, "AAPL", "sell", 10, 101, 1);
+    expect(shut.ok && [shut.account.positions, shut.account.orders]).toEqual([[], []]);
+    const half = P.marketOrder(buy.account, "AAPL", "sell", 6, 101, 1);
+    if (!half.ok) throw new Error(half.error);
+    expect(half.account.orders).toHaveLength(2);
+    const out = P.processPrice(half.account, "AAPL", 94, 2);
+    expect([out.account.positions, out.account.orders]).toEqual([[], []]);
+    expect(out.account.fills.at(-1)).toMatchObject({ side: "sell", qty: 4, price: 94 });
+  });
+
   const bar = (t: number, o: number, h: number, l: number, c: number) => ({ t, o, h, l, c });
 
   it("places a stop and a target when the entry fills, and one cancels the other", async () => {

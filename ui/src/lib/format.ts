@@ -6,7 +6,8 @@ import { isTradeInterval, type Candle, type PriceAlert, type Sentiment } from ".
 const SYMBOLS: Record<string, string> = { USD: "$", EUR: "€", GBP: "£", JPY: "¥" };
 
 export function digitsFor(v: number): number {
-  return Math.abs(v) < 1 ? 4 : 2;
+  const a = Math.abs(v);
+  return a >= 1 ? 2 : a >= 0.001 || a < 1e-12 ? 4 : 3 - Math.floor(Math.log10(a));
 }
 
 const fixed = new Map<number, Intl.NumberFormat>();
@@ -24,6 +25,13 @@ export function price(v: number | null | undefined, currency = "USD", symbol?: s
   const sym = SYMBOLS[currency || "USD"];
   const d = currency === "JPY" ? 0 : digitsFor(v);
   return sym ? `${sym}${num(v, d)}` : `${num(v, d)} ${currency}`;
+}
+
+export function amount(v: number, currency = "USD"): string {
+  const sym = SYMBOLS[currency || "USD"];
+  const text = num(Math.abs(v), currency === "JPY" ? 0 : 2);
+  const sign = v < 0 && /[1-9]/.test(text) ? "−" : "";
+  return sym ? `${sign}${sym}${text}` : `${sign}${text} ${currency}`;
 }
 
 /** "+1.23" / "−1.23" (true minus sign). Values that round to zero are "+0.00". */

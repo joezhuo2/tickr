@@ -1,7 +1,7 @@
+import { MIN_IV } from "./greeks";
 import type { Candle, OptionContract, Options } from "./types";
 
 export const MIN_UNUSUAL_VOLUME = 100;
-const MIN_IV = 0.01;
 const DAY = 86400;
 const CLOSE_AFTER_OPEN = 6.5 * 3600;
 

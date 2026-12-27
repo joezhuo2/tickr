@@ -98,6 +98,19 @@ describe("visibleExtremes", () => {
     { h: 20, l: 1, c: 5 },
   ];
 
+  it("stops stretching before the axis range collapses or overflows", () => {
+    for (const scale of ["linear", "log"] as const) {
+      for (const factor of [0.9, 1.5]) {
+        let r = { lo: 85_000, hi: 95_000 };
+        for (let i = 0; i < 2000; i++) r = stretchRange(r.lo, r.hi, scale, factor);
+        expect(r.hi - r.lo).toBeGreaterThan(1e-6);
+        expect(Number.isFinite(r.hi) && Number.isFinite(r.lo)).toBe(true);
+        if (scale === "log") expect(r.lo).toBeGreaterThan(0);
+        expect(stretchRange(r.lo, r.hi, scale, factor > 1 ? 0.5 : 2)).not.toEqual(r);
+      }
+    }
+  });
+
   it("picks the visible high and low with their bars", () => {
     expect(visibleExtremes(bars, 0, 2, true)).toEqual({ hi: { i: 1, price: 15 }, lo: { i: 2, price: 8 } });
     expect(visibleExtremes(bars, 0, 2, false)).toEqual({ hi: { i: 1, price: 14 }, lo: { i: 2, price: 9 } });

@@ -72,6 +72,12 @@ describe("indicators", () => {
 });
 
 describe("evaluate", () => {
+  it("keeps exchange time on both sides of a clock change", () => {
+    const at = (iso: string): Candle => ({ t: Date.parse(iso) / 1000, o: 1, h: 1, l: 1, c: 1, v: 1 });
+    const clock = { gmtoffset: -18_000, timezone: "America/New_York", open: 34_200, close: 57_600 };
+    expect(values(parse("time", "num"), [at("2026-10-30T13:45:00Z"), at("2026-11-02T14:45:00Z")], clock)).toEqual([945, 945]);
+  });
+
   it("detects crosses on the bar they happen", () => {
     expect(run("crosses_above(close, 5)", [4, 5, 6, 4, 7])).toEqual([false, false, true, false, true]);
     expect(run("crosses_below(close, 5)", [6, 5, 4, 6, 3])).toEqual([false, false, true, false, true]);

@@ -85,7 +85,7 @@
     {/each}
   </select>
   <div class="at">
-    <span class="when" role="status">{when}{#if end} · end of data{/if}{#if note} · {note}{/if}</span>
+    <span class="when" role="status">{when}{#if end}{" "}· end of data{/if}{#if note}{" "}· {note}{/if}</span>
     <span class="count">{state.cursor - state.start + 1} / {state.total - state.start}</span>
   </div>
   <button class="btn icon" title={practice ? "Exit practice (Esc)" : "Exit replay (Esc)"} aria-label={practice ? "Exit practice" : "Exit replay"} onclick={onexit}><Icon name="close" /></button>

@@ -1,3 +1,4 @@
+import { put } from "./draft.svelte";
 import { addStrategy, cleanStrategies, removeStrategy, updateStrategy, type SavedStrategy } from "./strategyLib";
 
 export const STRATEGIES_KEY = "tickr.strategies";
@@ -16,7 +17,7 @@ addEventListener("storage", (e) => {
 
 function write(list: SavedStrategy[]) {
   strategies.list = list;
-  try { localStorage.setItem(STRATEGIES_KEY, JSON.stringify(list)); } catch { /* storage unavailable */ }
+  put(STRATEGIES_KEY, list);
 }
 
 export function saveStrategy(partial: Partial<Omit<SavedStrategy, "id">>): number {

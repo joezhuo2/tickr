@@ -74,9 +74,7 @@
     <div class="msg">Star at least two symbols to compare how their daily returns move together.</div>
   {:else}
     <p class="note muted">
-      Pearson correlation of daily returns over {windowDays} trading days.{#if symbols.length > CORR_MAX}
-        Showing the first {CORR_MAX} of {symbols.length} watchlist symbols.{/if}{#if failed.length}
-        No history for {failed.join(", ")}.{/if}
+      Pearson correlation of daily returns over {windowDays} trading days.{#if symbols.length > CORR_MAX}{" "}Showing the first {CORR_MAX} of {symbols.length} watchlist symbols.{/if}{#if failed.length}{" "}No history for {failed.join(", ")}.{/if}
     </p>
     <div class="scroll">
       <table>

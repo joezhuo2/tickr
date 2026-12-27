@@ -121,7 +121,7 @@
     type WatchDates,
     type WatchQuote,
   } from "./lib/types";
-  import { actionFor, bindKey, isChartHotkey, keyLabel, moreToolFor, nextGroupTab, overlayFor, practiceAllows, replayAllows, typesToSearch } from "./lib/keybinds";
+  import { actionFor, bindKey, isChartHotkey, keyLabel, latinKey, moreToolFor, nextGroupTab, overlayFor, practiceAllows, replayAllows, typesToSearch } from "./lib/keybinds";
   import { storeView, storedView, type SymbolView } from "./lib/symbolMemory";
   import ReplayBar from "./ReplayBar.svelte";
   import * as Replay from "./lib/replay";
@@ -187,9 +187,11 @@
   let interval = $state("auto");
   let drawings = $state<import("./lib/types").Init["drawings"]>({});
   let drawingBusy = $state(false);
+  let drawingSeq = 0;
   async function saveDrawings(symbol: string, next: import("./lib/types").Drawing[]) {
     if (drawingBusy) return false;
     drawingBusy = true;
+    drawingSeq++;
     const previous = drawings[symbol] ?? [];
     drawings[symbol] = next;
     try {
@@ -198,9 +200,12 @@
       return true;
     } catch (error) {
       drawings[symbol] = previous;
-      console.warn(error);
+      showFailure(`Could not save the drawing: ${error}`);
       return false;
-    } finally { drawingBusy = false; }
+    } finally {
+      drawingBusy = false;
+      drawingSeq++;
+    }
   }
   $effect(() => {
     if (!ready) return;
@@ -353,7 +358,7 @@
 
   function chartPriceAction(a: PriceAction, price: number) {
     if (a.id === "alert") {
-      invoke<PriceAlert[]>("add_alert", { symbol, kind: "price", direction: a.direction, level: price, recurring: false, cooldownMins: 15, regularOnly: false }).then((next) => (alerts = next), console.warn);
+      invoke<PriceAlert[]>("add_alert", { symbol, kind: "price", direction: a.direction, level: price, recurring: false, cooldownMins: 15, regularOnly: false }).then((next) => (alerts = next), (e) => showFailure(`Could not add the alert: ${e}`));
     } else if (a.id === "order") {
       view = "paper";
       paperPrefill = { side: a.side, kind: a.kind, price };
@@ -520,7 +525,7 @@
   }
 
   // shortcut: other windows' edits arrive when this window gains focus, not live; broadcast a settings event if side-by-side editing needs it
-  function syncShared(init: Init) {
+  function syncShared(init: Init, drawingsAt: number) {
     if (!ready) return;
     theme = init.theme;
     textSize = init.text_size;
@@ -532,7 +537,7 @@
     groups = keep(groups, init.groups ?? []);
     screens = keep(screens, init.screens ?? []);
     alerts = keep(alerts, init.alerts ?? []);
-    drawings = keep(drawings, init.drawings ?? {});
+    if (drawingsAt === drawingSeq) drawings = keep(drawings, init.drawings ?? {});
     recentIntervals = keep(recentIntervals, init.recent_intervals ?? []);
     indicators = keep(indicators, init.indicators);
     indicatorPresets = keep(indicatorPresets, init.indicator_presets);
@@ -555,7 +560,7 @@
     try {
       const next = await ownQuote(sym);
       if (sym === symbol) {
-        qs = next;
+        setQuote(next);
         refreshChart();
       }
       finishQuote?.();
@@ -665,6 +670,7 @@
       return true;
     } catch {
       olderDone.add(key);
+      setTimeout(() => olderDone.delete(key), 30_000);
       return false;
     } finally {
       olderBusy = false;
@@ -709,6 +715,23 @@
     }
   }
 
+  let missed = "";
+
+  function setQuote(next: QuoteState) {
+    const back = !!qs.error && !next.error && !!next.quote;
+    qs = next;
+    if (!back) return;
+    if (chartError && !loading) void loadChart();
+    if (newsError) void loadNews();
+    if (missed !== symbol || pair) return;
+    missed = "";
+    void loadLogo();
+    void loadAnalyst();
+    void loadEarnings();
+    void loadRatingChanges();
+    void loadStats();
+  }
+
   async function loadLogo() {
     const sym = symbol;
     const l = await invoke<string | null>("get_logo", { symbol: sym }).catch(() => null);
@@ -722,7 +745,10 @@
       const result = await invoke<Consensus | null>("get_analyst", { symbol: sym, force: manual });
       if (mine === analystSeq && sym === symbol) analyst = result;
     } catch (e) {
-      if (!manual && mine === analystSeq && sym === symbol) analyst = null;
+      if (!manual && mine === analystSeq && sym === symbol) {
+        analyst = null;
+        missed = sym;
+      }
       return String(e);
     }
   }
@@ -734,7 +760,10 @@
       const result = await invoke<Earnings | null>("get_earnings", { symbol: sym });
       if (mine === earningsSeq && sym === symbol) earnings = result;
     } catch (e) {
-      if (!manual && mine === earningsSeq && sym === symbol) earnings = null;
+      if (!manual && mine === earningsSeq && sym === symbol) {
+        earnings = null;
+        missed = sym;
+      }
       return String(e);
     }
   }
@@ -746,7 +775,10 @@
       const result = await invoke<StatSection[]>("get_stats", { symbol: sym });
       if (mine === statsSeq && sym === symbol) stats = result;
     } catch (e) {
-      if (!manual && mine === statsSeq && sym === symbol) stats = null;
+      if (!manual && mine === statsSeq && sym === symbol) {
+        stats = null;
+        missed = sym;
+      }
       return String(e);
     }
   }
@@ -1773,11 +1805,9 @@
 
   async function pickSymbol(next: string): Promise<string | null> {
     if (navigating) return "Still switching symbol";
-    const from = symbol;
     picking++;
     try {
-      const error = await switchSymbol(next);
-      if (!error) history = visit(history, from, symbol);
+      const error = await switchSymbol(next, true);
       if (!error && linkSymbol) emit(LINK_EVENT, { from: windowId, kind: "symbol", symbol }).catch(console.warn);
       return error;
     } finally {
@@ -1791,23 +1821,35 @@
     navigating = true;
     try {
       const error = await switchSymbol(m.to);
-      if (error) console.warn(error);
+      if (error) showFailure(`Could not open ${m.to}: ${error}`);
       else history = m.history;
     } finally {
       navigating = false;
     }
   }
 
-  async function switchSymbol(next: string): Promise<string | null> {
+  let pickSeq = 0;
+  let pickedSeq = 0;
+
+  function restoreBackendSymbol() {
+    if (!persist || pair) return;
+    const at = pickedSeq;
+    invoke("set_symbol", { symbol }).then(() => {
+      if (at !== pickedSeq) restoreBackendSymbol();
+    }, console.warn);
+  }
+
+  async function switchSymbol(next: string, record = false): Promise<string | null> {
+    const mine = ++pickSeq;
     try {
       const combo = parseFormula(next);
       const text = next.trim().toUpperCase().replace(/\s+/g, "");
       let both = isCombo(text);
       const offline = isCsvSymbol(next) || isEconSymbol(next);
-      if (offline) qs = { quote: null, error: null, updated_at: Date.now() / 1000 };
-      else if (!both) {
+      let state: QuoteState | null = offline ? { quote: null, error: null, updated_at: Date.now() / 1000 } : null;
+      if (!offline && !both) {
         try {
-          qs = persist ? await invoke<QuoteState>("set_symbol", { symbol: next }) : await ownQuote(next);
+          state = persist ? await invoke<QuoteState>("set_symbol", { symbol: next }) : await ownQuote(next);
         } catch (e) {
           if (!combo) throw e;
           await fetchChart(text, { range, interval: baseFor(interval, range) ?? interval, extended: chartExtended, overnight: chartOvernight });
@@ -1815,8 +1857,16 @@
           both = true;
         }
       }
+      if (mine < pickedSeq) {
+        if (state) restoreBackendSymbol();
+        return null;
+      }
+      pickedSeq = mine;
+      if (state) qs = state;
       exitReplay();
+      const from = symbol;
       symbol = both ? text : (qs.quote?.symbol ?? next.toUpperCase());
+      if (record) history = visit(history, from, symbol);
       recent = pushRecent(recent, symbol);
       const remembered = prefs.symbol_memory ? storedView(localStorage, symbol) : null;
       if (remembered) restoreView(remembered);
@@ -1845,7 +1895,7 @@
       if (view === "options") loadOptions();
       return null;
     } catch (e) {
-      return String(e);
+      return mine < pickedSeq ? null : String(e);
     }
   }
 
@@ -1901,9 +1951,20 @@
     saveWatchlist(watchlist.includes(next) ? watchlist.filter((s) => s !== next) : [...watchlist, next]);
   }
 
+  async function openSymbol(next: string) {
+    const error = await pickSymbol(next);
+    if (error) showFailure(`Could not open ${next}: ${error}`);
+  }
+
+  function showFailure(text: string) {
+    clearTimeout(statusTimer);
+    refreshStatus = { text, error: true };
+    statusTimer = setTimeout(() => (refreshStatus = null), 10_000);
+  }
+
   async function openWatched(next: string) {
     view = "chart";
-    if (next !== symbol) await pickSymbol(next);
+    if (next !== symbol) await openSymbol(next);
   }
 
   function setRange(r: string) {
@@ -2669,7 +2730,7 @@
       return;
     }
     if (e.defaultPrevented) return;
-    if ((e.ctrlKey || e.metaKey) && !e.altKey && !e.shiftKey && e.key.toLowerCase() === "k") {
+    if ((e.ctrlKey || e.metaKey) && !e.altKey && !e.shiftKey && latinKey(e) === "k") {
       e.preventDefault();
       if (!e.repeat && !practice) searchOpen = !searchOpen;
       return;
@@ -2716,7 +2777,8 @@
       return;
     }
     const key = bindKey(e);
-    const action = key && actionFor(keybinds, key);
+    const action = key && (actionFor(keybinds, key) ?? actionFor(keybinds, latinKey(e)));
+    if ((alertsOpen && action !== "alerts") || (backtestOpen && action !== "backtest")) return;
     if (!action && !practice && !e.repeat && CHART_VIEWS.includes(view) && typesToSearch(keybinds, e)) {
       e.preventDefault();
       searchText = e.key;
@@ -2849,7 +2911,7 @@
         break;
       case "watchlist": {
         const next = watchlist[(watchlist.indexOf(symbol) + 1) % watchlist.length];
-        if (next && next !== symbol) pickSymbol(next);
+        if (next && next !== symbol) void openSymbol(next);
         break;
       }
       case "search":
@@ -2940,7 +3002,7 @@
     const un = listen<QuoteState>("quote", (e) => {
       if ((!persist || csv) && e.payload.quote?.symbol !== symbol) return;
       if (!persist && e.payload.quote?.delay_secs === 0) liveAt = Date.now();
-      qs = e.payload;
+      setQuote(e.payload);
       finishQuote?.(e.payload.error ?? undefined);
       tickChart();
       // Keep intraday-candle charts (1D, 5D, 1M) current; daily ones barely move.
@@ -2974,7 +3036,10 @@
     const unAlerts = listen<PriceAlert[]>("alerts", (e) => (alerts = e.payload));
     const stopChartAlerts = startBackgroundChartAlerts();
     const stopAlertMode = startAlertMode();
-    const onFocus = () => invoke<Init>("get_init").then(syncShared).catch(console.warn);
+    const onFocus = () => {
+      const at = drawingSeq;
+      invoke<Init>("get_init").then((init) => syncShared(init, at)).catch(console.warn);
+    };
     window.addEventListener("focus", onFocus);
     const poll = persist ? undefined : setInterval(() => {
       if ((refreshMode !== "low_power" || !document.hidden) && shouldPoll(dataProvider.stream?.kind === "live", liveAt, polledAt, Date.now())) void pollOwn();
@@ -2982,7 +3047,7 @@
     const unChartQuote = persist ? undefined : listen<QuoteState>("chart-quote", (e) => {
       if (e.payload.quote?.symbol !== symbol) return;
       liveAt = Date.now();
-      qs = e.payload;
+      setQuote(e.payload);
       tickChart();
       refreshChart();
     });
@@ -2992,7 +3057,7 @@
       if (m.kind === "hover") windowHover = m.t;
       else if (linkSymbol && m.symbol !== symbol && !replay && !practice) void switchSymbol(m.symbol);
     });
-    const unTraySymbol = persist ? listen<string>("tray-symbol", (e) => { if (e.payload !== symbol) void pickSymbol(e.payload); }) : undefined;
+    const unTraySymbol = persist ? listen<string>("tray-symbol", (e) => { if (e.payload !== symbol) void openSymbol(e.payload); }) : undefined;
     const saveLocal = () => { if (persist) invoke("set_backup_local", { local: collectLocal(localStorage) }).catch(console.warn); };
     const onHidden = () => { if (document.hidden) saveLocal(); };
     saveLocal();
@@ -3502,7 +3567,7 @@
               <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 5l7 7-7 7" /></svg>
             </button>
           </header>
-          <Watchlist bind:this={watchlistView} {refreshMode} symbols={watchlist} {groups} current={symbol} sort={watchlistSort} view={watchlistLayout} columns={watchlistColumns} {screens} {screenColumns} bind:tab={groupTab} onopen={(s) => { if (s !== symbol) void pickSymbol(s); }} onstar={toggleWatched} onwatchlist={saveWatchlist} ongroups={saveGroups} onsort={saveSort} onview={saveWatchlistLayout} oncolumns={saveWatchlistColumns} onsavescreen={saveScreen} ondeletescreen={deleteScreen} onscreencolumns={saveScreenColumns} />
+          <Watchlist bind:this={watchlistView} {refreshMode} symbols={watchlist} {groups} current={symbol} sort={watchlistSort} view={watchlistLayout} columns={watchlistColumns} {screens} {screenColumns} bind:tab={groupTab} onopen={(s) => { if (s !== symbol) void openSymbol(s); }} onstar={toggleWatched} onwatchlist={saveWatchlist} ongroups={saveGroups} onsort={saveSort} onview={saveWatchlistLayout} oncolumns={saveWatchlistColumns} onsavescreen={saveScreen} ondeletescreen={deleteScreen} onscreencolumns={saveScreenColumns} />
         </aside>
       {/if}
       <PanelRail groups={railGroups} onpick={(id) => RAIL_PICK[id]()} />
@@ -3573,7 +3638,7 @@
     display: flex;
   }
   section {
-    flex: 1 0.001 386px;
+    flex: 1 1 386px;
     min-width: 0;
     display: flex;
     flex-direction: column;
@@ -3701,7 +3766,7 @@
     color: var(--text);
   }
   .watch-rail {
-    flex: 0 1 auto;
+    flex: 0 1000 auto;
     width: 250px;
     min-width: 200px;
     min-height: 0;
@@ -3718,7 +3783,7 @@
   }
   aside.watch-rail :global(.grid) {
     grid-template-columns: minmax(0, 1fr);
-    --row-h: 64px;
+    --row-h: 92px;
   }
   aside.watch-rail :global(.sort) {
     flex-wrap: wrap;
@@ -3733,7 +3798,7 @@
     overflow: visible;
   }
   .left-wrap {
-    flex: 0 1 auto;
+    flex: 0 1000 auto;
     min-width: 180px;
     display: flex;
     min-height: 0;

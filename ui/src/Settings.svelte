@@ -10,7 +10,7 @@
   import { ago, isoDay } from "./lib/format";
   import { importText } from "./lib/tickImport";
   import { accelerator, display } from "./lib/hotkey";
-  import { DEFAULT_KEYBINDS, actionFor, bindKey, groupActions, keybindsCustomized, keyLabel, rebind, type Action, type Category } from "./lib/keybinds";
+  import { DEFAULT_KEYBINDS, actionFor, bindKey, groupActions, keybindsCustomized, keyLabel, latinKey, rebind, type Action, type Category } from "./lib/keybinds";
   import { backdrop, dialog, fadeOut, expand, paneIn } from "./lib/motion";
   import { modal } from "./lib/modal";
   import { onMount, tick } from "svelte";
@@ -309,14 +309,15 @@
   async function importBackup() {
     const text = pendingImport;
     pendingImport = null;
+    let undo: (() => void) | undefined;
     try {
-      const local = parseLocal(text ?? "");
+      undo = applyLocal(localStorage, parseLocal(text ?? ""));
       await invoke("import_settings", { text });
-      applyLocal(localStorage, local);
       sessionStorage.setItem("tickr-reload-state", "1");
       location.reload();
     } catch (e) {
-      backupStatus = String(e);
+      undo?.();
+      backupStatus = e instanceof SyntaxError ? "That file is not a tickr backup." : e instanceof Error ? e.message : String(e);
       backupError = true;
     }
   }
@@ -457,7 +458,7 @@
       }
       if (e.target instanceof Element && e.target.closest("input, textarea, select, [contenteditable]")) return;
       const key = bindKey(e);
-      if (key && actionFor(keybinds, key) === "settings") {
+      if (key && (actionFor(keybinds, key) ?? actionFor(keybinds, latinKey(e))) === "settings") {
         e.preventDefault();
         onclose();
       }
@@ -1067,7 +1068,7 @@
       />
     </div>
     <p class="hint" class:error={importError} role="status">{importStatus || "1, 5 or 15-minute candles from CSV files with timestamp, open, high, low, close and volume columns, named like MU_5m.csv, or tick files with timestamp, price and optional size columns, built into 1-minute candles as they import (name them like ES_ticks.csv; split very long histories into files of a few years). They fill the chart when you scroll back past the provider's history, and so reach bar replay, paper trading, practice and backtests over a date range."}</p>
-    {#each barImports as item (`${item.symbol} ${item.interval}`)}
+    {#each barImports as item, i (i)}
       <div class="row">
         <span>{item.symbol} {item.interval}{item.bars ? ` · ${item.bars.toLocaleString()} candles` : ""}{item.first && item.last ? ` · ${day(item.first)} to ${day(item.last)}` : ""}</span>
         <button class="link" disabled={importBusy} onclick={() => removeBarImport(item)}>Remove</button>

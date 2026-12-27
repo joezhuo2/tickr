@@ -76,13 +76,14 @@ pub fn emit(app: &AppHandle, shared: &Shared) {
     crate::ticker::emit(app, shared);
 }
 
-async fn refresh_logo(shared: &Shared, symbol: &str) {
+async fn refresh_logo(shared: &Shared, symbol: &str) -> bool {
     let have = lock(&shared.logo).as_ref().is_some_and(|(s, _)| s == symbol);
     if have {
-        return;
+        return false;
     }
     let bytes = crate::logo::get(&shared.http, symbol).await;
     *lock(&shared.logo) = Some((symbol.to_string(), bytes));
+    true
 }
 
 pub fn spawn(app: AppHandle, shared: Arc<Shared>) {
@@ -121,11 +122,11 @@ pub fn spawn(app: AppHandle, shared: Arc<Shared>) {
                     }
                 }
             };
-            refresh_logo(&shared, &symbol).await;
             crate::tray::update(&app, &shared);
             emit(&app, &shared);
             let trading = crate::alerts::poll(&app, &shared, &symbol, fresh.as_ref()).await;
             crate::alert_events::poll(&app, &shared).await;
+            if refresh_logo(&shared, &symbol).await { crate::tray::update(&app, &shared); }
 
             let visible = crate::window::get(&app).is_some_and(|w| crate::window::shown(&w));
             let delay = {

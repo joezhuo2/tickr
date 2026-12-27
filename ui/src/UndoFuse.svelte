@@ -8,6 +8,7 @@
 
 <script lang="ts">
   import { fade } from "svelte/transition";
+  import { latinKey } from "./lib/keybinds";
   import { duration, paneIn } from "./lib/motion";
   import { FUSE_MS, lightFuse, pauseFuse, remaining, resumeFuse, type Fuse } from "./lib/fuse";
 
@@ -54,7 +55,7 @@
   }
 
   function onKey(e: KeyboardEvent) {
-    if (!entry || e.altKey || e.shiftKey || !(e.ctrlKey || e.metaKey) || e.key.toLowerCase() !== "z") return;
+    if (!entry || e.altKey || e.shiftKey || !(e.ctrlKey || e.metaKey) || latinKey(e) !== "z") return;
     if (e.target instanceof Element && e.target.closest("input, textarea, select, [contenteditable]")) return;
     e.preventDefault();
     e.stopPropagation();

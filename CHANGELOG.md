@@ -6,6 +6,90 @@ All notable changes to tickr are listed here. The format follows
 
 ## [Unreleased]
 
+## [0.12.28] - 2026-12-27
+
+### Fixed
+
+**Your data**
+- One damaged value in the settings file no longer resets everything: tickr
+  keeps the rest, saves a copy of the original beside it and tells you.
+- Settings, paper accounts and the trade journal survive a power cut while they
+  are being saved, or another program holding the file for a moment. If a save
+  still fails, the tray tooltip says so.
+- Restoring a backup puts everything back if any part fails, and a wrong file
+  gets a plain message.
+- Text you typed stays when the window is minimized: backtest setup, strategy
+  names, AI chat, Python, notes, the paper ticket and the lot form.
+- Two open windows keep each other's studies, notes and settings.
+- Layouts, strategies and long scripts no longer claim to be saved when storage
+  is full, and a drawing that cannot be saved says why.
+
+**Alerts**
+- A price or day-percent alert crossed while tickr was closed fires when you
+  open it again.
+- Day-percent alerts before the open compare with the last close, not the one
+  before it.
+- A recurring trailing stop that keeps falling during its cooldown fires after
+  it, and setting the clock back no longer silences alerts.
+- Alerts and the tray show prices far below a cent instead of 0.0000.
+
+**Chart**
+- Switching a zoomed chart to a shorter range no longer crashes it, and dragging
+  the price axis to the extreme no longer freezes or empties it.
+- After losing the connection, the chart, logos and company data load again by
+  themselves. The first price no longer waits for the logo server.
+- Weekly and monthly charts no longer draw the last day as an extra candle, and
+  live prices no longer open a 2D or 3D candle on the wrong day.
+- Pivots, session profiles, TPO, seasonality, prior-day and opening-range levels
+  are right across clock changes and half days.
+- Remove works in Compare, locked drawing groups stay put, and scrolling the
+  drawings list or a long note no longer zooms the chart.
+- Split charts no longer show another symbol's data after quick switches.
+
+**Watchlist and search**
+- The Screener opens with an empty watchlist.
+- Watchlist cards show the name, price and change without cutting them off.
+- Search opens symbols that start with a digit, such as 0700.HK, on a quick
+  Enter, and keeps the cursor after a failed search.
+- Hotkeys work on non-Latin keyboards and no longer act behind open dialogs.
+- Watchlist files separated by semicolons or tabs import.
+- Watchlists over 100 symbols show calendar dates for the first 100 instead of
+  an error.
+
+**Market, options and news**
+- Panels no longer crash when a source sends the same row twice.
+- Option times run to the 4 pm New York close, placeholder volatility is
+  ignored, and the straddle cost is in dollars.
+- Earnings countdowns count calendar days, and holder and insider dates are no
+  longer a day early.
+- The Screener's 1h timeframe works, a universe switch no longer leaves it
+  loading, and it stops announcing every match as new.
+- Options, fundamentals and relative strength say when loading failed and offer
+  Retry.
+- When Yahoo limits requests, tickr waits and shows a plain message.
+
+**Backtests, Pine and paper trading**
+- Adding or editing a portfolio lot works again.
+- A double click no longer places a paper order twice, and a leftover stop or
+  target no longer opens a new position.
+- Backtests no longer skip days before the newest cached bar, mix prices from
+  before and after a split, or shift session times across a clock change.
+- Breakout entries stopped on their first bar no longer lose too much.
+- Switching symbols during a sweep no longer mixes two symbols.
+- Pine loops that never end stop with a message instead of freezing the window,
+  exits with the same id replace each other, and library scripts show inputs.
+- CSV import reads quoted thousands and semicolon files.
+
+**Alpaca**
+- The live stream recovers from a connection limit and from a silent connection.
+- Overnight prices no longer replace the official close.
+
+**Window**
+- Interface calls take the fast path again instead of a slower fallback.
+- A window left at a screen edge opens within reach, and its place is kept when
+  you quit or update.
+- Missing spaces between words are back across the app.
+
 ## [0.12.27] - 2026-12-26
 
 ### Changed

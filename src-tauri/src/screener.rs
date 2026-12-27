@@ -21,7 +21,7 @@ const BASE_SLACK: i64 = 4 * DAY;
 const MACD: (usize, usize, usize) = (12, 26, 9);
 const ATR_LEN: usize = 14;
 const RVOL_LEN: usize = 20;
-const INTRADAY: [(&str, &str); 3] = [("5m", "5d"), ("15m", "1mo"), ("1h", "3mo")];
+const INTRADAY: [(&str, &str, &str); 3] = [("5m", "5m", "5d"), ("15m", "15m", "1mo"), ("1h", "60m", "6mo")];
 const PATTERN_BARS: usize = 150;
 const RECENT_PATTERN: usize = 3;
 
@@ -29,7 +29,7 @@ pub fn timeframe(interval: &str) -> Option<(&'static str, &'static str)> {
     if interval == INTERVAL {
         return Some((INTERVAL, RANGE));
     }
-    INTRADAY.iter().find(|(i, _)| *i == interval).copied()
+    INTRADAY.iter().find(|(id, ..)| *id == interval).map(|(_, i, r)| (*i, *r))
 }
 
 pub fn recent_patterns(patterns: &[Pattern], bars: usize) -> Vec<PatternKind> {
@@ -285,7 +285,10 @@ mod tests {
         assert_eq!(timeframe("1d"), Some(("1d", "1y")));
         assert_eq!(timeframe("5m"), Some(("5m", "5d")));
         assert_eq!(timeframe("15m"), Some(("15m", "1mo")));
-        assert_eq!(timeframe("1h"), Some(("1h", "3mo")));
+        assert_eq!(timeframe("1h"), Some(("60m", "6mo")));
+        for (interval, range) in ["1d", "5m", "15m", "1h"].map(|i| timeframe(i).unwrap()) {
+            assert_eq!(crate::quote::resolve_interval(range, interval, false), Some((interval, false)));
+        }
         assert_eq!(timeframe("1m"), None);
         assert_eq!(timeframe(""), None);
     }

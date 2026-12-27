@@ -75,8 +75,16 @@ struct IconKey {
 
 static LAST_ICON: Mutex<Option<IconKey>> = Mutex::new(None);
 
+pub fn price_digits(v: f64) -> usize {
+    match v.abs() {
+        a if a >= 1.0 => 2,
+        a if a > 0.0 => (3 - a.log10().floor() as i32).clamp(4, 12) as usize,
+        _ => 4,
+    }
+}
+
 pub fn fmt_price(v: f64, currency: &str) -> String {
-    let digits = if v.abs() < 1.0 { 4 } else { 2 };
+    let digits = price_digits(v);
     match currency {
         "USD" | "" => format!("${v:.digits$}"),
         "EUR" => format!("€{v:.digits$}"),
@@ -91,11 +99,11 @@ fn signed(v: f64, digits: usize) -> String {
     format!("{}{:.*}", if v >= 0.0 { "+" } else { "−" }, digits, v.abs())
 }
 
-fn change(abs: f64, pct: f64, show_percent: bool) -> String {
+fn change(abs: f64, pct: f64, price: f64, show_percent: bool) -> String {
     if show_percent {
         format!("{}%", signed(pct, 2))
     } else {
-        signed(abs, 2)
+        signed(abs, price_digits(price))
     }
 }
 
@@ -109,7 +117,7 @@ pub fn tooltip(q: &QuoteState, s: &Settings) -> String {
     };
     let mut tip = format!("{}  {}", quote.symbol, fmt_price(quote.price, &quote.currency));
     if let (Some(a), Some(p)) = (quote.change, quote.change_pct) {
-        tip += &format!("\nDay  {}", change(a, p, s.show_percent));
+        tip += &format!("\nDay  {}", change(a, p, quote.price, s.show_percent));
         if quote.session == Session::Closed && quote.extended.is_none() {
             tip += "  (closed)";
         }
@@ -120,7 +128,7 @@ pub fn tooltip(q: &QuoteState, s: &Settings) -> String {
                 "\n{}  {}  {}",
                 e.label,
                 fmt_price(e.price, &quote.currency),
-                change(e.change, e.change_pct, s.show_percent)
+                change(e.change, e.change_pct, e.price, s.show_percent)
             );
         }
     }
@@ -140,7 +148,7 @@ pub fn title(q: &QuoteState, s: &Settings) -> String {
     };
     let px = fmt_price(price, &quote.currency);
     match (abs, pct) {
-        (Some(a), Some(p)) => format!("{px} {}", change(a, p, s.show_percent)),
+        (Some(a), Some(p)) => format!("{px} {}", change(a, p, price, s.show_percent)),
         _ => px,
     }
 }
@@ -163,6 +171,9 @@ fn warnings(shared: &Shared, s: &Settings) -> Vec<String> {
     let mut w = Vec::new();
     if lock(&shared.hotkey_error).is_some() {
         w.push(format!("Hotkey {} unavailable", s.hotkey));
+    }
+    if shared.save_failed.load(Ordering::Relaxed) {
+        w.push("Settings not saved, check disk space".into());
     }
     if let Some(e) = lock(&shared.autostart_error).as_ref() {
         w.push(e.clone());
@@ -270,9 +281,8 @@ fn on_menu(app: &AppHandle, ev: MenuEvent) {
     match id {
         "open" => crate::window::open(app),
         "quit" => {
-            crate::ticker::persist_geometry(&shared);
-            crate::chartwin::persist(&shared);
             app.exit(0);
+            return;
         }
         "tray_rotate" | "tray_top_mover" => {
             let picked = if id == "tray_rotate" { TrayMode::Rotate } else { TrayMode::TopMover };
@@ -433,15 +443,15 @@ pub fn update(app: &AppHandle, shared: &Shared) {
         symbol: shown_symbol, badge: b, has_logo: logo.is_some(),
         palette: settings.palette, dark: crate::window::is_dark(settings.theme), alert: settings.alert_mode.unseen.is_some(),
     };
-    let mut last = lock(&LAST_ICON);
-    if last.as_ref() != Some(&key) {
-        let mut rgba = trayicon::compose(logo.as_deref(), b, key.palette, key.dark);
-        if key.alert {
-            trayicon::alert_dot(&mut rgba);
-        }
-        let _ = tray.set_icon(Some(Image::new_owned(rgba, trayicon::SIZE, trayicon::SIZE)));
-        *last = Some(key);
+    if lock(&LAST_ICON).as_ref() == Some(&key) {
+        return;
     }
+    let mut rgba = trayicon::compose(logo.as_deref(), b, key.palette, key.dark);
+    if key.alert {
+        trayicon::alert_dot(&mut rgba);
+    }
+    *lock(&LAST_ICON) = Some(key);
+    let _ = tray.set_icon(Some(Image::new_owned(rgba, trayicon::SIZE, trayicon::SIZE)));
 }
 
 #[cfg(test)]
@@ -510,6 +520,20 @@ mod tests {
         assert!(long.ends_with("⚠ Hotkey Ctrl+Alt+K unavailable"));
     }
 
+    #[test]
+    fn a_failed_save_is_shown_until_one_works() {
+        let dir = tempfile::tempdir().unwrap();
+        let blocker = dir.path().join("file");
+        std::fs::write(&blocker, "x").unwrap();
+        let mut shared = Shared::new(blocker.join("settings.json"), Settings::default());
+        let s = shared.update_settings(|s| s.symbol = "MSFT".into());
+        assert_eq!(warnings(&shared, &s), ["Settings not saved, check disk space"]);
+        shared.settings_path = dir.path().join("settings.json");
+        let s = shared.update_settings(|_| {});
+        assert!(warnings(&shared, &s).is_empty());
+        assert_eq!(Settings::load(&shared.settings_path).symbol, "MSFT");
+    }
+
     fn watch(moves: &[(&str, Option<f64>)]) -> Vec<Quote> {
         let base = state(|p| p.regular.start + 60).quote.unwrap();
         moves.iter().map(|(s, p)| Quote { symbol: s.to_string(), change_pct: *p, ..base.clone() }).collect()
@@ -549,6 +573,9 @@ mod tests {
     fn prices() {
         assert_eq!(fmt_price(333.024, "USD"), "$333.02");
         assert_eq!(fmt_price(0.12345, "USD"), "$0.1235");
+        assert_eq!(fmt_price(0.0000123, "USD"), "$0.00001230");
+        assert_eq!(fmt_price(0.0, "USD"), "$0.0000");
+        assert_eq!(change(0.0000004, 3.2, 0.0000123, false), "+0.00000040");
         assert_eq!(fmt_price(12.5, "CAD"), "12.50 CAD");
         assert_eq!(signed(-0.001, 2), "+0.00");
         assert_eq!(signed(-1.5, 2), "−1.50");

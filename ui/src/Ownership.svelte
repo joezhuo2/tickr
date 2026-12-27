@@ -15,8 +15,7 @@
   let dataSeq = 0;
   let filingsSeq = 0;
 
-  const offset = -new Date().getTimezoneOffset() * 60;
-  const day = (t: number | null) => (t == null ? "—" : fullTime(t, offset, "1d"));
+  const day = (t: number | null) => (t == null ? "—" : fullTime(t, 0, "1d"));
   const pct = (v: number | null) => (v == null ? "—" : `${(v * 100).toFixed(2)}%`);
   const money = (v: number | null) => (v == null ? "—" : `$${volume(v)}`);
 
@@ -88,7 +87,7 @@
     <div class="scroll"><table>
       <thead><tr><th>Holder</th><th>Shares</th><th>% held</th><th>Value</th><th>Change</th><th>Reported</th></tr></thead>
       <tbody>
-        {#each list as h (h.name + h.reported)}
+        {#each list as h, i (i)}
           <tr>
             <td class="name">{h.name}</td>
             <td>{volume(h.shares)}</td>

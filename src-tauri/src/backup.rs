@@ -8,7 +8,7 @@ use tauri::State;
 
 use crate::alerts::{self, MAX_ALERTS};
 use crate::settings::{validate_drawings, validate_indicators, validate_preset_name, validate_screen_name, validate_screen_rules, validate_text_size, Settings};
-use crate::state::{lock, now_secs, Shared};
+use crate::state::{lock, now_secs, within, Shared};
 
 const APP: &str = "tickr";
 const AUTO_PREFIX: &str = "tickr-auto-";
@@ -55,7 +55,7 @@ static LAST_LOCAL: Mutex<String> = Mutex::new(String::new());
 
 /// An hour of slack so a run that drifted a little later still counts.
 pub fn due(last: Option<i64>, now: i64, every: Every) -> bool {
-    last.is_none_or(|t| now - t >= every.secs() - 3600)
+    last.is_none_or(|t| !within(t, now, every.secs() - 3600))
 }
 
 pub fn file_name(now: i64, utc_offset_mins: i32) -> String {
@@ -130,7 +130,7 @@ pub fn run(shared: &Shared) -> Result<PathBuf, String> {
     let text = with_local(&exported, local.as_deref())?;
     let folder = Path::new(&schedule.folder);
     let path = folder.join(file_name(now_secs(), settings.quiet.utc_offset_mins));
-    std::fs::write(&path, text).map_err(|e| format!("Could not write the backup: {e}"))?;
+    crate::settings::write_file(&path, text.as_bytes()).map_err(|e| format!("Could not write the backup: {e}"))?;
     let names: Vec<String> = auto_files(folder).into_iter().map(|(n, _)| n).collect();
     for name in to_prune(&names, schedule.keep as usize) {
         if let Err(e) = std::fs::remove_file(folder.join(&name)) {
@@ -166,12 +166,12 @@ fn status(shared: &Shared) -> ScheduleStatus {
     ScheduleStatus { last_run: last_run(&schedule.folder), error: lock(&LAST_ERROR).clone(), schedule }
 }
 
-#[tauri::command]
+#[tauri::command(async)]
 pub fn get_backup_schedule(shared: State<'_, Arc<Shared>>) -> ScheduleStatus {
     status(&shared)
 }
 
-#[tauri::command]
+#[tauri::command(async)]
 pub fn set_backup_schedule(shared: State<'_, Arc<Shared>>, schedule: Schedule) -> Result<ScheduleStatus, String> {
     let schedule = Schedule { folder: schedule.folder.trim().to_string(), keep: schedule.keep.clamp(1, 100), ..schedule };
     if schedule.enabled {
@@ -181,7 +181,7 @@ pub fn set_backup_schedule(shared: State<'_, Arc<Shared>>, schedule: Schedule) -
     Ok(status(&shared))
 }
 
-#[tauri::command]
+#[tauri::command(async)]
 pub fn run_backup_now(shared: State<'_, Arc<Shared>>) -> Result<ScheduleStatus, String> {
     let result = run(&shared);
     record(&result);
@@ -202,7 +202,7 @@ pub fn set_backup_local(shared: State<'_, Arc<Shared>>, local: Value) -> Result<
     if *last == text {
         return Ok(());
     }
-    std::fs::write(local_path(&shared.settings_path), &text).map_err(|e| e.to_string())?;
+    crate::settings::write_file(&local_path(&shared.settings_path), text.as_bytes()).map_err(|e| e.to_string())?;
     *last = text;
     Ok(())
 }
@@ -342,6 +342,7 @@ mod tests {
         assert!(due(None, 1_000_000, Every::Daily));
         assert!(!due(Some(1_000_000), 1_000_000 + 3600, Every::Daily));
         assert!(due(Some(1_000_000), 1_000_000 + 86_400 - 3600, Every::Daily));
+        assert!(due(Some(90_000_000), 1_000_000, Every::Daily));
         assert!(!due(Some(1_000_000), 1_000_000 + 86_400, Every::Weekly));
         assert!(due(Some(1_000_000), 1_000_000 + 7 * 86_400, Every::Weekly));
     }

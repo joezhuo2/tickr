@@ -33,16 +33,19 @@
 <style>
   .perf {
     display: grid;
-    grid-template-columns: repeat(4, 1fr);
-    gap: 4px;
+    grid-template-rows: repeat(2, auto);
+    grid-auto-columns: auto;
+    grid-auto-flow: column;
+    gap: 4px 12px;
     margin-top: 10px;
     font-size: 12px;
     font-variant-numeric: tabular-nums;
   }
   .cell {
     display: flex;
-    flex-direction: column;
-    min-width: 0;
+    align-items: baseline;
+    justify-content: space-between;
+    gap: 4px;
     white-space: nowrap;
   }
   .k {

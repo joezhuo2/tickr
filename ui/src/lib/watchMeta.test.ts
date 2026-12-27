@@ -86,6 +86,9 @@ describe("import", () => {
       invalid: 1,
     });
   });
+  it("parses semicolon and tab separated files", () => {
+    for (const sep of [";", "\t"]) expect(parseSymbolList(`Symbol${sep}Name${sep}Last\nAAPL${sep}Apple Inc${sep}1,5\n`)).toEqual({ rows: [{ symbol: "AAPL" }], invalid: 0 });
+  });
   it("skips duplicates and reports counts", () => {
     const plan = planImport(["AAPL"], "AAPL\nMSFT\nmsft\nNVDA\n!!");
     expect(plan.add.map((r) => r.symbol)).toEqual(["MSFT", "NVDA"]);

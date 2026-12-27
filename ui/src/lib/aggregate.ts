@@ -1,3 +1,5 @@
+import { isTradingDay } from "./holidays";
+import { isCrypto } from "./links";
 import { exchangeOffset, scheduleFor, type Clock, type TradingPeriods } from "./session";
 import { intervalSpec, isCustom, isTradeInterval, type Candle, type Chart, type IntervalSpec } from "./types";
 
@@ -35,6 +37,19 @@ function weekdaysBefore(day: number): number {
   for (let d = jan2; d < day; d++) {
     const weekday = (((d + 4) % 7) + 7) % 7;
     if (weekday > 0 && weekday < 6) n++;
+  }
+  return n;
+}
+
+function tradingDaysSince(from: number, to: number, meta: Chart["meta"]): number {
+  const [a, b] = [localDay(from, meta), localDay(to, meta)];
+  if (dateOf(a).getUTCFullYear() !== dateOf(b).getUTCFullYear()) return Infinity;
+  const crypto = isCrypto(meta.symbol ?? "");
+  const nyse = meta.timezone === "America/New_York" && !/=F$/i.test(meta.symbol ?? "");
+  let n = 0;
+  for (let d = a + 1; d <= b; d++) {
+    const weekday = (((d + 4) % 7) + 7) % 7;
+    if (crypto || (nyse ? isTradingDay(d) : weekday > 0 && weekday < 6)) n++;
   }
   return n;
 }
@@ -115,7 +130,9 @@ export function withTick(chart: Chart, price: number, t: number): Chart {
   if (!spec || !last || !(price > 0) || !(t >= last.t) || isTradeInterval(chart.interval)) return chart;
   let start = last.t;
   if (spec.unit === "m" || spec.unit === "h") start += Math.floor((t - last.t) / spec.seconds) * spec.seconds;
-  else {
+  else if (spec.unit === "d" && spec.count > 1) {
+    if (tradingDaysSince(last.t, t, chart.meta) >= spec.count) start = t;
+  } else {
     const [a, b] = bucketsFor([last, { ...last, t }], spec, frameOf(chart));
     if (a !== b) start = t;
   }

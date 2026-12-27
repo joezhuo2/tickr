@@ -117,7 +117,7 @@ async fn check(app: &AppHandle, shared: &Shared, manual: bool) {
 async fn install(app: &AppHandle, shared: &Shared, update: Update) {
     set(app, shared, Status::Installing(update.version.clone()));
     log::info!("installing v{}", update.version);
-    match update.download_and_install(|_, _| {}, || {}).await {
+    match update.download_and_install(|_, _| {}, || crate::window::persist_all(shared)).await {
         Ok(()) => app.restart(),
         Err(e) => {
             log::error!("install update: {e}");

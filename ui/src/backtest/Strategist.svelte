@@ -2,10 +2,11 @@
   import { invoke } from "@tauri-apps/api/core";
   import ThinkingOrb from "../ThinkingOrb.svelte";
   import { AI_OFF_HINT, aiReady, type AiConfigLike, type AiReply } from "../lib/aiAssist";
+  import { keepDraft, readDraft } from "../lib/draft.svelte";
   import { saveStrategy, strategies } from "../lib/strategyLib.svelte";
   import { savedRuns } from "../lib/aiOptimize";
   import { runLog } from "../lib/runLog.svelte";
-  import { capMessages, cardParams, MAX_MESSAGE, parseStrategist, riskReward, sizeText, strategistPrompt, strategistUser, withCardParam, type ChatMsg, type StrategyCard } from "../lib/strategist";
+  import { capMessages, cardParams, MAX_MESSAGE, parseStrategist, riskReward, sizeText, strategistPrompt, strategistUser, withCardParam, type ChatMsg, type StrategyCard, readMessages } from "../lib/strategist";
 
   let { symbol = "", interval, busy = false, onrun }: {
     symbol?: string;
@@ -14,8 +15,11 @@
     onrun: (card: StrategyCard) => string | null;
   } = $props();
 
-  let msgs = $state<ChatMsg[]>([]);
-  let text = $state("");
+  const CHAT_KEY = "tickr.strategistChat";
+  const stored = readDraft(CHAT_KEY);
+  let msgs = $state<ChatMsg[]>(readMessages(stored.msgs));
+  let text = $state(typeof stored.text === "string" ? stored.text : "");
+  keepDraft(CHAT_KEY, () => (msgs.length || text ? { msgs, text } : null));
   let asking = $state(false);
   let step = $state("");
   let error = $state<string | null>(null);
@@ -113,7 +117,7 @@
                 <dl>
                   <dt>Instrument</dt><dd>{c.instrument || "chart symbol"}{#if c.instrument && symbol && c.instrument !== symbol} <span class="muted">(runs on the current chart symbol, {symbol})</span>{/if}</dd>
                   <dt>Side</dt><dd>{c.side === "both" ? "Long and short" : c.side === "short" ? "Short" : "Long"}</dd>
-                  <dt>Entry</dt><dd><code>{c.entry}</code>{#if c.entry_stop} through <code>{c.entry_stop}</code>{/if}</dd>
+                  <dt>Entry</dt><dd><code>{c.entry}</code>{#if c.entry_stop}{" "}through <code>{c.entry_stop}</code>{/if}</dd>
                   <dt>Exit</dt><dd>{#if c.exit}<code>{c.exit}</code>{:else}<span class="muted">none</span>{/if}</dd>
                   {#if c.side === "both"}
                     <dt>Short entry</dt><dd><code>{c.short_entry}</code></dd>

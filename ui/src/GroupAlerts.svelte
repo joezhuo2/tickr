@@ -4,6 +4,7 @@
   import { groupProgress, type GroupAlert } from "./lib/alertCenter";
   import { kindLevelError, levelNoun, levelUnit, usesLevel, isEventKind } from "./lib/alerts";
   import { alertSummary } from "./lib/format";
+  import { keepFocus } from "./lib/modal";
   import type { AlertKind, Group, PriceAlert } from "./lib/types";
 
   let { groups, list = $bindable(), alerts }: { groups: Group[]; list: GroupAlert[]; alerts: PriceAlert[] } = $props();
@@ -33,6 +34,7 @@
 
   async function run(command: string, args: Record<string, unknown>) {
     if (busy) return;
+    const refocus = keepFocus();
     busy = true;
     error = null;
     try {
@@ -42,6 +44,7 @@
       error = String(e);
     } finally {
       busy = false;
+      refocus();
     }
   }
 

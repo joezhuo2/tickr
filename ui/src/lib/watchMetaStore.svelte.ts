@@ -10,6 +10,11 @@ let seq = 0;
 export function loadWatchMeta() {
   if (started) return;
   started = true;
+  readWatchMeta();
+  addEventListener("focus", readWatchMeta);
+}
+
+function readWatchMeta() {
   const at = seq;
   invoke<WatchMeta>("get_watch_meta").then((m) => {
     if (at === seq && m) watchMeta.value = m;
@@ -25,6 +30,7 @@ export function saveWatchMeta(next: WatchMeta) {
 }
 
 const SPARK_TTL_MS = 3_600_000;
+const SPARK_RETRY_MS = 300_000;
 const SPARK_WORKERS = 3;
 
 export const sparks = $state<Record<string, number[]>>({});
@@ -41,6 +47,7 @@ export async function wantSparks(symbols: readonly string[]) {
         sparks[s] = chart.candles.map((c) => c.c).filter(Number.isFinite);
       } catch {
         sparks[s] ??= [];
+        sparkAt.set(s, Date.now() - SPARK_TTL_MS + SPARK_RETRY_MS);
       }
     }
   };

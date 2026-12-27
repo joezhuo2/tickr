@@ -87,7 +87,9 @@ export function fitScale(candles: number[], values: number[], requested: ChartSc
 
 export function stretchRange(lo: number, hi: number, scale: ChartScale, factor: number) {
   const f = Math.min(50, Math.max(0.02, factor));
-  return { lo: inverse(0.5 - f / 2, lo, hi, scale), hi: inverse(0.5 + f / 2, lo, hi, scale) };
+  const next = { lo: inverse(0.5 - f / 2, lo, hi, scale), hi: inverse(0.5 + f / 2, lo, hi, scale) };
+  const size = Math.max(Math.abs(next.lo), Math.abs(next.hi));
+  return size < 1e15 && next.hi - next.lo > size * 1e-7 && (scale !== "log" || next.lo > 0) ? next : { lo, hi };
 }
 
 export function shiftRange(lo: number, hi: number, scale: ChartScale, fraction: number) {

@@ -86,6 +86,7 @@
   let loading = $state(false);
   let at = 0;
   let seq = 0;
+  let pickSeq = 0;
   const cache = new Map<string, { chart: Chart; at: number }>();
   const older = new Map<string, Candle[]>();
   const olderDone = new Set<string>();
@@ -150,6 +151,7 @@
       if (key === k) chart = aggregateChart(cache.get(k)!.chart, interval);
     } catch {
       olderDone.add(k);
+      setTimeout(() => olderDone.delete(k), 30_000);
     } finally {
       olderBusy = false;
     }
@@ -183,11 +185,13 @@
   async function pick(next: string): Promise<string | null> {
     const sym = next.trim().toUpperCase();
     if (!sym) return "empty symbol";
+    const mine = ++pickSeq;
     if (sym === symbol) return null;
+    const k = `${sym}|${range}|${interval}|${extended && range === "1d"}`;
     try {
       const c = await fetchChart(sym);
-      keepChart(`${sym}|${range}|${interval}|${extended && range === "1d"}`, { chart: c, at: Date.now() });
-      onlayout({ symbol: sym === mainSymbol.toUpperCase() ? "" : sym });
+      keepChart(k, { chart: c, at: Date.now() });
+      if (mine === pickSeq) onlayout({ symbol: sym === mainSymbol.toUpperCase() ? "" : sym });
       return null;
     } catch (e) {
       return String(e);
@@ -209,7 +213,7 @@
     <Search onpick={pick} {recent} current={symbol} />
     <span class="sym" title={layout.symbol ? `${name} symbol` : "Follows the main chart symbol"}>{symbol}</span>
     {#if layout.symbol}
-      <button class="btn" title="Follow the main chart symbol" aria-label="Follow the main chart symbol" onclick={() => onlayout({ symbol: "" })}>Follow</button>
+      <button class="btn" title="Follow the main chart symbol" aria-label="Follow the main chart symbol" onclick={() => { pickSeq++; onlayout({ symbol: "" }); }}>Follow</button>
     {/if}
     <select aria-label="{name} range" value={range} onchange={(e) => setRange(e.currentTarget.value)}>
       {#each RANGES as r (r.id)}

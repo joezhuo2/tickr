@@ -1,5 +1,5 @@
 import { pivotPeriod } from "./studies";
-import { isIntraday } from "./session";
+import { exchangeOffset, isIntraday, type Clock } from "./session";
 import { intervalSpec, type Candle } from "./types";
 
 export interface TpoProfile {
@@ -43,12 +43,12 @@ export function valueArea(counts: readonly number[], poc: number, share = 0.7): 
   return [lo, hi];
 }
 
-export function tpoProfiles(candles: readonly Candle[], from: number, to: number, interval: string, gmtoffset: number, tick: number): TpoProfile[] {
+export function tpoProfiles(candles: readonly Candle[], from: number, to: number, interval: string, clock: Clock, tick: number): TpoProfile[] {
   if (!candles.length || !(tick > 0) || from > to) return [];
-  const key = pivotPeriod(interval, gmtoffset);
+  const key = pivotPeriod(interval, clock);
   const intraday = isIntraday(interval);
   const secs = Math.max(TPO_PERIOD_SECS, intervalSpec(interval)?.seconds ?? 0);
-  const slot = (i: number) => (intraday ? Math.floor((candles[i].t + gmtoffset) / secs) : i);
+  const slot = (i: number) => (intraday ? Math.floor((candles[i].t + exchangeOffset(candles[i].t, clock)) / secs) : i);
   let a = Math.max(0, from);
   let b = Math.min(candles.length - 1, to);
   while (a > 0 && key(candles[a - 1].t) === key(candles[a].t)) a--;

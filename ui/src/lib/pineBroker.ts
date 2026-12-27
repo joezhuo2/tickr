@@ -20,6 +20,7 @@ export type Exit = { id: string; from: string; qty: number; pct: number; stop: n
 type Closed = { id: string; dir: 1 | -1; size: number; entryPrice: number; exitPrice: number; entryBar: number; exitBar: number; entryTime: number; exitTime: number; profit: number; comm: number; entryComment: string; exitComment: string; exitId: string };
 
 const fin = Number.isFinite;
+const exitKey = (x: Exit) => `${x.id}\n${x.from}`;
 
 export class Broker {
   lots: Lot[] = [];
@@ -74,7 +75,7 @@ export class Broker {
 
   exit(x: Exit): void {
     const match = (id: string) => !x.from || id === x.from;
-    if (this.lots.some((l) => match(l.id)) || [...this.market, ...this.resting].some((o) => o.kind !== "close" && match(o.id))) this.exits.set(x.id, x);
+    if (this.lots.some((l) => match(l.id)) || [...this.market, ...this.resting].some((o) => o.kind !== "close" && match(o.id))) this.exits.set(exitKey(x), x);
   }
 
   cancel(id: string | null): void {
@@ -226,9 +227,9 @@ export class Broker {
     const subs = this.sub(bar);
     const tick = this.o.mintick;
     for (const l of held) {
-      for (const x of [...this.exits.values()]) {
+      for (const [key, x] of [...this.exits]) {
         if (!this.lots.includes(l)) break;
-        if ((x.from && x.from !== l.id) || l.used?.has(x.id)) continue;
+        if ((x.from && x.from !== l.id) || l.used?.has(key)) continue;
         const d = l.dir;
         const limit = fin(x.limit) ? x.limit : fin(x.profit) ? l.price + d * x.profit * tick : NaN;
         const act = fin(x.tprice) ? x.tprice : fin(x.tpoints) ? l.price + d * x.tpoints * tick : NaN;
@@ -237,8 +238,8 @@ export class Broker {
           let tr: { on: boolean; best: number } | null = null;
           if (fin(act) && fin(x.toff)) {
             const map = (l.trail ??= new Map());
-            const t = map.get(x.id) ?? { on: false, best: NaN };
-            map.set(x.id, t);
+            const t = map.get(key) ?? { on: false, best: NaN };
+            map.set(key, t);
             tr = t;
             if (t.on) {
               const ts = t.best - d * x.toff * tick;
@@ -254,7 +255,7 @@ export class Broker {
           }
           if (fin(price)) {
             const q = fin(x.qty) ? Math.min(x.qty, l.qty) : fin(x.pct) ? (l.qty * x.pct) / 100 : l.qty;
-            (l.used ??= new Set()).add(x.id);
+            (l.used ??= new Set()).add(key);
             this.closeLot(l, q, price, bar, reason, x.id, x.comment);
             break;
           }

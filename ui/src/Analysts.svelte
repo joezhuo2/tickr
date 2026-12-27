@@ -76,8 +76,7 @@
           {#if up != null}<span class="pct {direction(up)}">{signed(up, 1)}%</span>{/if}
         </div>
         <div class="sub">
-          Average{#if analyst.analysts} of {analyst.analysts} analysts{/if}{#if analyst.target_median != null}
-            · median {price(analyst.target_median, currency)}{/if}
+          Average{#if analyst.analysts}{" "}of {analyst.analysts} analysts{/if}{#if analyst.target_median != null}{" "}· median {price(analyst.target_median, currency)}{/if}
         </div>
       {:else}
         <div class="sub">No price target</div>

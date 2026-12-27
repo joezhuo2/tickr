@@ -83,7 +83,12 @@ pub fn on_menu(app: &AppHandle, shared: &Shared, id: &str) -> bool {
 
 fn apply(app: &AppHandle, shared: &Shared, f: impl FnOnce(&mut AlertMode)) -> AlertMode {
     let was_paused = lock(&shared.settings).alert_mode.paused;
-    let mode = shared.update_settings(|s| f(&mut s.alert_mode)).alert_mode;
+    let mode = shared.update_settings(|s| {
+        f(&mut s.alert_mode);
+        if was_paused && !s.alert_mode.paused {
+            crate::alerts::forget_baselines(&mut s.alerts);
+        }
+    }).alert_mode;
     if was_paused && !mode.paused {
         lock(&shared.alert_prices).clear();
         shared.wake.notify_one();

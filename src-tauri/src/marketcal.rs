@@ -184,15 +184,15 @@ async fn get(client: &reqwest::Client, url: &str, query: &[(&str, &str)]) -> Res
         .header("accept", "application/json, text/plain, */*")
         .send()
         .await
-        .map_err(|e| format!("network: {e}"))?;
+        .map_err(crate::quote::network)?;
     let status = res.status();
     if status.as_u16() == 429 {
-        return Err("rate limited".into());
+        return Err(crate::quote::RATE_LIMITED.into());
     }
     if !status.is_success() {
         return Err(format!("HTTP {status}"));
     }
-    res.bytes().await.map(|b| b.to_vec()).map_err(|e| format!("network: {e}"))
+    res.bytes().await.map(|b| b.to_vec()).map_err(crate::quote::network)
 }
 
 pub async fn dates(client: &reqwest::Client, kind: &str, date: &str, force: bool) -> Result<Vec<MarketDate>, String> {

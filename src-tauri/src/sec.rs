@@ -90,9 +90,9 @@ impl Sec {
         }
         let res = client.get(url).header(reqwest::header::USER_AGENT, format!("tickr {email}")).send().await;
         *last = Some(Instant::now());
-        let res = res.map_err(|e| format!("network: {e}"))?;
+        let res = res.map_err(crate::quote::network)?;
         let status = res.status();
-        let body = res.bytes().await.map_err(|e| format!("network: {e}"))?;
+        let body = res.bytes().await.map_err(crate::quote::network)?;
         if status.is_success() {
             Ok(body.to_vec())
         } else if matches!(status.as_u16(), 403 | 429) {

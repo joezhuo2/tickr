@@ -76,7 +76,7 @@
   </div>
 {:else}
   <p class="sub muted">
-    {visible.length} {kind === "earnings" ? "earnings reports" : "ex-dividend dates"} · Nasdaq calendar{#if visible.length > limit} · showing {limit}{/if}
+    {visible.length} {kind === "earnings" ? "earnings reports" : "ex-dividend dates"} · Nasdaq calendar{#if visible.length > limit}{" "}· showing {limit}{/if}
   </p>
   {#if error}<p class="err" role="alert">{error}</p>{/if}
   {#if days.length === 0}
@@ -86,7 +86,7 @@
       {#each days as d (d.key)}
         <h3 class="day">{dayLabel(d.key)}</h3>
         <ul>
-          {#each d.items as r (r.symbol + r.date)}
+          {#each d.items as r, i (i)}
             <li>
               <button class="row" title="Open {r.symbol}" onclick={() => onopen(r.symbol)}>
                 <span class="title">{r.symbol} <span class="muted name">{r.name}</span></span>

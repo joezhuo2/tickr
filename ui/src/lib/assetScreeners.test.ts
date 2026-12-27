@@ -4,7 +4,7 @@ vi.mock("./webFetch", () => ({ fetchJson: vi.fn(async (url: string) => ({ url })
 
 import {
   cleanFilter,
-  filterRows,
+  filterRows, parseBound,
   getJson,
   issuerOf,
   leverageOf,
@@ -155,6 +155,11 @@ describe("filters and sorting", () => {
     expect(filterRows("etf", rows, { ...f, sel: { ...f.sel, lev: "exclude" } }).map((r) => r.id)).toEqual(["VOO", "XYZ"]);
     expect(filterRows("etf", rows, { ...f, sel: { ...f.sel, issuer: "Other" } }).map((r) => r.id)).toEqual(["XYZ"]);
     expect(filterRows("etf", rows, { ...f, min: { price: "100" } }).map((r) => r.id)).toEqual(["VOO"]);
+  });
+
+  it("reads comma decimals and thousands in bounds", () => {
+    expect(["1,5", "1,000", "-1,234.5", "12", " .5 "].map(parseBound)).toEqual([1.5, 1000, -1234.5, 12, 0.5]);
+    expect(["", undefined, "abc", "1,2,3"].map(parseBound).every(Number.isNaN)).toBe(true);
   });
 
   it("sorts with blanks last", () => {

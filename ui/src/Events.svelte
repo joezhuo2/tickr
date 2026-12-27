@@ -169,15 +169,17 @@
   const showCountry = $derived(filter.countries.length !== 1);
   const chosen = (code: string) => filter.countries.length === 0 || filter.countries.includes(code);
 
+  const listed = $derived(
+    tab === "economic"
+      ? visible.map(macroIcs)
+      : tab === "calendar"
+        ? merged.flatMap((d) => d.items.map((it) => (it.kind === "watch" ? watchIcs(it.entry) : macroIcs(it.event))))
+        : watchEntries(watchDates ?? [], today).map(watchIcs),
+  );
+
   export function exportIcs(): string | null {
-    const list =
-      tab === "economic"
-        ? visible.map(macroIcs)
-        : tab === "calendar"
-          ? merged.flatMap((d) => d.items.map((it) => (it.kind === "watch" ? watchIcs(it.entry) : macroIcs(it.event))))
-          : watchEntries(watchDates ?? [], today).map(watchIcs);
-    if (!list.length) return "No events to export";
-    saveBlob(new Blob([buildIcs(list, now)], { type: "text/calendar" }), `tickr-${tab}-${tab === "watchlist" ? today : week.start}.ics`);
+    if (!listed.length) return "No events to export";
+    saveBlob(new Blob([buildIcs(listed, now)], { type: "text/calendar" }), `tickr-${tab}-${tab === "watchlist" ? today : week.start}.ics`);
     return null;
   }
 </script>
@@ -185,7 +187,7 @@
 {#snippet figures(e: MarketEvent)}
   {#if e.actual}<span>Actual <b>{e.actual}</b></span>{/if}
   {#if e.expected}<span>Expected <b>{e.expected}</b></span>{/if}
-  {#if e.prior}<span>Prior <b>{e.prior}</b>{#if e.revised}<span class="muted"> (from {e.revised})</span>{/if}</span>{/if}
+  {#if e.prior}<span>Prior <b>{e.prior}</b>{#if e.revised}<span class="muted">{" "}(from {e.revised})</span>{/if}</span>{/if}
 {/snippet}
 
 {#snippet macroRow(e: MarketEvent)}
@@ -197,8 +199,7 @@
       >{#if showCountry && e.country}<span class="cc">{e.country}</span>{/if}{e.name}</span
     >
     <span class="meta">
-      {time(e.at)}{#if e.period}
-        · For {e.period}{/if}
+      {time(e.at)}{#if e.period}{" "}· For {e.period}{/if}
       {@render figures(e)}
     </span>
   </button>
@@ -218,7 +219,7 @@
         if (tab !== "economic") onwatchrefresh();
       }}><Icon name="refresh" /></button
     >
-    <button class="btn icon" title="Export the listed events as an .ics calendar file" aria-label="Export the listed events as an .ics calendar file" onclick={exportIcs}><Icon name="download" /></button>
+    <button class="btn icon" title="Export the listed events as an .ics calendar file" aria-label="Export the listed events as an .ics calendar file" disabled={!listed.length} onclick={exportIcs}><Icon name="download" /></button>
   </div>
 {/snippet}
 
@@ -231,9 +232,7 @@
     <div class="scroll">
       <h2>{ev.name}</h2>
       <div class="meta">
-        {day(ev.at)} · {time(ev.at)}{#if ev.country}
-          · {countryName(ev.country)}{/if}{#if ev.period}
-          · For {ev.period}{/if}
+        {day(ev.at)} · {time(ev.at)}{#if ev.country}{" "}· {countryName(ev.country)}{/if}{#if ev.period}{" "}· For {ev.period}{/if}
         {#if analysis}<span class="pill {sentimentTone(analysis.tone)}">{sentimentLabel(analysis.tone)}</span>{/if}
       </div>
       {#if ev.actual || ev.expected || ev.prior}
@@ -257,7 +256,7 @@
       {:else if analysis}
         <h3>Details</h3>
         <div class="bar">
-          <span class="muted">AI{#if analysis.model} · {analysis.model}{/if} · generated {ago(analysis.generated, now)}</span>
+          <span class="muted">AI{#if analysis.model}{" "}· {analysis.model}{/if} · generated {ago(analysis.generated, now)}</span>
           <button class="btn icon" title="Regenerate" aria-label="Regenerate the analysis" disabled={analyzing} onclick={() => analyze(ev, true)}><Icon name="refresh" /></button>
         </div>
         <p class="summary" class:clamp={!summaryOpen}>{analysis.summary}</p>
@@ -360,8 +359,7 @@
   </div>
   {#if report}
     <p class="sub muted">
-      Updated {ago(report.fetched, now)} · {visible.length} of {report.events.length} events{#if hidden > 0 && visible.length === 0}, all hidden by filters{/if}{#if report.total > report.events.length}
-        · Yahoo lists {report.total}, showing the first {report.events.length}{/if}
+      Updated {ago(report.fetched, now)} · {visible.length} of {report.events.length} events{#if hidden > 0 && visible.length === 0}, all hidden by filters{/if}{#if report.total > report.events.length}{" "}· Yahoo lists {report.total}, showing the first {report.events.length}{/if}
     </p>
   {/if}
   {#if report === undefined && error}

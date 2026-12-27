@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { greeks, MIN_YEARS, yearsTo } from "./greeks";
+import { expiryClose, greeks, MIN_YEARS, yearsTo } from "./greeks";
 
 describe("greeks", () => {
   const call = greeks("call", 100, 100, 1, 0.2, 0.05)!;
@@ -34,6 +34,11 @@ describe("greeks", () => {
   it("floors time to expiry", () => {
     expect(yearsTo(100, 200)).toBe(MIN_YEARS);
     expect(yearsTo(null)).toBe(MIN_YEARS);
-    expect(yearsTo(86400 * 365, 0)).toBeCloseTo(1, 10);
+    expect(yearsTo(86400 * 365 + 1, 1)).toBeCloseTo(1, 10);
+  });
+
+  it("runs to the 16:00 New York close of the expiry day", () => {
+    expect(expiryClose(Date.UTC(2027, 0, 15) / 1000)).toBe(Date.UTC(2027, 0, 15, 21) / 1000);
+    expect(expiryClose(Date.UTC(2027, 6, 16) / 1000)).toBe(Date.UTC(2027, 6, 16, 20) / 1000);
   });
 });

@@ -189,3 +189,9 @@ describe("labels", () => {
     expect(hitLabel({ symbol: "X" } as SearchHit)).toBe("");
   });
 });
+
+describe("duplicate symbols", () => {
+  it("keeps the first of two hits with the same symbol", () => {
+    expect(searchView([eq("SHOP", "NASDAQ"), eq("SHOP", "NYSE"), eq("SHOP.TO", "Toronto")], "shop", "all", "").map((h) => [h.symbol, h.exchange])).toEqual([["SHOP", "NASDAQ"], ["SHOP.TO", "Toronto"]]);
+  });
+});

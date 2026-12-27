@@ -171,6 +171,8 @@ export interface Run {
   g: Frame;
   f: Frame;
   jump: number;
+  loops: number;
+  loopMax: number;
   line: number;
   tz: string;
   tf: Tf;

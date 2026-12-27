@@ -1,5 +1,7 @@
 <script lang="ts">
   import { invoke } from "@tauri-apps/api/core";
+  import { untrack } from "svelte";
+  import { keepDraft, readDraft } from "../lib/draft.svelte";
   import Icon from "../Icon.svelte";
   import ThinkingOrb from "../ThinkingOrb.svelte";
   import { AI_OFF_HINT, aiReady, type AiConfigLike, type AiReply } from "../lib/aiAssist";
@@ -11,10 +13,13 @@
 
   let { rules, clock }: { rules: () => Rules; clock: SessionClock } = $props();
 
-  let text = $state("");
-  let code = $state("");
-  let model = $state("");
-  let warnings = $state<string[]>([]);
+  const PYTHON_KEY = "tickr.pythonDraft";
+  const stored = readDraft(PYTHON_KEY);
+  let text = $state(String(stored.text ?? ""));
+  let code = $state(String(stored.code ?? ""));
+  let model = $state(String(stored.model ?? ""));
+  let warnings = $state<string[]>(untrack(() => (model ? checkPython(code) : [])));
+  keepDraft(PYTHON_KEY, () => (text || code ? { text, code, model } : null));
   let error = $state<string | null>(null);
   let asking = $state(false);
   let ready = $state<boolean | null>(null);

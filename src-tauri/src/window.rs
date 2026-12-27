@@ -217,11 +217,14 @@ fn os_dark() -> bool {
     false
 }
 
-/// True when the saved top-left corner is on a connected monitor.
+fn reachable(g: &Geometry, x: i32, y: i32, w: u32, h: u32) -> bool {
+    g.x >= x - 50 && g.y >= y - 50 && g.x < x + w as i32 - 100 && g.y < y + h as i32 - 60
+}
+
 pub fn on_screen(win: &WebviewWindow, g: &Geometry) -> bool {
     win.available_monitors().unwrap_or_default().iter().any(|m| {
         let (p, s) = (m.position(), m.size());
-        g.x >= p.x - 50 && g.y >= p.y - 50 && g.x < p.x + s.width as i32 && g.y < p.y + s.height as i32
+        reachable(g, p.x, p.y, s.width, s.height)
     })
 }
 
@@ -237,11 +240,17 @@ fn record_geometry(win: &Window, shared: &Shared) {
     *lock(&shared.geometry) = Some(Geometry { x: pos.x, y: pos.y, w: size.width, h: size.height });
 }
 
-fn persist_geometry(shared: &Shared) {
+pub fn persist_geometry(shared: &Shared) {
     let g = *lock(&shared.geometry);
     if g.is_some() {
         shared.update_settings(|s| s.geometry = g);
     }
+}
+
+pub fn persist_all(shared: &Shared) {
+    persist_geometry(shared);
+    crate::ticker::persist_geometry(shared);
+    crate::chartwin::persist(shared);
 }
 
 fn visibility_changed(shared: &Shared, visible: bool) {
@@ -333,5 +342,17 @@ pub fn on_event(win: &Window, ev: &WindowEvent) {
         }
         WindowEvent::Destroyed => persist_geometry(&shared),
         _ => {}
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_window_left_at_a_screen_edge_is_not_restored_out_of_reach() {
+        let at = |x, y| reachable(&Geometry { x, y, w: 1100, h: 680 }, 0, 0, 1920, 1080);
+        assert!(at(0, 0) && at(-8, -8) && at(1700, 900));
+        assert!(!at(1915, 100) && !at(100, 1075) && !at(2500, 100) && !at(-900, 100));
     }
 }

@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { ACTIONS, CHART_HOTKEYS, DEFAULT_KEYBINDS, isChartHotkey, keyTip, keybindsCustomized, moreToolFor, CATEGORIES, actionFor, groupActions, bindKey, keyLabel, nextGroupTab, practiceAllows, rebind, replayAllows, typesToSearch } from "./keybinds";
+import { ACTIONS, CHART_HOTKEYS, DEFAULT_KEYBINDS, isChartHotkey, keyTip, keybindsCustomized, latinKey, moreToolFor, CATEGORIES, actionFor, groupActions, bindKey, keyLabel, nextGroupTab, practiceAllows, rebind, replayAllows, typesToSearch } from "./keybinds";
 import { MORE_TOOLS, type MoreTool } from "./drawTools";
 import type { Keybinds, MoreToolAction } from "./types";
 
@@ -101,6 +101,15 @@ describe("bindKey", () => {
     expect(bindKey(down("c", { ctrlKey: true }))).toBeNull();
     expect(bindKey(down("Shift"))).toBeNull();
     expect(bindKey(down("Escape"))).toBeNull();
+  });
+});
+
+describe("latinKey", () => {
+  it("falls back to the physical key on non-Latin layouts only", () => {
+    expect(latinKey({ key: "с", code: "KeyC" })).toBe("c");
+    expect(latinKey({ key: "б", code: "Comma" })).toBe(",");
+    expect(latinKey({ key: "ö", code: "Semicolon" })).toBe("ö");
+    expect(latinKey({ key: "a", code: "KeyQ" })).toBe("a");
   });
 });
 

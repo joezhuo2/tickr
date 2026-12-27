@@ -56,6 +56,13 @@ export function setChartPatternStyles(map: ChartStyleMap) {
   try { localStorage.setItem(CHART_STYLES_KEY, JSON.stringify(chartPatternStyles.map)); } catch { /* storage unavailable */ }
 }
 
+addEventListener("storage", (e) => {
+  if (e.key === FAVORITES_KEY) indicatorPrefs.favorites = read(FAVORITES_KEY);
+  else if (e.key === HIDDEN_KEY) indicatorPrefs.hidden = read(HIDDEN_KEY);
+  else if (e.key === MARKERS_KEY) patternMarkers.map = readMarkers();
+  else if (e.key === CHART_STYLES_KEY) chartPatternStyles.map = readChartStyles();
+});
+
 /** Opens the Indicators overlay; `focus` (a study instance key) shows only that instance's settings. */
 export function openIndicators(select: string | null = null, focus: string | null = null) {
   Object.assign(indicatorsPanel, { open: true, select, focus });

@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { backtest, sharpe, type Report, type Trade } from "./backtest";
+import { backtest, sharpe, summarize, type Report, type Trade } from "./backtest";
 import { equityReturns, moreMetrics, sortino } from "./metrics";
 import type { Candle } from "./types";
 
@@ -20,6 +20,12 @@ const report = (trades: Trade[], equities: number[], total_return: number, max_d
 });
 
 describe("moreMetrics", () => {
+  it("handles more trades than fit in one function call", () => {
+    const trades = Array.from({ length: 300_000 }, (_, i) => ({ entry_time: i, entry_price: 1, exit_time: i + 1, exit_price: 1, return_pct: i % 2 ? 2 : -1, reason: "signal" as const }));
+    const m = moreMetrics(summarize("long", trades, [], [], 1));
+    expect([m.largest_win, m.largest_loss]).toEqual([2, -1]);
+  });
+
   it("derives trade statistics, streaks and exposure", () => {
     const trades = [trade(0, 2 * DAY, 10, 100), trade(3 * DAY, 4 * DAY, 20, 200), trade(5 * DAY, 6 * DAY, -5, -50), trade(6 * DAY, 8 * DAY, -10, -100), trade(8 * DAY, 9 * DAY, -1, -10)];
     const m = moreMetrics(report(trades, [1, 1.1, 1.1, 1.2, 1.3, 1.2, 1.1, 1, 1.05, 1.1], 14, 23));
@@ -58,6 +64,11 @@ describe("moreMetrics", () => {
 });
 
 describe("sortino", () => {
+  it("has no Sharpe or Sortino once the account is wiped out", () => {
+    const curve = [1, 0.4, -0.5, -0.7].map((equity, i) => ({ t: i * 86_400, equity, drawdown: 1 - equity }));
+    expect([sharpe(curve), sortino(curve)]).toEqual([null, null]);
+  });
+
   it("annualizes like Sharpe and only penalizes downside", () => {
     const curve = [1, 1.02, 1.01, 1.04, 1.03, 1.06].map((equity, i) => ({ t: i * DAY, equity, drawdown: 0 }));
     expect(sortino(curve)!).toBeGreaterThan(sharpe(curve)!);

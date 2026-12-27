@@ -74,7 +74,8 @@ export function rankHits(hits: SearchHit[], query: string): SearchHit[] {
 }
 
 export function searchView(hits: SearchHit[], query: string, type: SearchType, exchange: string): SearchHit[] {
-  return rankHits(filterHits(hits, type, exchange), query);
+  const seen = new Set<string>();
+  return rankHits(filterHits(hits, type, exchange).filter((h) => !seen.has(h.symbol) && !!seen.add(h.symbol)), query);
 }
 
 export function hitCurrency(hit: SearchHit): string {
