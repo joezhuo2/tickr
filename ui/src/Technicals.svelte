@@ -19,7 +19,7 @@
   import { patternInfo } from "./lib/patternInfo";
   import FoldSection from "./FoldSection.svelte";
   import type { Gex } from "./lib/gex";
-  import { loadPositioning } from "./lib/positioning";
+  import { loadPositioning, positioningError } from "./lib/positioning";
 
   let {
     analysis,
@@ -80,12 +80,15 @@
     return () => clearInterval(tick);
   });
 
-  let posData = $state.raw<{ symbol: string; g: Gex | null } | null>(null);
+  let posData = $state.raw<{ symbol: string; g: Gex | null; error: string | null } | null>(null);
+  let posTry = $state(0);
   $effect(() => {
     const sym = symbol;
     if (!sym) return;
     let alive = true;
-    void loadPositioning(sym).then((g) => { if (alive) posData = { symbol: sym, g }; });
+    const retry = posTry > 0 && !!untrack(() => posData?.symbol === sym && posData.error);
+    if (retry) posData = null;
+    void loadPositioning(sym, retry).then((g) => { if (alive) posData = { symbol: sym, g, error: positioningError(sym) }; });
     return () => { alive = false; };
   });
   const pos = $derived(posData && posData.symbol === symbol ? posData.g : undefined);
@@ -300,6 +303,8 @@
           <h3>Options positioning</h3>
           {#if pos === undefined}
             <p class="muted" role="status">Loading options…</p>
+          {:else if pos === null && posData?.error}
+            <p class="muted">Could not load options: {posData.error} <button class="btn" onclick={() => posTry++}>Retry</button></p>
           {:else if pos === null}
             <p class="muted">No options data</p>
           {:else}

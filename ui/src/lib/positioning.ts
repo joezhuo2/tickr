@@ -5,9 +5,9 @@ import { loadChain } from "./optionsChains";
 import type { Options } from "./types";
 
 const TTL = 10 * 60 * 1000;
-const cache = new Map<string, { at: number; p: Promise<Gex | null> }>();
+const cache = new Map<string, { at: number; p: Promise<Gex | null>; error?: string }>();
 
-async function fetchPositioning(symbol: string): Promise<Gex | null> {
+async function fetchPositioning(symbol: string, onerror: (e: string) => void): Promise<Gex | null> {
   try {
     const first = await invoke<Options>("get_options", { symbol, date: null });
     const chains: Options[] = [];
@@ -19,16 +19,19 @@ async function fetchPositioning(symbol: string): Promise<Gex | null> {
       }
     }
     return gex(chains.length ? chains : [first]);
-  } catch {
+  } catch (e) {
+    if (String(e) !== "no options") onerror(String(e));
     return null;
   }
 }
 
-export function loadPositioning(symbol: string): Promise<Gex | null> {
+export const positioningError = (symbol: string) => cache.get(symbol)?.error ?? null;
+
+export function loadPositioning(symbol: string, fresh = false): Promise<Gex | null> {
   const hit = cache.get(symbol);
-  if (hit && Date.now() - hit.at < TTL) return hit.p;
-  const p = fetchPositioning(symbol);
-  const entry = { at: Date.now(), p };
+  if (hit && !fresh && Date.now() - hit.at < TTL) return hit.p;
+  const p = fetchPositioning(symbol, (e) => (entry.error = e));
+  const entry: { at: number; p: Promise<Gex | null>; error?: string } = { at: Date.now(), p };
   cache.set(symbol, entry);
   void p.then((g) => { if (!g) entry.at = Date.now() - TTL + 60_000; });
   return p;
