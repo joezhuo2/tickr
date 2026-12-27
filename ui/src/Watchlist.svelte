@@ -89,7 +89,9 @@
   function addGroup() {
     const name = draft?.trim() ?? "";
     draft = null;
-    if (!name || groups.some((g) => g.name.toLowerCase() === name.toLowerCase())) return;
+    if (!name) return;
+    const same = groups.find((g) => g.name.toLowerCase() === name.toLowerCase());
+    if (same) return pick(same);
     ongroups([...groups, { name, symbols: [] }]);
     tab = shownTab = name;
     editing = true;
