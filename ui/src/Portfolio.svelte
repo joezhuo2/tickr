@@ -69,11 +69,13 @@
     formError = null;
   }
 
+  const typed = (v: unknown) => (v == null || v === "" ? NaN : Number(v));
+
   function submit(e: SubmitEvent) {
     e.preventDefault();
     if (!form || !lots) return;
-    const lot = { id: form.id, symbol: form.symbol.trim().toUpperCase(), shares: Number(form.shares), cost: Number(form.cost), date: form.date };
-    formError = form.shares.trim() === "" ? "Shares must be more than 0" : form.cost.trim() === "" ? "Cost per share must be 0 or more" : lotError(lot, today());
+    const lot = { id: form.id, symbol: form.symbol.trim().toUpperCase(), shares: typed(form.shares), cost: typed(form.cost), date: form.date };
+    formError = lotError(lot, today());
     if (formError) return;
     save(upsertLot(lots, lot));
     open = new Set([...open, lot.symbol]);
