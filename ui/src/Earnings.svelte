@@ -1,15 +1,14 @@
 <script lang="ts">
   import { invoke } from "@tauri-apps/api/core";
   import { direction, fullTime, isoDay, num, price, quarterLabel, signed, volume } from "./lib/format";
+  import { daysToReport } from "./lib/calendar";
   import { periodLabel } from "./lib/financials";
   import { averageAbs, expiryAfter, pastMoves, straddle, type Move, type Straddle } from "./lib/optionsStats";
   import type { Chart, Earnings, Options } from "./lib/types";
 
   let { symbol, earnings }: { symbol: string; earnings: Earnings | null | undefined } = $props();
 
-  const offset = -new Date().getTimezoneOffset() * 60;
-  const day = (t: number) => fullTime(t, offset, "1d");
-  const until = (t: number) => Math.ceil((t - Date.now() / 1000) / 86400);
+  const day = (t: number) => fullTime(t, 0, "1d");
   const currency = $derived(earnings?.currency ?? "USD");
 
   let implied = $state<{ straddle: Straddle | null; moves: Move[]; price: number | null } | undefined>(undefined);
@@ -78,10 +77,11 @@
     <div class="col">
       <h2>Next report</h2>
       {#if u}
+        {@const left = daysToReport(u.date)}
         <div class="big">{day(u.date)}</div>
         <div class="sub">
-          {u.estimated ? "Estimated date" : "Confirmed"}{#if until(u.date) >= 0}
-            · {until(u.date) === 0 ? "today" : `in ${until(u.date)} day${until(u.date) === 1 ? "" : "s"}`}{/if}
+          {u.estimated ? "Estimated date" : "Confirmed"}{#if left != null}
+            · {left === 0 ? "today" : `in ${left} day${left === 1 ? "" : "s"}`}{/if}
         </div>
         <dl>
           <dt>EPS estimate</dt>
@@ -107,7 +107,7 @@
         {#if implied.straddle}
           {@const s = implied.straddle}
           <div class="big">±{s.pct.toFixed(1)}%</div>
-          <div class="sub">±{price(s.cost, currency)} from the {num(s.strike)} straddle expiring {isoDay(s.expiry)}</div>
+          <div class="sub">±{price(s.cost)} from the {num(s.strike)} straddle expiring {isoDay(s.expiry)}</div>
         {:else if u}
           <div class="sub">{impliedError ? `Options unavailable: ${impliedError}` : "No options expiring after the report"}</div>
         {:else}
@@ -121,7 +121,7 @@
           <div class="scroll"><table>
             <thead><tr><th>Reported</th><th>Move</th></tr></thead>
             <tbody>
-              {#each implied.moves as m (m.reported)}
+              {#each implied.moves as m, i (i)}
                 <tr><td>{day(m.reported)}</td><td class={direction(m.pct)}>{signed(m.pct)}%</td></tr>
               {/each}
             </tbody>
@@ -140,7 +140,7 @@
             <tr><th>Quarter</th><th>Reported</th><th>Estimate</th><th>Actual</th><th>Surprise</th><th>Revenue</th></tr>
           </thead>
           <tbody>
-            {#each earnings.history as r (r.reported)}
+            {#each earnings.history as r, i (i)}
               <tr>
                 <td>{quarterLabel(r.quarter)}</td>
                 <td>{day(r.reported)}</td>

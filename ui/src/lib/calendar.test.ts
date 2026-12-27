@@ -7,6 +7,7 @@ import {
   countryOptions,
   countrySummary,
   dayMs,
+  daysToReport,
   daysUntil,
   failedSymbols,
   filterEvents,
@@ -410,5 +411,15 @@ describe("mergeCalendar", () => {
   it("is empty with nothing to show", () => {
     expect(mergeCalendar([], [], range, all, utc)).toEqual([]);
     expect(mergeCalendar(events, [], range, { countries: ["JP"], importance: "all" }, utc)).toEqual([]);
+  });
+});
+
+describe("daysToReport", () => {
+  const at = Date.UTC(2026, 9, 29, 20) / 1000;
+  it("counts calendar days in New York", () => {
+    expect(daysToReport(at, at - 2 * 3600)).toBe(0);
+    expect(daysToReport(at, at - 20 * 3600)).toBe(1);
+    expect(daysToReport(at, at - 30 * 3600)).toBe(1);
+    expect(daysToReport(at, at + 20 * 3600)).toBeNull();
   });
 });

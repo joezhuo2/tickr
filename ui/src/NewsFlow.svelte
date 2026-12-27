@@ -32,7 +32,7 @@
   const mineQuery = $derived(mine ? watchlist.slice(0, 8).map((s) => `"${names[s] ? companyName(names[s]) : s}"`).join(" OR ") : "");
   const offKey = $derived(prefs.off.join());
   const every = $derived(prefs.every);
-  const active = $derived(!prefs.paused && visible);
+  const active = $derived((!prefs.paused || !loaded) && visible);
 
   $effect(() => {
     if (!mine || !watchlist.length) return;

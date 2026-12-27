@@ -18,10 +18,14 @@
   let scope = $state<"one" | "all">("one");
   let chains = $state.raw<Options[]>([]);
   let loading = $state(false);
+  let error = $state<string | null>(null);
+  let attempt = $state(0);
   let active = $state<number | null>(null);
 
   $effect(() => {
+    error = null;
     if (scope !== "all") return;
+    attempt;
     const sym = symbol;
     const current = options;
     const list = current.expirations.slice(0, TERM_MAX);
@@ -34,7 +38,7 @@
         try {
           out.push(e === current.expiry ? current : await loadChain(sym, e));
         } catch (err) {
-          console.warn(err);
+          if (alive) error = String(err);
           break;
         }
         if (!alive) return;
@@ -81,6 +85,7 @@
       <button class:on={scope === "all"} aria-pressed={scope === "all"} onclick={() => (scope = "all")}>All expiries</button>
     </div>
     {#if scope === "all"}<span class="sub">{loading ? "Loading" : "Summed over"} {chains.length} of {Math.min(TERM_MAX, options.expirations.length)} nearest expiries{loading ? "…" : ""}</span>{/if}
+    {#if error}<span class="sub" role="alert">Could not load every expiry: {error} <button class="btn" onclick={() => attempt++}>Retry</button></span>{/if}
   </div>
 
   <div class="stats">

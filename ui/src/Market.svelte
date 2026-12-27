@@ -154,6 +154,7 @@
     const cap = withCap;
     const k = `${index}:${withPerf}:${cap}:${customKey}`;
     rowsKey = k;
+    mapError = null;
     try {
       const got =
         index === "etf"

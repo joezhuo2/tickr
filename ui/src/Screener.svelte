@@ -7,6 +7,7 @@
   import { direction } from "./lib/format";
   import { publishSp500 } from "./lib/breadthStore.svelte";
   import { dailyChart } from "./lib/dailyBars";
+  import { parseBound } from "./lib/assetScreeners";
   import { fetchJson } from "./lib/webFetch";
   import { MARKET_UNIVERSES, isMarketUniverse, loadMarketUniverse, type MarketRow, type MarketUniverse } from "./lib/marketUniverse";
   import {
@@ -82,6 +83,7 @@
   }
 
   const BATCH = 25;
+  const ROW_LIMIT = 300;
   const DAILY_PARALLEL = 6;
   const UNIVERSE_KEY = "tickr.screenUniverse";
 
@@ -120,6 +122,7 @@
   let dailyTotal = $state(0);
   let sortKey = $state<string | null>(null);
   let sortDir = $state<SortDir>("desc");
+  let limit = $state(ROW_LIMIT);
   let seq = 0;
   let fundSeq = 0;
   let dailySeq = 0;
@@ -136,8 +139,7 @@
     };
   }
 
-  const number = (text: string) => (text.trim() === "" ? NaN : Number(text));
-  const rules = $derived<ScreenRule[]>(drafts.map((d) => toRule(d.kind, d.op, number(d.text), number(d.text2), d.values)));
+  const rules = $derived<ScreenRule[]>(drafts.map((d) => toRule(d.kind, d.op, parseBound(d.text), parseBound(d.text2), d.values)));
   const colIds = $derived(cleanFieldColumns(columns));
   const cols = $derived(colIds.flatMap((k) => fieldById(k) ?? []));
   const bySymbol = $derived(new Map(rows.map((r) => [r.symbol, r])));
@@ -241,6 +243,8 @@
   }
 
   function checkNewMatches() {
+    if (wantsFunds && pool.some((s) => !funds.has(s))) return;
+    if (split.post.length && targets.some((s) => !daily.has(s) && !dailyFailed.has(s))) return;
     const current = matches.map((r) => r.symbol);
     const k = `${key}|${JSON.stringify(rules)}`;
     if (k !== matchKey) {
@@ -296,6 +300,8 @@
   async function load(fresh = false) {
     const mine = ++seq;
     cancelled = false;
+    loading = false;
+    loadError = null;
     const u = universe;
     if (isMarketUniverse(u)) {
       if (fresh || !market[u]) return loadMarket(u, mine);
@@ -364,7 +370,8 @@
         },
       );
     } catch (e) {
-      console.warn(e);
+      const blank = { market_cap: null, pe: null, eps: null, dividend_yield: null, revenue_growth: null, profit_margin: null, beta: null, sector: null, error: String(e) };
+      if (mine === fundSeq) funds = new Map([...want.map((symbol): [string, ScreenFundamentals] => [symbol, { symbol, ...blank }]), ...funds]);
     } finally {
       if (mine === fundSeq) fundLoading = false;
     }
@@ -566,7 +573,7 @@
         · <span title={failed.map((r) => `${r.symbol}: ${r.error}`).join("\n")}>{failed.length} unavailable</span>
       {/if}
       {#if dailyMissing && !dailyLoading} · {dailyMissing} without daily bars{/if}
-      {#if (failed.length || cancelled || dailyMissing) && !loading && !dailyLoading}
+      {#if (failed.length || cancelled || dailyMissing || fundFailed) && !loading && !dailyLoading && !fundLoading}
         <button class="link" onclick={retry}>Retry</button>
       {/if}
       {#if fundFailed && !fundLoading}
@@ -592,7 +599,7 @@
         </tr>
       </thead>
       <tbody>
-        {#each shown as r (r.symbol)}
+        {#each shown.slice(0, limit) as r (r.symbol)}
           <tr>
             <th scope="row">
               <button class="star" class:on={starred.includes(r.symbol)} aria-pressed={starred.includes(r.symbol)} aria-label={`${starred.includes(r.symbol) ? "Unstar" : "Star"} ${r.symbol}`} title={starred.includes(r.symbol) ? "Remove from watchlist" : "Add to watchlist"} onclick={() => onstar(r.symbol)}>{starred.includes(r.symbol) ? "★" : "☆"}</button>
@@ -617,6 +624,7 @@
       </tbody>
     </table>
   </div>
+  {#if shown.length > limit}<div><button class="link" onclick={() => (limit += ROW_LIMIT)}>Show {Math.min(ROW_LIMIT, shown.length - limit)} more</button></div>{/if}
 </div>
 
 <style>

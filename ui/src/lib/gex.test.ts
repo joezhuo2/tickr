@@ -50,6 +50,18 @@ describe("gex", () => {
     expect(g.strikes.find((s) => s.strike === 100)!.gex).toBeGreaterThan(0);
   });
 
+  it("counts the chain that expires today until the close", () => {
+    const today = Date.UTC(2027, 0, 15) / 1000;
+    const zero = [chain([c(100, 1000)], [], today)];
+    expect(gex(zero, today + 15 * 3600)!.total).toBeGreaterThan(0);
+    expect(gex(zero, today + 21 * 3600)).toBeNull();
+  });
+
+  it("ignores the placeholder IV Yahoo sends while the market is closed", () => {
+    const good = [c(105, 1000)];
+    expect(gex([chain([...good, c(100, 1000, 0.00001)], [])], now)!.total).toBeCloseTo(gex([chain(good, [])], now)!.total, 6);
+  });
+
   it("put/call ratios by open interest and volume", () => {
     const g = gex([chain([c(100, 1000, 0.3, 200)], [c(100, 1400, 0.3, 500)])], now)!;
     expect(g.pcOi).toBeCloseTo(1.4, 9);
