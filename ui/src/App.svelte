@@ -1773,11 +1773,9 @@
 
   async function pickSymbol(next: string): Promise<string | null> {
     if (navigating) return "Still switching symbol";
-    const from = symbol;
     picking++;
     try {
-      const error = await switchSymbol(next);
-      if (!error) history = visit(history, from, symbol);
+      const error = await switchSymbol(next, true);
       if (!error && linkSymbol) emit(LINK_EVENT, { from: windowId, kind: "symbol", symbol }).catch(console.warn);
       return error;
     } finally {
@@ -1798,16 +1796,28 @@
     }
   }
 
-  async function switchSymbol(next: string): Promise<string | null> {
+  let pickSeq = 0;
+  let pickedSeq = 0;
+
+  function restoreBackendSymbol() {
+    if (!persist || pair) return;
+    const at = pickedSeq;
+    invoke("set_symbol", { symbol }).then(() => {
+      if (at !== pickedSeq) restoreBackendSymbol();
+    }, console.warn);
+  }
+
+  async function switchSymbol(next: string, record = false): Promise<string | null> {
+    const mine = ++pickSeq;
     try {
       const combo = parseFormula(next);
       const text = next.trim().toUpperCase().replace(/\s+/g, "");
       let both = isCombo(text);
       const offline = isCsvSymbol(next) || isEconSymbol(next);
-      if (offline) qs = { quote: null, error: null, updated_at: Date.now() / 1000 };
-      else if (!both) {
+      let state: QuoteState | null = offline ? { quote: null, error: null, updated_at: Date.now() / 1000 } : null;
+      if (!offline && !both) {
         try {
-          qs = persist ? await invoke<QuoteState>("set_symbol", { symbol: next }) : await ownQuote(next);
+          state = persist ? await invoke<QuoteState>("set_symbol", { symbol: next }) : await ownQuote(next);
         } catch (e) {
           if (!combo) throw e;
           await fetchChart(text, { range, interval: baseFor(interval, range) ?? interval, extended: chartExtended, overnight: chartOvernight });
@@ -1815,8 +1825,16 @@
           both = true;
         }
       }
+      if (mine < pickedSeq) {
+        if (state) restoreBackendSymbol();
+        return null;
+      }
+      pickedSeq = mine;
+      if (state) qs = state;
       exitReplay();
+      const from = symbol;
       symbol = both ? text : (qs.quote?.symbol ?? next.toUpperCase());
+      if (record) history = visit(history, from, symbol);
       recent = pushRecent(recent, symbol);
       const remembered = prefs.symbol_memory ? storedView(localStorage, symbol) : null;
       if (remembered) restoreView(remembered);
@@ -1845,7 +1863,7 @@
       if (view === "options") loadOptions();
       return null;
     } catch (e) {
-      return String(e);
+      return mine < pickedSeq ? null : String(e);
     }
   }
 
