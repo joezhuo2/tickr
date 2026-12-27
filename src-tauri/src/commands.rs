@@ -160,7 +160,7 @@ pub async fn get_chart(shared: State<'_, Arc<Shared>>, symbol: String, range: St
     };
     if secondary != Some(true) && barcache::cacheable(&chart.interval) {
         let _bars = lock(&shared.bar_cache);
-        barcache::record(&barcache::dir(&shared.settings_path), &barcache::key(&chart.source, &chart.meta.symbol, &chart.interval, chart.extended), &chart.candles);
+        barcache::record(&barcache::dir(&shared.settings_path), &barcache::key(&chart.source, &chart.meta.symbol, &chart.interval, chart.extended), &chart.interval, &chart.candles, now_secs());
     }
     if overnight == Some(true) { crate::provider::add_overnight(&shared.http, &mut chart).await; }
     let _settings = lock(&shared.settings);
@@ -196,7 +196,7 @@ pub async fn get_older(shared: State<'_, Arc<Shared>>, symbol: String, interval:
         let _bars = lock(&shared.bar_cache);
         match result {
             Ok((source, candles)) if !candles.is_empty() => {
-                barcache::record(&dir, &barcache::key(source, &symbol, &interval, prepost), &candles);
+                barcache::record(&dir, &barcache::key(source, &symbol, &interval, prepost), &interval, &candles, now_secs());
                 return Ok(candles);
             }
             other => {
@@ -246,7 +246,7 @@ pub async fn get_bars(shared: State<'_, Arc<Shared>>, symbol: String, interval: 
     let bars = tauri::async_runtime::spawn_blocking(move || {
         if !fresh.is_empty() {
             let _bars = lock(&sh.bar_cache);
-            barcache::record(&cache, &barcache::key(source, &sym, &iv, extended), &fresh);
+            barcache::record(&cache, &barcache::key(source, &sym, &iv, extended), &iv, &fresh, now_secs());
         }
         let cached = if barcache::split_changed(&cached, &fresh) { Vec::new() } else { cached };
         barimport::merge_range(&barimport::merge_range(&imported, &cached, start, end), &fresh, start, end)
@@ -303,7 +303,7 @@ async fn intraday_history(shared: &Arc<Shared>, symbol: &str, interval: &str, st
         let saved = barcache::load(&cache, &barcache::key(saved_source, &symbol, interval, false));
         match fetched {
             Ok((source, fresh)) if !fresh.is_empty() => {
-                barcache::record(&cache, &barcache::key(source, &symbol, interval, false), &fresh);
+                barcache::record(&cache, &barcache::key(source, &symbol, interval, false), interval, &fresh, now_secs());
                 (source, barcache::merge(&saved, &fresh))
             }
             _ if !saved.is_empty() => (saved_source, saved),

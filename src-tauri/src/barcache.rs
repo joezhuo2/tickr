@@ -5,6 +5,7 @@ use crate::quote::Candle;
 pub const MAX_BARS: usize = 20_000;
 pub const MAX_SERIES: usize = 40;
 const SPLIT_TOLERANCE: f64 = 0.005;
+const SETTLE_SECS: i64 = 1800;
 
 type Row = (i64, f64, f64, f64, f64, f64);
 
@@ -95,11 +96,17 @@ fn save(dir: &Path, key: &str, bars: &[Candle]) -> std::io::Result<()> {
     Ok(())
 }
 
-pub fn record(dir: &Path, key: &str, fresh: &[Candle]) {
+fn closed_bar_changed(cached: &[Candle], merged: &[Candle], interval: &str, now: i64) -> bool {
+    let Some(last) = cached.last() else { return false };
+    let closed = crate::barimport::chart_secs(interval).is_some_and(|secs| last.t + secs + SETTLE_SECS <= now);
+    closed && !merged.contains(last)
+}
+
+pub fn record(dir: &Path, key: &str, interval: &str, fresh: &[Candle], now: i64) {
     if fresh.is_empty() { return; }
     let cached = load(dir, key);
     let merged = merge(&cached, fresh);
-    if merged.len() == cached.len() && merged.first() == cached.first() { return; }
+    if merged.len() == cached.len() && merged.first() == cached.first() && !closed_bar_changed(&cached, &merged, interval, now) { return; }
     if let Err(e) = save(dir, key, &merged) { log::warn!("bar cache {key}: {e}"); }
 }
 
@@ -167,14 +174,30 @@ mod tests {
     }
 
     #[test]
+    fn a_session_last_bar_is_saved_once_it_has_closed() {
+        let tmp = tempfile::tempdir().unwrap();
+        let (dir, key) = (tmp.path(), "yahoo_AAPL_5m");
+        let at = 600 + 300 + SETTLE_SECS;
+        record(dir, key, "5m", &[k(300, 1.0), k(600, 2.0)], 610);
+        record(dir, key, "5m", &[k(300, 1.0), k(600, 2.5)], 620);
+        assert_eq!(load(dir, key)[1].c, 2.0);
+        record(dir, key, "5m", &[k(300, 1.0), k(600, 3.0)], at);
+        assert_eq!(load(dir, key), [k(300, 1.0), k(600, 3.0)]);
+        std::fs::remove_file(path(dir, key)).unwrap();
+        write(dir, key, &[k(300, 1.0), k(600, 2.0)]).unwrap();
+        record(dir, key, "5m", &[k(600, 3.0), k(900, 4.0)], 910);
+        assert_eq!(load(dir, key), [k(300, 1.0), k(600, 3.0), k(900, 4.0)]);
+    }
+
+    #[test]
     fn corrupt_files_are_ignored_and_overwritten() {
         let tmp = tempfile::tempdir().unwrap();
         let dir = tmp.path().join("bars");
         std::fs::create_dir_all(&dir).unwrap();
         std::fs::write(dir.join("yahoo_AAPL_5m.json"), b"{not json").unwrap();
         assert!(load(&dir, "yahoo_AAPL_5m").is_empty());
-        record(&dir, "yahoo_AAPL_5m", &[k(1, 1.0), k(2, 2.0)]);
-        record(&dir, "yahoo_AAPL_5m", &[k(3, 3.0)]);
+        record(&dir, "yahoo_AAPL_5m", "5m", &[k(1, 1.0), k(2, 2.0)], 2);
+        record(&dir, "yahoo_AAPL_5m", "5m", &[k(3, 3.0)], 3);
         assert_eq!(load(&dir, "yahoo_AAPL_5m"), [k(1, 1.0), k(2, 2.0), k(3, 3.0)]);
         std::fs::write(dir.join("yahoo_AAPL_5m.json"), b"[[2,1,1,1,1,1],[1,1,1,1,1,1]]").unwrap();
         assert!(load(&dir, "yahoo_AAPL_5m").is_empty());
