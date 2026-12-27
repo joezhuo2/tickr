@@ -10,6 +10,11 @@ let seq = 0;
 export function loadWatchMeta() {
   if (started) return;
   started = true;
+  readWatchMeta();
+  addEventListener("focus", readWatchMeta);
+}
+
+function readWatchMeta() {
   const at = seq;
   invoke<WatchMeta>("get_watch_meta").then((m) => {
     if (at === seq && m) watchMeta.value = m;

@@ -14,3 +14,7 @@ export function changeTypeSettings(edit: (s: TypeSettings) => void) {
   Object.assign(typeSettings, cleanTypeSettings(next));
   try { localStorage.setItem(KEY, JSON.stringify(typeSettings)); } catch { /* storage unavailable */ }
 }
+
+addEventListener("storage", (e) => {
+  if (e.key === KEY) Object.assign(typeSettings, load());
+});
