@@ -17,7 +17,7 @@ export const MATH = new Map(
     "math.max": { f: Math.max, min: 2, max: 99, int: "keep" },
     "math.min": { f: Math.min, min: 2, max: 99, int: "keep" },
     "math.avg": { f: (...a: number[]) => a.reduce((x, y) => x + y, 0) / a.length, min: 2, max: 99 },
-    "math.round": { f: round, min: 1, max: 2 },
+    "math.round": { f: (x: number, d = 0) => Math.round(x * 10 ** d) / 10 ** d, min: 1, max: 2 },
     "math.floor": { f: Math.floor, min: 1, max: 1, int: "always" },
     "math.ceil": { f: Math.ceil, min: 1, max: 1, int: "always" },
     "math.sign": { f: Math.sign, min: 1, max: 1, int: "always" },

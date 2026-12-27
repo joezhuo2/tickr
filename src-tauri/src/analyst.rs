@@ -135,6 +135,11 @@ impl Analysts {
         Self { client, crumb: tokio::sync::Mutex::new(None), cooldown: Cooldown::new(), cache: Mutex::new(HashMap::new()) }
     }
 
+    #[cfg(test)]
+    pub fn signed_in() -> Self {
+        Self { crumb: tokio::sync::Mutex::new(Some("crumb".into())), ..Self::new() }
+    }
+
     /// The cached result, if fresh: Some(None) means "known to have no coverage".
     pub fn cached(&self, symbol: &str, now: i64) -> Option<Option<Consensus>> {
         lock(&self.cache)

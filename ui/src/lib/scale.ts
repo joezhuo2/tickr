@@ -1,6 +1,10 @@
 import { niceTicks, num } from "./format";
 import type { ChartScale } from "./types";
 
+export function placeable(price: number, scale: ChartScale): boolean {
+  return Number.isFinite(price) && (scale !== "log" || price > 0);
+}
+
 export function forward(price: number, lo: number, hi: number, scale: ChartScale): number {
   if (hi === lo) return 0.5;
   if (scale === "log" && price <= 0) return -1;

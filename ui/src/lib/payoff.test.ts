@@ -14,6 +14,7 @@ import {
   positionPnl,
   presetLegs,
   priceRange,
+  readLegDrafts,
   saveStrategy,
   type Chain,
   type ChainQuote,
@@ -522,8 +523,26 @@ describe("legs", () => {
     const out = addLeg([a], again);
     expect(out).toHaveLength(1);
     expect(out[0].quantity).toBe(2);
-    expect(out[0].price).toBe(1.5);
+    expect(out[0].price).toBe(5.25);
     expect(out[0].id).toBe(a.id);
+  });
+
+  it("weights the price by quantity, so the position costs the same as its fills", () => {
+    const out = addLeg([call("long", 100, 1, 3)], call("long", 100, 2));
+    expect(out[0]).toMatchObject({ quantity: 4, price: 1.25 });
+    const emptied = { ...call("long", 100, 1), quantity: null as unknown as number };
+    expect(addLeg([emptied], call("long", 100, 2))[0]).toMatchObject({ quantity: 1, price: 2 });
+  });
+
+  it("keeps the locked-in profit when the opposite side of a contract is added", () => {
+    const out = addLeg([call("long", 100, 1)], call("short", 100, 1.5));
+    expect(positionPnl(out, 50)).toBeCloseTo(50);
+    expect(positionPnl(out, 150)).toBeCloseTo(50);
+  });
+
+  it("keeps the same strike in another expiry separate", () => {
+    const a = { ...call("long", 100, 1), expiry: 1_800_000_000 };
+    expect(addLeg([a], { ...call("long", 100, 1), expiry: 1_802_419_200 })).toHaveLength(2);
   });
 
   it("keeps long and short legs of one contract separate", () => {
@@ -808,5 +827,27 @@ describe("saved strategies", () => {
     const base = saveStrategy([], "A", legs())!;
     saveStrategy(base, "B", legs());
     expect(base).toHaveLength(1);
+  });
+});
+
+describe("readLegDrafts", () => {
+  const expiry = Date.UTC(2027, 0, 15) / 1000;
+  const saved = (at: number) => JSON.parse(JSON.stringify({ AAPL: { expiry: at, legs: [{ ...call("long", 100, 1.5, 2), expiry: at }] } }));
+
+  it("restores the legs of each symbol with new ids", () => {
+    const [l] = readLegDrafts(saved(expiry), expiry).AAPL.legs;
+    expect(l).toMatchObject({ kind: "call", strike: 100, quantity: 2, price: 1.5, expiry });
+    expect(l.id).not.toBe(saved(expiry).AAPL.legs[0].id);
+  });
+
+  it("drops legs once their expiry has closed", () => {
+    expect(readLegDrafts(saved(expiry), expiry + 2 * 86400)).toEqual({});
+    const mixed = saved(expiry);
+    mixed.AAPL.legs.push({ ...call("long", 105, 1), expiry: expiry - 30 * 86400 });
+    expect(readLegDrafts(mixed, expiry).AAPL.legs.map((x) => x.strike)).toEqual([100]);
+  });
+
+  it("ignores broken data", () => {
+    expect(readLegDrafts({ A: null, B: 5, C: { expiry }, D: { expiry, legs: [null, { kind: "x" }] }, E: { legs: [] } }, expiry)).toEqual({});
   });
 });

@@ -51,8 +51,7 @@ pub fn script(view: &ChartWindow) -> String {
 pub fn open(app: &AppHandle, view: ChartWindow, focus: bool) -> tauri::Result<()> {
     let win = crate::window::open_chart(app, &view)?;
     if let Some(g) = view.geometry.filter(|g| crate::window::on_screen(&win, g)) {
-        win.set_size(PhysicalSize::new(g.w, g.h))?;
-        win.set_position(PhysicalPosition::new(g.x, g.y))?;
+        crate::window::place(&win, &g)?;
     }
     win.show()?;
     if focus {

@@ -160,7 +160,7 @@ pub async fn get_chart(shared: State<'_, Arc<Shared>>, symbol: String, range: St
     };
     if secondary != Some(true) && barcache::cacheable(&chart.interval) {
         let _bars = lock(&shared.bar_cache);
-        barcache::record(&barcache::dir(&shared.settings_path), &barcache::key(&chart.source, &chart.meta.symbol, &chart.interval, chart.extended), &chart.candles);
+        barcache::record(&barcache::dir(&shared.settings_path), &barcache::key(&chart.source, &chart.meta.symbol, &chart.interval, chart.extended), &chart.interval, &chart.candles, now_secs());
     }
     if overnight == Some(true) { crate::provider::add_overnight(&shared.http, &mut chart).await; }
     let _settings = lock(&shared.settings);
@@ -196,7 +196,7 @@ pub async fn get_older(shared: State<'_, Arc<Shared>>, symbol: String, interval:
         let _bars = lock(&shared.bar_cache);
         match result {
             Ok((source, candles)) if !candles.is_empty() => {
-                barcache::record(&dir, &barcache::key(source, &symbol, &interval, prepost), &candles);
+                barcache::record(&dir, &barcache::key(source, &symbol, &interval, prepost), &interval, &candles, now_secs());
                 return Ok(candles);
             }
             other => {
@@ -246,7 +246,7 @@ pub async fn get_bars(shared: State<'_, Arc<Shared>>, symbol: String, interval: 
     let bars = tauri::async_runtime::spawn_blocking(move || {
         if !fresh.is_empty() {
             let _bars = lock(&sh.bar_cache);
-            barcache::record(&cache, &barcache::key(source, &sym, &iv, extended), &fresh);
+            barcache::record(&cache, &barcache::key(source, &sym, &iv, extended), &iv, &fresh, now_secs());
         }
         let cached = if barcache::split_changed(&cached, &fresh) { Vec::new() } else { cached };
         barimport::merge_range(&barimport::merge_range(&imported, &cached, start, end), &fresh, start, end)
@@ -303,7 +303,7 @@ async fn intraday_history(shared: &Arc<Shared>, symbol: &str, interval: &str, st
         let saved = barcache::load(&cache, &barcache::key(saved_source, &symbol, interval, false));
         match fetched {
             Ok((source, fresh)) if !fresh.is_empty() => {
-                barcache::record(&cache, &barcache::key(source, &symbol, interval, false), &fresh);
+                barcache::record(&cache, &barcache::key(source, &symbol, interval, false), interval, &fresh, now_secs());
                 (source, barcache::merge(&saved, &fresh))
             }
             _ if !saved.is_empty() => (saved_source, saved),
@@ -437,20 +437,26 @@ pub async fn switch_symbol(app: &AppHandle, shared: &Shared, symbol: String) -> 
     if symbol.is_empty() {
         return Err("empty symbol".into());
     }
+    let pick = shared.pick();
     let revision = shared.revision();
     let q = crate::provider::Provider::current(shared).fetch_quote(&shared.http, &symbol, now_secs()).await?;
-    let mut settings = lock(&shared.settings);
-    if shared.revision() != revision { return Err("Market data settings changed; try again".into()); }
     let state = QuoteState { quote: Some(q), error: None, updated_at: now_secs() };
-    settings.symbol = symbol.clone();
-    crate::settings::push_recent(&mut settings.recent_symbols, &symbol);
-    let _ = shared.save(&settings);
-    *lock(&shared.quote) = state.clone();
-    drop(settings);
+    if !store_symbol(shared, &symbol, &state, pick, revision)? { return Ok(state); }
     shared.stream_wake.notify_one();
     crate::tray::update(app, shared);
     shared.wake.notify_one();
     Ok(state)
+}
+
+fn store_symbol(shared: &Shared, symbol: &str, state: &QuoteState, pick: u64, revision: u64) -> Result<bool, String> {
+    let mut settings = lock(&shared.settings);
+    if shared.revision() != revision { return Err("Market data settings changed; try again".into()); }
+    if !shared.apply_pick(pick) { return Ok(false); }
+    settings.symbol = symbol.to_string();
+    crate::settings::push_recent(&mut settings.recent_symbols, symbol);
+    let _ = shared.save(&settings);
+    *lock(&shared.quote) = state.clone();
+    Ok(true)
 }
 
 #[tauri::command]
@@ -620,9 +626,13 @@ fn store_import(shared: &Shared, settings: &mut Settings, next: Settings, paper:
 }
 
 #[tauri::command]
-pub fn import_settings(app: AppHandle, shared: State<'_, Arc<Shared>>, text: String) -> Result<(), String> {
-    let mut next = crate::backup::parse(&text)?;
-    let paper = crate::backup::parse_paper(&text)?;
+pub fn import_settings(app: AppHandle, shared: State<'_, Arc<Shared>>, text: String) -> Result<Vec<String>, String> {
+    let (mut next, mut skipped) = crate::backup::parse(&text)?;
+    let paper = crate::backup::parse_paper(&text).unwrap_or_else(|e| {
+        log::warn!("{e}");
+        skipped.push("paper".into());
+        None
+    });
     alerts::forget_baselines(&mut next.alerts);
     let mut settings = lock(&shared.settings);
     next.data_provider = settings.data_provider.clone();
@@ -662,7 +672,7 @@ pub fn import_settings(app: AppHandle, shared: State<'_, Arc<Shared>>, text: Str
     crate::tray::update(&app, &shared);
     shared.wake.notify_one();
     shared.watch_wake.notify_one();
-    Ok(())
+    Ok(skipped)
 }
 
 #[tauri::command]
@@ -1469,7 +1479,7 @@ mod tests {
         for kind in ["hline", "text", "trend"] {
             let mut bad = d.clone(); bad.kind = kind.into(); bad.points.clear(); invalid.push(vec![bad]);
         }
-        for price in [0.0, -1.0, f64::NAN, f64::INFINITY, f64::NEG_INFINITY] {
+        for price in [f64::NAN, f64::INFINITY, f64::NEG_INFINITY] {
             let mut bad = d.clone(); bad.points[0].price = price; invalid.push(vec![bad]);
         }
         for text in ["".to_string(), " ".into(), "x".repeat(201)] {
@@ -1589,6 +1599,20 @@ mod tests {
         lock(&shared.settings).chart_extended_hours = false;
         lock(&shared.settings).show_extended = true;
         assert!(init_payload(&shared).chart.is_none());
+    }
+
+    #[test]
+    fn the_last_symbol_picked_wins_whichever_answer_comes_first() {
+        let dir = tempfile::tempdir().unwrap();
+        let shared = Shared::new(dir.path().join("settings.json"), Default::default());
+        let state = |at| QuoteState { updated_at: at, ..Default::default() };
+        let (first, second, third) = (shared.pick(), shared.pick(), shared.pick());
+        assert_eq!(store_symbol(&shared, "MSFT", &state(2), second, 0), Ok(true));
+        assert_eq!(store_symbol(&shared, "AAPL", &state(1), first, 0), Ok(false));
+        assert_eq!((shared.symbol().as_str(), lock(&shared.quote).updated_at), ("MSFT", 2));
+        assert_eq!(lock(&shared.settings).recent_symbols, ["MSFT"]);
+        assert_eq!(store_symbol(&shared, "NVDA", &state(3), third, 0), Ok(true));
+        assert_eq!(Settings::load(&shared.settings_path).symbol, "NVDA");
     }
 
     #[test]

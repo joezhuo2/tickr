@@ -22,6 +22,7 @@
   import WatchRowMenu from "./WatchRowMenu.svelte";
   import { reorder } from "./lib/reorder";
   import { closedRest } from "./lib/ticker";
+  import { shownSession } from "./lib/session";
   import { FLAGS, composeRows, decomposeRows, flagColor, flagLabel, flagRank, importMessage, mergeImported, moveItem, nextDividerId, planImport, renameList, rowKey, withDividers, withFlag, withNote, type WatchDivider as Divider, type WatchFlag, type WatchRow } from "./lib/watchMeta";
   import { loadWatchMeta, saveWatchMeta, sparks, wantSparks, watchMeta } from "./lib/watchMetaStore.svelte";
 
@@ -489,7 +490,7 @@
           >
             <span class="top">
               <span class="sym" use:peek={symbol}>{symbol}</span>
-              {#if q}<span class="dot {q.session}"></span>{/if}
+              {#if q}<span class="dot {shownSession(symbol, q.session, Date.now() / 1000)}"></span>{/if}
               {#if note}<span class="note" aria-label="Note: {note}">✎</span>{/if}
               {#if q && sort.key === "volume"}<span class="vol">{volume(q.volume)}</span>{/if}
             </span>
@@ -638,6 +639,9 @@
     display: flex;
     align-items: center;
     gap: 2px;
+  }
+  .keys {
+    flex-wrap: wrap;
   }
   .tools {
     margin-left: auto;

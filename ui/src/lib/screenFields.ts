@@ -1,4 +1,5 @@
-import { num, signed } from "./format";
+import { digitsFor, num, signed } from "./format";
+import { priceDigits } from "./instrument";
 import type { MarketRow } from "./marketUniverse";
 import { CHART_PATTERN_INFO, CHART_PATTERN_KINDS, PATTERN_INFO, PATTERN_KINDS } from "./patternInfo";
 import { recentChartPatterns } from "./screenExtras";
@@ -561,7 +562,8 @@ export function formatValue(f: ScreenField, r: Item): string {
   if (typeof v === "boolean") return v ? "Yes" : "No";
   if (v == null || (typeof v === "number" && !Number.isFinite(v))) return "—";
   if (typeof v === "string") return v;
-  return `${f.signed ? signed(v, f.digits ?? 2) : num(v, f.digits ?? 2)}${f.unit ?? ""}`;
+  const digits = f.id === "price" ? (priceDigits(r.symbol, v) ?? digitsFor(v)) : (f.digits ?? 2);
+  return `${f.signed ? signed(v, digits) : num(v, digits)}${f.unit ?? ""}`;
 }
 
 export function enumOptions(f: ScreenField, items: readonly Item[], limit = 300): Choice[] {

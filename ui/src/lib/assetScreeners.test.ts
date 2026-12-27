@@ -7,7 +7,9 @@ import {
   filterRows, parseBound,
   getJson,
   issuerOf,
+  keepFailed,
   leverageOf,
+  loadAssets,
   parseCoinbaseStats,
   parseEtfs,
   parseKraken,
@@ -171,6 +173,25 @@ describe("filters and sorting", () => {
     const f = cleanFilter("cex", { q: 5, sel: { exchange: "Binance", quote: "USDT" }, min: { change: "1", bogus: "2" }, max: [] });
     expect(f).toEqual({ q: "", sel: { exchange: "", quote: "USDT" }, min: { change: "1" }, max: {} });
     expect(cleanFilter("dex", undefined).sel).toEqual({ network: "eth", list: "trending" });
+  });
+});
+
+describe("keepFailed", () => {
+  const row = (source: string, id: string) => ({ id, source, v: {} });
+
+  it("keeps the old rows of a source that failed and replaces the others", () => {
+    const old = [row("Kraken", "Kraken:BTC/USD"), row("OKX", "OKX:BTC/USDT"), row("OKX", "OKX:OLD/USDT")];
+    const got = { rows: [row("OKX", "OKX:BTC/USDT")], errors: ["Kraken: offline"], failed: ["Kraken"] };
+    expect(keepFailed(old, got).map((r) => r.id)).toEqual(["OKX:BTC/USDT", "Kraken:BTC/USD"]);
+    expect(keepFailed(old, { rows: [], errors: [], failed: [] })).toEqual([]);
+  });
+
+  it("keeps every row when a real load fails", async () => {
+    vi.mocked(fetchJson).mockRejectedValueOnce("offline");
+    const got = await loadAssets("etf", cleanFilter("etf", null), true);
+    expect(got).toMatchObject({ rows: [], failed: ["Nasdaq"] });
+    const old = [row("Nasdaq", "SPY")];
+    expect(keepFailed(old, got)).toEqual(old);
   });
 });
 

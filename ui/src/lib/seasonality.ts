@@ -52,6 +52,13 @@ export function seasonality(monthly: readonly Candle[], clock: Clock = { gmtoffs
   return stats.some((s) => s.years) ? stats : null;
 }
 
+const RETRY_MS = 15_000;
+export interface SeasonFailure { symbol: string; at: number }
+
+export function seasonRetryDue(failed: SeasonFailure | null, symbol: string, now: number, wait = RETRY_MS): boolean {
+  return !failed || failed.symbol !== symbol || now - failed.at >= wait;
+}
+
 export function drawSeasonality(ctx: CanvasRenderingContext2D, stats: readonly MonthStat[], rect: { left: number; width: number; top: number; h: number }, colors: { up: string; down: string; text: string; grid: string }) {
   const extent = Math.max(1e-9, ...stats.map((s) => Math.abs(s.avg)));
   const mid = rect.top + rect.h / 2;

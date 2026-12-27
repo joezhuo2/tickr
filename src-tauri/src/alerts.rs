@@ -58,7 +58,7 @@ impl AlertKind {
     }
 
     fn keeps_baseline(self) -> bool {
-        matches!(self, Self::Price | Self::DayPercent)
+        matches!(self, Self::Price | Self::DayPercent | Self::RelVolume)
     }
 
     fn is_percent(self) -> bool {

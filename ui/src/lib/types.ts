@@ -573,6 +573,7 @@ export interface Market {
   gainers: Mover[];
   losers: Mover[];
   actives: Mover[];
+  failed?: string[];
 }
 
 export interface OptionContract {

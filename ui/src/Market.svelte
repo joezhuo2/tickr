@@ -22,12 +22,13 @@
     type HeatSizeBy,
     type HeatUniverse,
   } from "./lib/heatmapMetrics";
-  import { MAX_SAVED, MAX_SYMBOLS, decodeHeatCode, encodeHeatCode, heatListText, parseHeatList, perfFromCandles, quoteRows, watchlistText } from "./lib/customHeatmap";
+  import { MAX_SAVED, MAX_SYMBOLS, cleanHeatDraft, decodeHeatCode, encodeHeatCode, heatListText, parseHeatList, perfFromCandles, quoteRows, watchlistText, type HeatDraft } from "./lib/customHeatmap";
+  import { keepDraft, readDraft } from "./lib/draft.svelte";
   import { ETF_UNIVERSE } from "./lib/etfUniverse";
   import { deleteHeatmap, heatmaps, saveHeatmap } from "./lib/heatmapStore.svelte";
   import { saveHeatmapImage } from "./lib/heatmapImage";
   import { fetchChart } from "./lib/chartFetch";
-  import { HOTLISTS, hotlist, type HotlistId } from "./lib/hotlists";
+  import { HOTLISTS, hotlist, hotlistFailed, type HotlistId } from "./lib/hotlists";
   import { layoutMarket, SECTOR_HEAD, sectorNames } from "./lib/marketmap";
   import type { Group, HeatQuote, Market, Mover, ScreenFundamentals, WatchQuote } from "./lib/types";
   import Correlation from "./Correlation.svelte";
@@ -53,15 +54,16 @@
   const sections = $derived(
     market
       ? [
-          { title: "Indices", rows: market.indices, symbols: false },
-          { title: "Rates, commodities, FX & crypto", rows: market.macros, symbols: false },
-          { title: "Sectors", rows: market.sectors, symbols: true },
+          { title: "Indices", rows: market.indices, symbols: false, failed: market.failed?.includes("indices") },
+          { title: "Rates, commodities, FX & crypto", rows: market.macros, symbols: false, failed: market.failed?.includes("macros") },
+          { title: "Sectors", rows: market.sectors, symbols: true, failed: market.failed?.includes("sectors") },
         ]
       : [],
   );
 
   let list = $state<HotlistId>("gainers");
   const hot = $derived(market ? hotlist(market, list) : []);
+  const hotFailed = $derived(!!market && hotlistFailed(market, list));
 
   let mode = $state<"overview" | "heatmap" | "correlation" | "macro">("overview");
   let heat = $state<HeatPrefs>(storedHeat());
@@ -72,9 +74,12 @@
   let mapW = $state(0);
   let mapH = $state(0);
   let mapEl = $state<HTMLElement>();
-  let editing = $state<{ id?: string; name: string; text: string; size?: HeatSizeBy; color?: HeatColorBy } | null>(null);
+  const DRAFT_KEY = "tickr.heatmapDraft";
+  const kept = readDraft(DRAFT_KEY);
+  let editing = $state<HeatDraft | null>(cleanHeatDraft(kept, heatmaps.list.map((h) => h.id)));
   let editError = $state<string | null>(null);
-  let importText = $state("");
+  let importText = $state(typeof kept.code === "string" ? kept.code : "");
+  keepDraft(DRAFT_KEY, () => (editing ? { ...editing, code: importText } : null));
   let copied = $state(false);
   const custom = $derived(heatmaps.list.find((h) => `custom:${h.id}` === heat.index));
   const customKey = $derived(custom ? JSON.stringify(custom.entries) : "");
@@ -267,10 +272,14 @@
   }
 </script>
 
+{#snippet partFailed(what: string)}
+  <div class="note err" role="alert">Could not load {what} <button class="btn" onclick={onretry}>Retry</button></div>
+{/snippet}
+
 {#snippet row(m: Mover, showSymbol: boolean, px?: string | null, hotPct?: number | null)}
   {@const pct = hotPct === undefined ? m.change_pct : hotPct}
   <button class="row" title={`${m.name} (${m.symbol})`} onclick={() => onopen(m.symbol)}>
-    <span class="name">{#if showSymbol}<b>{m.symbol}</b> {/if}{m.name}</span>
+    <span class="name">{#if showSymbol}<b>{m.symbol}</b>{" "}{/if}{m.name}</span>
     <span class="px">{px ?? (m.price == null ? "—" : num(m.price, priceDigits(m.symbol, m.price)))}</span>
     <span class="pct {direction(pct)}">{pct == null ? "—" : `${signed(pct)}%`}</span>
   </button>
@@ -394,6 +403,9 @@
     {:else if rows === undefined}
       <div class="sk mapsk" aria-busy="true" aria-label="Loading heatmap"></div>
     {:else}
+      {#if mapError}
+        <div class="note err" role="alert">Could not refresh the heatmap: {mapError} <button class="btn" onclick={loadMap}>Retry</button></div>
+      {/if}
       {#if shown < total}
         <div class="note">{total - shown} of {total} symbols not shown: no quote or no {sizeLabel.toLowerCase()} data.</div>
       {/if}
@@ -425,9 +437,10 @@
 {:else}
   <div class="grid">
     {#each sections as s (s.title)}
-      {#if s.rows.length}
+      {#if s.rows.length || s.failed}
         <section>
           <h2>{s.title}</h2>
+          {#if s.failed}{@render partFailed("this section")}{/if}
           {#each s.rows as m (m.symbol)}
             {@render row(m, s.symbols)}
           {/each}
@@ -441,11 +454,12 @@
           <button class:on={list === h.id} aria-pressed={list === h.id} onclick={() => (list = h.id)}>{h.label}</button>
         {/each}
       </div>
+      {#if hotFailed}{@render partFailed(hot.length ? "the full list" : "this list")}{/if}
       <div class="scroll">
         {#each hot as r (r.mover.symbol)}
           {@render row(r.mover, true, r.px, r.pct)}
         {:else}
-          <div class="empty">Nothing matches right now.</div>
+          {#if !hotFailed}<div class="empty">Nothing matches right now.</div>{/if}
         {/each}
       </div>
     </section>
@@ -460,6 +474,7 @@
   .mapwrap {
     flex: 1;
     min-height: 0;
+    overflow-y: auto;
     display: flex;
     flex-direction: column;
     gap: 8px;
@@ -530,7 +545,7 @@
   }
   .map {
     flex: 1;
-    min-height: 0;
+    min-height: 120px;
     position: relative;
     overflow: hidden;
     border-radius: 6px;

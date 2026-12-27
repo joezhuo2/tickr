@@ -145,15 +145,20 @@ pub fn open_chart(app: &AppHandle, view: &crate::chartwin::ChartWindow) -> tauri
     build(app, &label, &format!("tickr · {}", view.symbol), &crate::chartwin::script(view))
 }
 
+pub fn place(win: &WebviewWindow, g: &Geometry) -> tauri::Result<()> {
+    for _ in 0..2 {
+        win.set_position(PhysicalPosition::new(g.x, g.y))?;
+        win.set_size(PhysicalSize::new(g.w, g.h))?;
+    }
+    Ok(())
+}
+
 fn create(app: &AppHandle, show: bool) -> tauri::Result<()> {
     let shared = app.state::<Arc<Shared>>().inner().clone();
     let geometry = *lock(&shared.geometry);
     let win = build(app, LABEL, "tickr", "")?;
     match geometry.filter(|g| on_screen(&win, g)) {
-        Some(g) => {
-            win.set_size(PhysicalSize::new(g.w, g.h))?;
-            win.set_position(PhysicalPosition::new(g.x, g.y))?;
-        }
+        Some(g) => place(&win, &g)?,
         None => win.center()?,
     }
     if show {

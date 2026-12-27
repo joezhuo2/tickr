@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { labelledSelect, place } from "./micro";
+import { labelledSelect, place, touched } from "./micro";
 
 const select = { tagName: "SELECT", multiple: false, size: 0 };
 const probe = (own: boolean, control: unknown) => ({ closest: (s: string) => (s.startsWith("input") ? (own ? {} : null) : { control }) });
@@ -37,5 +37,14 @@ describe("place", () => {
     expect(place({ ...anchor, left: 790 }, 120, 20, 800, 600, "above", "center").left).toBe(676);
     expect(place({ ...anchor, left: 0 }, 120, 20, 800, 600, "above", "center").left).toBe(4);
     expect(place(anchor, 120, 590, 800, 600, "below", "start").top).toBe(6);
+  });
+});
+
+describe("touched", () => {
+  it("lists a container once however many of its children moved", () => {
+    const grid = {} as Node;
+    const cards = Array.from({ length: 1000 }, () => ({}) as Node);
+    const moves = cards.flatMap((c) => [{ target: grid, addedNodes: [] }, { target: grid, addedNodes: [c] }]) as unknown as MutationRecord[];
+    expect([...touched(moves)]).toEqual([grid, ...cards]);
   });
 });

@@ -27,6 +27,8 @@ fn next_delay(mode: RefreshMode, session: Option<Session>, visible: bool, alerts
         }
     };
     Duration::from_secs(match alerts {
+        Some(true) if failures > 0 => 15u64 << (failures - 1).min(3),
+        Some(false) if failures > 0 => seconds.min(120),
         Some(trading) => seconds.min(if trading { 15 } else { 60 }),
         None => seconds,
     })
@@ -36,33 +38,34 @@ fn woke_from_sleep(now: i64, expected: i64) -> bool {
     now.saturating_sub(expected) > 30
 }
 
-async fn wait(shared: &Shared, delay: Duration, failures: u32) {
+async fn wait(shared: &Shared, delay: Duration, failures: u32) -> bool {
     let deadline = tokio::time::Instant::now() + delay;
     let mut probe_at = tokio::time::Instant::now() + Duration::from_secs(15);
     // A reachable host answering with errors is not a recovery, so keep the backoff.
-    let mut unreachable = false;
+    let (mut unreachable, mut answered) = (false, false);
     loop {
         let remaining = deadline.saturating_duration_since(tokio::time::Instant::now());
-        if remaining.is_zero() { return; }
+        if remaining.is_zero() { return false; }
         let slice = remaining.min(Duration::from_secs(5));
         let expected = now_secs() + slice.as_secs() as i64;
         tokio::select! {
-            _ = shared.wake.notified() => return,
+            _ = shared.wake.notified() => return true,
             _ = tokio::time::sleep(slice) => {}
         }
-        if woke_from_sleep(now_secs(), expected) { return; }
+        if woke_from_sleep(now_secs(), expected) { return false; }
         let now = tokio::time::Instant::now();
-        if now >= deadline { return; }
-        if failures > 0 && now >= probe_at {
+        if now >= deadline { return false; }
+        if failures > 0 && !answered && now >= probe_at {
             probe_at = now + Duration::from_secs(15);
             let expected = now_secs() + 3;
             tokio::select! {
-                _ = shared.wake.notified() => return,
-                _ = tokio::time::sleep_until(deadline) => return,
+                _ = shared.wake.notified() => return true,
+                _ = tokio::time::sleep_until(deadline) => return false,
                 response = shared.http.head("https://query1.finance.yahoo.com")
                     .timeout(Duration::from_secs(3)).send() => {
-                    if (response.is_ok() && unreachable) || woke_from_sleep(now_secs(), expected) { return; }
-                    unreachable = response.is_err();
+                    if (response.is_ok() && unreachable) || woke_from_sleep(now_secs(), expected) { return false; }
+                    answered = response.is_ok();
+                    unreachable = !answered;
                 }
             }
         }
@@ -89,8 +92,13 @@ async fn refresh_logo(shared: &Shared, symbol: &str) -> bool {
 pub fn spawn(app: AppHandle, shared: Arc<Shared>) {
     tauri::async_runtime::spawn(async move {
         let mut failures = 0u32;
+        let mut last = String::new();
         loop {
             let symbol = shared.symbol();
+            if symbol != last {
+                failures = 0;
+                last.clone_from(&symbol);
+            }
             let revision = shared.revision();
             let provider = crate::provider::Provider::current(&shared);
             let result = provider.fetch_quote(&shared.http, &symbol, now_secs()).await;
@@ -133,7 +141,7 @@ pub fn spawn(app: AppHandle, shared: Arc<Shared>) {
                 let settings = lock(&shared.settings);
                 next_delay(settings.refresh_mode, session, visible, settings.alerts.iter().any(|a| a.enabled).then_some(trading), failures, now_secs())
             };
-            wait(&shared, delay, failures).await;
+            if wait(&shared, delay, failures).await { failures = 0; }
         }
     });
 }
@@ -164,18 +172,28 @@ mod tests {
                     (Some(Session::Closed), 900, 1800),
                     (None, 60, 60),
                 ] {
-                    for (failures, backoff) in [(0, 0), (1, 30), (2, 60), (3, 120), (4, 240), (5, 300), (10, 300), (u32::MAX, 300)] {
+                    for (failures, backoff, alerting) in [(0, 0, 15), (1, 30, 15), (2, 60, 30), (3, 120, 60), (4, 240, 120), (5, 300, 120), (10, 300, 120), (u32::MAX, 300, 120)] {
                         let expected = if failures > 0 { backoff }
                             else if mode == RefreshMode::LowPower && !visible { low } else { balanced };
                         assert_eq!(next_delay(mode, session, visible, None, failures, 0), Duration::from_secs(expected));
-                        assert_eq!(next_delay(mode, session, visible, Some(true), failures, 0), Duration::from_secs(15));
-                        assert_eq!(next_delay(mode, session, visible, Some(false), failures, 0), Duration::from_secs(expected.min(60)));
+                        assert_eq!(next_delay(mode, session, visible, Some(true), failures, 0), Duration::from_secs(alerting));
+                        assert_eq!(next_delay(mode, session, visible, Some(false), failures, 0), Duration::from_secs(expected.min(if failures > 0 { 120 } else { 60 })));
                     }
                 }
             }
         }
         assert_eq!(next_delay(RefreshMode::Balanced, Some(Session::Closed), true, None, 0, 1000), Duration::from_secs(800));
         assert_eq!(next_delay(RefreshMode::LowPower, Some(Session::Closed), false, None, 0, 1000), Duration::from_secs(800));
+    }
+
+    #[test]
+    fn only_a_wake_up_resets_the_backoff() {
+        let dir = tempfile::tempdir().unwrap();
+        let shared = Shared::new(dir.path().join("settings.json"), Default::default());
+        let wait = |delay| tauri::async_runtime::block_on(wait(&shared, delay, 4));
+        assert!(!wait(Duration::from_millis(20)));
+        shared.wake.notify_one();
+        assert!(wait(Duration::from_secs(120)));
     }
 
     #[test]

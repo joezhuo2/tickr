@@ -116,9 +116,12 @@ export function cleanLegs(legs: Leg[]): Leg[] {
 }
 
 export function addLeg(legs: Leg[], leg: Leg): Leg[] {
-  const i = legs.findIndex((l) => l.kind === leg.kind && l.side === leg.side && l.strike === leg.strike);
+  const i = legs.findIndex((l) => l.kind === leg.kind && l.side === leg.side && l.strike === leg.strike && (l.expiry ?? null) === (leg.expiry ?? null));
   if (i < 0) return [...legs, leg];
-  return legs.map((l, j) => (j === i ? { ...l, quantity: l.quantity + leg.quantity } : l));
+  const held = legs[i].quantity > 0 ? legs[i].quantity : 0;
+  const quantity = held + leg.quantity;
+  const price = round((held * (legs[i].price || 0) + leg.quantity * leg.price) / quantity, 4);
+  return legs.map((l, j) => (j === i ? { ...l, quantity, price } : l));
 }
 
 function strikesOf(legs: Leg[]): number[] {
@@ -473,6 +476,28 @@ export function occSymbol(root: string, expiry: number, kind: "call" | "put", st
 
 const num = (v: unknown, ok: (n: number) => boolean) => typeof v === "number" && Number.isFinite(v) && ok(v);
 
+function readLegs(raw: unknown[]): Leg[] {
+  return cleanLegs(
+    (raw as Leg[])
+      .filter((l: Partial<Leg>) => l && ["call", "put", "stock"].includes(l.kind as string) && ["long", "short"].includes(l.side as string) && num(l.strike, () => true) && num(l.quantity, () => true) && num(l.price, () => true))
+      .map((l: Leg) => makeLeg({ kind: l.kind, side: l.side, strike: l.strike, quantity: l.quantity, price: l.price, expiry: num(l.expiry, (n) => n > 0) ? l.expiry : null, iv: num(l.iv, (n) => n > 0) ? l.iv : null })),
+  );
+}
+
+export type LegDrafts = Record<string, { expiry: number; legs: Leg[] }>;
+
+export function readLegDrafts(raw: Record<string, unknown>, now = Date.now() / 1000): LegDrafts {
+  const live = (expiry: unknown): expiry is number => num(expiry, (n) => n > 0 && expiryClose(n) > now);
+  const out: LegDrafts = {};
+  for (const [symbol, v] of Object.entries(raw)) {
+    const d = v as { expiry?: unknown; legs?: unknown } | null;
+    if (!d || !live(d.expiry) || !Array.isArray(d.legs)) continue;
+    const legs = readLegs(d.legs).filter((l) => l.expiry == null || live(l.expiry));
+    if (legs.length) out[symbol] = { expiry: d.expiry, legs };
+  }
+  return out;
+}
+
 export function parseSaved(text: string | null): SavedStrategy[] {
   let raw: unknown;
   try {
@@ -484,11 +509,7 @@ export function parseSaved(text: string | null): SavedStrategy[] {
   const out: SavedStrategy[] = [];
   for (const s of raw) {
     if (!s || typeof s.name !== "string" || !num(s.slot, (n) => Number.isInteger(n) && n >= 0 && n < MAX_SAVED) || out.some((o) => o.slot === s.slot) || !Array.isArray(s.legs)) continue;
-    const legs = cleanLegs(
-      s.legs
-        .filter((l: Partial<Leg>) => l && ["call", "put", "stock"].includes(l.kind as string) && ["long", "short"].includes(l.side as string) && num(l.strike, () => true) && num(l.quantity, () => true) && num(l.price, () => true))
-        .map((l: Leg) => makeLeg({ kind: l.kind, side: l.side, strike: l.strike, quantity: l.quantity, price: l.price, expiry: num(l.expiry, (n) => n > 0) ? l.expiry : null, iv: num(l.iv, (n) => n > 0) ? l.iv : null })),
-    );
+    const legs = readLegs(s.legs);
     if (legs.length) out.push({ slot: s.slot, name: s.name.slice(0, 40), legs, visible: s.visible !== false });
   }
   return out.slice(0, MAX_SAVED);

@@ -440,9 +440,14 @@ pub fn parse_search(body: &[u8]) -> Result<Vec<SearchHit>, String> {
 }
 
 pub fn client() -> reqwest::Client {
+    client_with(reqwest::redirect::Policy::default())
+}
+
+pub(crate) fn client_with(redirects: reqwest::redirect::Policy) -> reqwest::Client {
     reqwest::Client::builder()
         .user_agent(USER_AGENT)
         .timeout(std::time::Duration::from_secs(10))
+        .redirect(redirects)
         .build()
         .expect("http client")
 }
@@ -525,6 +530,23 @@ pub async fn fetch_chart(client: &reqwest::Client, symbol: &str, range: &str, in
     Ok(chart)
 }
 
+pub fn needs_last_session(chart: &Chart) -> bool {
+    chart.range == "1d" && chart.candles.is_empty() && chart.interval.ends_with('m')
+}
+
+pub fn fill_last_session(chart: &mut Chart, mut candles: Vec<Candle>) {
+    let Some(last) = candles.last().map(|c| c.t) else { return };
+    if let Some(p) = chart.meta.periods {
+        let back = ((p.pre.start - last).max(0) + 86_399) / 86_400 * 86_400;
+        let earlier = |p: Period| Period { start: p.start - back, end: p.end - back };
+        let day = Periods { pre: earlier(p.pre), regular: earlier(p.regular), post: earlier(p.post) };
+        candles.retain(|c| c.t >= day.pre.start);
+        chart.meta.periods = Some(day);
+    }
+    chart.last_bar_time = Some(last);
+    chart.candles = candles;
+}
+
 pub const PERIOD_RANGE: &str = "period";
 pub const PERIOD_INTERVALS: [&str; 3] = ["60m", "1d", "1wk"];
 
@@ -602,10 +624,14 @@ pub async fn search(client: &reqwest::Client, q: &str) -> Result<Vec<SearchHit>,
 }
 
 #[cfg(test)]
-mod tests {
+pub(crate) mod tests {
     use super::*;
 
     fn serve(status: &'static str, body: &'static str) -> (String, std::sync::Arc<std::sync::atomic::AtomicUsize>) {
+        serve_with(move |_| (status.into(), body.into()))
+    }
+
+    pub(crate) fn serve_with(answer: impl Fn(&str) -> (String, String) + Send + 'static) -> (String, std::sync::Arc<std::sync::atomic::AtomicUsize>) {
         use std::io::{Read, Write};
         let listener = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
         let url = format!("http://{}/x", listener.local_addr().unwrap());
@@ -615,7 +641,9 @@ mod tests {
             for stream in listener.incoming() {
                 let mut stream = stream.unwrap();
                 count.fetch_add(1, Ordering::SeqCst);
-                let _ = stream.read(&mut [0; 2048]);
+                let mut request = [0; 2048];
+                let read = stream.read(&mut request).unwrap_or(0);
+                let (status, body) = answer(&String::from_utf8_lossy(&request[..read]));
                 let _ = write!(stream, "HTTP/1.1 {status}\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{body}", body.len());
             }
         });
@@ -797,6 +825,26 @@ mod tests {
         let q = quote_from(&c, 90000);
         assert_eq!(q.session, Session::Closed);
         assert!(q.extended.is_none());
+    }
+
+    #[test]
+    fn a_day_without_bars_yet_shows_the_last_session() {
+        let bar = |t| Candle { t, o: 1.0, h: 1.0, l: 1.0, c: 1.0, v: 1.0 };
+        let sunday = 1_798_347_600;
+        let thursday = sunday - 3 * 86_400;
+        let whole = |start| Period { start, end: start + 86_340 };
+        let mut c = day();
+        c.candles.clear();
+        assert!(needs_last_session(&c));
+        c.meta.periods = Some(Periods { pre: Period { start: sunday, end: sunday }, regular: whole(sunday), post: Period { start: sunday + 86_340, end: sunday + 86_340 } });
+        let empty = c.clone();
+        fill_last_session(&mut c, vec![]);
+        assert_eq!(c, empty);
+        fill_last_session(&mut c, vec![bar(thursday - 300), bar(thursday), bar(thursday + 47_640)]);
+        assert_eq!(c.candles.iter().map(|b| b.t).collect::<Vec<_>>(), [thursday, thursday + 47_640]);
+        assert_eq!(c.meta.periods.unwrap().regular, whole(thursday));
+        assert_eq!(c.last_bar_time, Some(thursday + 47_640));
+        assert!(!needs_last_session(&c));
     }
 
     #[test]

@@ -35,7 +35,10 @@ describe("multi-select", () => {
   });
 
   it("refuses a group move that would push a point to a non-positive price", () => {
-    expect(moveGroup([d(1), d(2, 1)], [1, 2], (p) => ({ ...p, price: p.price - 5 }))).toBeNull();
+    const down = (p: { t: number; price: number }) => ({ ...p, price: p.price - 5 });
+    expect(moveGroup([d(1), d(2, 1)], [1, 2], down, undefined, (price) => price > 0)).toBeNull();
+    expect(moveGroup([d(2, 1)], [2], () => ({ t: 0, price: NaN }))).toBeNull();
+    expect(moveGroup([d(2, 1)], [2], down)![0].points[0].price).toBe(-4);
   });
 });
 

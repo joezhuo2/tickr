@@ -4,6 +4,9 @@ import { priceActions, roundPrice } from "./priceMenu";
 const ids = (items: ReturnType<typeof priceActions>) => items.map((x) => x.action);
 
 describe("priceActions", () => {
+  it("offers only a level and a copy at zero and below", () => {
+    for (const price of [0, -3]) expect(ids(priceActions(price, 5, "x")).map((a) => a.id)).toEqual(["level", "copy"]);
+  });
   it("offers a buy limit and sell stop below the last price", () => {
     expect(ids(priceActions(95, 100, "95.00"))).toEqual([
       { id: "alert", direction: "below" },

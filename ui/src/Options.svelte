@@ -1,10 +1,11 @@
 <script lang="ts">
-  import { tick } from "svelte";
+  import { tick, untrack } from "svelte";
   import { invoke } from "@tauri-apps/api/core";
   import Icon from "./Icon.svelte";
   import { change, direction, num, stamp, volume } from "./lib/format";
   import { MIN_IV, greeks, yearsTo } from "./lib/greeks";
-  import { BASE_SCENARIO, addLeg, daysLeft, entryPrice, makeLeg, occSymbol, parseSaved, type Leg, type LegSide, type PriceMode, type SavedStrategy, type Scenario } from "./lib/payoff";
+  import { BASE_SCENARIO, addLeg, daysLeft, entryPrice, makeLeg, occSymbol, parseSaved, readLegDrafts, type Leg, type LegSide, type PriceMode, type SavedStrategy, type Scenario } from "./lib/payoff";
+  import { keepDraft, readDraft } from "./lib/draft.svelte";
   import OptionsAnalytics from "./OptionsAnalytics.svelte";
   import OptionsCompare from "./OptionsCompare.svelte";
   import OptionsProfile from "./OptionsProfile.svelte";
@@ -51,9 +52,13 @@
   let showGreeks = $state(stored("tickr.optionsGreeks") === "1");
   let split = $state(Math.min(SPLIT_MAX, Math.max(SPLIT_MIN, Number(stored("tickr.optionsSplit")) || 0.5)));
   let drag: { p: number; size: number; split: number } | null = null;
+  const LEGS_KEY = "tickr.optionsLegs";
+  const drafts = $state(readLegDrafts(readDraft(LEGS_KEY)));
+  keepDraft(LEGS_KEY, () => (Object.keys(drafts).length ? drafts : null));
   let legs = $state<Leg[]>([]);
   let saved = $state<SavedStrategy[]>([]);
   let mode = $state<PriceMode>("mid");
+  const draftKey = $derived(symbol.trim().toUpperCase());
   let loadedExpiry: number | null | undefined;
   let savedKey = "";
   let scenario = $state<Scenario>({ ...BASE_SCENARIO });
@@ -123,9 +128,24 @@
   $effect(() => {
     const expiry = options?.expiry ?? null;
     if (expiry === loadedExpiry) return;
+    const opening = loadedExpiry == null;
     loadedExpiry = expiry;
-    legs = [];
     picked = null;
+    untrack(() => {
+      const draft = drafts[draftKey];
+      legs = draft?.expiry === expiry ? $state.snapshot(draft.legs) : [];
+      if (opening && draft && options?.expirations.includes(draft.expiry)) onexpiry(draft.expiry);
+    });
+  });
+
+  $effect(() => {
+    const now = $state.snapshot(legs);
+    untrack(() => {
+      const expiry = options?.expiry;
+      if (expiry == null) return;
+      if (now.length) drafts[draftKey] = { expiry, legs: now };
+      else if (drafts[draftKey]?.expiry === expiry) delete drafts[draftKey];
+    });
   });
 
   $effect(() => {

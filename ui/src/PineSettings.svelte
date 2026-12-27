@@ -1,5 +1,7 @@
 <script lang="ts">
-  import { untrack } from "svelte";
+  import { flushSync, untrack } from "svelte";
+  import { keepDraft, readDraft } from "./lib/draft.svelte";
+  import { hashSource } from "./lib/runLog";
   import { backdrop, dialog, fadeOut } from "./lib/motion";
   import { modal } from "./lib/modal";
   import { pineInputs, runIndicator, type PineInput, type PineInputs, type PineKind } from "./lib/pine";
@@ -16,8 +18,30 @@
     onclose: () => void;
   } = $props();
 
-  let draft = $state<PineInputs>(untrack(() => ({ ...inputs })));
-  let look = $state<PineStyles>(untrack(() => JSON.parse(JSON.stringify(styles ?? {}))));
+  const EDIT_KEY = "tickr.pineSettingsEdit";
+  const saved = untrack(() => JSON.stringify([inputs, styles ?? {}]));
+  const sig = untrack(() => hashSource(kind + script + saved));
+  const stored = readDraft(EDIT_KEY);
+  const [heldInputs, heldLook] = (stored.sig === sig && typeof stored.edit === "string" ? JSON.parse(stored.edit) : JSON.parse(saved)) as [PineInputs, PineStyles];
+  let draft = $state<PineInputs>(heldInputs);
+  let look = $state<PineStyles>(heldLook);
+  let sheet = $state<HTMLElement>();
+  let closing = $state(false);
+  keepDraft(EDIT_KEY, () => {
+    const edit = JSON.stringify([draft, look]);
+    return closing || edit === saved ? null : { sig, edit };
+  });
+
+  function finish(act: () => void) {
+    closing = true;
+    flushSync();
+    act();
+  }
+
+  function settleField() {
+    const el = document.activeElement;
+    if (document.hidden && el instanceof HTMLElement && sheet?.contains(el)) el.blur();
+  }
   let tab = $state<"inputs" | "style">("inputs");
 
   const list = $derived(pineInputs(script, kind, { libraries: pineLibraries() }));
@@ -53,7 +77,7 @@
     if (e.key !== "Escape") return;
     e.preventDefault();
     e.stopPropagation();
-    onclose();
+    finish(onclose);
   }
 
   function focusFirst(node: HTMLElement) {
@@ -62,15 +86,16 @@
 </script>
 
 <svelte:window onkeydowncapture={key} />
+<svelte:document onvisibilitychange={settleField} />
 
 <!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_static_element_interactions -->
-<div class="veil" onclick={onclose} transition:backdrop>
+<div class="veil" onclick={() => finish(onclose)} transition:backdrop>
   <!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_static_element_interactions -->
-  <div class="sheet" role="dialog" tabindex="-1" aria-modal="true" use:modal aria-label={`${title} settings`} onclick={(e) => e.stopPropagation()} in:dialog out:fadeOut use:focusFirst>
-  <form onsubmit={(e) => { e.preventDefault(); onapply($state.snapshot(draft), $state.snapshot(look)); }}>
+  <div class="sheet" bind:this={sheet} role="dialog" tabindex="-1" aria-modal="true" use:modal aria-label={`${title} settings`} onclick={(e) => e.stopPropagation()} in:dialog out:fadeOut use:focusFirst>
+  <form onsubmit={(e) => { e.preventDefault(); finish(() => onapply($state.snapshot(draft), $state.snapshot(look))); }}>
     <header>
       <strong>{title}</strong>
-      <button type="button" class="x" aria-label="Close" title="Close (Esc)" onclick={onclose}>×</button>
+      <button type="button" class="x" aria-label="Close" title="Close (Esc)" onclick={() => finish(onclose)}>×</button>
     </header>
     {#if styles}
       <div class="tabs" role="tablist">
@@ -107,7 +132,7 @@
     <footer>
       <button type="button" class="link" onclick={() => { draft = {}; look = {}; }}>Reset to defaults</button>
       <span class="gap"></span>
-      <button type="button" class="btn" onclick={onclose}>Cancel</button>
+      <button type="button" class="btn" onclick={() => finish(onclose)}>Cancel</button>
       <button type="submit" class="btn primary">Ok</button>
     </footer>
   </form>

@@ -238,6 +238,10 @@ function selects() {
   window.addEventListener("blur", close);
 }
 
+export function touched(records: readonly Pick<MutationRecord, "target" | "addedNodes">[]): Set<Node> {
+  return new Set(records.flatMap((r) => [r.target, ...r.addedNodes]));
+}
+
 function segments() {
   const sizes = new ResizeObserver((entries) => entries.forEach((e) => sync(e.target as HTMLElement)));
 
@@ -265,10 +269,7 @@ function segments() {
   const within = (n: Node) => (n instanceof Element ? [n.closest<HTMLElement>(".seg"), ...n.querySelectorAll<HTMLElement>(".seg")] : []);
   new MutationObserver((records) => {
     const found = new Set<HTMLElement | null>();
-    for (const r of records) {
-      for (const seg of within(r.target)) found.add(seg);
-      for (const n of r.addedNodes) for (const seg of within(n)) found.add(seg);
-    }
+    for (const n of touched(records)) for (const seg of within(n)) found.add(seg);
     for (const seg of found) if (seg?.isConnected) sync(seg);
   }).observe(document.body, { subtree: true, childList: true, attributes: true, attributeFilter: ["class"] });
   document.querySelectorAll<HTMLElement>(".seg").forEach(sync);

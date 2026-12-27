@@ -12,7 +12,7 @@ const CHUNK: usize = 100;
 
 pub(crate) type Row = (&'static str, &'static str, &'static str);
 
-#[derive(Debug, Clone, PartialEq, Serialize)]
+#[derive(Debug, Clone, Default, PartialEq, Serialize)]
 pub struct HeatQuote {
     pub symbol: String,
     pub name: String,

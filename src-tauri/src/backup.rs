@@ -213,15 +213,27 @@ pub fn export(settings: &Settings, version: &str, exported_at: i64) -> Result<St
         .map_err(|e| format!("Could not export settings: {e}"))
 }
 
-pub fn parse(text: &str) -> Result<Settings, String> {
+fn read(v: &Value) -> Result<Settings, String> {
+    let mut s = Settings::deserialize(v).map_err(|e| format!("Not a valid tickr backup: {e}"))?;
+    validate(&mut s)?;
+    Ok(s)
+}
+
+pub fn parse(text: &str) -> Result<(Settings, Vec<String>), String> {
     let bad = |e: &dyn std::fmt::Display| format!("Not a valid tickr backup: {e}");
     let root: Value = serde_json::from_str(text).map_err(|e| bad(&e))?;
     if root.get("app").and_then(Value::as_str) != Some(APP) {
         return Err("Not a tickr backup file.".into());
     }
-    let mut s: Settings = serde_json::from_value(root.get("settings").cloned().ok_or_else(|| bad(&"no settings"))?).map_err(|e| bad(&e))?;
-    validate(&mut s)?;
-    Ok(s)
+    let saved = root.get("settings").filter(|v| v.is_object()).ok_or_else(|| bad(&"no settings"))?;
+    let error = match read(saved) {
+        Ok(s) => return Ok((s, Vec::new())),
+        Err(e) => e,
+    };
+    let kept = crate::settings::salvage(saved, &|v| read(v).is_ok()).filter(|v| v.as_object().is_some_and(|m| !m.is_empty())).ok_or(error)?;
+    let skipped: Vec<String> = saved.as_object().into_iter().flatten().filter(|(k, v)| kept.get(k.as_str()) != Some(v)).map(|(k, _)| k.clone()).collect();
+    log::warn!("backup values skipped in {}", skipped.join(", "));
+    Ok((read(&kept)?, skipped))
 }
 
 fn validate(s: &mut Settings) -> Result<(), String> {
@@ -283,7 +295,7 @@ mod tests {
         assert_eq!(root["app"], "tickr");
         assert_eq!(root["version"], "1.2.3");
         assert_eq!(root["exported_at"], 1_700_000_000);
-        assert_eq!(parse(&text).unwrap(), s);
+        assert_eq!(parse(&text).unwrap().0, s);
     }
 
     #[test]
@@ -307,15 +319,34 @@ mod tests {
         };
         let quiet = crate::notify::Quiet { dnd: true, digest: true, digest_time: 540, ..Default::default() };
         let s = Settings { alerts: vec![alert], quiet, ..sample() };
-        assert_eq!(parse(&export(&s, "1", 0).unwrap()).unwrap(), s);
+        assert_eq!(parse(&export(&s, "1", 0).unwrap()).unwrap().0, s);
         let bad = Settings { quiet: crate::notify::Quiet { dnd_start: 2000, ..Default::default() }, ..sample() };
-        assert!(parse(&export(&bad, "1", 0).unwrap()).is_err());
+        let (kept, skipped) = parse(&export(&bad, "1", 0).unwrap()).unwrap();
+        assert_eq!((kept, skipped), (sample(), vec!["quiet".to_string()]));
+    }
+
+    #[test]
+    fn one_bad_or_newer_value_keeps_the_rest_and_is_named() {
+        let mut root: Value = serde_json::from_str(&export(&sample(), "9.0.0", 0).unwrap()).unwrap();
+        root["settings"]["chart_mode"] = json!("hologram");
+        root["settings"]["text_size"] = json!(130);
+        root["settings"]["alerts"] = json!([
+            {"id":1,"symbol":"AAPL","direction":"above","level":10.0,"enabled":true,"triggered_at":null},
+            {"id":2,"symbol":"AAPL","direction":"above","level":10.0,"enabled":true,"triggered_at":null,"kind":"from_the_future"},
+            {"id":3,"symbol":"AAPL","direction":"above","level":-1.0,"enabled":true,"triggered_at":null}]);
+        let (s, mut skipped) = parse(&root.to_string()).unwrap();
+        skipped.sort();
+        assert_eq!(skipped, ["alerts", "chart_mode", "text_size"]);
+        assert_eq!(s.alerts.iter().map(|a| a.id).collect::<Vec<_>>(), [1]);
+        assert_eq!(s.text_size, Settings::default().text_size);
+        assert_eq!((s.symbol, s.hotkey, s.watchlist), (sample().symbol, sample().hotkey, sample().watchlist));
+        assert!(parse(r#"{"app":"tickr","settings":[]}"#).is_err());
     }
 
     #[test]
     fn export_has_no_geometry() {
         let s = Settings { geometry: Some(crate::settings::Geometry { x: 1, y: 2, w: 3, h: 4 }), ..sample() };
-        assert_eq!(parse(&export(&s, "1", 0).unwrap()).unwrap().geometry, None);
+        assert_eq!(parse(&export(&s, "1", 0).unwrap()).unwrap().0.geometry, None);
     }
 
     #[test]
@@ -333,8 +364,8 @@ mod tests {
     #[test]
     fn sec_email_must_be_an_address() {
         assert!(parse(r#"{"app":"tickr","settings":{"sec_email":"nope"}}"#).is_err());
-        assert_eq!(parse(r#"{"app":"tickr","settings":{"sec_email":"me@example.com"}}"#).unwrap().sec_email, "me@example.com");
-        assert_eq!(parse(r#"{"app":"tickr","settings":{}}"#).unwrap().sec_email, "");
+        assert_eq!(parse(r#"{"app":"tickr","settings":{"sec_email":"me@example.com"}}"#).unwrap().0.sec_email, "me@example.com");
+        assert_eq!(parse(r#"{"app":"tickr","settings":{}}"#).unwrap().0.sec_email, "");
     }
 
     #[test]
@@ -369,7 +400,7 @@ mod tests {
         let text = export(&sample(), "1", 0).unwrap();
         let merged: Value = serde_json::from_str(&with_local(&text, Some(r#"{"magnet":true}"#)).unwrap()).unwrap();
         assert_eq!(merged["local"]["magnet"], true);
-        assert_eq!(parse(&merged.to_string()).unwrap(), sample());
+        assert_eq!(parse(&merged.to_string()).unwrap().0, sample());
         assert_eq!(with_local(&text, None).unwrap(), text);
         assert_eq!(with_local(&text, Some("garbage")).unwrap(), text);
     }
@@ -380,7 +411,7 @@ mod tests {
         paper.create("Swing", "CAD", 50_000.0, 5.0).unwrap();
         let text = with_paper(&export(&sample(), "1", 0).unwrap(), &paper).unwrap();
         assert_eq!(parse_paper(&text).unwrap(), Some(paper));
-        assert_eq!(parse(&text).unwrap(), sample());
+        assert_eq!(parse(&text).unwrap().0, sample());
         assert_eq!(parse_paper(&export(&sample(), "1", 0).unwrap()).unwrap(), None);
         let mut root: Value = serde_json::from_str(&text).unwrap();
         root["paper"]["accounts"][0]["leverage"] = json!(0.0);
@@ -415,7 +446,7 @@ mod tests {
 
     #[test]
     fn older_export_gets_defaults() {
-        let s = parse(r#"{"app":"tickr","version":"0.1.0","settings":{"symbol":"MSFT","watchlist":["msft"]}}"#).unwrap();
+        let s = parse(r#"{"app":"tickr","version":"0.1.0","settings":{"symbol":"MSFT","watchlist":["msft"]}}"#).unwrap().0;
         assert_eq!(s.symbol, "MSFT");
         assert_eq!(s.watchlist, ["MSFT"]);
         assert_eq!(s.text_size, Settings::default().text_size);

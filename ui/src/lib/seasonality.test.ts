@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { hourSeasonality, seasonality, weekdaySeasonality } from "./seasonality";
+import { hourSeasonality, seasonRetryDue, seasonality, weekdaySeasonality } from "./seasonality";
 import type { Candle } from "./types";
 
 const bar = (y: number, m: number, o: number, c: number): Candle => ({ t: Date.UTC(y, m, 1) / 1000, o, h: c, l: c, c, v: 0 });
@@ -66,4 +66,13 @@ describe("hourSeasonality", () => {
     expect(s[1].positive).toBe(0);
   });
   it("returns null without bars", () => expect(hourSeasonality([], { gmtoffset: 0 })).toBeNull());
+});
+
+it("retries a failed load on the next refresh or another symbol, not on every tick", () => {
+  const failed = { symbol: "AAPL", at: 100_000 };
+  expect(seasonRetryDue(null, "AAPL", 100_000)).toBe(true);
+  expect(seasonRetryDue(failed, "AAPL", 101_000)).toBe(false);
+  expect(seasonRetryDue(failed, "AAPL", 115_000)).toBe(true);
+  expect(seasonRetryDue(failed, "MSFT", 101_000)).toBe(true);
+  expect(seasonRetryDue(failed, "AAPL", 115_000, 60_000)).toBe(false);
 });

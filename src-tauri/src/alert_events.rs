@@ -35,9 +35,11 @@ pub fn evaluate(
     for alert in list.iter_mut().filter(|a| a.enabled && a.symbol == symbol && a.kind.is_event()) {
         if alerts::dormant(alert, now) {
             states.remove(&alert.id);
+            changed |= alert.kind == AlertKind::RelVolume && alert.reference.take().is_some();
             continue;
         }
-        let prev = states.get(&alert.id).copied();
+        let before = alert.reference;
+        let prev = states.get(&alert.id).copied().or(before.filter(|_| alert.kind == AlertKind::RelVolume));
         let (state, hit, text) = match alert.kind {
             AlertKind::News => {
                 let Some(since) = alert.reference else {
@@ -83,6 +85,10 @@ pub fn evaluate(
         };
         if let Some(s) = state {
             states.insert(alert.id, s);
+            if alert.kind == AlertKind::RelVolume && before != Some(s) {
+                alert.reference = Some(s);
+                changed = true;
+            }
         }
         let cooling = alert.recurring && alert.triggered_at.is_some_and(|t| within(t, now, i64::from(alert.cooldown_mins) * 60));
         if !hit || cooling {
@@ -93,6 +99,7 @@ pub fn evaluate(
                 Some(p) => states.insert(alert.id, p),
                 None => states.remove(&alert.id),
             };
+            alert.reference = before;
             continue;
         }
         alert.triggered_at = Some(now);
@@ -304,6 +311,26 @@ mod tests {
         assert!(run(&mut list, &mut states, &rv(3.0), 3).is_empty());
         assert!(run(&mut list, &mut states, &rv(1.0), 4).is_empty());
         assert_eq!(run(&mut list, &mut states, &rv(2.0), 5).len(), 1);
+    }
+
+    #[test]
+    fn a_restart_does_not_repeat_a_recurring_relative_volume_alert() {
+        let restart = |list: &[PriceAlert]| -> (Vec<PriceAlert>, HashMap<u32, f64>) { (serde_json::from_str(&serde_json::to_string(list).unwrap()).unwrap(), HashMap::new()) };
+        let rv = |v| Facts { rel_volume: Some(v), ..Facts::default() };
+        let list = [PriceAlert { recurring: true, cooldown_mins: 1, ..alert(AlertKind::RelVolume, 2.0) }];
+        let (mut list, mut states) = restart(&list);
+        assert_eq!(run(&mut list, &mut states, &rv(2.4), 100).len(), 1);
+        let (mut list, mut states) = restart(&list);
+        assert!(run(&mut list, &mut states, &rv(2.6), 1000).is_empty());
+        assert!(run(&mut list, &mut states, &rv(1.0), 2000).is_empty());
+        let (mut list, mut states) = restart(&list);
+        assert_eq!(run(&mut list, &mut states, &rv(2.1), 3000).len(), 1);
+
+        let mut fresh = vec![alert(AlertKind::RelVolume, 2.0)];
+        let mut states = HashMap::new();
+        evaluate(&mut fresh, &mut states, "AAPL", &rv(3.0), 1, |_, _| false);
+        assert_eq!(fresh[0].reference, None);
+        assert_eq!(run(&mut fresh, &mut states, &rv(3.0), 2).len(), 1);
     }
 
     #[test]

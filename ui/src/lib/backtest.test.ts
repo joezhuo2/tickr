@@ -349,9 +349,11 @@ describe("monthly returns", () => {
 
   it("buckets by exchange time", () => {
     const curve = [{ t: at("2026-02-01T02:00:00Z"), equity: 1.2, drawdown: 0 }];
-    expect(monthlyReturns(curve, -5 * 3600)[0].months[0]).toBeCloseTo(20);
+    expect(monthlyReturns(curve, { gmtoffset: -5 * 3600 })[0].months[0]).toBeCloseTo(20);
     expect(monthlyReturns(curve)[0].months[1]).toBeCloseTo(20);
     expect(monthlyReturns([])).toEqual([]);
+    const winter = ["2026-02-01T04:30:00Z", "2026-02-01T05:30:00Z"].map((t, i) => ({ t: at(t), equity: 1 + i * 0.1, drawdown: 0 }));
+    expect(monthlyReturns(winter, { timezone: "America/New_York", gmtoffset: -14_400 })[0].months.slice(0, 2)).toEqual([0, expect.closeTo(10)]);
   });
 
   it("shades months by size against a scale that ignores one outlier", () => {
