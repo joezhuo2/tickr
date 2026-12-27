@@ -2772,6 +2772,7 @@
     }
     const key = bindKey(e);
     const action = key && (actionFor(keybinds, key) ?? actionFor(keybinds, latinKey(e)));
+    if ((alertsOpen && action !== "alerts") || (backtestOpen && action !== "backtest")) return;
     if (!action && !practice && !e.repeat && CHART_VIEWS.includes(view) && typesToSearch(keybinds, e)) {
       e.preventDefault();
       searchText = e.key;
