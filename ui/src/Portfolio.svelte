@@ -4,6 +4,7 @@
   import AnimatedNumber from "./AnimatedNumber.svelte";
   import DateInput from "./DateInput.svelte";
   import Icon from "./Icon.svelte";
+  import { keepDraft, readDraft } from "./lib/draft.svelte";
   import { amount, direction, num, price, signed } from "./lib/format";
   import { dividendHistory, wantDividends } from "./lib/dividendStore.svelte";
   import { holdings, lotError, removeLot, totals, upsertLot, type Lot } from "./lib/portfolio";
@@ -19,7 +20,11 @@
   let saveError = $state<string | null>(null);
   let quotes = $state.raw<Record<string, Quote | null>>({});
   let open = $state.raw<Set<string>>(new Set());
-  let form = $state<{ id?: number; symbol: string; shares: string; cost: string; date: string } | null>(null);
+  type Form = { id?: number; symbol: string; shares: string; cost: string; date: string };
+  const FORM_KEY = "tickr.lotForm";
+  const stored = readDraft(FORM_KEY);
+  let form = $state<Form | null>(typeof stored.symbol === "string" && typeof stored.date === "string" ? (stored as Form) : null);
+  keepDraft(FORM_KEY, () => form);
   let formError = $state<string | null>(null);
   let write = Promise.resolve();
 
@@ -36,6 +41,7 @@
     loadError = null;
     try {
       lots = await invoke<Lot[]>("get_portfolio");
+      if (form?.id != null && !lots.some((l) => l.id === form?.id)) form = null;
     } catch (e) {
       loadError = String(e);
     }

@@ -1,5 +1,7 @@
 <script lang="ts">
+  import { untrack } from "svelte";
   import Icon from "./Icon.svelte";
+  import { keepDraft, readDraft } from "./lib/draft.svelte";
   import { amount, num, price, signed } from "./lib/format";
   import { expand } from "./lib/motion";
   import { accountStats } from "./lib/paperStats";
@@ -64,15 +66,19 @@
     snapshot?: () => Promise<Blob> | null;
   } = $props();
 
-  let side = $state<Side>("buy");
-  let kind = $state<OrderKind>("market");
-  let qty = $state<number | undefined>(1);
-  let limit = $state<number | undefined>(undefined);
-  let stopLimit = $state<number | undefined>(undefined);
-  let trail = $state<number | undefined>(undefined);
-  let trailUnit = $state<"amount" | "pct">("amount");
-  let stopLoss = $state<number | undefined>(undefined);
-  let takeProfit = $state<number | undefined>(undefined);
+  const TICKET_KEY = "tickr.paperTicket";
+  const stored = readDraft(TICKET_KEY);
+  const ticket = untrack(() => stored.symbol === symbol) ? stored : {};
+  const typed = (v: unknown) => (typeof v === "number" ? v : undefined);
+  let side = $state<Side>(ticket.side === "sell" ? "sell" : "buy");
+  let kind = $state<OrderKind>(typeof ticket.kind === "string" && Object.hasOwn(KIND_LABEL, ticket.kind) ? (ticket.kind as OrderKind) : "market");
+  let qty = $state<number | undefined>(typed(ticket.qty) ?? 1);
+  let limit = $state<number | undefined>(typed(ticket.limit));
+  let stopLimit = $state<number | undefined>(typed(ticket.stopLimit));
+  let trail = $state<number | undefined>(typed(ticket.trail));
+  let trailUnit = $state<"amount" | "pct">(ticket.trailUnit === "pct" ? "pct" : "amount");
+  let stopLoss = $state<number | undefined>(typed(ticket.stopLoss));
+  let takeProfit = $state<number | undefined>(typed(ticket.takeProfit));
   let confirming = $state(false);
   let showSettings = $state(false);
   let startCash = $state<number | undefined>(undefined);
@@ -88,11 +94,12 @@
   let acctLev = $state(1);
   let acctError = $state<string | null>(null);
   let formError = $state<string | null>(null);
-  let sizeAccount = $state<number | undefined>(undefined);
-  let riskPct = $state<number | undefined>(1);
-  let sizeEntry = $state<number | undefined>(undefined);
-  let sizeStop = $state<number | undefined>(undefined);
-  let tif = $state<Tif>("day");
+  let sizeAccount = $state<number | undefined>(typed(stored.sizeAccount));
+  let riskPct = $state<number | undefined>(typed(stored.riskPct) ?? 1);
+  let sizeEntry = $state<number | undefined>(typed(ticket.sizeEntry));
+  let sizeStop = $state<number | undefined>(typed(ticket.sizeStop));
+  let tif = $state<Tif>(ticket.tif === "gtc" ? "gtc" : "day");
+  keepDraft(TICKET_KEY, () => ({ symbol, side, kind, qty, limit, stopLimit, trail, trailUnit, stopLoss, takeProfit, sizeAccount, riskPct, sizeEntry, sizeStop, tif }));
   let sending = $state(false);
   let placedAt = -Infinity;
   let brokerView: Broker | undefined = $state();

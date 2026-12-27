@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { capMessages, cardParams, MAX_USER, parseStrategist, riskReward, strategistPrompt, strategistUser, withCardParam, type ChatMsg } from "./strategist";
+import { capMessages, cardParams, MAX_USER, parseStrategist, readMessages, riskReward, strategistPrompt, strategistUser, withCardParam, type ChatMsg } from "./strategist";
 
 const CARD = { name: "RSI dip", side: "long", entry: "rsi(14) < 30", exit: "rsi(14) > 70", stop_pct: 2, target_pct: 5, sizing: { mode: "cash", value: 5000 }, rationale: "Buy oversold dips." };
 
@@ -7,6 +7,15 @@ describe("strategist", () => {
   it("prompt describes the expression language", () => {
     expect(strategistPrompt()).toContain("crosses_above");
     expect(strategistPrompt()).toContain('"card"');
+  });
+
+  it("restores a stored chat and drops junk", () => {
+    const parsed = parseStrategist(JSON.stringify({ reply: "Here", card: CARD }), "AAPL");
+    if (!parsed.ok) throw new Error(parsed.error);
+    const chat: ChatMsg[] = [{ role: "user", text: "dip" }, { role: "assistant", ...parsed.value }];
+    expect(readMessages(JSON.parse(JSON.stringify(chat)))).toEqual(chat);
+    expect(readMessages([null, 4, { role: "user" }, { role: "assistant", text: "x", card: { sizing: 1 } }])).toEqual([{ role: "assistant", text: "x", card: null }]);
+    expect(readMessages({ length: 2 })).toEqual([]);
   });
 
   it("parses a card and defaults the instrument to the chart symbol", () => {
