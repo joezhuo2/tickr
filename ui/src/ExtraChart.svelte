@@ -213,7 +213,7 @@
     <Search onpick={pick} {recent} current={symbol} />
     <span class="sym" title={layout.symbol ? `${name} symbol` : "Follows the main chart symbol"}>{symbol}</span>
     {#if layout.symbol}
-      <button class="btn" title="Follow the main chart symbol" aria-label="Follow the main chart symbol" onclick={() => onlayout({ symbol: "" })}>Follow</button>
+      <button class="btn" title="Follow the main chart symbol" aria-label="Follow the main chart symbol" onclick={() => { pickSeq++; onlayout({ symbol: "" }); }}>Follow</button>
     {/if}
     <select aria-label="{name} range" value={range} onchange={(e) => setRange(e.currentTarget.value)}>
       {#each RANGES as r (r.id)}
