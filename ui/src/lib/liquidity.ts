@@ -1,5 +1,6 @@
 import { aggregate, type Frame } from "./aggregate";
 import { pivots } from "./chartPatterns";
+import { num } from "./format";
 import { exchangeOffset, type Clock, type Session } from "./session";
 import type { Candle } from "./types";
 
@@ -169,7 +170,7 @@ export function liquidityDraw(bars: readonly Candle[], levels: readonly Liquidit
   reasons.push({ text: `Structure: 1h ${WORD[`${hour}`]}, daily ${WORD[`${day}`]}`, vote: (hour + day) / 2 });
   const today = dayOf(last.t, clock);
   const sweep = levels.filter((l) => l.state === "swept" && l.at != null && dayOf(l.at, clock) === today).sort((a, b) => b.at! - a.at!)[0];
-  reasons.push(sweep ? { text: `Last sweep today: ${sweep.label}, closed back ${sweep.high ? "below" : "above"}`, vote: sweep.high ? -1 : 1 } : { text: "No sweep today", vote: 0 });
+  reasons.push(sweep ? { text: `Last sweep today: ${sweep.label} ${num(sweep.price)}, closed back ${sweep.high ? "below" : "above"}`, vote: sweep.high ? -1 : 1 } : { text: "No sweep today", vote: 0 });
   const above = untouched(levels, price, true);
   const below = untouched(levels, price, false);
   const atr = dailyAtr(htf.daily);

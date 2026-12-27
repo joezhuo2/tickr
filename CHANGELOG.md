@@ -24,6 +24,11 @@ All notable changes to tickr are listed here. The format follows
 - An inverse fair value gap shows a `?` until price retests it and closes away
   again, then reads "retested".
 
+### Fixed
+
+- Hovering an indicator name in the chart legend opens its own buttons, not those
+  of the name to its left.
+
 ## [0.12.29] - 2026-12-27
 
 ### Fixed

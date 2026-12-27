@@ -2163,7 +2163,8 @@
         }
         legend(names[id], v(target ? "--accent" : "--muted"), id);
       } else if (id === "htf_fvg") {
-        for (const z of liquidity?.gaps ?? []) {
+        let above = Infinity;
+        for (const z of [...(liquidity?.gaps ?? [])].sort((a, b) => a.hi - b.hi)) {
           const col = v(z.bullish ? "--up" : "--down");
           const x = Math.max(PAD.l, g.x(Math.max(0, candleAt(times, z.t))));
           const [top, bottom] = [g.y(z.hi), g.y(z.lo)];
@@ -2173,7 +2174,7 @@
           ctx.globalAlpha = 1;
           ctx.strokeStyle = col;
           ctx.strokeRect(x, top, right - x, bottom - top);
-          label(`${z.tf} gap ${num(z.lo)}-${num(z.hi)}`, x + 4, top - 2, col, "left");
+          label(`${z.tf} gap ${num(z.lo)}-${num(z.hi)}`, x + 4, (above = Math.min(top - 2, above - 11)), col, "left");
         }
         legend(names[id], v("--muted"), id);
       } else if (id === "auto_trend") {
@@ -3921,7 +3922,10 @@
     const r = wrap!.getBoundingClientRect();
     const x = e.clientX - r.left;
     const ly = e.clientY - r.top;
-    legendHover = legendHits.find((h) => x >= h.x - 2 && x <= h.x + h.w + 76 && ly >= h.y - 3 && ly <= h.y + 13) ?? null;
+    if (!(e.target as Element).closest(".legend-tools")) {
+      const near = (room: number) => legendHits.find((h) => x >= h.x - 2 && x <= h.x + h.w + room && ly >= h.y - 3 && ly <= h.y + 13);
+      legendHover = near(2) ?? near(76) ?? null;
+    }
     if (geo.n === 0 || x < PAD.l || x > width - PAD.r) {
       hover = null;
       return;
