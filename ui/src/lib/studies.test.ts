@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { aggregate } from "./aggregate";
-import { accumulationDistribution, alligator, aroon, atr, awesome, bollingerPercent, bollingerWidth, cci, choppiness, cmf, computeStudy, correlation, dema, dmi, donchian, fractals, historicalVolatility, hma, ichimoku, instanceOutput, instanceOutputs, kama, keltner, source, tema, trix, tsi, vortex, linearRegression, macd, mfi, obv, parabolicSar, pivotPeriod, pivots, roc, rsiSeries, stochRsi, stochastic, studyTimeframe, supertrend, vwma, williamsR, wma, zigzag } from "./studies";
+import { accumulationDistribution, alligator, aroon, atr, awesome, bollingerPercent, bollingerWidth, cci, choppiness, cmf, computeStudy, correlation, dema, dmi, donchian, fractals, historicalVolatility, hma, ichimoku, instanceOutput, instanceOutputs, kama, keltner, source, tema, trix, tsi, vortex, vwap, linearRegression, macd, mfi, obv, parabolicSar, pivotPeriod, pivots, roc, rsiSeries, stochRsi, stochastic, studyTimeframe, supertrend, vwma, williamsR, wma, zigzag } from "./studies";
 import type { Candle } from "./types";
 import { chandelier, lowerDelta, relativeVolume, squeeze, volumeDelta } from "./studies";
 import { defaultSettings } from "./studySettings";
@@ -373,5 +373,21 @@ describe("added studies", () => {
     expect(run({ mode: 1, band1: 0, band3: 10 }).upper3).toEqual([11, 16.5, null, 44]);
     expect(run({ offset: 1 }).value).toEqual([null, 10, 15, null, 40]);
     expect(run({ offset: -1 }).value).toEqual([15, null, 40, null]);
+  });
+});
+
+describe("number edge cases", () => {
+  const at = (i: number, p: number, v: number): Candle => ({ t: i * 86400, o: p, h: p * 1.01, l: p * 0.99, c: p, v });
+
+  it("draws VWAP bands on the first bar of every session", () => {
+    const candles = Array.from({ length: 300 }, (_, i) => at(i, 90 + ((i * 37) % 101) / 7, 1000 + ((i * 7919) % 997) * 311));
+    const r = vwap(candles, { source: 5, band1: 1, band2: 0, band3: 0, mode: 0, offset: 0 }, candles.map((_, i) => i));
+    expect(r.upper1.every((x) => Number.isFinite(x))).toBe(true);
+  });
+
+  it("skips returns across a negative price in historical volatility", () => {
+    const r = historicalVolatility([18, 19, -37, 10, 11, 12, 13], 3);
+    expect(r.every((x) => x == null || Number.isFinite(x))).toBe(true);
+    expect(r[6]).toBeGreaterThan(0);
   });
 });
