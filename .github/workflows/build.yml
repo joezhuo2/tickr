@@ -42,6 +42,8 @@ jobs:
           - name: mac
             os: macos-latest
             args: --target universal-apple-darwin --runner cargo-universal
+            # Filling the cache needs no Intel binary, so nothing to wait for.
+            warm: --target aarch64-apple-darwin --no-bundle
             files: |
               src-tauri/target/universal-apple-darwin/release/bundle/dmg/*.dmg
               src-tauri/target/universal-apple-darwin/release/bundle/macos/*.tar.gz*
@@ -107,7 +109,7 @@ jobs:
           exit 1
           SH
           chmod +x "$RUNNER_TEMP/bin/cargo-universal"
-      - run: npx tauri build ${{ matrix.args }}
+      - run: npx tauri build ${{ inputs.warm && matrix.warm || matrix.args }}
         if: steps.go.outputs.yes
         env:
           GH_TOKEN: ${{ github.token }}
