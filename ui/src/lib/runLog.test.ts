@@ -41,6 +41,13 @@ describe("runLog", () => {
     expect(paramsFutures(rulesParams({ ...run, contract: undefined }))).toBeNull();
   });
 
+  it("keeps the inputs of a script that imports a library", () => {
+    const libraries = { my: '//@version=6\nlibrary("my")\nexport f(float x) => x * 2\n' };
+    const src = '//@version=6\nstrategy("t")\nimport me/my/1 as m\nlen = input.int(5, "Len")\nplot(m.f(close) + len)\n';
+    const id = Object.keys(pineParams(src, {}, libraries)).find((x) => x !== "script" && x !== "hash")!;
+    expect(paramsInputs(src, pineParams(src, { [id]: 9 }, libraries), libraries)).toEqual({ [id]: 9 });
+  });
+
   it("maps pine inputs and names scripts", () => {
     const src = `//@version=5\nstrategy("Cross", overlay=true)\nlen = input.int(20, "Length")\nif close > ta.sma(close, len)\n    strategy.entry("L", strategy.long)\n`;
     const p = pineParams(src, {});

@@ -92,13 +92,13 @@ export function scriptName(src: string): string {
   return (m?.[2] || line).slice(0, 40);
 }
 
-export function pineParams(src: string, inputs: PineInputs): RunParams {
-  const resolved = Object.fromEntries(pineInputs(src).map((i) => [i.id, inputs[i.id] ?? i.defval]));
+export function pineParams(src: string, inputs: PineInputs, libraries?: Record<string, string>): RunParams {
+  const resolved = Object.fromEntries(pineInputs(src, "strategy", { libraries }).map((i) => [i.id, inputs[i.id] ?? i.defval]));
   return { ...resolved, script: scriptName(src), hash: hashSource(src) };
 }
 
-export function paramsInputs(src: string, p: RunParams): PineInputs {
-  return Object.fromEntries(pineInputs(src).flatMap((i) => (i.id in p && p[i.id] !== i.defval ? [[i.id, p[i.id]]] : [])));
+export function paramsInputs(src: string, p: RunParams, libraries?: Record<string, string>): PineInputs {
+  return Object.fromEntries(pineInputs(src, "strategy", { libraries }).flatMap((i) => (i.id in p && p[i.id] !== i.defval ? [[i.id, p[i.id]]] : [])));
 }
 
 export function makeRun(o: { id: number; time: number; symbol: string; mode: "rules" | "pine"; params: RunParams; report: Report; candles: readonly Candle[]; source?: "ai" }): RunEntry {

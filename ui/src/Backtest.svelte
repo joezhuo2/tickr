@@ -324,7 +324,7 @@ if ta.crossunder(fast, slow)
     const lower: IntrabarSetting = { on: intrabarSetting.on && lowerOptions.length > 0, tf: lowerOptions.some((o) => o.id === intrabarSetting.tf) ? intrabarSetting.tf : "auto" };
     ranIntrabar = lower.on;
     snapshot = { title: strategyTitle(pine, script), rules: pine ? null : applied, inputs };
-    pendingRun = { mode, params: pine ? pineParams(script, inputs) : rulesParams(applied), prev: report };
+    pendingRun = { mode, params: pine ? pineParams(script, inputs, pineLibraries()) : rulesParams(applied), prev: report };
     ran = !pine && filtered(rules, filters) ? rules : null;
     const run = { rules: pine ? script : { ...applied, engine }, inputs, from, to, base: ran && { ...ran, engine }, intrabar: lower };
     tradeRows = TRADE_ROWS;
@@ -344,7 +344,7 @@ if ta.crossunder(fast, slow)
   function loadRun(r: RunEntry) {
     go("strategy");
     mode = r.mode;
-    if (r.mode === "pine") return void (inputs = paramsInputs(script, r.params));
+    if (r.mode === "pine") return void (inputs = paramsInputs(script, r.params, pineLibraries()));
     const x = paramsRules(r.params);
     filters = filters.map((f) => ({ ...f, on: false }));
     (entry = x.entry), (exit = x.exit), (entryStop = x.entry_stop ?? ""), (side = x.side ?? "long"), (shortEntry = x.short_entry ?? ""), (shortExit = x.short_exit ?? "");
@@ -528,9 +528,9 @@ if ta.crossunder(fast, slow)
   });
   const aiParams = $derived.by(() => {
     const rules = applyFilters(current(), filters);
-    const [source, inp, isPine, axes] = [script, inputs, pine, params];
+    const [source, inp, isPine, axes, libraries] = [script, inputs, pine, params, pineLibraries()];
     const tuned = (o: Record<string, number>) => Object.fromEntries(Object.entries(o).map(([id, v]) => [id, axisValue(axes.find((a) => a.id === id) ?? { id, label: id, value: v }, v)]));
-    return (o: Record<string, number>): RunParams => (isPine ? pineParams(source, { ...inp, ...tuned(o) }) : rulesParams(Object.entries(o).reduce((acc, [id, v]) => withParam(acc, id, v), rules)));
+    return (o: Record<string, number>): RunParams => (isPine ? pineParams(source, { ...inp, ...tuned(o) }, libraries) : rulesParams(Object.entries(o).reduce((acc, [id, v]) => withParam(acc, id, v), rules)));
   });
 
   function track(e: PointerEvent) {
