@@ -459,13 +459,19 @@ if ta.crossunder(fast, slow)
   const multiSymbols = $derived(parseSymbols(symbolText));
   const multiTable = $derived(multi ? symbolRows(multi) : null);
 
+  const market = $derived(`${symbol}|${ctx?.interval ?? ""}`);
+  $effect(() => {
+    void market;
+    untrack(() => (swept = null));
+  });
+
   async function runMulti() {
     if (!loadBars) return;
     formError = pine ? scriptError : rulesError();
     if (formError || !multiSymbols.length) return;
-    const rules = current();
-    const source = script;
-    commit(rules);
+    const rules = { ...applyFilters(current(), filters), engine };
+    const [source, inp, isPine, base, at] = [script, inputs, pine, ctx, clock];
+    commit(current());
     multiBusy = true;
     multiDone = 0;
     const out: MultiRun[] = [];
@@ -476,7 +482,7 @@ if ta.crossunder(fast, slow)
         const lower = ranIntrabar && bars.length && loadIntrabar ? await loadIntrabar(sym, bars, { on: true, tf: lowerOptions.some((o) => o.id === intrabarSetting.tf) ? intrabarSetting.tf : "auto" }) : null;
         if (lower && !tfSeen) tfSeen = lower.tf;
         if (!bars.length) out.push({ symbol: sym, report: null, error: "No candles in that range" });
-        else out.push({ symbol: sym, report: pine ? runPine(bars, source, inputs, await pineContextFor(source, inputs, { ...ctx, symbol: sym, intrabar: lower?.bars }, bars)) : runRules(bars, { ...applyFilters(rules, filters), engine }, clock, lower?.bars), error: null });
+        else out.push({ symbol: sym, report: isPine ? runPine(bars, source, inp, await pineContextFor(source, inp, { ...base, symbol: sym, intrabar: lower?.bars }, bars)) : runRules(bars, rules, at, lower?.bars), error: null });
       } catch (e) {
         out.push({ symbol: sym, report: null, error: e instanceof Error ? e.message : String(e) });
       }
@@ -583,8 +589,9 @@ if ta.crossunder(fast, slow)
   }
 
   async function sweep() {
-    const base = applyFilters(current(), filters);
+    const base = { ...applyFilters(current(), filters), engine };
     const source = pine ? script : null;
+    const [bars, inp, pctx, at, lower, from] = [candles, inputs, pineCtx, clock, lowerBars, market];
     const ids = chosen;
     const used = params.filter((p) => ids.includes(p.id));
     const ordered = ids.map((id) => used.find((p) => p.id === id)!);
@@ -596,7 +603,7 @@ if ta.crossunder(fast, slow)
     let paused = performance.now();
     for (const [i, values] of plan.points.entries()) {
       try {
-        rows.push(source == null ? toRow(runRules(candles, { ...ids.reduce((acc, id, k) => withParam(acc, id, values[k]), base), engine }, clock, lowerBars), values) : toRow(runPine(candles, source, { ...inputs, ...Object.fromEntries(ordered.map((p, k) => [p.id, axisValue(p, values[k])])) }, pineCtx), values));
+        rows.push(source == null ? toRow(runRules(bars, { ...ids.reduce<Rules>((acc, id, k) => withParam(acc, id, values[k]), base), engine }, at, lower), values) : toRow(runPine(bars, source, { ...inp, ...Object.fromEntries(ordered.map((p, k) => [p.id, axisValue(p, values[k])])) }, pctx), values));
       } catch {
         skipped++;
       }
@@ -606,7 +613,7 @@ if ta.crossunder(fast, slow)
         paused = performance.now();
       }
     }
-    swept = { params: ordered, rows, skipped };
+    swept = market === from ? { params: ordered, rows, skipped } : null;
     sweeping = false;
   }
 

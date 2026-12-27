@@ -61,10 +61,12 @@
     error = null;
     done = 0;
     walk = null;
+    const [bars, runner] = [candles, run];
     const ids = optimising ? sweep.params.map((p) => p.id) : [];
     try {
-      walk = await walkForward(candles, run, wins, { ids, points: optimising ? sweep.points : [] }, (d) => (done = d));
-      if (!walk) error = "Every in-sample run failed.";
+      const out = await walkForward(bars, runner, wins, { ids, points: optimising ? sweep.points : [] }, (d) => (done = d));
+      if (bars === candles && runner === run) walk = out;
+      if (!out) error = "Every in-sample run failed.";
     } catch (e) {
       fail(e);
     }
