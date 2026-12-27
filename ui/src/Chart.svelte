@@ -254,10 +254,10 @@
   const tint = (inst: StudyInstance, base: number) => TINTS[(base + Math.max(0, Number(inst.key.split("-")[1] ?? 1) - 1)) % TINTS.length];
   const active = $derived(activeStudies(studies, ss, intervalCls));
   const onBalance = $derived(active.obv ? obv(candles) : null);
-  const pivotLevels = $derived(active.pivots && chart ? pivots(candles, pivotPeriod(chart.interval, chart.meta.gmtoffset ?? 0), ss.pivotType) : null);
+  const pivotLevels = $derived(active.pivots && chart ? pivots(candles, pivotPeriod(chart.interval, clock), ss.pivotType) : null);
   const sessionKeys = $derived.by(() => {
     if (!active.svp || !chart) return null;
-    const period = pivotPeriod(chart.interval, chart.meta.gmtoffset ?? 0);
+    const period = pivotPeriod(chart.interval, clock);
     return candles.map((c) => period(c.t));
   });
   type Legend = { text: (at: number) => string; col: (at: number) => string; key?: string };
@@ -984,7 +984,7 @@
         lo = Math.min(lo, candles[i].l);
         hi = Math.max(hi, candles[i].h);
       }
-      const profiles = tpoProfiles(candles, g.i0, g.i1, chart?.interval ?? "", chart?.meta.gmtoffset ?? 0, tpoTick(lo, hi));
+      const profiles = tpoProfiles(candles, g.i0, g.i1, chart?.interval ?? "", clock, tpoTick(lo, hi));
       const glyphs = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz";
       ctx.textAlign = "center";
       ctx.textBaseline = "middle";
@@ -1799,7 +1799,7 @@
     if (inst.study === "tpo_ib") {
       if (!isIntraday(chart.interval)) return;
       ctx.strokeStyle = ctx.fillStyle = v("--accent");
-      for (const b of initialBalance(candles, sessions.map((x) => x === "regular"), pivotPeriod(chart.interval, chart.meta.gmtoffset ?? 0), inst.params.minutes * 60)) {
+      for (const b of initialBalance(candles, sessions.map((x) => x === "regular"), pivotPeriod(chart.interval, clock), inst.params.minutes * 60)) {
         if (b.to < g.i0 || b.from > g.i1) continue;
         const [x0, x1] = [g.x(b.from) - g.step / 2, g.x(b.to) + g.step / 2];
         ctx.beginPath();
@@ -1822,7 +1822,7 @@
       const last = candles[candles.length - 1];
       const key = `${candles.length}|${candles[0].t}|${last.t}|${last.h}|${last.l}|${tick}|${chart.interval}`;
       if (tpoMemo?.key !== key) {
-        const profiles = tpoProfiles(candles, 0, candles.length - 1, chart.interval, chart.meta.gmtoffset ?? 0, tick);
+        const profiles = tpoProfiles(candles, 0, candles.length - 1, chart.interval, clock, tick);
         tpoMemo = { key, profiles, naked: nakedPocs(profiles, candles) };
       }
       if (inst.study === "tpo_singles") {

@@ -8,6 +8,8 @@ import { defaultSettings } from "./studySettings";
 const k = (t: number, h: number, l: number, c: number, v = 10): Candle => ({ t, o: c, h, l, c, v });
 const ramp = (n: number, step = 1) => Array.from({ length: n }, (_, i) => k(i, 10 + i * step + 1, 10 + i * step - 1, 10 + i * step));
 
+const UTC = { timezone: "UTC", gmtoffset: 0 };
+
 describe("studies", () => {
   it("computes stochastic %K and %D with warm-up nulls", () => {
     const { k: fast, d } = stochastic(ramp(10), 3, 1, 2);
@@ -50,13 +52,15 @@ describe("studies", () => {
   it("derives pivots from the previous period only", () => {
     const day = 86400;
     const c = [k(0, 12, 8, 10), k(100, 14, 9, 11), k(day, 20, 15, 16), k(2 * day, 1, 1, 1)];
-    const p = pivots(c, pivotPeriod("5m", 0));
+    const p = pivots(c, pivotPeriod("5m", UTC));
     expect(p[0]).toBeNull();
     expect(p[1]).toBeNull();
     expect(p[2]).toEqual({ p: 11, r1: 14, s1: 8, r2: 17, s2: 5 });
     expect(p[3]!.p).toBeCloseTo((20 + 15 + 16) / 3);
-    expect(pivotPeriod("1d", 0)(0)).toBe(1970 * 12);
-    expect(pivotPeriod("1wk", 0)(0)).toBe(1970);
+    expect(pivotPeriod("1d", UTC)(0)).toBe(1970 * 12);
+    const futures = pivotPeriod("1d", { timezone: "America/New_York", gmtoffset: -18000 });
+    expect(futures(Date.UTC(2026, 6, 1, 4) / 1000)).toBe(2026 * 12 + 6);
+    expect(pivotPeriod("1wk", UTC)(0)).toBe(1970);
   });
 
   it("decouples the Ichimoku displacement from the base period", () => {
@@ -70,7 +74,7 @@ describe("studies", () => {
   it("derives fibonacci, camarilla and woodie pivots", () => {
     const day = 86400;
     const c = [k(0, 12, 8, 10), k(100, 14, 9, 12), k(day, 20, 15, 16)];
-    const at = (t: "fibonacci" | "camarilla" | "woodie") => pivots(c, pivotPeriod("5m", 0), t)[2]!;
+    const at = (t: "fibonacci" | "camarilla" | "woodie") => pivots(c, pivotPeriod("5m", UTC), t)[2]!;
     const p = 34 / 3;
     expect(at("fibonacci").r1).toBeCloseTo(p + 0.382 * 6);
     expect(at("fibonacci").s2).toBeCloseTo(p - 0.618 * 6);

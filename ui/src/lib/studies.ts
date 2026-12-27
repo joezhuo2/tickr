@@ -1,5 +1,5 @@
 import { bucketIndex, type Frame } from "./aggregate";
-import { isIntraday } from "./session";
+import { exchangeOffset, isIntraday, type Clock } from "./session";
 import { rsi } from "./strategy";
 import type { PivotType, SettingGroup, StudyInstance } from "./studySettings";
 import { intervalSpec, type Candle } from "./types";
@@ -997,9 +997,9 @@ export function pivots(candles: readonly Candle[], period: (t: number) => number
   });
 }
 
-export function pivotPeriod(interval: string, gmtoffset: number): (t: number) => number {
-  if (isIntraday(interval)) return (t) => Math.floor((t + gmtoffset) / 86400);
-  const date = (t: number) => new Date((t + gmtoffset) * 1000);
+export function pivotPeriod(interval: string, clock: Clock): (t: number) => number {
+  if (isIntraday(interval)) return (t) => Math.floor((t + exchangeOffset(t, clock)) / 86400);
+  const date = (t: number) => new Date((t + exchangeOffset(t, clock)) * 1000);
   if (intervalSpec(interval)?.unit === "d") return (t) => date(t).getUTCFullYear() * 12 + date(t).getUTCMonth();
   return (t) => date(t).getUTCFullYear();
 }
