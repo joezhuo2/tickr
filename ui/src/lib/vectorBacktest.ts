@@ -147,18 +147,19 @@ export function vectorBacktest(candles: readonly Candle[], rules: Rules, clock: 
 
   for (let i = 0; i < n; i++) {
     const t = candles[i].t;
+    let first = o[i];
     if (pend) {
       if (pClose && dir) close(t, slipped(dir > 0 ? "sell" : "buy", o[i], slip), "signal");
       const d = pOpen;
       if (d && !dir) {
         if (!lv || d !== leveled) open(t, o[i], d);
-        else if (d < 0 ? l[i] <= lv[i - 1] : h[i] >= lv[i - 1]) open(t, d < 0 ? Math.min(o[i], lv[i - 1]) : Math.max(o[i], lv[i - 1]), d);
+        else if (d < 0 ? l[i] <= lv[i - 1] : h[i] >= lv[i - 1]) open(t, (first = d < 0 ? Math.min(o[i], lv[i - 1]) : Math.max(o[i], lv[i - 1])), d);
       }
       pend = false;
     }
     if (dir) {
-      if (dir < 0 ? h[i] >= stop : l[i] <= stop) close(t, slipped(dir > 0 ? "sell" : "buy", dir < 0 ? Math.max(o[i], stop) : Math.min(o[i], stop), slip), "stop");
-      else if (dir < 0 ? l[i] <= target : h[i] >= target) close(t, dir < 0 ? Math.min(o[i], target) : Math.max(o[i], target), "target");
+      if (dir < 0 ? h[i] >= stop : l[i] <= stop) close(t, slipped(dir > 0 ? "sell" : "buy", dir < 0 ? Math.max(first, stop) : Math.min(first, stop), slip), "stop");
+      else if (dir < 0 ? l[i] <= target : h[i] >= target) close(t, dir < 0 ? Math.min(first, target) : Math.max(first, target), "target");
     }
     if (i < n - 1) {
       if (dir && (dir > 0 ? shortIn : longIn)?.[i]) [pend, pClose, pOpen] = [true, true, dir > 0 ? -1 : 1];

@@ -31,6 +31,18 @@ const STRATEGIES: [string, Rules][] = [
 ];
 
 describe("vectorBacktest", () => {
+  it("fills a stop on the entry bar at the stop, not at the open before the entry", () => {
+    const mk = (rows: number[][]): Candle[] => rows.map(([o, h, l, c], i) => ({ t: 1_700_000_000 + i * 86_400, o, h, l, c, v: 1 }));
+    const long = mk([[90, 90, 90, 90], [95, 101, 94, 99], [99, 99, 99, 99]]);
+    const short = mk([[110, 110, 110, 110], [105, 106, 99, 101], [101, 101, 101, 101]]);
+    const rules: Rules = { entry: "close > 1", entry_stop: "high + 10", exit: "", stop_pct: 2, target_pct: null };
+    for (const engine of ["vector", "bar"] as const) {
+      expect(runRules(long, { ...rules, engine }).trades[0]).toMatchObject({ entry_price: 100, exit_price: 98, reason: "stop" });
+      expect(runRules(short, { ...rules, side: "short", entry_stop: "low - 10", engine }).trades[0]).toMatchObject({ entry_price: 100, exit_price: 102, reason: "stop" });
+    }
+    expect(runRules(long, rules, undefined, [{ ...long[1], o: 95 }]).trades[0]).toMatchObject({ entry_price: 100, exit_price: 98 });
+  });
+
   const candles = synth(3000);
   it.each(STRATEGIES)("matches the bar-by-bar engine: %s", (_, rules) => {
     const bar = backtest(candles, rules);

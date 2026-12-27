@@ -199,6 +199,7 @@ export function backtest(candles: readonly Candle[], rules: Rules, clock: Sessio
     const c = candles[i];
     const sub = lower && (pending || pos) ? subBars(lower, candles, i, step) : [];
     let from = 0;
+    let filled: number | null = null;
     if (pending) {
       if (pending.close && pos) close(c.t, slipped(side(pos.dir, false), c.o, costs.slippage_bps), "signal");
       const dir = pending.open;
@@ -208,10 +209,10 @@ export function backtest(candles: readonly Candle[], rules: Rules, clock: Sessio
           const lv = level[i - 1];
           const j = sub.findIndex((b) => (dir < 0 ? b.l <= lv : b.h >= lv));
           if (j >= 0) {
-            open(c.t, dir < 0 ? Math.min(sub[j].o, lv) : Math.max(sub[j].o, lv), dir);
+            open(c.t, (filled = dir < 0 ? Math.min(sub[j].o, lv) : Math.max(sub[j].o, lv)), dir);
             from = j;
           }
-        } else if (dir < 0 ? c.l <= level[i - 1] : c.h >= level[i - 1]) open(c.t, dir < 0 ? Math.min(c.o, level[i - 1]) : Math.max(c.o, level[i - 1]), dir);
+        } else if (dir < 0 ? c.l <= level[i - 1] : c.h >= level[i - 1]) open(c.t, (filled = dir < 0 ? Math.min(c.o, level[i - 1]) : Math.max(c.o, level[i - 1])), dir);
       }
       pending = null;
     }
@@ -219,9 +220,10 @@ export function backtest(candles: readonly Candle[], rules: Rules, clock: Sessio
       const { dir, price } = pos;
       const stop = fut && stopTicks != null ? roundToTick(fut, price - dir * stopTicks * fut.tick) : rules.stop_pct != null ? price * (1 - (dir * rules.stop_pct) / 100) : null;
       const target = fut && targetTicks != null ? roundToTick(fut, price + dir * targetTicks * fut.tick) : rules.target_pct != null ? price * (1 + (dir * rules.target_pct) / 100) : null;
-      const hit = (k: Candle): boolean => {
-        if (stop != null && (dir < 0 ? k.h >= stop : k.l <= stop)) close(c.t, slipped(side(dir, false), dir < 0 ? Math.max(k.o, stop) : Math.min(k.o, stop), costs.slippage_bps), "stop");
-        else if (target != null && (dir < 0 ? k.l <= target : k.h >= target)) close(c.t, dir < 0 ? Math.min(k.o, target) : Math.max(k.o, target), "target");
+      const hit = (k: Candle, n = 0): boolean => {
+        const first = n === 0 && filled != null ? filled : k.o;
+        if (stop != null && (dir < 0 ? k.h >= stop : k.l <= stop)) close(c.t, slipped(side(dir, false), dir < 0 ? Math.max(first, stop) : Math.min(first, stop), costs.slippage_bps), "stop");
+        else if (target != null && (dir < 0 ? k.l <= target : k.h >= target)) close(c.t, dir < 0 ? Math.min(first, target) : Math.max(first, target), "target");
         else return false;
         return true;
       };
