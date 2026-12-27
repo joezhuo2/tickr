@@ -86,6 +86,7 @@
   let loading = $state(false);
   let at = 0;
   let seq = 0;
+  let pickSeq = 0;
   const cache = new Map<string, { chart: Chart; at: number }>();
   const older = new Map<string, Candle[]>();
   const olderDone = new Set<string>();
@@ -183,11 +184,13 @@
   async function pick(next: string): Promise<string | null> {
     const sym = next.trim().toUpperCase();
     if (!sym) return "empty symbol";
+    const mine = ++pickSeq;
     if (sym === symbol) return null;
+    const k = `${sym}|${range}|${interval}|${extended && range === "1d"}`;
     try {
       const c = await fetchChart(sym);
-      keepChart(`${sym}|${range}|${interval}|${extended && range === "1d"}`, { chart: c, at: Date.now() });
-      onlayout({ symbol: sym === mainSymbol.toUpperCase() ? "" : sym });
+      keepChart(k, { chart: c, at: Date.now() });
+      if (mine === pickSeq) onlayout({ symbol: sym === mainSymbol.toUpperCase() ? "" : sym });
       return null;
     } catch (e) {
       return String(e);
