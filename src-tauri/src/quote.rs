@@ -602,10 +602,14 @@ pub async fn search(client: &reqwest::Client, q: &str) -> Result<Vec<SearchHit>,
 }
 
 #[cfg(test)]
-mod tests {
+pub(crate) mod tests {
     use super::*;
 
     fn serve(status: &'static str, body: &'static str) -> (String, std::sync::Arc<std::sync::atomic::AtomicUsize>) {
+        serve_with(move |_| (status.into(), body.into()))
+    }
+
+    pub(crate) fn serve_with(answer: impl Fn(&str) -> (String, String) + Send + 'static) -> (String, std::sync::Arc<std::sync::atomic::AtomicUsize>) {
         use std::io::{Read, Write};
         let listener = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
         let url = format!("http://{}/x", listener.local_addr().unwrap());
@@ -615,7 +619,9 @@ mod tests {
             for stream in listener.incoming() {
                 let mut stream = stream.unwrap();
                 count.fetch_add(1, Ordering::SeqCst);
-                let _ = stream.read(&mut [0; 2048]);
+                let mut request = [0; 2048];
+                let read = stream.read(&mut request).unwrap_or(0);
+                let (status, body) = answer(&String::from_utf8_lossy(&request[..read]));
                 let _ = write!(stream, "HTTP/1.1 {status}\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{body}", body.len());
             }
         });
