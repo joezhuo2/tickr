@@ -222,8 +222,10 @@
   async function runLogs() {
     if (!current || !candles.length || busy) return;
     busy = true;
+    const id = current.id;
     const r = await execute(false);
     busy = false;
+    if (current?.id !== id) return void (panel === "logs" && runLogs());
     logError = "error" in r ? r.error : null;
     logs = "error" in r ? [] : r.logs;
   }
@@ -231,9 +233,10 @@
   async function runProfile() {
     if (!current || !candles.length || busy) return;
     busy = true;
-    const src = current.source;
+    const { id, source: src } = current;
     const r = await execute(true);
     busy = false;
+    if (current?.id !== id) return;
     profileError = "error" in r ? r.error : null;
     profiled = "error" in r ? null : profileRows(r.profile, src);
   }
