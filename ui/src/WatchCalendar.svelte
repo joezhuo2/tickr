@@ -1,6 +1,6 @@
 <script lang="ts">
   import { ago } from "./lib/format";
-  import { filterKind, formatDay, groupByDate, watchEntries, failedSymbols, type WatchKindFilter } from "./lib/calendar";
+  import { filterKind, formatDay, groupByDate, nyDay, watchEntries, failedSymbols, type WatchKindFilter } from "./lib/calendar";
   import type { WatchDates } from "./lib/types";
 
   let {
@@ -33,7 +33,7 @@
 
   let kind = $state<WatchKindFilter>("all");
 
-  const entries = $derived(watchEntries(dates ?? [], today));
+  const entries = $derived(watchEntries(dates ?? [], today, nyDay(now)));
   const days = $derived(groupByDate(filterKind(entries, kind)));
   const failed = $derived(failedSymbols(dates ?? []));
   const dated = $derived(new Set(entries.map((e) => e.symbol)));

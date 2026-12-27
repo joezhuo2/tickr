@@ -13,6 +13,7 @@
     IMPORTANCE_LABELS,
     importanceOf,
     mergeCalendar,
+    nyDay,
     rangeLabel,
     setCountries,
     setImportance,
@@ -163,7 +164,10 @@
   const offsetFor = (t: number) => -new Date(t * 1000).getTimezoneOffset() * 60;
   const visible = $derived(filterEvents(report?.events ?? [], filter));
   const days = $derived(groupByDay(visible, offsetFor));
-  const merged = $derived(mergeCalendar(report?.events ?? [], watchEntries(watchDates ?? [], today), week, filter, offsetFor));
+  const usToday = $derived(nyDay(now));
+  const entries = $derived(watchEntries(watchDates ?? [], today, usToday));
+  const range = $derived(weekOffset === 0 && usToday < week.start ? { ...week, start: usToday } : week);
+  const merged = $derived(mergeCalendar(report?.events ?? [], entries, range, filter, offsetFor));
   const options = $derived(countryOptions(report?.events ?? [], filter.countries));
   const hidden = $derived((report?.events.length ?? 0) - visible.length);
   const showCountry = $derived(filter.countries.length !== 1);
@@ -174,7 +178,7 @@
       ? visible.map(macroIcs)
       : tab === "calendar"
         ? merged.flatMap((d) => d.items.map((it) => (it.kind === "watch" ? watchIcs(it.entry) : macroIcs(it.event))))
-        : watchEntries(watchDates ?? [], today).map(watchIcs),
+        : entries.map(watchIcs),
   );
 
   export function exportIcs(): string | null {

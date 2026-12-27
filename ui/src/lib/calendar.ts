@@ -1,4 +1,5 @@
 import { stamp } from "./format";
+import { isUsEquity } from "./links";
 import type { EventFilter, EventImportance, MarketEvent, WatchDates } from "./types";
 
 export const DEFAULT_EVENT_FILTER: EventFilter = { countries: ["US"], importance: "all" };
@@ -30,9 +31,12 @@ export function daysUntil(day: string, today: string): number | null {
   return Math.round((at - from) / DAY_MS);
 }
 
+export function nyDay(now = Date.now() / 1000): string {
+  return new Date(now * 1000).toLocaleDateString("en-CA", { timeZone: "America/New_York" });
+}
+
 export function daysToReport(at: number, now = Date.now() / 1000): number | null {
-  const today = new Date(now * 1000).toLocaleDateString("en-CA", { timeZone: "America/New_York" });
-  return daysUntil(new Date(at * 1000).toISOString().slice(0, 10), today);
+  return daysUntil(new Date(at * 1000).toISOString().slice(0, 10), nyDay(now));
 }
 
 export interface WeekRange {
@@ -164,14 +168,15 @@ export interface WatchEntry {
   eps: number | null;
 }
 
-export function watchEntries(dates: WatchDates[], today: string): WatchEntry[] {
+export function watchEntries(dates: WatchDates[], today: string, usToday = today): WatchEntry[] {
   const out: WatchEntry[] = [];
   for (const d of dates) {
+    const from = isUsEquity(d.symbol) ? usToday : today;
     const e = d.earnings;
-    if (e && dayMs(e.date) !== null && e.date >= today) {
+    if (e && dayMs(e.date) !== null && e.date >= from) {
       out.push({ id: `${d.symbol}-earnings-${e.date}`, symbol: d.symbol, kind: "earnings", date: e.date, estimated: !!e.estimated, eps: e.eps_estimate ?? null });
     }
-    if (d.ex_dividend && dayMs(d.ex_dividend) !== null && d.ex_dividend >= today) {
+    if (d.ex_dividend && dayMs(d.ex_dividend) !== null && d.ex_dividend >= from) {
       out.push({ id: `${d.symbol}-dividend-${d.ex_dividend}`, symbol: d.symbol, kind: "dividend", date: d.ex_dividend, estimated: false, eps: null });
     }
   }
