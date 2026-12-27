@@ -151,6 +151,7 @@
       if (key === k) chart = aggregateChart(cache.get(k)!.chart, interval);
     } catch {
       olderDone.add(k);
+      setTimeout(() => olderDone.delete(k), 30_000);
     } finally {
       olderBusy = false;
     }
