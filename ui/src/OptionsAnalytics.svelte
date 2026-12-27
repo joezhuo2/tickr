@@ -30,20 +30,24 @@
       .filter((p): p is { expiry: number; iv: number } => p.iv != null);
   });
   let loadingTerm = $state(false);
+  let termError = $state<string | null>(null);
+  let attempt = $state(0);
 
   $effect(() => {
     const sym = symbol;
     const current = options.expiry;
     const wanted = expiries.filter((e) => e !== current);
+    attempt;
     let alive = true;
     (async () => {
       loadingTerm = true;
+      termError = null;
       for (const e of wanted) {
         if (cachedChain(sym, e)) continue;
         try {
           await loadChain(sym, e);
         } catch (err) {
-          console.warn(err);
+          if (alive) termError = String(err);
           break;
         }
         if (!alive) return;
@@ -139,9 +143,10 @@
         <text x={W - PAD} y={H - 6} text-anchor="end">{iso(points[points.length - 1].expiry)}</text>
         <text x={PAD} y={12}>{pct(Math.max(...points.map((p) => p.iv)))}</text>
       </svg>
-    {:else if !loadingTerm}
+    {:else if !loadingTerm && !termError}
       <div class="sub">Not enough expiries with implied volatility.</div>
     {/if}
+    {#if termError}<div class="sub" role="alert">Could not load every expiry: {termError} <button class="btn" onclick={() => attempt++}>Retry</button></div>{/if}
   </section>
 
   <section>
