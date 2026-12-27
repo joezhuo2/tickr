@@ -193,6 +193,13 @@ export function bindKey(e: { key: string; ctrlKey: boolean; altKey: boolean; met
   return e.key.length === 1 ? e.key.toLowerCase() : e.key;
 }
 
+const CODE_KEYS: Record<string, string> = { Comma: ",", Period: ".", Slash: "/", Semicolon: ";", Quote: "'", BracketLeft: "[", BracketRight: "]", Backquote: "`" };
+
+export function latinKey(e: { key: string; code: string }): string {
+  if (e.key.length !== 1 || /[\p{Script=Latin}\p{Script=Common}]/u.test(e.key)) return e.key.toLowerCase();
+  return /^Key([A-Z])$/.exec(e.code)?.[1].toLowerCase() ?? CODE_KEYS[e.code] ?? e.key;
+}
+
 export function actionFor(binds: Keybinds, key: string): Action | null {
   if (!key) return null;
   return ACTIONS.find((a) => binds[a.id] === key)?.id ?? null;

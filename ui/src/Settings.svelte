@@ -10,7 +10,7 @@
   import { ago, isoDay } from "./lib/format";
   import { importText } from "./lib/tickImport";
   import { accelerator, display } from "./lib/hotkey";
-  import { DEFAULT_KEYBINDS, actionFor, bindKey, groupActions, keybindsCustomized, keyLabel, rebind, type Action, type Category } from "./lib/keybinds";
+  import { DEFAULT_KEYBINDS, actionFor, bindKey, groupActions, keybindsCustomized, keyLabel, latinKey, rebind, type Action, type Category } from "./lib/keybinds";
   import { backdrop, dialog, fadeOut, expand, paneIn } from "./lib/motion";
   import { modal } from "./lib/modal";
   import { onMount, tick } from "svelte";
@@ -457,7 +457,7 @@
       }
       if (e.target instanceof Element && e.target.closest("input, textarea, select, [contenteditable]")) return;
       const key = bindKey(e);
-      if (key && actionFor(keybinds, key) === "settings") {
+      if (key && (actionFor(keybinds, key) ?? actionFor(keybinds, latinKey(e))) === "settings") {
         e.preventDefault();
         onclose();
       }
