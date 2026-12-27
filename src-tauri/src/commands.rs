@@ -1479,7 +1479,7 @@ mod tests {
         for kind in ["hline", "text", "trend"] {
             let mut bad = d.clone(); bad.kind = kind.into(); bad.points.clear(); invalid.push(vec![bad]);
         }
-        for price in [0.0, -1.0, f64::NAN, f64::INFINITY, f64::NEG_INFINITY] {
+        for price in [f64::NAN, f64::INFINITY, f64::NEG_INFINITY] {
             let mut bad = d.clone(); bad.points[0].price = price; invalid.push(vec![bad]);
         }
         for text in ["".to_string(), " ".into(), "x".repeat(201)] {

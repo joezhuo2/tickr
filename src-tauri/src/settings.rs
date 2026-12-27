@@ -355,7 +355,7 @@ pub fn validate_drawing_list(drawings: &[Drawing]) -> Result<(), String> {
             _ => return Err("Unknown drawing kind.".into()),
         };
         if !valid { return Err("Invalid drawing points.".into()); }
-        if d.points.iter().any(|p| !p.price.is_finite() || p.price <= 0.0) { return Err("Invalid drawing price.".into()); }
+        if d.points.iter().any(|p| !p.price.is_finite()) { return Err("Invalid drawing price.".into()); }
         let max_text = if d.kind == "note" { 2000 } else { 200 };
         if d.text.chars().count() > max_text || (if d.kind == "text" || d.kind == "note" || d.kind == "callout" { d.text.trim().is_empty() } else { !d.text.is_empty() }) { return Err("Invalid drawing text.".into()); }
         if !ids.insert(d.id) { return Err("Duplicate drawing ID.".into()); }
@@ -1635,6 +1635,13 @@ mod tests {
         assert_eq!(s.alerts[0].triggered_price, None);
         assert_eq!(s.alerts[1].triggered_at, Some(1_700_000_000));
         assert_eq!(s.alerts[1].triggered_price, None);
+    }
+
+    #[test]
+    fn drawings_take_any_finite_price() {
+        let at = |price: f64| validate_drawing_list(&[Drawing { id: 1, kind: "hline".into(), points: vec![DrawingPoint { t: 100, price }], text: String::new(), color: String::new(), width: 0, dashed: false, locked: false, hidden: false, created: 0, edited: 0, icon: String::new(), visible: Vec::new() }]);
+        assert!([-37.63, 0.0, 10.0].into_iter().all(|p| at(p).is_ok()));
+        assert!([f64::NAN, f64::INFINITY, f64::NEG_INFINITY].into_iter().all(|p| at(p).is_err()));
     }
 
     #[test]
