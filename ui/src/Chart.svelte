@@ -2830,7 +2830,7 @@
   });
 
   function onWheel(e: WheelEvent) {
-    if (geo.n === 0) return;
+    if (geo.n === 0 || (e.target as Element).closest(".drawing-tools, .note-pop")) return;
     e.preventDefault();
     const unit = e.deltaMode === 1 ? 16 : e.deltaMode === 2 ? width : 1;
     const dx = e.deltaX || (e.shiftKey ? e.deltaY : 0);
