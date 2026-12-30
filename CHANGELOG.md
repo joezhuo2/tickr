@@ -10,16 +10,16 @@ All notable changes to tickr are listed here. The format follows
 
 ### Added
 
-- **Live prices everywhere.** Open charts now check Yahoo every second and also
+- **Live prices everywhere:** open charts now check Yahoo every second and also
   follow a live stream: Alpaca for US stocks when keys are saved, Coinbase for
   crypto, Yahoo's own stream for the rest. The watchlist, grid charts, chart
   windows and price alerts stream too.
 - Seconds candles follow every trade, take any length under a minute (such as
   45s), work on 5D, and load older trades when you scroll back.
-- **Volume footprint** chart type for crypto: buy and sell volume at each price
-  inside a candle, from Coinbase trades.
-- **Order book** panel for crypto on Coinbase: live bids, asks and spread. View
-  only; it connects only while the panel is open.
+- **Volume footprint:** a crypto chart type with buy and sell volume at each
+  price inside a candle, from Coinbase trades.
+- **Order book:** a view-only crypto panel with live bids, asks and spread from
+  Coinbase. It connects only while the panel is open.
 - Technicals shows how often past fair value gaps and inverse gaps held on the
   symbol and interval you are viewing.
 
@@ -41,6 +41,7 @@ All notable changes to tickr are listed here. The format follows
   Pine `ta.vwap`, the `vwap` rule, session volume profile, TPO, floor pivots and
   day separators.
 - Seconds and tick candles for crypto still load when Coinbase limits requests.
+- Future times on a one-day crypto chart no longer skip ahead to midnight.
 - A daily value from a crypto or futures symbol no longer reaches a stock chart
   in Pine before that day has closed.
 

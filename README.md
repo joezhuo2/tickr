@@ -85,7 +85,7 @@ update themselves: install v0.5.1 once from Releases.
 
 ## Features
 
-- **Charts:** candles, Heikin Ashi, Renko, Point & Figure and more, with linked second charts, grids and saved layouts.
+- **Charts:** live prices, candles, Heikin Ashi, Renko, Point & Figure and more, with linked second charts, grids and saved layouts.
 - **Drawings and studies:** dozens of drawing tools, built-in studies, chart patterns and a Pine Script editor.
 - **Replay and practice:** bar replay, simulated paper trading, random historical practice and a pattern trainer.
 - **Backtesting:** test entry and exit rules, sweep parameters and run walk-forward and Monte Carlo checks.
