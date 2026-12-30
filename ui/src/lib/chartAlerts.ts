@@ -57,7 +57,13 @@ export function pineFires(out: Pick<PineIndicator, "alerts" | "calls">, cond: st
 function pineHolds(p: PineCondition, candles: readonly Candle[], interval: string): boolean {
   const s = pineSource(p.script);
   if (!s || candles.length < 2) return false;
-  try { return pineFires(runIndicator(candles, s.source, s.inputs, pineCtx(s.source, s.inputs, { interval }, candles)), p.cond); } catch { return false; }
+  try {
+    const ctx = pineCtx(s.source, s.inputs, { interval }, candles);
+    const out = runIndicator(candles, s.source, s.inputs, ctx);
+    const hit = out.alerts.find((x) => x.title === p.cond);
+    if (hit?.last && s.source.includes("request.security")) hit.prev = runIndicator(candles.slice(0, -1), s.source, s.inputs, ctx).alerts.find((x) => x.title === p.cond)?.last ?? false;
+    return pineFires(out, p.cond);
+  } catch { return false; }
 }
 
 export const MAX_CHART_ALERTS = 50;

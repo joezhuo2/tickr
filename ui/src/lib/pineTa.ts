@@ -1,6 +1,6 @@
 import { Buf, fail, truthy, type Args, type Run, type Value } from "./pineBase";
 import type { Call } from "./pineParse";
-import { DAY, offset } from "./pineTime";
+import { tradeDay } from "./pineTime";
 
 export type Builtin = { p: string; n?: number | ((e: Call) => number); int?: boolean; st?: () => any; f: (a: Args, x: Run, s: any, e: Call) => Value; src?: [number, string] };
 
@@ -18,10 +18,7 @@ export function len(v: Value | undefined, e: Call, name = "length"): number {
   return n;
 }
 
-const dayKey = (x: Run, i: number) => {
-  const ms = x.c[i].t * 1000;
-  return Math.floor((ms + offset(x.tz, ms)) / DAY);
-};
+const dayKey = (x: Run, i: number) => tradeDay(x.c[i].t * 1000, x.market);
 export const newDay = (x: Run, i = x.bar) => i === 0 || dayKey(x, i) !== dayKey(x, i - 1);
 
 export function trueRange(x: Run, i: number, handle: boolean): number {

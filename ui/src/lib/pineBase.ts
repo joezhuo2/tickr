@@ -1,5 +1,5 @@
 import type { Broker } from "./pineBroker";
-import type { Parts, Tf } from "./pineTime";
+import type { Market, Parts, Tf } from "./pineTime";
 import type { Candle } from "./types";
 
 export class PineError extends Error {
@@ -175,6 +175,7 @@ export interface Run {
   loopMax: number;
   line: number;
   tz: string;
+  market: Market;
   tf: Tf;
   v6: boolean;
   mintick: number;

@@ -418,6 +418,13 @@ taskbar to keep it visible.
 - `import User/Name/1 as alias` finds a library by name among your saved scripts, since TradingView's published libraries cannot be downloaded.
 - `request.security` reads other symbols at the chart's timeframe or higher; the symbol must be a literal, `syminfo.tickerid` or an `input.symbol`.
 - Lower timeframes in `request.security` are reported with their line.
+- As TradingView documents it, `request.security` on past bars returns the last closed higher-timeframe value and shows a new one on the bar that closes the higher-timeframe bar; the latest bar shows the forming value. `barmerge.gaps_on` gives a value only on the closing bar, `barmerge.lookahead_on` gives the final value from the first bar, and `close[1]` with `lookahead_on` never repaints. For today's open during the day, use `lookahead_on` with `open`.
+- Higher-timeframe days follow the market: 18:00 New York for futures, 17:00 New York for forex, midnight UTC for crypto and the calendar day for stocks.
+- `request.security` still differs from TradingView in these ways:
+  - Only the latest bar is live. TradingView keeps the forming values it showed on earlier live bars until the script reloads; tickr replaces them with closed values as each new bar arrives.
+  - A higher-timeframe bar counts as closed on its last loaded chart bar, so if the final chart bar is missing the value shows a little early. On the latest bar, holidays and early closes are not known in advance.
+  - Intraday buckets on stocks always start at 09:30 in the exchange's time zone, also with extended hours on and on exchanges that open at another time.
+  - Another symbol on the chart's own daily or longer timeframe is matched by date, even when its market closes later.
 - The Pine editor suggests keywords, built-ins and your own names as you type (Ctrl+Space opens the list) and shows a function's signature with the current argument.
 - It keeps a version history per script: Ctrl+S or **Save version** adds one, and the History tab shows a diff and restores a version.
 - `log.info`, `log.warning` and `log.error` show in the editor's Logs tab, and the Profiler tab times each line of the script.
