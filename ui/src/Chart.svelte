@@ -44,6 +44,8 @@
   import { paneOf } from "./lib/pineScripts";
   import { DEFAULT_LOOK, SETTING_LABELS, paramText, studyInstances, type StudyInstance } from "./lib/studySettings";
   import { displayCandles, isOhlc, isReshaped, type Brick } from "./lib/charttypes";
+  import { compactSize, coveredFrom, footSeconds, footprint, footprintReason, type FootBar, type FootCache } from "./lib/footprint";
+  import { followFootprint, type FootFeed } from "./lib/footprintFeed";
   import { initialBalance, nakedPocs, singlePrints, tpoProfiles, tpoTick, type TpoProfile } from "./lib/tpo";
   import { typeSettings } from "./lib/typeStore.svelte";
   import { duration, fadeIn } from "./lib/motion";
@@ -57,7 +59,7 @@
   import ColorPicker from "./ColorPicker.svelte";
   import { MAIN_PRESETS } from "./lib/display";
   import { NOTE_MAX, noteBar, noteTitle, snapNoteTime } from "./lib/notes";
-  import { atLatest, center, firstAtOrAfter, follow, full, isFull, latest, lerpView, MAX_FUTURE, pan, reveal, visible, zoom, type View } from "./lib/viewport";
+  import { atLatest, center, firstAtOrAfter, follow, full, isFull, latest, lerpView, MAX_FUTURE, MIN_BARS, pan, reveal, visible, zoom, type View } from "./lib/viewport";
   import { barAt, viewWindow, windowView, type TimeWindow } from "./lib/chartsync";
   import { saveBlob } from "./lib/download";
   import { fundamentalSeries, type Fundamental } from "./lib/fundamentals";
@@ -1077,6 +1079,7 @@
       ctx.textBaseline = "alphabetic";
     } else if (ohlc) {
       let volMax = 0;
+      const feet = mode === "footprint" ? drawFootprint(ctx, g, v, up, down) : Infinity;
       if (mode === "volcandles") for (let i = g.from; i <= g.to; i++) volMax = Math.max(volMax, candles[i].v);
       for (let i = g.from; i <= g.to; i++) {
         const c = candles[i];
@@ -1090,7 +1093,7 @@
         ctx.lineTo(x, g.y(c.l));
         ctx.stroke();
         if (mode === "highlow") continue;
-        const w = mode === "volcandles" && c.v > 0 ? Math.max(1, (g.step * 0.95 * c.v) / volMax) : bw;
+        const w = i >= feet ? 3 : mode === "volcandles" && c.v > 0 ? Math.max(1, (g.step * 0.95 * c.v) / volMax) : bw;
         const top = g.y(Math.max(c.o, c.c));
         const h = Math.max(1, g.y(Math.min(c.o, c.c)) - top);
         if (mode === "bars") {
@@ -1906,6 +1909,63 @@
     }
     ctx.restore();
     ctx.font = `11px ${v("--font")}`;
+  }
+
+  function drawFootprint(ctx: CanvasRenderingContext2D, g: Geo, v: (name: string) => string, up: string, down: string): number {
+    const from = Math.max(g.from, footFrom);
+    if (!footSecs || from > g.to || g.step < FOOT_CELLS) return Infinity;
+    let lo = Infinity;
+    let hi = -Infinity;
+    for (let i = g.i0; i <= g.i1; i++) {
+      lo = Math.min(lo, candles[i].l);
+      hi = Math.max(hi, candles[i].h);
+    }
+    const tick = tpoTick(lo, hi, Math.max(4, Math.abs(g.y(lo) - g.y(hi)) / 14));
+    const bars: [number, FootBar][] = [];
+    let max = 0;
+    for (let i = from; i <= g.to; i++) {
+      const bar = footprint(footTrades, candles[i].t, Math.min(candles[i].t + footSecs, candles[i + 1]?.t ?? Infinity), tick, footCache);
+      if (!bar) continue;
+      bars.push([i, bar]);
+      max = Math.max(max, bar.max);
+    }
+    const half = Math.min(g.step * 0.47, 90);
+    const floor = PAD.t + g.mainH;
+    const accent = v("--accent");
+    const text = v("--text");
+    ctx.textBaseline = "middle";
+    for (const [i, bar] of bars) {
+      const x = Math.round(g.x(i)) + 0.5;
+      for (let r = 0; r < bar.buy.length; r++) {
+        const ya = g.y((bar.low + r) * tick);
+        const yb = g.y((bar.low + r + 1) * tick);
+        const y = Math.min(ya, yb);
+        const h = Math.abs(ya - yb);
+        if (y > floor || y + h < PAD.t) continue;
+        const size = Math.min(11, h - 3, (half - 7) / 2.6);
+        const labels = size >= 8;
+        if (labels) ctx.font = `${size}px ${v("--font")}`;
+        for (const [vol, side] of [[bar.sell[r], -1], [bar.buy[r], 1]]) {
+          if (!vol) continue;
+          ctx.fillStyle = side < 0 ? down : up;
+          ctx.globalAlpha = 0.06 + 0.44 * Math.sqrt(vol / max);
+          ctx.fillRect(side < 0 ? x - half : x + 3, y + 0.5, half - 3, Math.max(1, h - 1));
+          ctx.globalAlpha = 1;
+          if (!labels) continue;
+          ctx.fillStyle = text;
+          ctx.textAlign = side < 0 ? "right" : "left";
+          ctx.fillText(compactSize(vol), x + side * 6, y + h / 2);
+        }
+        if (r === bar.poc) {
+          ctx.fillStyle = accent;
+          ctx.fillRect(x - half, y + 0.5, 2, Math.max(1, h - 1));
+          ctx.fillRect(x + half - 2, y + 0.5, 2, Math.max(1, h - 1));
+        }
+      }
+    }
+    ctx.textAlign = "left";
+    ctx.textBaseline = "alphabetic";
+    return from;
   }
 
   let tpoMemo: { key: string; profiles: TpoProfile[]; naked: { i: number; price: number }[] } | null = null;
@@ -2871,10 +2931,51 @@
     return () => document.removeEventListener("visibilitychange", sync);
   });
 
+  const FOOT_CELLS = 16;
+  const FOOT_TEXT = 64;
+  const footReason = $derived(footprintReason(chartSymbol));
+  let foot = $state.raw<(FootFeed & { symbol: string }) | null>(null);
+  let footCache: FootCache = new Map();
+  let footZoom = "";
+  const footSecs = $derived(mode === "footprint" && !replay && !footReason ? footSeconds(chart?.interval ?? "") : null);
+  const footTrades = $derived(foot?.symbol === chartSymbol ? foot.trades : []);
+  const footFrom = $derived(footSecs ? coveredFrom(candles, footTrades) : Infinity);
+  const footNote = $derived.by(() => {
+    if (mode !== "footprint" || !chart || !candles.length) return null;
+    if (footReason) return `No footprint for ${chartSymbol}. ${footReason}.`;
+    if (replay) return "The footprint is off in bar replay";
+    if (!footSecs) return "The footprint needs time candles, not tick candles";
+    if (foot?.error) return foot.error;
+    if (!footTrades.length) return foot?.loading === false ? `No recent trades for ${chartSymbol}` : "Loading trades…";
+    const at = (t: number) => {
+      const off = displayOffset(t, zone, clock, chart!.interval);
+      return isIntraday(chart!.interval) ? axisTime(t, off, "5d", chart!.interval) : fullTime(t, off, chart!.interval);
+    };
+    if (footFrom >= candles.length) return foot?.loading ? "Loading trades…" : "Loaded trades do not cover a whole candle. Pick a shorter interval.";
+    if (geo.step < FOOT_CELLS) return "Zoom in to see buys and sells";
+    return `Sells left, buys right, from ${at(candles[footFrom].t)}${foot?.loading ? ". Loading older trades…" : ""}`;
+  });
+
+  $effect(() => {
+    if (mode !== "footprint") {
+      foot = null;
+      footZoom = "";
+      return;
+    }
+    const sym = chartSymbol;
+    if (replay || hidden || footReason) return;
+    let alive = true;
+    footCache = new Map();
+    void followFootprint(sym, untrack(() => footTrades), fetchJson, (f) => (foot = { ...f, symbol: sym }), () => alive);
+    return () => {
+      alive = false;
+    };
+  });
+
   $effect(() => {
     if (hidden) return;
     // Redraw when any of these change.
-    void [rr.reward, computed, pineOuts, onBalance, fund, pivotLevels, sessionKeys, redrawKey, list, preview, selected, tool, groupIds, marquee, groupMoved, erasing, hideDrawings, orderLines, orderDrag, candles, mode, width, height, geo, sessions, shadeSessions, zone, prefs.session_breaks, prefs.hilo_labels, bidAsk, prefs.bidask_lines, prefs.bidask_labels, prefs.clock, prefs.date_order, prefs.grid, prefs.watermark, analysis, show && { ...show }, earningsAt, ratingsAt, newsAt, dividendsAt, splitsAt, fillMarks, highlight, auto, liquidity];
+    void [rr.reward, computed, pineOuts, onBalance, fund, pivotLevels, sessionKeys, redrawKey, list, preview, selected, tool, groupIds, marquee, groupMoved, erasing, hideDrawings, orderLines, orderDrag, candles, mode, width, height, geo, sessions, shadeSessions, zone, prefs.session_breaks, prefs.hilo_labels, bidAsk, prefs.bidask_lines, prefs.bidask_labels, prefs.clock, prefs.date_order, prefs.grid, prefs.watermark, analysis, show && { ...show }, earningsAt, ratingsAt, newsAt, dividendsAt, splitsAt, fillMarks, highlight, auto, liquidity, footTrades];
     draw();
   });
 
@@ -2947,6 +3048,15 @@
     viewKey = key;
     viewFirst = first;
     viewN = n;
+  });
+
+  $effect(() => {
+    const key = `${chartSymbol}|${chart?.range}|${chart?.interval}`;
+    if (footFrom >= candles.length || footZoom === key) return;
+    untrack(() => {
+      footZoom = key;
+      if (geo.step < FOOT_TEXT) view = latest({ start: 0, count: Math.max(MIN_BARS, geo.plotW / FOOT_TEXT) }, candles.length);
+    });
   });
 
   $effect(() => {
@@ -4292,6 +4402,9 @@
   {#if loadingOlder}
     <div class="older-note" role="status">Loading older candles…</div>
   {/if}
+  {#if footNote}
+    <div class="older-note foot-note" role="status" style:left="{PAD.l + 8}px" style:right="{PAD.r + 8}px" style:top="{PAD.t + geo.priceH - 26}px"><span>{footNote}</span></div>
+  {/if}
   {#if staleNote}
     <div class="stale-note" role="status">{staleNote}</div>
   {/if}
@@ -4576,6 +4689,8 @@
     pointer-events: none;
   }
   .older-note.goto-note { left: auto; right: 8px; top: 62px; }
+  .older-note.foot-note { padding: 0; background: none; text-align: center; }
+  .foot-note span { display: inline-block; padding: 2px 8px; border-radius: 4px; background: var(--tooltip-bg); }
   .older-note {
     position: absolute;
     left: 40px;

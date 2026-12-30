@@ -64,6 +64,7 @@
   import { importText } from "./lib/tickImport";
   import { tradeReason } from "./lib/ticks";
   import { LINK_EVENT, frameThrottle, readLink } from "./lib/windowLink";
+  import { footprintReason } from "./lib/footprint";
   import Technicals from "./Technicals.svelte";
   import Watchlist from "./Watchlist.svelte";
   import WebPane from "./WebPane.svelte";
@@ -584,7 +585,8 @@
   const csv = $derived(isCsvSymbol(symbol) || econ);
   const pair = $derived(isCombo(symbol) || csv);
   const quote = $derived(pair ? (chart && chart.meta.symbol === symbol ? comboQuote(chart) : null) : qs.quote && qs.quote.symbol === symbol ? qs.quote : null);
-  const PAIR_BLOCKED: Record<string, string> = { news: "News", analysts: "Analyst ratings", earnings: "Earnings", stats: "Stats and financials", options: "Options", ownership: "Ownership data" };
+  const footOff = $derived(footprintReason(symbol));
+  const PAIR_BLOCKED: Record<string, string> = { news: "News", analysts: "Analyst ratings", earnings: "Earnings", stats: "Stats and financials", options: "Options", ownership: "Ownership data", order_book: "Order books" };
 
   const shownChart = $derived(chart && chart.meta.symbol.toUpperCase() === symbol.toUpperCase() ? chart : null);
   const rangeMove = $derived.by(() => {
@@ -2620,6 +2622,7 @@
         if (before === c.mode) return null;
         setMode(c.mode);
         return () => setMode(before);
+        if (c.mode === "footprint" && footOff) return `Footprint: ${footOff}`;
       }
       case "scale": {
         const before = scale;
@@ -2858,7 +2861,7 @@
         }
         break;
       case "chart_mode":
-        setMode(nextMode(mode));
+        setMode(nextMode(mode, !footOff));
         break;
       case "chart_scale":
         setScale(scale === "linear" ? "log" : scale === "log" ? "percent" : scale === "percent" ? "indexed" : "linear");
@@ -3197,7 +3200,7 @@
           {:else if id === "type"}
             <div class="seg" role="group" aria-label="Chart type">
               <select aria-label="Chart type" title={keyTip("Chart type", keybinds.chart_mode)} value={mode} onchange={(event) => setMode(event.currentTarget.value as ChartMode)}>
-                {#each CHART_MODES as m}<option value={m.id}>{m.label}</option>{/each}
+                {#each CHART_MODES as m}{@const off = m.id === "footprint" ? footOff : null}<option value={m.id} disabled={!!off && mode !== m.id} title={off ?? undefined}>{m.label}{off ? " (crypto)" : ""}</option>{/each}
               </select>
               {#if mode === "range"}
                 <input class="type-num" type="number" min="0" step="any" aria-label="Range bar size (0 for ATR)" title="Range size in price, 0 for ATR(14)" value={typeSettings.rangeSize} onchange={(e) => changeTypeSettings((s) => (s.rangeSize = e.currentTarget.valueAsNumber))} />

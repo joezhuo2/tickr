@@ -38,6 +38,7 @@ pub enum ChartMode {
     Columns,
     Volcandles,
     Tpo,
+    Footprint,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, Default)]
