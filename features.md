@@ -690,9 +690,14 @@ remembers its state.
   liquidity** shows Likely up, Likely down or Mixed in a corner readout with its
   reasons, and highlights the nearest untouched level that way. It weighs four
   facts: 1h and daily structure, the last sweep today, distance to untouched
-  levels, and distance to open 1h and daily gaps. It is a rule of thumb that has
-  not been backtested, never changes the Technicals score, and leaves the call
-  to you.
+  levels, and distance to open 1h and daily gaps. In a
+  backtest on 39 trading days of 5m candles (Nov to Dec 2026, 8 US stocks and
+  ETFs), price reached the called side first 74.0% of the time, but always
+  picking the nearest level got 73.7% on the same candles, so it does not
+  reliably beat that (1.7 points worse in the first 23 days, 2.9 better in the
+  last 16). Distance does nearly all the work, no other weights held up, and
+  they are unchanged. Rerun it with `node scripts/backtest-liquidity.mjs`. The
+  study never changes the Technicals score and leaves the call to you.
 
   Seven more indicators are off by default. **Auto support and resistance**
   comes from swing clusters with touch counts, and **auto trendlines** are
