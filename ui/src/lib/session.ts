@@ -7,6 +7,7 @@ export type Session = "pre" | "regular" | "post" | "closed";
 export interface Clock {
   timezone?: string | null;
   gmtoffset: number;
+  futures?: boolean;
 }
 
 export interface TradingPeriods {
@@ -103,6 +104,10 @@ export function exchangeOffset(t: number, clock: Clock): number {
   return offsetAt(t, clock.timezone, clock.gmtoffset);
 }
 
+export function sessionDay(t: number, clock: Clock): number {
+  return Math.floor((t + (clock.futures ? offsetAt(t, "America/New_York", -18_000) + 6 * 3600 : exchangeOffset(t, clock))) / DAY);
+}
+
 export function isIntraday(interval: string): boolean {
   const unit = intervalSpec(interval)?.unit;
   return unit === "m" || unit === "h" || unit === "s" || unit === "t";
@@ -126,9 +131,8 @@ export function fromDisplay(shown: number, zone: AxisZone, clock: Clock, interva
 
 export function sessionBreaks(times: readonly number[], clock: Clock, from = 0, to = times.length - 1): number[] {
   const out: number[] = [];
-  const day = (t: number) => Math.floor((t + exchangeOffset(t, clock)) / DAY);
   for (let i = Math.max(1, from); i <= Math.min(to, times.length - 1); i++) {
-    if (day(times[i]) !== day(times[i - 1])) out.push(i);
+    if (sessionDay(times[i], clock) !== sessionDay(times[i - 1], clock)) out.push(i);
   }
   return out;
 }

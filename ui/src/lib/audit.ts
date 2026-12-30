@@ -256,7 +256,7 @@ export function pineFindings(src: string): Finding[] {
     if (/barmerge\.lookahead_on/.test(call)) {
       if (!offset) add(m.index, "fail", "request.security with lookahead_on and no [1] offset reads the higher-timeframe bar's final value before it closes");
     } else if (!offset && !/^request\.security\s*\(\s*[^,]+,\s*(?:timeframe\.period|""|'')\s*,/.test(call)) {
-      add(m.index, "warn", "request.security reads the developing higher-timeframe value without a [1] offset, so live signals repaint until that bar closes");
+      add(m.index, "warn", "request.security without a [1] offset reads the developing higher-timeframe value on the live bar, so live signals repaint until that bar closes");
     }
   }
   for (const m of text.matchAll(/[\w)\]]\s*\[\s*-\s*\d/g)) add(m.index, "fail", "a negative history offset x[-n] reads future bars");

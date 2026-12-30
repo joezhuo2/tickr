@@ -423,6 +423,13 @@ taskbar to keep it visible.
 - `import User/Name/1 as alias` finds a library by name among your saved scripts, since TradingView's published libraries cannot be downloaded.
 - `request.security` reads other symbols at the chart's timeframe or higher; the symbol must be a literal, `syminfo.tickerid` or an `input.symbol`.
 - Lower timeframes in `request.security` are reported with their line.
+- As TradingView documents it, `request.security` on past bars returns the last closed higher-timeframe value and shows a new one on the bar that closes the higher-timeframe bar; the latest bar shows the forming value. `barmerge.gaps_on` gives a value only on the closing bar, `barmerge.lookahead_on` gives the final value from the first bar, and `close[1]` with `lookahead_on` never repaints. For today's open during the day, use `lookahead_on` with `open`.
+- Higher-timeframe days follow the market: 18:00 New York for futures, 17:00 New York for forex, midnight UTC for crypto and the calendar day for stocks.
+- `request.security` still differs from TradingView in these ways:
+  - Only the latest bar is live. TradingView keeps the forming values it showed on earlier live bars until the script reloads; tickr replaces them with closed values as each new bar arrives.
+  - A higher-timeframe bar counts as closed on its last loaded chart bar, so if the final chart bar is missing the value shows a little early. On the latest bar, holidays and early closes are not known in advance.
+  - Intraday buckets on stocks always start at 09:30 in the exchange's time zone, also with extended hours on and on exchanges that open at another time.
+  - Another symbol on the chart's own daily or longer timeframe is matched by date, even when its market closes later.
 - The Pine editor suggests keywords, built-ins and your own names as you type (Ctrl+Space opens the list) and shows a function's signature with the current argument.
 - It keeps a version history per script: Ctrl+S or **Save version** adds one, and the History tab shows a diff and restores a version.
 - `log.info`, `log.warning` and `log.error` show in the editor's Logs tab, and the Profiler tab times each line of the script.
@@ -573,7 +580,8 @@ remembers its state.
   again. Auto analyze only runs the local analysis, never the AI, and in
   replay and practice it sees only the revealed candles. The Analyze overlays
   and which patterns to draw, with the chart patterns' minimum candles, are set
-  only in the Indicators overlay. Overlay visibility is preserved. VWAP resets each day on intraday charts and is
+  only in the Indicators overlay. Overlay visibility is preserved. VWAP resets each day on intraday charts
+  (`=F` futures at the 18:00 New York open) and is
   anchored to the first candle on daily and longer intervals. Short histories
   show warm-up estimates and reduced confidence. Computed locally; not
   investment advice.
@@ -665,6 +673,10 @@ remembers its state.
   lines that many standard deviations, or percent, from VWAP (1, 0 and 0 by
   default; 0 hides a pair). A session is a calendar day in the exchange's time
   zone, premarket included, so on daily and longer bars pick a longer anchor.
+  Futures (`=F` symbols and imported contracts) start each session at 18:00 New
+  York time, so Sunday evening opens Monday's session and the new week, and
+  longer anchors follow the same trade date. The `vwap` rule, Pine's `ta.vwap`,
+  session profiles, floor pivots and day separators use the same start.
   It only sees loaded bars: if a period began earlier, VWAP starts at the first
   loaded one. EMA and VWAP, and each copy of them, have a **Color**, a line
   style (solid, dashed or dotted) and a width.

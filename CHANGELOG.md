@@ -24,6 +24,18 @@ All notable changes to tickr are listed here. The format follows
 - Volume on the forming candle grows between chart refreshes.
 - Draw on liquidity was backtested: it does not reliably beat picking the
   nearest level. Its description now says so.
+- **Pine backtests can change:** without lookahead, `request.security` now
+  returns the last closed higher-timeframe value on past bars, as TradingView
+  documents. For today's daily open, use `open` with
+  `lookahead = barmerge.lookahead_on`.
+
+### Fixed
+
+- Futures sessions start at 18:00 New York time instead of midnight, for VWAP,
+  Pine `ta.vwap`, the `vwap` rule, session volume profile, TPO, floor pivots and
+  day separators.
+- A daily value from a crypto or futures symbol no longer reaches a stock chart
+  in Pine before that day has closed.
 
 ## [0.12.31] - 2026-12-27
 

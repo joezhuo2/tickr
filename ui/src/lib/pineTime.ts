@@ -1,7 +1,11 @@
+import { isFutures } from "./futures";
+import { isCrypto } from "./links";
+
 export type Tf = { kind: "s" | "m" | "D" | "W" | "M"; n: number; secs: number };
 export type Parts = { y: number; mo: number; d: number; h: number; mi: number; s: number; dow: number; off: number };
 
 export const DAY = 86_400_000;
+const HOUR = 3_600_000;
 const MONTHS = ["January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December"];
 const DAYS = ["Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"];
 
@@ -24,6 +28,7 @@ export function parseTf(s: string): Tf | null {
 }
 
 export const period = (tf: Tf, v6: boolean): string => (tf.kind === "m" ? String(tf.n) : tf.kind === "s" ? `${tf.n}S` : !v6 && tf.n === 1 ? tf.kind : `${tf.n}${tf.kind}`);
+export const isIntradayTf = (tf: Tf): boolean => tf.kind === "m" || tf.kind === "s";
 export const sameTf = (a: Tf, b: Tf): boolean => a.kind === b.kind && a.n === b.n;
 
 type Zone = { off: number | null; fmt: Intl.DateTimeFormat | null; cache: Map<number, number>; lk: number; lo: number };
@@ -132,28 +137,59 @@ export function inSession(sess: Session, mins: number, dow: number): boolean {
   return false;
 }
 
-export function bucket(tf: Tf, ms: number, off: number): number {
-  const local = ms + off;
+export type Market = { tz: string; shift: number; anchor: number; end: number; weekends: boolean };
+
+export function marketOf(symbol: string, tz: string): Market {
+  if (isCrypto(symbol)) return { tz: "UTC", shift: 0, anchor: 0, end: DAY, weekends: true };
+  const [shift, end] = isFutures(symbol) ? [6, 23] : /=X\s*$/i.test(symbol) ? [7, 24] : [0, 0];
+  if (shift) return { tz: "America/New_York", shift: shift * HOUR, anchor: 0, end: end * HOUR, weekends: false };
+  return { tz, shift: 0, anchor: 9.5 * HOUR, end: 16 * HOUR, weekends: false };
+}
+
+const localMs = (ms: number, m: Market): number => ms + offset(m.tz, ms) + m.shift;
+export const tradeDay = (ms: number, m: Market): number => Math.floor(localMs(ms, m) / DAY);
+
+export const bucketKey = (tf: Tf, ms: number, m: Market): number => bucketStart(tf, localMs(ms, m), m.anchor);
+
+export function bucket(tf: Tf, ms: number, m: Market): number {
+  const wall = bucketKey(tf, ms, m) - m.shift;
+  return wall - offset(m.tz, wall - offset(m.tz, ms));
+}
+
+export function closesBucket(tf: Tf, chart: Tf, ms: number, m: Market): boolean {
+  const local = localMs(ms, m);
+  let end = local + chart.secs * 1000;
+  if (tf.kind === "D" || tf.kind === "W" || tf.kind === "M") {
+    let day = Math.floor(end / DAY);
+    if (isIntradayTf(chart)) {
+      if (end - day * DAY >= m.end) day++;
+    } else day = Math.floor(local / DAY) + (chart.kind === "M" ? 31 * chart.n : chart.secs / 86_400);
+    while (!m.weekends && (day + 3) % 7 > 4) day++;
+    end = day * DAY;
+  }
+  return bucketStart(tf, end, m.anchor) !== bucketKey(tf, ms, m);
+}
+
+function bucketStart(tf: Tf, local: number, anchor: number): number {
   const day = Math.floor(local / DAY) * DAY;
   const dn = day / DAY;
   switch (tf.kind) {
     case "s":
-      return Math.floor(local / (tf.n * 1000)) * tf.n * 1000 - off;
+      return Math.floor(local / (tf.n * 1000)) * tf.n * 1000;
     case "m": {
       const p = tf.n * 60_000;
-      const a = 34_200_000;
-      return day + a + Math.floor((local - day - a) / p) * p - off;
+      return day + anchor + Math.floor((local - day - anchor) / p) * p;
     }
     case "D":
-      return Math.floor(dn / tf.n) * tf.n * DAY - off;
+      return Math.floor(dn / tf.n) * tf.n * DAY;
     case "W": {
       const mon = dn - (((dn + 3) % 7) + 7) % 7;
-      return (Math.floor((mon - 4) / (7 * tf.n)) * 7 * tf.n + 4) * DAY - off;
+      return (Math.floor((mon - 4) / (7 * tf.n)) * 7 * tf.n + 4) * DAY;
     }
     default: {
       const d = new Date(day);
       const g = Math.floor((d.getUTCFullYear() * 12 + d.getUTCMonth()) / tf.n) * tf.n;
-      return Date.UTC(Math.floor(g / 12), g % 12, 1) - off;
+      return Date.UTC(Math.floor(g / 12), g % 12, 1);
     }
   }
 }

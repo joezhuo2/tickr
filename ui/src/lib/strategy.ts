@@ -1,4 +1,5 @@
-import { exchangeOffset } from "./session";
+import { isFutures } from "./futures";
+import { exchangeOffset, sessionDay } from "./session";
 import { adx, aroon, cci, cmf, donchian, hma, macd, mfi, roc, stochRsi, stochastic, supertrend, vwma, williamsR, wma, type Series } from "./studies";
 import type { Candle } from "./types";
 
@@ -53,17 +54,19 @@ export interface SessionClock {
   open: number;
   close: number;
   timezone?: string | null;
+  futures?: boolean;
 }
 
 export const DEFAULT_CLOCK: SessionClock = { gmtoffset: 0, open: 34_200, close: 57_600 };
 
-export function clockFor(meta: { gmtoffset: number; timezone?: string | null; periods?: { regular: { start: number; end: number } } | null }): SessionClock {
+export function clockFor(meta: { symbol?: string; gmtoffset: number; timezone?: string | null; periods?: { regular: { start: number; end: number } } | null }): SessionClock {
   const tod = (t: number) => (((t + meta.gmtoffset) % 86_400) + 86_400) % 86_400;
   const regular = meta.periods?.regular;
-  if (!regular) return { gmtoffset: meta.gmtoffset, timezone: meta.timezone, open: 0, close: 86_400 };
+  const base = { gmtoffset: meta.gmtoffset, timezone: meta.timezone, ...(isFutures(meta.symbol) ? { futures: true } : {}) };
+  if (!regular) return { ...base, open: 0, close: 86_400 };
   const open = tod(regular.start);
   const close = tod(regular.end);
-  return { gmtoffset: meta.gmtoffset, timezone: meta.timezone, open, close: close > open ? close : 86_400 };
+  return { ...base, open, close: close > open ? close : 86_400 };
 }
 
 export type Expr =
@@ -332,9 +335,10 @@ export function sessionTerms(candles: readonly Candle[], clock: SessionClock, na
     const local = c.t + exchangeOffset(c.t, clock);
     const d = Math.floor(local / 86_400);
     const tod = local - d * 86_400;
-    if (d !== day) {
+    const session = name === "vwap" ? sessionDay(c.t, clock) : d;
+    if (session !== day) {
       if (!Number.isNaN(hi)) prev = { hi, lo, close: last };
-      day = d;
+      day = session;
       hi = lo = last = NaN;
       pv = vol = 0;
     }

@@ -195,10 +195,11 @@ const HELPERS: Record<string, { deps: string[]; src: string }> = {
         local = clock[i]
         d = local // 86400
         tod = local - d * 86400
-        if d != day:
+        session = (local + VWAP_SHIFT) // 86400 if name == "vwap" else d
+        if session != day:
             if not np.isnan(hi):
                 prev = (hi, lo, last)
-            day = d
+            day = session
             hi = lo = last = np.nan
             pv = vol = 0.0
         regular = SESSION_OPEN <= tod < SESSION_CLOSE
@@ -378,7 +379,7 @@ export function rulesToPython(rules: Rules, clock: SessionClock = DEFAULT_CLOCK)
     "import numpy as np",
     "import pandas as pd",
     "",
-    ...(session ? [`TIME_ZONE = ${clock.timezone && isZone(clock.timezone) ? JSON.stringify(clock.timezone) : "None"}`, `GMT_OFFSET = ${clock.gmtoffset}`, `SESSION_OPEN = ${clock.open}`, `SESSION_CLOSE = ${clock.close}`, ""] : []),
+    ...(session ? [`TIME_ZONE = ${clock.timezone && isZone(clock.timezone) ? JSON.stringify(clock.timezone) : "None"}`, `GMT_OFFSET = ${clock.gmtoffset}`, `SESSION_OPEN = ${clock.open}`, `SESSION_CLOSE = ${clock.close}`, `VWAP_SHIFT = ${clock.futures ? 21_600 : 0}`, ""] : []),
     ...(rules.stop_pct != null ? [`STOP_PCT = ${rules.stop_pct}`] : []),
     ...(rules.target_pct != null ? [`TARGET_PCT = ${rules.target_pct}`] : []),
     ...(stops ? [""] : []),

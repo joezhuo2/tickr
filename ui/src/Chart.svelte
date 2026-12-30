@@ -6,6 +6,7 @@
   import Icon from "./Icon.svelte";
   import { digitsFor, alignTimes, axisTime, candleAt, candlesCsv, fullTime, netSentiment, num, price, quarterLabel, volume } from "./lib/format";
   import { candleCountdown, classifyBars, displayOffset, fromDisplay, futureTimes, isExtendedSession, isIntraday, sessionBreaks, zoneLabel, type Clock, type Session } from "./lib/session";
+  import { isFutures } from "./lib/futures";
   import { isDerivativeMarket, hasVolume, priceDigits } from "./lib/instrument";
   import type { Analysis, Article, Candle, Chart, ChartMode, ChartScale, ChartTimeZone, EarningsReport, Keybinds, Line, Overlays, Pattern, RatingChange } from "./lib/types";
   import { fitScale, fromY, placeable, scaleLabel, scaleTicks, shiftRange, stretchRange, toY, visibleExtremes } from "./lib/scale";
@@ -198,14 +199,14 @@
   const ohlc = $derived(isOhlc(mode));
   const isDay = $derived(chart?.range === "1d");
   const prevClose = $derived(isDay ? (chart?.meta.prev_close ?? null) : null);
-  const clock = $derived<Clock>({ timezone: chart?.meta.timezone, gmtoffset: chart?.meta.gmtoffset ?? 0 });
+  const clock = $derived<Clock>({ timezone: chart?.meta.timezone, gmtoffset: chart?.meta.gmtoffset ?? 0, futures: isFutures(chart?.meta.symbol) });
   const zone = $derived(prefs.axis_zone || timeZone);
   const sessions = $derived(chart ? isDerivativeMarket(chart.meta.symbol) ? candles.map((): Session => "regular") : classifyBars(candles.map((c) => c.t), clock, chart.meta.periods, chart.interval) : []);
   const hasExtended = $derived(sessions.some(isExtendedSession));
 
   // Analysis overlays: only when there is an analysis and a toggle set.
   const show = $derived(analysis && overlays ? overlays : null);
-  const frame = $derived(chart ? { clock: { timezone: chart.meta.timezone, gmtoffset: chart.meta.gmtoffset }, periods: chart.meta.periods, extended: chart.extended } : undefined);
+  const frame = $derived(chart ? { clock, periods: chart.meta.periods, extended: chart.extended } : undefined);
   const realDelta = $derived(chart && chart.candles.length === candles.length ? tickDelta(chart.candles) : null);
   const delta = $derived(realDelta ?? (lower?.length && chart ? lowerDelta(candles, lower, intervalSpec(chart.interval)?.seconds ?? 86400) : null));
   const chartSymbol = $derived(chart?.meta.symbol ?? "");
