@@ -154,6 +154,7 @@
   import { chartDue, shouldPoll } from "./lib/ticker";
   import { chartPatternKinds, overlayVisibility, patternPicked, shouldAnalyze, toggleOverlay } from "./lib/indicators";
   import { detectChartPatterns } from "./lib/chartPatterns";
+  import { gapRatesFor } from "./lib/gapRates";
   import { applyDisplay } from "./lib/display";
   import type { Theme, TextSize, Palette } from "./lib/types";
   import { refreshOutcome, type RefreshView } from "./lib/refresh";
@@ -1586,6 +1587,11 @@
     const a = techAnalysis;
     if (!a || !indicators || (quiz && quiz.mode !== "move" && quizGuess == null)) return [];
     return detectChartPatterns(mainChart?.candles.filter((c) => c.t <= a.as_of) ?? [], chartPatternKinds(indicators), prefs.pattern_min_bars);
+  });
+  const gapRates = $derived.by(() => {
+    const a = techAnalysis;
+    if (!a || !indicators || (quiz && quiz.mode !== "move" && quizGuess == null)) return [];
+    return gapRatesFor(mainChart?.candles.filter((c) => c.t <= a.as_of) ?? [], chartPatternKinds(indicators));
   });
   let patternFocus = $state<{ from: number; to: number } | null>(null);
   const mainChart = $derived(replay ? replayChart : chart);
@@ -3331,6 +3337,7 @@
                 onanalyze={() => runAnalysis()}
                 symbol={replay || practice ? "" : symbol}
                 {chartPatterns}
+                {gapRates}
                 onpattern={(p) => (patternFocus = { from: p.points[0].t, to: p.lines[0][1].t })}
                 onalert={replay ? undefined : async (l) => {
                   alerts = await invoke<PriceAlert[]>("add_alert", { symbol, kind: "price", direction: l.direction, level: l.level, recurring: false, cooldownMins: 15, regularOnly: true });

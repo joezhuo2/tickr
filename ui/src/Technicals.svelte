@@ -17,6 +17,7 @@
   import { MTF_FRAMES, mtfDue, mtfKey, mtfPut } from "./lib/mtf";
   import { SWING_KINDS, patternHistory, type ChartPattern } from "./lib/chartPatterns";
   import { patternInfo } from "./lib/patternInfo";
+  import { GAP_RATE_HELP, gapRateText, type GapRate } from "./lib/gapRates";
   import FoldSection from "./FoldSection.svelte";
   import type { Gex } from "./lib/gex";
   import { loadPositioning, positioningError } from "./lib/positioning";
@@ -31,9 +32,11 @@
     onalert,
     symbol = "",
     chartPatterns = [],
+    gapRates = [],
     onpattern,
   }: {
     chartPatterns?: ChartPattern[];
+    gapRates?: GapRate[];
     onpattern?: (p: ChartPattern) => void;
     analysis: Analysis | null;
     loading: boolean;
@@ -282,9 +285,12 @@
             {/each}
           </ul>
         </FoldSection>
-        {#if listed.length}
+        {#if listed.length || gapRates.length}
           <FoldSection id="tech-patterns" label="Chart patterns" count={listed.length} storageKey="tickr.technicalsPatternsOpen">
             <ul>
+              {#each gapRates as r (r.label)}
+                <li title={GAP_RATE_HELP}>{r.label} <small>{gapRateText(r)}</small></li>
+              {/each}
               {#each patternHistory(listed) as p, i (i)}
                 <li>
                   <button class="pat" title={patternInfo(p.kind)?.text} onclick={() => onpattern?.(p)}>

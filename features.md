@@ -538,6 +538,7 @@ it is instant.
 - **Options positioning** (symbols with options) sums the nearest eight expiries: put/call ratio by open interest and by volume, net gamma exposure (GEX, dollars per 1% move, assuming dealers are long calls and short puts), the gamma regime, the gamma flip and the GEX call and put walls. Gamma is a Black-Scholes estimate from Yahoo's implied volatility. These never change the score or bias: they add signals, alert buttons, cap the upside or downside target at a wall that sits before it, and nudge the confidence shown (−10 in positive gamma between the walls, +5 in negative gamma with a directional bias).
 - **Chart patterns** are found from swing highs and lows in the analyzed candles: head and shoulders and its inverse, double and triple tops and bottoms, ascending, descending and symmetrical triangles, bull and bear flags and pennants, rising and falling wedges, rectangles, rising and falling channels, and cup and handle.
 - **Fair value gaps** (a gap of at least half the average candle range between the first and third of three candles) are drawn as two lines until price fills them; only the three most recent unfilled gaps on each side are shown.
+- Above its pattern list, the Technicals panel shows how often past **fair value gaps** and **inverse gaps** held on this symbol and interval, both directions together. A gap is tested when price comes back into it; it **held** if a candle then closed at least the gap's own height back out the side price came from, and **failed** if one closed out the far side first, so a coin flip is about 50%. Each gap is sized against the average range of the candles up to it, and the newest candle and undecided gaps are left out. Under 20 tested gaps it says there are too few to judge.
 - A **liquidity sweep** is a wick past a swing high or low that closes back inside; its line marks the swept level.
 - Fair value gaps and sweeps are left out of the quiz.
 - Each is drawn through its swing points with its neckline or trendlines and a label (a `?` means the breakout has not happened yet); hover it for what it means.
@@ -689,9 +690,14 @@ remembers its state.
   liquidity** shows Likely up, Likely down or Mixed in a corner readout with its
   reasons, and highlights the nearest untouched level that way. It weighs four
   facts: 1h and daily structure, the last sweep today, distance to untouched
-  levels, and distance to open 1h and daily gaps. It is a rule of thumb that has
-  not been backtested, never changes the Technicals score, and leaves the call
-  to you.
+  levels, and distance to open 1h and daily gaps. In a
+  backtest on 39 trading days of 5m candles (Nov to Dec 2026, 8 US stocks and
+  ETFs), price reached the called side first 74.0% of the time, but always
+  picking the nearest level got 73.7% on the same candles, so it does not
+  reliably beat that (1.7 points worse in the first 23 days, 2.9 better in the
+  last 16). Distance does nearly all the work, no other weights held up, and
+  they are unchanged. Rerun it with `node scripts/backtest-liquidity.mjs`. The
+  study never changes the Technicals score and leaves the call to you.
 
   Seven more indicators are off by default. **Auto support and resistance**
   comes from swing clusters with touch counts, and **auto trendlines** are
