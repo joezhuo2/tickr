@@ -7,7 +7,7 @@ export type RefreshMode = "balanced" | "low_power";
 export type Theme = "system" | "light" | "dark";
 export type TextSize = 100 | 110 | 125 | 150;
 export type Palette = "standard" | "accessible";
-export type ChartMode = "line" | "area" | "baseline" | "candles" | "hollow" | "bars" | "heikin" | "renko" | "range" | "linebreak" | "kagi" | "pointfigure" | "stepline" | "markers" | "hlcarea" | "highlow" | "columns" | "volcandles" | "tpo";
+export type ChartMode = "line" | "area" | "baseline" | "candles" | "hollow" | "bars" | "heikin" | "renko" | "range" | "linebreak" | "kagi" | "pointfigure" | "stepline" | "markers" | "hlcarea" | "highlow" | "columns" | "volcandles" | "tpo" | "footprint";
 export type ChartScale = "linear" | "log" | "percent" | "indexed";
 export type ChartTimeZone = "exchange" | "local";
 export type SplitOrientation = "side" | "stacked";
@@ -369,6 +369,7 @@ export interface Keybinds extends Record<MoreToolAction, string> {
   ownership: string;
   screener: string;
   portfolio: string;
+  order_book: string;
   dashboard: string;
   shortcuts: string;
 }

@@ -20,13 +20,15 @@ export const CHART_MODES: { id: ChartMode; label: string }[] = [
   { id: "columns", label: "Columns" },
   { id: "volcandles", label: "Volume candles" },
   { id: "tpo", label: "TPO" },
+  { id: "footprint", label: "Footprint" },
 ];
 
 const CLOSE_ONLY: ChartMode[] = ["line", "area", "baseline", "stepline", "markers", "columns"];
 
-export function nextMode(mode: ChartMode): ChartMode {
+export function nextMode(mode: ChartMode, footprint = true): ChartMode {
   const i = CHART_MODES.findIndex((m) => m.id === mode);
-  return CHART_MODES[(i + 1) % CHART_MODES.length].id;
+  const next = CHART_MODES[(i + 1) % CHART_MODES.length].id;
+  return next === "footprint" && !footprint ? CHART_MODES[0].id : next;
 }
 
 export function isOhlc(mode: ChartMode): boolean {

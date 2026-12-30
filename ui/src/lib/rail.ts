@@ -8,6 +8,7 @@ export type RailId =
   | "stats"
   | "ownership"
   | "options"
+  | "order_book"
   | "news"
   | "market"
   | "events"
@@ -34,6 +35,7 @@ export const RAIL_GROUPS: { label: string; items: RailItem[] }[] = [
       { id: "stats", label: "Stats", title: "Stats and financials", key: "stats", icon: '<path d="M4 20h16M7 16v-5M12 16V5M17 16V9" />' },
       { id: "ownership", label: "Ownership", title: "Ownership", key: "ownership", icon: '<circle cx="9" cy="8" r="3" /><path d="M3 20c0-3.3 2.7-6 6-6s6 2.7 6 6" /><circle cx="17" cy="9" r="2.5" /><path d="M16.5 14.2c2.6.5 4.5 2.9 4.5 5.8" />' },
       { id: "options", label: "Options", title: "Options", key: "options", icon: '<rect x="3" y="5" width="18" height="14" rx="2" /><path d="M3 10h18M3 14.5h18M12 5v14" />' },
+      { id: "order_book", label: "Order book", title: "Order book", key: "order_book", icon: '<path d="M4 6h10M4 10h6M14 14h6M10 18h10" /><path d="M3 12h18" stroke-dasharray="2 2" />' },
       { id: "news", label: "News", title: "News", key: "news", icon: '<path d="M4 5h13v14H6a2 2 0 0 1-2-2z" /><path d="M17 9h3v8a2 2 0 0 1-2 2M8 9h5M8 13h5M8 17h3" />' },
     ],
   },

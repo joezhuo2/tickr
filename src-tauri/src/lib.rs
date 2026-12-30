@@ -23,6 +23,7 @@ pub mod commands;
 pub mod connections;
 pub mod crash;
 pub mod csvchart;
+pub mod depth;
 pub mod earnings;
 pub mod events;
 pub mod financials;
@@ -114,6 +115,7 @@ pub fn run() {
         .plugin(tauri_plugin_updater::Builder::new().build())
         .plugin(tauri_plugin_notification::init())
         .manage(shared.clone())
+        .manage(depth::Depth::default())
         .invoke_handler(web::guard(tauri::generate_handler![
             commands::get_init,
             connections::get_connections,
@@ -272,6 +274,9 @@ pub fn run() {
             live::live_watch,
             chartwin::set_chart_view,
             webfetch::fetch_public,
+            depth::depth_open,
+            depth::depth_step,
+            depth::depth_close,
             web::web_open,
             web::web_place,
             web::web_act,

@@ -60,11 +60,13 @@
   import PineEditor from "./PineEditor.svelte";
   import { pineEditor, pineScripts, setPineScripts } from "./lib/pineStore.svelte";
   import NotAvailable from "./NotAvailable.svelte";
+  import OrderBook from "./OrderBook.svelte";
   import { isDerivativeMarket } from "./lib/instrument";
   import { isCsvSymbol, needsLive } from "./lib/csvSymbol";
   import { isEconSymbol } from "./lib/econSeries";
   import { importText } from "./lib/tickImport";
   import { tradeReason } from "./lib/ticks";
+  import { footprintReason } from "./lib/footprint";
   import { LINK_EVENT, frameThrottle, readLink } from "./lib/windowLink";
   import Technicals from "./Technicals.svelte";
   import Watchlist from "./Watchlist.svelte";
@@ -588,7 +590,8 @@
   const csv = $derived(isCsvSymbol(symbol) || econ);
   const pair = $derived(isCombo(symbol) || csv);
   const quote = $derived(pair ? (chart && chart.meta.symbol === symbol ? comboQuote(chart) : null) : qs.quote && qs.quote.symbol === symbol ? qs.quote : null);
-  const PAIR_BLOCKED: Record<string, string> = { news: "News", analysts: "Analyst ratings", earnings: "Earnings", stats: "Stats and financials", options: "Options", ownership: "Ownership data" };
+  const footOff = $derived(footprintReason(symbol));
+  const PAIR_BLOCKED: Record<string, string> = { news: "News", analysts: "Analyst ratings", earnings: "Earnings", stats: "Stats and financials", options: "Options", ownership: "Ownership data", order_book: "Order books" };
 
   const shownChart = $derived(chart && chart.meta.symbol.toUpperCase() === symbol.toUpperCase() ? chart : null);
   const rangeMove = $derived.by(() => {
@@ -2327,7 +2330,7 @@
     else if (syncHover?.source === source) syncHover = null;
   }
 
-  const DOCKABLE = new Set(["technicals", "watchlist", "analysts", "earnings", "stats", "market", "events", "options", "ownership", "news", "portfolio"]);
+  const DOCKABLE = new Set(["technicals", "watchlist", "analysts", "earnings", "stats", "market", "events", "options", "ownership", "news", "portfolio", "order_book"]);
   const DOCK_MIN = 280;
 
   function stored(key: string): string | null {
@@ -2375,6 +2378,7 @@
     stats: toggleStats,
     ownership: () => flip("ownership"),
     options: toggleOptions,
+    order_book: () => flip("order_book"),
     news: toggleNews,
     market: toggleMarket,
     events: toggleEvents,
@@ -2499,7 +2503,7 @@
   }
 
   const CHART_VIEWS: RefreshView[] = ["chart", "technicals", "paper", "backtest"];
-  const REPLAY_BLOCKED: Panel[] = ["news", "options", "ownership", "market", "events", "analysts", "earnings", "stats", "backtest", "dashboard", "portfolio"];
+  const REPLAY_BLOCKED: Panel[] = ["news", "options", "ownership", "market", "events", "analysts", "earnings", "stats", "backtest", "dashboard", "portfolio", "order_book"];
 
   async function openPanel(panel: Panel): Promise<string | null> {
     if (practice) return "Exit practice first";
@@ -2636,6 +2640,7 @@
       case "mode": {
         const before = mode;
         if (before === c.mode) return null;
+        if (c.mode === "footprint" && footOff) return `Footprint: ${footOff}`;
         setMode(c.mode);
         return () => setMode(before);
       }
@@ -2876,7 +2881,7 @@
         }
         break;
       case "chart_mode":
-        setMode(nextMode(mode));
+        setMode(nextMode(mode, !footOff));
         break;
       case "chart_scale":
         setScale(scale === "linear" ? "log" : scale === "log" ? "percent" : scale === "percent" ? "indexed" : "linear");
@@ -3004,6 +3009,7 @@
       case "ownership":
       case "screener":
       case "portfolio":
+      case "order_book":
       case "dashboard":
         if (e.repeat) break;
         if (view === action) view = "chart";
@@ -3222,7 +3228,7 @@
           {:else if id === "type"}
             <div class="seg" role="group" aria-label="Chart type">
               <select aria-label="Chart type" title={keyTip("Chart type", keybinds.chart_mode)} value={mode} onchange={(event) => setMode(event.currentTarget.value as ChartMode)}>
-                {#each CHART_MODES as m}<option value={m.id}>{m.label}</option>{/each}
+                {#each CHART_MODES as m}{@const off = m.id === "footprint" ? footOff : null}<option value={m.id} disabled={!!off && mode !== m.id} title={off ?? undefined}>{m.label}{off ? " (crypto)" : ""}</option>{/each}
               </select>
               {#if mode === "range"}
                 <input class="type-num" type="number" min="0" step="any" aria-label="Range bar size (0 for ATR)" title="Range size in price, 0 for ATR(14)" value={typeSettings.rangeSize} onchange={(e) => changeTypeSettings((s) => (s.rangeSize = e.currentTarget.valueAsNumber))} />
@@ -3396,6 +3402,8 @@
               <OptionsView {symbol} {options} error={optionsError} onretry={() => loadOptions(options?.expiry ?? undefined)} onexpiry={loadOptions} onopen={openWatched} bind:side={optionsSide} />
             {:else if view === "ownership"}
               <OwnershipView bind:this={ownershipView} {symbol} />
+            {:else if view === "order_book"}
+              <OrderBook {symbol} price={quote?.price} />
             {:else if view === "portfolio"}
               <PortfolioView bind:this={portfolioView} {refreshMode} onopen={openWatched} />
             {:else if view === "news"}

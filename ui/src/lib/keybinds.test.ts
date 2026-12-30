@@ -71,6 +71,7 @@ const BASE: Omit<Keybinds, MoreToolAction> = {
   ownership: "",
   screener: "",
   portfolio: "",
+  order_book: "",
   shortcuts: "?",
 };
 
@@ -230,7 +231,7 @@ describe("groupActions", () => {
   });
   it("keeps actions in their declared order within a group", () => {
     const panels = groupActions().find((g) => g.id === "panels")!;
-    expect(panels.actions.map((a) => a.id)).toEqual(["technicals", "analyze", "analysts", "earnings", "alerts", "market", "events", "news", "options", "paper", "backtest", "dashboard", "stats", "ownership", "screener", "portfolio"]);
+    expect(panels.actions.map((a) => a.id)).toEqual(["technicals", "analyze", "analysts", "earnings", "alerts", "market", "events", "news", "options", "paper", "backtest", "dashboard", "stats", "ownership", "screener", "portfolio", "order_book"]);
   });
   it("orders the groups with General first and gives drawing tools their own group", () => {
     expect(CATEGORIES.map((c) => c.id)).toEqual(["general", "chart", "draw", "indicators", "panels", "options", "watchlist"]);
