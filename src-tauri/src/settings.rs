@@ -38,6 +38,7 @@ pub enum ChartMode {
     Columns,
     Volcandles,
     Tpo,
+    Footprint,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, Default)]
@@ -486,6 +487,7 @@ pub struct Keybinds {
     pub ownership: String,
     pub screener: String,
     pub portfolio: String,
+    pub order_book: String,
     pub dashboard: String,
     pub shortcuts: String,
 }
@@ -599,6 +601,7 @@ impl Default for Keybinds {
             ownership: String::new(),
             screener: String::new(),
             portfolio: String::new(),
+            order_book: String::new(),
             dashboard: String::new(),
             shortcuts: "?".into(),
         }

@@ -1,7 +1,7 @@
 import { isTradingDay } from "./holidays";
 import { isCrypto } from "./links";
-import { exchangeOffset, scheduleFor, type Clock, type TradingPeriods } from "./session";
-import { intervalSpec, isCustom, isTradeInterval, type Candle, type Chart, type IntervalSpec } from "./types";
+import { exchangeOffset, scheduleFor, sessionDay, type Clock, type TradingPeriods } from "./session";
+import { intervalSpec, isCustom, isTradeInterval, type Candle, type Chart, type IntervalSpec, type Quote } from "./types";
 
 const DAY = 86_400;
 
@@ -9,10 +9,6 @@ export interface Frame {
   clock: Clock;
   periods?: TradingPeriods | null;
   extended?: boolean;
-}
-
-function localDay(t: number, clock: Clock): number {
-  return Math.floor((t + exchangeOffset(t, clock)) / DAY);
 }
 
 function dateOf(day: number): Date {
@@ -42,7 +38,7 @@ function weekdaysBefore(day: number): number {
 }
 
 function tradingDaysSince(from: number, to: number, meta: Chart["meta"]): number {
-  const [a, b] = [localDay(from, meta), localDay(to, meta)];
+  const [a, b] = [sessionDay(from, meta), sessionDay(to, meta)];
   if (dateOf(a).getUTCFullYear() !== dateOf(b).getUTCFullYear()) return Infinity;
   const crypto = isCrypto(meta.symbol ?? "");
   const nyse = meta.timezone === "America/New_York" && !/=F$/i.test(meta.symbol ?? "");
@@ -59,7 +55,7 @@ function yearBuckets(candles: readonly Candle[], count: number, clock: Clock): n
   let last = NaN;
   let n = 0;
   return candles.map(({ t }, i) => {
-    const day = localDay(t, clock);
+    const day = sessionDay(t, clock);
     const y = dateOf(day).getUTCFullYear();
     if (y !== year) {
       year = y;
@@ -71,12 +67,12 @@ function yearBuckets(candles: readonly Candle[], count: number, clock: Clock): n
 }
 
 function weekBuckets(candles: readonly Candle[], count: number, clock: Clock): number[] {
-  return candles.map(({ t }) => Math.floor(Math.floor((localDay(t, clock) - 4) / 7) / count));
+  return candles.map(({ t }) => Math.floor(Math.floor((sessionDay(t, clock) - 4) / 7) / count));
 }
 
 function monthBuckets(candles: readonly Candle[], count: number, clock: Clock): number[] {
   return candles.map(({ t }) => {
-    const d = dateOf(localDay(t, clock));
+    const d = dateOf(sessionDay(t, clock));
     return d.getUTCFullYear() * 1000 + Math.floor(d.getUTCMonth() / count);
   });
 }
@@ -124,7 +120,7 @@ export function aggregateChart(chart: Chart, interval: string): Chart {
 }
 
 // shortcut: a new intraday bar continues the last bar's time grid and has no volume, so it can sit off the session grid after a gap until the next refetch replaces it; bucket by session to make it exact
-export function withTick(chart: Chart, price: number, t: number): Chart {
+export function withTick(chart: Chart, price: number, t: number, grew = 0): Chart {
   const spec = intervalSpec(chart.interval);
   const last = chart.candles[chart.candles.length - 1];
   if (!spec || !last || !(price > 0) || !(t >= last.t) || isTradeInterval(chart.interval)) return chart;
@@ -136,7 +132,23 @@ export function withTick(chart: Chart, price: number, t: number): Chart {
     const [a, b] = bucketsFor([last, { ...last, t }], spec, frameOf(chart));
     if (a !== b) start = t;
   }
-  if (start !== last.t) return { ...chart, candles: [...chart.candles, { t: start, o: price, h: price, l: price, c: price, v: 0 }] };
-  if (price === last.c) return chart;
-  return { ...chart, candles: [...chart.candles.slice(0, -1), { ...last, h: Math.max(last.h, price), l: Math.min(last.l, price), c: price }] };
+  if (start !== last.t) return { ...chart, candles: [...chart.candles, { t: start, o: price, h: price, l: price, c: price, v: grew }] };
+  if (price === last.c && !grew) return chart;
+  return { ...chart, candles: [...chart.candles.slice(0, -1), { ...last, h: Math.max(last.h, price), l: Math.min(last.l, price), c: price, v: last.v + grew }] };
+}
+
+export function withQuote(chart: Chart, quote: Quote, grew = 0): Chart {
+  if (chart.meta.symbol.toUpperCase() !== quote.symbol.toUpperCase()) return chart;
+  if (quote.session === "regular" && !quote.extended) return withTick(chart, quote.price, quote.market_time, grew);
+  return chart.extended && quote.extended && quote.session !== "regular" ? withTick(chart, quote.extended.price, quote.extended.t) : chart;
+}
+
+export function volumeGrowth(): (quote: Quote) => number {
+  let seen: { symbol: string; volume: number } | null = null;
+  return (quote) => {
+    if (quote.volume == null || isCrypto(quote.symbol)) return 0;
+    const grew = seen?.symbol === quote.symbol ? quote.volume - seen.volume : 0;
+    seen = { symbol: quote.symbol, volume: quote.volume };
+    return grew > 0 ? grew : 0;
+  };
 }

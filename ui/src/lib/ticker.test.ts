@@ -17,14 +17,14 @@ describe("mini ticker cells", () => {
 
 describe("chart window polling", () => {
   it("polls without a live stream", () => {
-    expect(shouldPoll(false, 1000, 1000, 2000)).toBe(true);
+    expect(shouldPoll(0, 1000, 61_000)).toBe(true);
   });
 
   it("skips polls while trades arrive, but falls back when they stop", () => {
     const now = 1_000_000;
-    expect(shouldPoll(true, now - 5_000, now - 15_000, now)).toBe(false);
-    expect(shouldPoll(true, now - 61_000, now - 15_000, now)).toBe(true);
-    expect(shouldPoll(true, now - 5_000, now - 301_000, now)).toBe(true);
+    expect(shouldPoll(now - 5_000, now - 15_000, now)).toBe(false);
+    expect(shouldPoll(now - 61_000, now - 15_000, now)).toBe(true);
+    expect(shouldPoll(now - 5_000, now - 301_000, now)).toBe(true);
   });
 });
 

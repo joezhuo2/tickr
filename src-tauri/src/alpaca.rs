@@ -2,7 +2,7 @@ use std::path::Path;
 use std::sync::Arc;
 use serde_json::Value;
 use crate::provider::Feed;
-use crate::quote::{Candle, Chart, Extended, Periods, Quote, Session};
+use crate::quote::{Candle, Chart, Periods, Quote, Session};
 use crate::state::{lock, Shared};
 
 const KEY_ID: &str = "TICKR_ALPACA_KEY_ID";
@@ -49,20 +49,7 @@ pub async fn snapshots(client: &reqwest::Client, keys: &AlpacaCreds, feed: Feed,
 fn number(v: &Value) -> Option<f64> { v.as_f64().filter(|n| n.is_finite()) }
 
 pub fn trade(quote: &mut Quote, price: f64, t: i64, feed: Feed) {
-    let after_close = quote.session == Session::Closed && (quote.extended.is_some() || (quote.periods.is_some() && t > quote.market_time));
-    if matches!(quote.session, Session::Pre | Session::Post) || after_close {
-        let change = price - quote.price;
-        quote.extended = Some(Extended {
-            label: if quote.session == Session::Pre { "Pre-market" } else { "After hours" },
-            price, change, change_pct: if quote.price != 0.0 { change / quote.price * 100.0 } else { 0.0 }, t,
-        });
-    } else {
-        quote.extended = None;
-        quote.price = price;
-        quote.change = quote.prev_close.map(|p| price - p);
-        quote.change_pct = quote.prev_close.filter(|p| *p != 0.0).map(|p| (price - p) / p * 100.0);
-        quote.market_time = t;
-    }
+    crate::live::trade(quote, price, t);
     quote.source = feed.source().into();
     quote.delay_secs = Some(0);
 }
@@ -221,7 +208,14 @@ pub fn merge_bars(candles: &mut Vec<Candle>, extra: Vec<Candle>) {
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, serde::Serialize)]
-pub struct Trade { pub t: i64, pub p: f64, pub s: f64, pub i: u64 }
+pub struct Trade {
+    pub t: i64,
+    pub p: f64,
+    pub s: f64,
+    pub i: u64,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub buy: Option<bool>,
+}
 
 pub fn parse_time_ms(s: &str) -> Option<i64> {
     let secs = parse_time(s)?;
@@ -235,7 +229,7 @@ pub fn parse_trades(v: &Value) -> Result<Vec<Trade>, String> {
         return if v["trades"].is_null() { Ok(Vec::new()) } else { Err("Missing Alpaca trades".into()) };
     };
     trades.iter().map(|x| {
-        let trade = || Some(Trade { t: parse_time_ms(x["t"].as_str()?)?, p: number(&x["p"]).filter(|p| *p > 0.0)?, s: number(&x["s"]).filter(|n| *n >= 0.0)?, i: x["i"].as_u64().unwrap_or(0) });
+        let trade = || Some(Trade { t: parse_time_ms(x["t"].as_str()?)?, p: number(&x["p"]).filter(|p| *p > 0.0)?, s: number(&x["s"]).filter(|n| *n >= 0.0)?, i: x["i"].as_u64().unwrap_or(0), buy: None });
         trade().ok_or_else(|| "Invalid Alpaca trade".into())
     }).collect()
 }
@@ -416,7 +410,7 @@ mod tests {
     fn trades_and_quote_fields() {
         let v: Value = serde_json::from_str(r#"{"trades":[{"t":"2026-01-02T15:00:00.123456789Z","p":101.5,"s":200,"i":52983525029461,"x":"V"},{"t":"2026-01-02T15:00:01Z","p":101.4,"s":0,"i":7}],"next_page_token":null}"#).unwrap();
         let start = parse_time("2026-01-02T15:00:00Z").unwrap() * 1000;
-        assert_eq!(parse_trades(&v).unwrap(), vec![Trade { t: start + 123, p: 101.5, s: 200.0, i: 52983525029461 }, Trade { t: start + 1000, p: 101.4, s: 0.0, i: 7 }]);
+        assert_eq!(parse_trades(&v).unwrap(), vec![Trade { t: start + 123, p: 101.5, s: 200.0, i: 52983525029461, buy: None }, Trade { t: start + 1000, p: 101.4, s: 0.0, i: 7, buy: None }]);
         assert!(parse_trades(&serde_json::json!({"trades": null})).unwrap().is_empty());
         assert!(parse_trades(&serde_json::json!({"trades": 3})).is_err());
         assert!(parse_trades(&serde_json::json!({"trades": [{"t":"2026-01-02T15:00:00Z","p":0,"s":1}]})).is_err());

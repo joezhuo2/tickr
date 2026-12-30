@@ -66,11 +66,16 @@ fn custom_bases(interval: &str) -> &'static [&'static str] {
     }
 }
 
-pub const TRADE_INTERVALS: [&str; 9] = ["1s", "5s", "10s", "15s", "30s", "10t", "100t", "500t", "1000t"];
+const TICK_INTERVALS: [&str; 4] = ["10t", "100t", "500t", "1000t"];
+
+fn trade_interval(interval: &str) -> bool {
+    let seconds = interval.strip_suffix('s').filter(|n| !n.starts_with('0') && n.bytes().all(|b| b.is_ascii_digit())).and_then(|n| n.parse::<u32>().ok());
+    TICK_INTERVALS.contains(&interval) || seconds.is_some_and(|n| (1..60).contains(&n))
+}
 
 pub fn interval_supported(range: &str, interval: &str) -> bool {
-    if TRADE_INTERVALS.contains(&interval) {
-        return range == "1d";
+    if trade_interval(interval) {
+        return matches!(range, "1d" | "5d");
     }
     let natives = intervals_for(range);
     if natives.contains(&interval) {
@@ -616,6 +621,12 @@ pub async fn fetch_quote(client: &reqwest::Client, symbol: &str, now: i64) -> Re
     Ok(quote_from(&parse_chart(&body, "1d", "1m")?, now))
 }
 
+pub async fn fetch_recent(client: &reqwest::Client, symbol: &str, now: i64) -> Result<Quote, String> {
+    let (from, to) = ((now - 300).to_string(), (now + 60).to_string());
+    let body = get(client, &chart_url(symbol), &[("period1", &from), ("period2", &to), ("interval", "1m"), ("includePrePost", "true")]).await?;
+    Ok(quote_from(&parse_chart(&body, "1d", "1m")?, now))
+}
+
 const SEARCH_COUNT: &str = "20";
 
 pub async fn search(client: &reqwest::Client, q: &str) -> Result<Vec<SearchHit>, String> {
@@ -937,11 +948,11 @@ pub(crate) mod tests {
         assert_eq!(custom_bases("4h"), ["30m", "60m"]);
         assert_eq!(custom_bases("45m"), ["15m", "5m", "1m"]);
         assert_eq!(custom_bases("7m"), ["1m"]);
-        for interval in TRADE_INTERVALS {
-            assert!(interval_supported("1d", interval), "{interval}");
-            assert!(!interval_supported("5d", interval), "{interval}");
+        for interval in ["1s", "2s", "45s", "59s", "10t", "1000t"] {
+            assert!(interval_supported("1d", interval) && interval_supported("5d", interval), "{interval}");
+            assert!(!interval_supported("1mo", interval), "{interval}");
         }
-        for interval in ["2s", "60s", "0s", "1t", "2000t"] {
+        for interval in ["60s", "0s", "05s", "+5s", "s", "1t", "2000t"] {
             assert!(!interval_supported("1d", interval), "{interval}");
         }
     }

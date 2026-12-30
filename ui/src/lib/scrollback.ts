@@ -1,5 +1,5 @@
 import { isIntraday } from "./session";
-import { RANGES, baseFor, type Candle } from "./types";
+import { RANGES, baseFor, isTradeInterval, type Candle } from "./types";
 
 export const MAX_CANDLES = 20_000;
 
@@ -9,6 +9,7 @@ const NOMINAL_DAYS: Record<string, number> = { "1d": 1, "5d": 5, "1mo": 31, "6mo
 
 export function rangeFor(range: string, interval: string): string {
   if (interval === "auto" || baseFor(interval, range)) return range;
+  if (isTradeInterval(interval)) return "1d";
   const at = RANGES.findIndex((r) => r.id === range);
   let best = range;
   let gap = Infinity;

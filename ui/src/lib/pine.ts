@@ -7,7 +7,7 @@ import { COLORS, isColor, LIB, MATH } from "./pineLib";
 import { MAP, MAT, targs } from "./pineMatrix";
 import { parse, prefixed, TYPE_WORDS, type Call, type FnParam, type Node, type Stmt } from "./pineParse";
 import { newDay, TA, TA_VARS, type Builtin } from "./pineTa";
-import { bucket, inSession, isoWeek, offset, parseTf, parts, period, sameTf, session, tfFromInterval, type Tf } from "./pineTime";
+import { bucket, bucketKey, closesBucket, inSession, isIntradayTf, isoWeek, marketOf, parseTf, parts, period, sameTf, session, tfFromInterval, type Market, type Tf } from "./pineTime";
 import type { Candle } from "./types";
 
 export { PineError };
@@ -267,7 +267,7 @@ function timeOf(x: Run, tfv: Value | undefined, sess: Value | undefined, tzv: Va
     if (!inSession(s, p.h * 60 + p.mi, p.dow)) return NaN;
   }
   const own = tf.secs <= x.tf.secs;
-  const start = own ? ms : bucket(tf, ms, offset(x.tz, ms));
+  const start = own ? ms : bucket(tf, ms, x.market);
   return close ? start + (own ? x.tf.secs : tf.secs) * 1000 : start;
 }
 
@@ -293,7 +293,7 @@ const EXTRA: Record<string, Builtin> = {
       if (x.bar === 0) return true;
       const tf = tfArg(a[0], x, e.line);
       if (tf.secs <= x.tf.secs) return true;
-      const k = (i: number) => ((ms) => bucket(tf, ms, offset(x.tz, ms)))(x.c[i].t * 1000);
+      const k = (i: number) => bucketKey(tf, x.c[i].t * 1000, x.market);
       return k(x.bar) !== k(x.bar - 1);
     },
   },
@@ -1362,8 +1362,11 @@ function compile(src: string, mode: PineKind, libs: Record<string, string> | und
           return j < 0 || !vals ? nan() : (vals[j] ?? nan());
         }
         const grp = r.grp!;
-        if (!vals || (r.gaps && !(r.la ? grp.first[x.bar] : grp.last[x.bar]))) return nan();
-        return vals[r.la ? grp.lastOf[grp.idx[x.bar]] : x.bar] ?? nan();
+        const h = grp.idx[x.bar];
+        const fresh = r.la ? grp.first[x.bar] : grp.last[x.bar];
+        if (!vals || (r.gaps && !fresh)) return nan();
+        if (r.la) return vals[grp.lastOf[h]] ?? nan();
+        return vals[fresh || x.bar === x.last ? x.bar : grp.lastOf[h - 1]] ?? nan();
       },
       int: ex.int,
       n,
@@ -1727,7 +1730,7 @@ function compile(src: string, mode: PineKind, libs: Record<string, string> | und
 }
 
 function dummy(g: Frame, v6: boolean): Run {
-  return { c: [], bar: 0, pass: 0, re: false, htf: "", g, f: g, jump: 0, loops: 0, loopMax: Infinity, line: 0, tz: "America/New_York", tf: tfFromInterval("1d"), v6, mintick: 0.01, symbol: "", last: 0, conf: true, broker: null, out: null, inp: [], cap: null, secs: [], lt: null, ltBar: -1, depth: 0, logs: [], prof: null };
+  return { c: [], bar: 0, pass: 0, re: false, htf: "", g, f: g, jump: 0, loops: 0, loopMax: Infinity, line: 0, tz: "America/New_York", market: marketOf("", "America/New_York"), tf: tfFromInterval("1d"), v6, mintick: 0.01, symbol: "", last: 0, conf: true, broker: null, out: null, inp: [], cap: null, secs: [], lt: null, ltBar: -1, depth: 0, logs: [], prof: null };
 }
 
 const programs = new Map<string, Prog>();
@@ -1764,14 +1767,13 @@ function resolveInputs(prog: Prog, overrides: PineInputs): Value[] {
   });
 }
 
-function grouping(c: readonly Candle[], tf: Tf, tz: string): Group {
+function grouping(c: readonly Candle[], tf: Tf, chart: Tf, market: Market): Group {
   const n = c.length;
   const g: Group = { idx: new Int32Array(n), first: new Uint8Array(n), last: new Uint8Array(n), lastOf: [], firstOf: [] };
   let prev = NaN;
   let h = -1;
   for (let i = 0; i < n; i++) {
-    const ms = c[i].t * 1000;
-    const b = bucket(tf, ms, offset(tz, ms));
+    const b = bucketKey(tf, c[i].t * 1000, market);
     if (b !== prev) {
       h++;
       prev = b;
@@ -1782,7 +1784,7 @@ function grouping(c: readonly Candle[], tf: Tf, tz: string): Group {
     g.idx[i] = h;
     g.lastOf[h] = i;
   }
-  if (n) g.last[n - 1] = 1;
+  if (n && closesBucket(tf, chart, c[n - 1].t * 1000, market)) g.last[n - 1] = 1;
   return g;
 }
 
@@ -1809,7 +1811,7 @@ function execute(candles: readonly Candle[], prog: Prog, overrides: PineInputs, 
   const inp = resolveInputs(prog, overrides);
   const g = frame(prog.g, "");
   const c = candles as Candle[];
-  const x: Run = { c, bar: 0, pass: 0, re: false, htf: "", g, f: g, jump: 0, loops: 0, loopMax: wantOut ? LOOP_TOTAL : Infinity, line: 1, tz, tf: chart, v6: prog.v6, mintick, symbol: ctx.symbol || "SYMBOL", last: n - 1, conf: true, broker: null, out: null, inp, cap: null, secs: [], lt: null, ltBar: -1, depth: 0, logs: [], prof: prog.profile ? new Float64Array(prog.size * 2) : null };
+  const x: Run = { c, bar: 0, pass: 0, re: false, htf: "", g, f: g, jump: 0, loops: 0, loopMax: wantOut ? LOOP_TOTAL : Infinity, line: 1, tz, market: marketOf(ctx.symbol ?? "", tz), tf: chart, v6: prog.v6, mintick, symbol: ctx.symbol || "SYMBOL", last: n - 1, conf: true, broker: null, out: null, inp, cap: null, secs: [], lt: null, ltBar: -1, depth: 0, logs: [], prof: prog.profile ? new Float64Array(prog.size * 2) : null };
   const out: Out | null = wantOut
     ? {
         plots: Array.from({ length: prog.plots }, () => ({ title: "", style: "line", linewidth: 1, histbase: 0, offset: 0, display: 15, vals: new Array(n).fill(null), cols: new Array(n).fill(null), init: false })),
@@ -1862,13 +1864,14 @@ function execute(candles: readonly Candle[], prog: Prog, overrides: PineInputs, 
     });
     for (const [key, { tf, ids, r: first }] of keys) {
       const src = first.data ?? candles;
-      const grp = grouping(src, tf, tz);
-      const vals = prepass(src, prog, first.data ? { ...x, symbol: first.sym } : x, key, tf, grp, ids);
+      const market = first.data ? marketOf(first.sym, x.market.anchor ? tz : "America/New_York") : x.market;
+      const grp = grouping(src, tf, first.data ? tf : chart, market);
+      const vals = prepass(src, prog, first.data ? { ...x, symbol: first.sym, market } : x, key, tf, grp, ids);
       x.secs.forEach((r) => {
         if (r.key === key && !r.inline) {
           r.vals = vals;
           r.grp = grp;
-          if (r.data) r.at = align(candles, r.data, tf, tz, r.la, r.gaps);
+          if (r.data) r.at = align(x, r.data, tf, market, r.la, r.gaps);
         }
       });
     }
@@ -1931,19 +1934,22 @@ function resolveSec(s: SecSpec, x: Run, chart: Tf, ctx: PineContext): SecRt {
   return { ...base, ...opts, inline: false, key: period(tf, true) };
 }
 
-function align(c: readonly Candle[], data: readonly Candle[], tf: Tf, tz: string, la: boolean, gaps: boolean): Int32Array {
+function align({ c, tf: chart, market: own }: Run, data: readonly Candle[], tf: Tf, market: Market, la: boolean, gaps: boolean): Int32Array {
   const n = c.length;
   const at = new Int32Array(n);
-  const b = (t: number) => bucket(tf, t * 1000, offset(tz, t * 1000));
-  const db = data.map((d) => b(d.t));
+  const m = isIntradayTf(chart) ? market : own;
+  const sameHours = m.tz === own.tz && m.shift === own.shift;
+  const b = (t: number) => bucketKey(tf, t * 1000, m);
+  const db = data.map((d) => bucketKey(tf, d.t * 1000, market));
   let j = -1;
   let prev = -2;
   for (let i = 0; i < n; i++) {
     const cb = b(c[i].t);
     while (j + 1 < db.length && db[j + 1] <= cb) j++;
-    let k = j;
-    if (!la && k >= 0 && db[k] === cb && i + 1 < n && b(c[i + 1].t) === cb) k--;
-    at[i] = gaps && k === prev ? -1 : k;
+    const last = i + 1 === n;
+    const open = !la && j >= 0 && db[j] === cb && (sameHours && !last ? b(c[i + 1].t) === cb : !closesBucket(tf, chart, c[i].t * 1000, m));
+    const k = open && !last ? j - 1 : j;
+    at[i] = gaps && (k === prev || (open && last)) ? -1 : k;
     prev = k;
   }
   return at;

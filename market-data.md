@@ -15,9 +15,12 @@
 - The footer shows the actual quote source and stream status.
 
 - Watchlist and alert prices take one Alpaca snapshot request per refresh for all their stocks, since free Alpaca keys allow 200 requests per minute.
-- The stream subscribes only to the selected stock, using one connection (the free plan allows one connection and 30 symbols).
+- With keys saved, Alpaca trades move live prices even while Yahoo is the provider; the provider setting decides where candles, volume and older history come from.
+- One Alpaca connection carries the open charts first, then grid charts, alerts and the watchlist, up to 30 symbols (the free plan's limits). The rest stream from Yahoo.
+- Crypto pairs that Coinbase lists stream from its public trade feed. Yahoo's crypto candles are averages across exchanges, so the two can differ slightly.
+- Everything else, and stocks too, streams from Yahoo's unofficial feed, which runs a few seconds behind; open charts also ask Yahoo once a second.
 - Polling continues as a backstop.
-- Authentication, connection-limit and subscription errors pause stream retries until the symbol or provider configuration changes.
+- Authentication and subscription errors pause Alpaca until its keys or feed change.
 
 - Keys are stored in `.env.local` in tickr's OS configuration directory, alongside the AI configuration, and are never returned to the page.
 - `settings.json` stores only the provider and feed.
@@ -32,4 +35,4 @@ or rate-limit without notice, and quotes may be delayed. Logos come from
 **Logos by Elbstream** link in the footer is the attribution its free tier
 requires. Filings come from SEC EDGAR's public submissions API and are only
 requested after you enter a contact email. Market-wide earnings, dividend and
-IPO calendars come from Nasdaq's public calendar endpoints. Economic series come from FRED and the World Bank, yield curves from FRED and the ECB, Treasury auctions from TreasuryDirect, crypto screeners and tick data from Coinbase, Kraken, OKX and GeckoTerminal, market-wide symbol lists from Nasdaq, and the Newswire from public Google News and Dow Jones RSS feeds; all are keyless public endpoints. Analysis and sentiment run on your machine. Not investment advice.
+IPO calendars come from Nasdaq's public calendar endpoints. Economic series come from FRED and the World Bank, yield curves from FRED and the ECB, Treasury auctions from TreasuryDirect, crypto screeners and tick data from Coinbase, Kraken, OKX and GeckoTerminal, market-wide symbol lists from Nasdaq, and the Newswire from public Google News and Dow Jones RSS feeds; all are keyless public endpoints. The crypto order book uses Coinbase's public WebSocket feed (`level2_batch`). Analysis and sentiment run on your machine. Not investment advice.

@@ -387,7 +387,13 @@ pub fn analyze_with_config(chart: &Chart, config: &crate::settings::IndicatorCon
     let (_, bb_up, bb_lo) = indicators::bollinger(&closes, BB_LEN, BB_K);
     let intraday = chart.interval.ends_with('m') && !chart.interval.ends_with("mo");
     let gmt = chart.meta.gmtoffset;
-    let vwap_s = indicators::vwap(c, |t| if intraday { (t + gmt).div_euclid(86_400) } else { 0 });
+    let futures = chart.meta.symbol.to_ascii_uppercase().ends_with("=F");
+    let vwap_session = |t: i64| match (intraday, futures) {
+        (false, _) => 0,
+        (true, true) => (t + crate::alpaca::new_york_offset(t) + 6 * 3600).div_euclid(86_400),
+        (true, false) => (t + gmt).div_euclid(86_400),
+    };
+    let vwap_s = indicators::vwap(c, vwap_session);
     let vwap_label = if intraday { "VWAP" } else { "VWAP (anchored)" };
     let pats = patterns::detect(c, &atr_s);
     let swing = fib::swing(c);
@@ -620,7 +626,7 @@ pub fn analyze_with_config(chart: &Chart, config: &crate::settings::IndicatorCon
         },
         vwap_bands: {
             let k = config.vwap_bands;
-            let sd = indicators::vwap_sd(c, |t| if intraday { (t + gmt).div_euclid(86_400) } else { 0 });
+            let sd = indicators::vwap_sd(c, vwap_session);
             [("vwap_upper", k), ("vwap_lower", -k)].into_iter()
                 .map(|(key, k)| line(key, format!("VWAP {k:+}σ"), 1, sd.iter().map(|v| v.map(|(mean, sd)| mean + k * sd)).collect(), &config.vwap.color, config.vwap.visible && config.vwap_bands > 0.0))
                 .collect()
@@ -692,6 +698,24 @@ mod tests {
         assert_eq!(a.series.opening_range[0].values[1], Some(11.0));
         assert_eq!(a.series.levels[0].values[4], Some(20.0));
         assert_eq!(a.series.levels[0].values[6], Some(14.0));
+    }
+
+    #[test]
+    fn futures_vwap_resets_at_the_new_york_evening_open() {
+        let bar = |s: &str, p: f64| Candle { t: crate::barimport::parse_time(s).unwrap(), o: p, h: p, l: p, c: p, v: 1.0 };
+        let mut ch = chart([].into_iter());
+        ch.interval = "60m".into();
+        (ch.meta.gmtoffset, ch.meta.timezone) = (-18_000, "America/New_York".into());
+        ch.candles = vec![
+            bar("2026-03-06 16:00:00-05:00", 10.0), bar("2026-03-08 18:00:00-04:00", 20.0),
+            bar("2026-03-09 01:00:00-04:00", 30.0), bar("2026-03-09 18:00:00-04:00", 40.0),
+            bar("2026-10-30 16:00:00-04:00", 50.0), bar("2026-11-01 18:00:00-05:00", 60.0),
+            bar("2026-11-02 00:00:00-05:00", 70.0),
+        ];
+        let vwap = |ch: &Chart| analyze(ch).unwrap().series.vwap.values.into_iter().map(Option::unwrap).collect::<Vec<_>>();
+        assert_eq!(vwap(&ch), [10.0, 20.0, 30.0, 35.0, 50.0, 60.0, 70.0]);
+        ch.meta.symbol = "ES=F".into();
+        assert_eq!(vwap(&ch), [10.0, 20.0, 25.0, 40.0, 50.0, 60.0, 65.0]);
     }
 
     fn chart(closes: impl Iterator<Item = f64>) -> Chart {

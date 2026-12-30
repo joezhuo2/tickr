@@ -108,11 +108,17 @@ export function nextCursor(page: readonly Trade[]): number | null {
   return page.length ? page.reduce((m, x) => Math.min(m, x.i), Infinity) : null;
 }
 
-export async function coinbasePages(product: string, known: number | null, get: (url: string) => Promise<unknown>, onPage?: (count: number) => void, pages = 25): Promise<{ trades: Trade[]; joined: boolean }> {
+export async function coinbasePages(product: string, known: number | null, get: (url: string) => Promise<unknown>, onPage?: (count: number) => void, pages = 25, before: number | null = null): Promise<{ trades: Trade[]; joined: boolean }> {
   const trades: Trade[] = [];
-  let cursor: number | null = null;
+  let cursor: number | null = before;
   for (let page = 0; page < pages; page++) {
-    const rows = coinbaseTrades(await get(`https://api.exchange.coinbase.com/products/${encodeURIComponent(product)}/trades?limit=${COINBASE_PAGE}${cursor != null ? `&after=${cursor}` : ""}`));
+    let rows: Trade[];
+    try {
+      rows = coinbaseTrades(await get(`https://api.exchange.coinbase.com/products/${encodeURIComponent(product)}/trades?limit=${COINBASE_PAGE}${cursor != null ? `&after=${cursor}` : ""}`));
+    } catch (e) {
+      if (!trades.length) throw e;
+      break;
+    }
     trades.push(...rows);
     onPage?.(trades.length);
     cursor = nextCursor(rows);

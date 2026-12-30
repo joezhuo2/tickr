@@ -52,17 +52,21 @@
   import { addCompare, compare, removeCompare } from "./lib/compareStore.svelte";
   import ExtraChart from "./ExtraChart.svelte";
   import IntervalPicker from "./IntervalPicker.svelte";
-  import { aggregateChart, withTick } from "./lib/aggregate";
+  import { aggregateChart, volumeGrowth, withQuote } from "./lib/aggregate";
+  import { watchLive } from "./lib/live";
+  import { followTrades } from "./lib/tickFeed.svelte";
   import { prefs, stream } from "./lib/prefsStore.svelte";
   import Settings from "./Settings.svelte";
   import PineEditor from "./PineEditor.svelte";
   import { pineEditor, pineScripts, setPineScripts } from "./lib/pineStore.svelte";
   import NotAvailable from "./NotAvailable.svelte";
+  import OrderBook from "./OrderBook.svelte";
   import { isDerivativeMarket } from "./lib/instrument";
   import { isCsvSymbol, needsLive } from "./lib/csvSymbol";
   import { isEconSymbol } from "./lib/econSeries";
   import { importText } from "./lib/tickImport";
   import { tradeReason } from "./lib/ticks";
+  import { footprintReason } from "./lib/footprint";
   import { LINK_EVENT, frameThrottle, readLink } from "./lib/windowLink";
   import Technicals from "./Technicals.svelte";
   import Watchlist from "./Watchlist.svelte";
@@ -114,6 +118,7 @@
     type Keybinds,
     type IndicatorConfig,
     type IndicatorPreset,
+    type Quote,
     type QuoteState,
     type PriceAlert,
     type RatingChange,
@@ -151,6 +156,7 @@
   import { chartDue, shouldPoll } from "./lib/ticker";
   import { chartPatternKinds, overlayVisibility, patternPicked, shouldAnalyze, toggleOverlay } from "./lib/indicators";
   import { detectChartPatterns } from "./lib/chartPatterns";
+  import { gapRatesFor } from "./lib/gapRates";
   import { applyDisplay } from "./lib/display";
   import type { Theme, TextSize, Palette } from "./lib/types";
   import { refreshOutcome, type RefreshView } from "./lib/refresh";
@@ -584,7 +590,8 @@
   const csv = $derived(isCsvSymbol(symbol) || econ);
   const pair = $derived(isCombo(symbol) || csv);
   const quote = $derived(pair ? (chart && chart.meta.symbol === symbol ? comboQuote(chart) : null) : qs.quote && qs.quote.symbol === symbol ? qs.quote : null);
-  const PAIR_BLOCKED: Record<string, string> = { news: "News", analysts: "Analyst ratings", earnings: "Earnings", stats: "Stats and financials", options: "Options", ownership: "Ownership data" };
+  const footOff = $derived(footprintReason(symbol));
+  const PAIR_BLOCKED: Record<string, string> = { news: "News", analysts: "Analyst ratings", earnings: "Earnings", stats: "Stats and financials", options: "Options", ownership: "Ownership data", order_book: "Order books" };
 
   const shownChart = $derived(chart && chart.meta.symbol.toUpperCase() === symbol.toUpperCase() ? chart : null);
   const rangeMove = $derived.by(() => {
@@ -1584,16 +1591,30 @@
     if (!a || !indicators || (quiz && quiz.mode !== "move" && quizGuess == null)) return [];
     return detectChartPatterns(mainChart?.candles.filter((c) => c.t <= a.as_of) ?? [], chartPatternKinds(indicators), prefs.pattern_min_bars);
   });
+  const gapRates = $derived.by(() => {
+    const a = techAnalysis;
+    if (!a || !indicators || (quiz && quiz.mode !== "move" && quizGuess == null)) return [];
+    return gapRatesFor(mainChart?.candles.filter((c) => c.t <= a.as_of) ?? [], chartPatternKinds(indicators));
+  });
   let patternFocus = $state<{ from: number; to: number } | null>(null);
   const mainChart = $derived(replay ? replayChart : chart);
   let ticked = $state.raw<{ from: Chart; chart: Chart } | null>(null);
   const liveChart = $derived(prefs.live_candles && ticked && ticked.from === chart ? ticked.chart : chart);
+  const grewBy = volumeGrowth();
   function tickChart() {
-    if (!prefs.live_candles || !chart || !quote || practice || chart.meta.symbol.toUpperCase() !== quote.symbol.toUpperCase()) return;
+    const grew = quote ? grewBy(quote) : 0;
+    if (!prefs.live_candles || !chart || !quote || practice) return;
     const base = ticked?.from === chart ? ticked.chart : chart;
-    if (quote.session === "regular" && !quote.extended) ticked = { from: chart, chart: withTick(base, quote.price, quote.market_time) };
-    else if (chart.extended && quote.extended && quote.session !== "regular") ticked = { from: chart, chart: withTick(base, quote.extended.price, quote.extended.t) };
+    const next = withQuote(base, quote, grew);
+    if (next !== base) ticked = { from: chart, chart: next };
   }
+  function takeLive(quotes: Quote[]) {
+    liveAt = Date.now();
+    setQuote({ quote: quotes[quotes.length - 1], error: null, updated_at: Math.floor(Date.now() / 1000) });
+    tickChart();
+    refreshChart();
+  }
+  $effect(() => (pair ? undefined : watchLive("chart", [symbol], persist ? undefined : takeLive)));
   const split = $derived(layout.split && !practice);
   const analysisOffset = $derived(
     techAnalysis && mainChart
@@ -2309,7 +2330,7 @@
     else if (syncHover?.source === source) syncHover = null;
   }
 
-  const DOCKABLE = new Set(["technicals", "watchlist", "analysts", "earnings", "stats", "market", "events", "options", "ownership", "news", "portfolio"]);
+  const DOCKABLE = new Set(["technicals", "watchlist", "analysts", "earnings", "stats", "market", "events", "options", "ownership", "news", "portfolio", "order_book"]);
   const DOCK_MIN = 280;
 
   function stored(key: string): string | null {
@@ -2357,6 +2378,7 @@
     stats: toggleStats,
     ownership: () => flip("ownership"),
     options: toggleOptions,
+    order_book: () => flip("order_book"),
     news: toggleNews,
     market: toggleMarket,
     events: toggleEvents,
@@ -2481,7 +2503,7 @@
   }
 
   const CHART_VIEWS: RefreshView[] = ["chart", "technicals", "paper", "backtest"];
-  const REPLAY_BLOCKED: Panel[] = ["news", "options", "ownership", "market", "events", "analysts", "earnings", "stats", "backtest", "dashboard", "portfolio"];
+  const REPLAY_BLOCKED: Panel[] = ["news", "options", "ownership", "market", "events", "analysts", "earnings", "stats", "backtest", "dashboard", "portfolio", "order_book"];
 
   async function openPanel(panel: Panel): Promise<string | null> {
     if (practice) return "Exit practice first";
@@ -2618,6 +2640,7 @@
       case "mode": {
         const before = mode;
         if (before === c.mode) return null;
+        if (c.mode === "footprint" && footOff) return `Footprint: ${footOff}`;
         setMode(c.mode);
         return () => setMode(before);
       }
@@ -2858,7 +2881,7 @@
         }
         break;
       case "chart_mode":
-        setMode(nextMode(mode));
+        setMode(nextMode(mode, !footOff));
         break;
       case "chart_scale":
         setScale(scale === "linear" ? "log" : scale === "log" ? "percent" : scale === "percent" ? "indexed" : "linear");
@@ -2986,6 +3009,7 @@
       case "ownership":
       case "screener":
       case "portfolio":
+      case "order_book":
       case "dashboard":
         if (e.repeat) break;
         if (view === action) view = "chart";
@@ -3006,10 +3030,25 @@
 
   $effect(() => {
     if (!isTradeInterval(interval)) return;
+    let live = 0;
+    const sym = symbol;
+    const free = () => !document.hidden && !replay && !practice && !loading;
+    const stop = pair ? undefined : followTrades(sym, interval, range, () => chartExtended, (next) => {
+      if (sym !== symbol || replay || practice || !chart) return;
+      if (!live) void loadChart(true, true);
+      live = Date.now();
+      const key = cacheKey();
+      const merged = withOlder(key, next);
+      keepChart(key, { chart: merged, at: chartAt });
+      chart = merged;
+    });
     const tradePoll = setInterval(() => {
-      if (!document.hidden && !replay && !practice && !loading) void loadChart(true, true);
+      if (free() && Date.now() - chartAt >= (live ? 15_000 : 2_000)) void loadChart(true, true);
     }, 2_000);
-    return () => clearInterval(tradePoll);
+    return () => {
+      clearInterval(tradePoll);
+      stop?.();
+    };
   });
 
   $effect(() => {
@@ -3080,15 +3119,8 @@
     };
     window.addEventListener("focus", onFocus);
     const poll = persist ? undefined : setInterval(() => {
-      if ((refreshMode !== "low_power" || !document.hidden) && shouldPoll(dataProvider.stream?.kind === "live", liveAt, polledAt, Date.now())) void pollOwn();
+      if ((refreshMode !== "low_power" || !document.hidden) && shouldPoll(liveAt, polledAt, Date.now())) void pollOwn();
     }, 15_000);
-    const unChartQuote = persist ? undefined : listen<QuoteState>("chart-quote", (e) => {
-      if (e.payload.quote?.symbol !== symbol) return;
-      liveAt = Date.now();
-      setQuote(e.payload);
-      tickChart();
-      refreshChart();
-    });
     const unLink = listen(LINK_EVENT, (e) => {
       const m = readLink(e.payload, windowId);
       if (!m) return;
@@ -3102,7 +3134,6 @@
     document.addEventListener("visibilitychange", onHidden);
     window.addEventListener("blur", saveLocal);
     return () => {
-      unChartQuote?.then((f) => f());
       unLink.then((f) => f());
       unTraySymbol?.then((f) => f());
       document.removeEventListener("visibilitychange", onHidden);
@@ -3197,7 +3228,7 @@
           {:else if id === "type"}
             <div class="seg" role="group" aria-label="Chart type">
               <select aria-label="Chart type" title={keyTip("Chart type", keybinds.chart_mode)} value={mode} onchange={(event) => setMode(event.currentTarget.value as ChartMode)}>
-                {#each CHART_MODES as m}<option value={m.id}>{m.label}</option>{/each}
+                {#each CHART_MODES as m}{@const off = m.id === "footprint" ? footOff : null}<option value={m.id} disabled={!!off && mode !== m.id} title={off ?? undefined}>{m.label}{off ? " (crypto)" : ""}</option>{/each}
               </select>
               {#if mode === "range"}
                 <input class="type-num" type="number" min="0" step="any" aria-label="Range bar size (0 for ATR)" title="Range size in price, 0 for ATR(14)" value={typeSettings.rangeSize} onchange={(e) => changeTypeSettings((s) => (s.rangeSize = e.currentTarget.valueAsNumber))} />
@@ -3312,6 +3343,7 @@
                 onanalyze={() => runAnalysis()}
                 symbol={replay || practice ? "" : symbol}
                 {chartPatterns}
+                {gapRates}
                 onpattern={(p) => (patternFocus = { from: p.points[0].t, to: p.lines[0][1].t })}
                 onalert={replay ? undefined : async (l) => {
                   alerts = await invoke<PriceAlert[]>("add_alert", { symbol, kind: "price", direction: l.direction, level: l.level, recurring: false, cooldownMins: 15, regularOnly: true });
@@ -3370,6 +3402,8 @@
               <OptionsView {symbol} {options} error={optionsError} onretry={() => loadOptions(options?.expiry ?? undefined)} onexpiry={loadOptions} onopen={openWatched} bind:side={optionsSide} />
             {:else if view === "ownership"}
               <OwnershipView bind:this={ownershipView} {symbol} />
+            {:else if view === "order_book"}
+              <OrderBook {symbol} price={quote?.price} />
             {:else if view === "portfolio"}
               <PortfolioView bind:this={portfolioView} {refreshMode} onopen={openWatched} />
             {:else if view === "news"}

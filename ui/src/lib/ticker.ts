@@ -24,7 +24,6 @@ export function closedRest(quotes: (Quote | null | undefined)[], loadedAt: numbe
   return quotes.some((q) => q) && quotes.every((q) => !q || q.session === "closed") && sameQuarter(loadedAt, now);
 }
 
-/** Chart windows poll only while the stream is not feeding them, plus a slow refresh for day stats. */
-export function shouldPoll(streamLive: boolean, lastLiveAt: number, lastPollAt: number, now: number): boolean {
-  return !streamLive || now - lastLiveAt > LIVE_STALE_MS || now - lastPollAt > LIVE_REFRESH_MS;
+export function shouldPoll(lastLiveAt: number, lastPollAt: number, now: number): boolean {
+  return now - lastLiveAt > LIVE_STALE_MS || now - lastPollAt > LIVE_REFRESH_MS;
 }

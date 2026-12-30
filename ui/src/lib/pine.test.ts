@@ -962,19 +962,20 @@ describe("request.security", () => {
   ];
   const ctx = { interval: "5m", symbol: "NASDAQ:AAPL" };
 
-  it("aggregates daily bars by exchange date and returns the developing value without lookahead", () => {
+  it("aggregates daily bars by exchange date and returns the last closed day until the day closes", () => {
     const p = plotted(two, '[o, h] = request.security(syminfo.tickerid, "D", [open, high])\nplot(o, "o")\nplot(h, "h")\nplot(request.security("AAPL", "D", ta.sma(close, 2)), "sma")\nplot(request.security(syminfo.ticker, "D", close, lookahead = barmerge.lookahead_on), "final")\nplot(request.security(syminfo.tickerid, "D", close[1], lookahead = barmerge.lookahead_on), "prev")\nplot(request.security(syminfo.tickerid, "D", close, gaps = barmerge.gaps_on), "gaps")\nplot(request.security(syminfo.tickerid, timeframe.period, close), "same")\nplot(request.security(syminfo.tickerid, "D", bar_index), "bi")', ctx);
     for (let i = 0; i < two.length; i++) {
       const start = i < 78 ? 0 : 78;
-      expect(p.o[i]).toBe(two[start].o);
-      expect(p.h[i]).toBe(Math.max(...two.slice(start, i + 1).map((b) => b.h)));
+      const day = i < 77 ? null : i < 155 ? 0 : 78;
+      expect(p.o[i]).toBe(day === null ? null : two[day].o);
+      expect(p.h[i]).toBe(day === null ? null : Math.max(...two.slice(day, day + 78).map((b) => b.h)));
       expect(p.final[i]).toBe(two[start + 77].c);
       expect(p.prev[i]).toBe(i < 78 ? null : two[77].c);
-      if (i < 78) expect(p.sma[i]).toBeNull();
-      else expect(p.sma[i]).toBeCloseTo((two[77].c + two[i].c) / 2, 9);
+      if (i < 155) expect(p.sma[i]).toBeNull();
+      else expect(p.sma[i]).toBeCloseTo((two[77].c + two[155].c) / 2, 9);
       expect(p.gaps[i]).toBe(i === 77 || i === 155 ? two[i].c : null);
       expect(p.same[i]).toBe(two[i].c);
-      expect(p.bi[i]).toBe(i < 78 ? 0 : 1);
+      expect(p.bi[i]).toBe(day === null ? null : day / 78);
     }
   });
 
@@ -989,11 +990,12 @@ describe("request.security", () => {
     let i = 0;
     groups.forEach((g, gi) => {
       g.forEach((_, j) => {
-        const sofar = g.slice(0, j + 1);
-        const H = Math.max(...sofar.map((b) => b.h));
-        expect(p.rng[i]).toBeCloseTo(H - Math.min(...sofar.map((b) => b.l)), 9);
-        if (gi === 0) expect(p.hh[i]).toBeNull();
-        else expect(p.hh[i]).toBe(Math.max(H, ...groups[gi - 1].map((b) => b.h)));
+        const at = j === g.length - 1 ? gi : gi - 1;
+        const high = (k: number) => Math.max(...groups[k].map((b) => b.h));
+        if (at < 0) expect(p.rng[i]).toBeNull();
+        else expect(p.rng[i]).toBeCloseTo(high(at) - Math.min(...groups[at].map((b) => b.l)), 9);
+        if (at < 1) expect(p.hh[i]).toBeNull();
+        else expect(p.hh[i]).toBe(Math.max(high(at), high(at - 1)));
         i++;
       });
     });
@@ -1006,8 +1008,8 @@ describe("request.security", () => {
 
   it("takes its timeframe from an input that can be overridden", () => {
     const body = 'tf = input.timeframe("D", "Timeframe")\nplot(request.security(syminfo.tickerid, tf, open), "x")';
-    expect(plotted(two, body, ctx).x[20]).toBe(two[0].o);
-    expect(plotted(two, body, ctx, { tf: "60" }).x[20]).toBe(two[12].o);
+    expect(plotted(two, body, ctx).x[80]).toBe(two[0].o);
+    expect(plotted(two, body, ctx, { tf: "60" }).x[25]).toBe(two[12].o);
   });
 });
 
@@ -1246,7 +1248,7 @@ if inRange and not inRange[1]
 else if inRange
     orHigh := math.max(orHigh, high)
     orLow := math.min(orLow, low)
-[dOpen, dHigh] = request.security(syminfo.tickerid, "D", [open, high])
+[dOpen, dHigh] = request.security(syminfo.tickerid, "D", [open, high[1]], lookahead = barmerge.lookahead_on)
 atr = ta.atr(14)
 fast = ta.ema(close, 9)
 longOk = not inRange and not traded and close > orHigh and close > dOpen and (not useVwap or close > ta.vwap) and strategy.position_size == 0

@@ -134,7 +134,7 @@ taskbar to keep it visible.
 - The window button next to the layout control (= by default) opens the current symbol in a new window.
 - Each window keeps its own symbol, range, candle length, chart type and view, and you can open as many as you like.
 - Closing one just closes it; the main window keeps its saved size, position, symbol and layout.
-- With Alpaca keys, chart windows also update from the live stream; without keys, or if the stream drops, they refresh every 15 seconds.
+- Chart windows get the same live prices as the main window (see [Refresh](#refresh)).
 - Chart windows open when you quit reopen on the next launch with their symbol, interval, size and position.
 - The crosshair follows across chart windows, and a link button beside Open in new window keeps the symbol in sync between linked windows.
 
@@ -146,10 +146,13 @@ taskbar to keep it visible.
 
 ### Chart types
 
-- Line, Area, Baseline, Candles, Hollow candles, Bars (OHLC), Heikin Ashi, Renko, Range bars, Line break, Kagi, Point & Figure, Step line, Line with markers, HLC area, High-low, Columns, Volume candles and TPO, from the **Chart type** menu next to the price scale or by pressing C to cycle.
+- Line, Area, Baseline, Candles, Hollow candles, Bars (OHLC), Heikin Ashi, Renko, Range bars, Line break, Kagi, Point & Figure, Step line, Line with markers, HLC area, High-low, Columns, Volume candles, TPO and Footprint, from the **Chart type** menu next to the price scale or by pressing C to cycle.
 - HLC area draws the high, low and close lines and fills the bands between them.
 - Volume candles are as wide as their volume relative to the bars on screen.
 - TPO draws a market profile per session with the point of control and the 70% value area highlighted.
+- Footprint splits each candle into price rows with sell volume on the left and buy volume on the right, darker where more traded, with the busiest row marked. Numbers show when a candle is wide enough, so picking it zooms to the newest candles.
+- Footprint works for Coinbase crypto pairs only, because only those trades say whether the buyer or the seller started them. On other symbols the menu entry is off, and C skips it.
+- Footprint covers up to the latest 50,000 trades (about 20 minutes of BTC-USD on a busy day, hours for quieter pairs). The chart says where they start, and older candles stay plain. New trades are added live, and it is off in replay and on tick candles.
 - A TPO session is one day on intraday charts (30-minute periods), one month on daily bars and one year on weekly or longer.
 - Volume footprint is not offered: it needs tick data with bid and ask volume.
 - Baseline colors the line green above and red below the previous close on 1D, or the first bar on screen otherwise.
@@ -251,7 +254,7 @@ taskbar to keep it visible.
 - Lengths you type are remembered in the list.
 - If the current range cannot show that interval, tickr moves to the nearest range that can (5m on 1Y becomes 5m on 1M) and you scroll back for more.
 - The choice is saved, and switching to a range that does not support it returns to Auto.
-- On 1D the list also has seconds (1s, 5s, 10s, 15s, 30s) and tick intervals (10T, 100T, 500T, 1000T), built from real trades: Coinbase for crypto, Alpaca for US stocks with keys. They refresh every 2 seconds and give the volume delta studies real buy and sell volume.
+- On 1D and 5D the list also has seconds (1s, 5s, 10s, 15s, 30s, or any length under a minute through Custom…, such as `45s`) and tick intervals (10T, 100T, 500T, 1000T), built from real trades: Coinbase for crypto, Alpaca for US stocks with keys. They follow each trade as it streams, seconds candles load older trades when you scroll back (up to 200,000 trades), and they give the volume delta studies real buy and sell volume.
 
 ### Scroll back for history
 
@@ -337,6 +340,11 @@ taskbar to keep it visible.
 
 - The button in the bottom bar fetches the quote and reloads the chart right away, then force-reloads the panel on screen (News, Earnings, Stats, Analysts, Events, Market, Options or the Watchlist cards).
 - The bar says "<Panel> refreshed" or shows the error, and a failed refresh keeps what was already shown.
+- **Live prices:** while its market trades, every open chart asks Yahoo for the newest price once a second, and also takes trades from a live stream: Alpaca for US stocks when keys are saved, Coinbase for crypto, and Yahoo's stream for the rest. The newest trade wins, and Yahoo stays the source of candles and volume unless you choose Alpaca.
+- Grid charts, the watchlist and symbols with armed alerts use the same streams. Grid charts take turns with the one-second check; formulas and imported data do not stream.
+- Streams follow only what is on screen, plus armed alerts. Nothing streams for a hidden window without alerts, unless Alpaca is the provider.
+- If Yahoo refuses requests, the one-second check slows to as little as every 15 seconds and recovers by itself.
+- Futures and indices rely on the one-second check, and are as delayed as Yahoo's own data.
 - **Background refresh** in Settings defaults to **Balanced**: quotes update every 15 seconds during regular trading, 60 seconds pre/post-market, and 15 minutes when closed.
 - **Low-power** keeps that cadence while visible and slows it to 60 seconds, 5 minutes, and 30 minutes while hidden or minimized.
 - Armed alerts keep their usual 15-second cadence in either mode, and slow to 60 seconds while every symbol with an alert is closed.
@@ -418,6 +426,13 @@ taskbar to keep it visible.
 - `import User/Name/1 as alias` finds a library by name among your saved scripts, since TradingView's published libraries cannot be downloaded.
 - `request.security` reads other symbols at the chart's timeframe or higher; the symbol must be a literal, `syminfo.tickerid` or an `input.symbol`.
 - Lower timeframes in `request.security` are reported with their line.
+- As TradingView documents it, `request.security` on past bars returns the last closed higher-timeframe value and shows a new one on the bar that closes the higher-timeframe bar; the latest bar shows the forming value. `barmerge.gaps_on` gives a value only on the closing bar, `barmerge.lookahead_on` gives the final value from the first bar, and `close[1]` with `lookahead_on` never repaints. For today's open during the day, use `lookahead_on` with `open`.
+- Higher-timeframe days follow the market: 18:00 New York for futures, 17:00 New York for forex, midnight UTC for crypto and the calendar day for stocks.
+- `request.security` still differs from TradingView in these ways:
+  - Only the latest bar is live. TradingView keeps the forming values it showed on earlier live bars until the script reloads; tickr replaces them with closed values as each new bar arrives.
+  - A higher-timeframe bar counts as closed on its last loaded chart bar, so if the final chart bar is missing the value shows a little early. On the latest bar, holidays and early closes are not known in advance.
+  - Intraday buckets on stocks always start at 09:30 in the exchange's time zone, also with extended hours on and on exchanges that open at another time.
+  - Another symbol on the chart's own daily or longer timeframe is matched by date, even when its market closes later.
 - The Pine editor suggests keywords, built-ins and your own names as you type (Ctrl+Space opens the list) and shows a function's signature with the current argument.
 - It keeps a version history per script: Ctrl+S or **Save version** adds one, and the History tab shows a diff and restores a version.
 - `log.info`, `log.warning` and `log.error` show in the editor's Logs tab, and the Profiler tab times each line of the script.
@@ -538,6 +553,7 @@ it is instant.
 - **Options positioning** (symbols with options) sums the nearest eight expiries: put/call ratio by open interest and by volume, net gamma exposure (GEX, dollars per 1% move, assuming dealers are long calls and short puts), the gamma regime, the gamma flip and the GEX call and put walls. Gamma is a Black-Scholes estimate from Yahoo's implied volatility. These never change the score or bias: they add signals, alert buttons, cap the upside or downside target at a wall that sits before it, and nudge the confidence shown (−10 in positive gamma between the walls, +5 in negative gamma with a directional bias).
 - **Chart patterns** are found from swing highs and lows in the analyzed candles: head and shoulders and its inverse, double and triple tops and bottoms, ascending, descending and symmetrical triangles, bull and bear flags and pennants, rising and falling wedges, rectangles, rising and falling channels, and cup and handle.
 - **Fair value gaps** (a gap of at least half the average candle range between the first and third of three candles) are drawn as two lines until price fills them; only the three most recent unfilled gaps on each side are shown.
+- Above its pattern list, the Technicals panel shows how often past **fair value gaps** and **inverse gaps** held on this symbol and interval, both directions together. A gap is tested when price comes back into it; it **held** if a candle then closed at least the gap's own height back out the side price came from, and **failed** if one closed out the far side first, so a coin flip is about 50%. Each gap is sized against the average range of the candles up to it, and the newest candle and undecided gaps are left out. Under 20 tested gaps it says there are too few to judge.
 - A **liquidity sweep** is a wick past a swing high or low that closes back inside; its line marks the swept level.
 - Fair value gaps and sweeps are left out of the quiz.
 - Each is drawn through its swing points with its neckline or trendlines and a label (a `?` means the breakout has not happened yet); hover it for what it means.
@@ -567,7 +583,8 @@ remembers its state.
   again. Auto analyze only runs the local analysis, never the AI, and in
   replay and practice it sees only the revealed candles. The Analyze overlays
   and which patterns to draw, with the chart patterns' minimum candles, are set
-  only in the Indicators overlay. Overlay visibility is preserved. VWAP resets each day on intraday charts and is
+  only in the Indicators overlay. Overlay visibility is preserved. VWAP resets each day on intraday charts
+  (`=F` futures at the 18:00 New York open) and is
   anchored to the first candle on daily and longer intervals. Short histories
   show warm-up estimates and reduced confidence. Computed locally; not
   investment advice.
@@ -659,6 +676,10 @@ remembers its state.
   lines that many standard deviations, or percent, from VWAP (1, 0 and 0 by
   default; 0 hides a pair). A session is a calendar day in the exchange's time
   zone, premarket included, so on daily and longer bars pick a longer anchor.
+  Futures (`=F` symbols and imported contracts) start each session at 18:00 New
+  York time, so Sunday evening opens Monday's session and the new week, and
+  longer anchors follow the same trade date. The `vwap` rule, Pine's `ta.vwap`,
+  session profiles, floor pivots and day separators use the same start.
   It only sees loaded bars: if a period began earlier, VWAP starts at the first
   loaded one. EMA and VWAP, and each copy of them, have a **Color**, a line
   style (solid, dashed or dotted) and a width.
@@ -689,9 +710,14 @@ remembers its state.
   liquidity** shows Likely up, Likely down or Mixed in a corner readout with its
   reasons, and highlights the nearest untouched level that way. It weighs four
   facts: 1h and daily structure, the last sweep today, distance to untouched
-  levels, and distance to open 1h and daily gaps. It is a rule of thumb that has
-  not been backtested, never changes the Technicals score, and leaves the call
-  to you.
+  levels, and distance to open 1h and daily gaps. In a
+  backtest on 39 trading days of 5m candles (Nov to Dec 2026, 8 US stocks and
+  ETFs), price reached the called side first 74.0% of the time, but always
+  picking the nearest level got 73.7% on the same candles, so it does not
+  reliably beat that (1.7 points worse in the first 23 days, 2.9 better in the
+  last 16). Distance does nearly all the work, no other weights held up, and
+  they are unchanged. Rerun it with `node scripts/backtest-liquidity.mjs`. The
+  study never changes the Technicals score and leaves the call to you.
 
   Seven more indicators are off by default. **Auto support and resistance**
   comes from swing clusters with touch counts, and **auto trendlines** are
@@ -825,6 +851,14 @@ remembers its state.
 - **Profile** charts call and put volume or open interest by strike for one expiry or the nearest eight, with walls, the put/call ratio and max pain.
 - Chart buttons open an option contract in the main chart, and clicking a strike shows a one-month sparkline.
 
+### Order book
+
+- A live, view-only order book for crypto pairs that trade on Coinbase: asks above, bids below, the spread between them, and for each price the size and the running total from the best price.
+- **Group** joins prices into steps that suit the price, or **Exact** shows every price.
+- Open it from the Order book button in the rail or by typing `order book` or `depth` in search; it has no keybind by default.
+- It needs no key. It connects only while the panel is open and the window is visible, updates up to four times a second and reconnects by itself.
+- Stock and futures depth needs paid data, so other symbols say there is no order book.
+
 ### Ownership
 
 - Insiders (recent insider transactions and the share held by insiders), Holders (institutional and fund holders with shares, % held and change, plus the institutional share of the stock) and Filings (recent SEC EDGAR filings; click a form to open it on sec.gov).
@@ -950,8 +984,7 @@ updates the alert, and deleting the drawing pauses it. They are saved on this co
 
 **Zone alerts** work the same way for a box or channel drawing: they fire when a candle closes into or out of the box's price range or the channel, follow the drawing when it is moved and pause if it is deleted.
 
-With an Alpaca stream connected, alerts on the symbol on screen are also
-checked on each streamed trade, about four times a second.
+Price alerts are also checked on every live price, for any symbol a stream covers.
 Armed symbols are checked about every 15 seconds while tickr is running,
 including with the window closed and when viewing a different stock. The
 first successful price after arming or restarting establishes a baseline;

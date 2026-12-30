@@ -8,7 +8,7 @@ import { STUDIES, type StudyId } from "./studies";
 import { check } from "./strategy";
 import { RANGES, intervalLabel, parseInterval, type AlertKind, type ChartMode, type ChartScale, type Overlays } from "./types";
 
-export type Panel = "news" | "options" | "ownership" | "earnings" | "analysts" | "stats" | "market" | "events" | "watchlist" | "technicals" | "paper" | "backtest" | "dashboard" | "screener" | "alerts" | "portfolio";
+export type Panel = "news" | "options" | "ownership" | "earnings" | "analysts" | "stats" | "market" | "events" | "watchlist" | "technicals" | "paper" | "backtest" | "dashboard" | "screener" | "alerts" | "portfolio" | "order_book";
 export type AppAction = "second_chart" | "layouts" | "new_window" | "refresh" | "toggle_overview" | "analyze" | "practice" | "tour" | "zen" | "save_image" | "indicators" | "export_ics" | "shortcuts" | "why_moving" | "whats_new" | "changelog";
 export type Toggle = { type: "overlay"; key: keyof Overlays } | { type: "study"; id: StudyId };
 
@@ -56,6 +56,8 @@ export const EXAMPLES: string[] = ["nvda 1y 1d", "alert nvda >= 170", "buy 10 li
 const PANELS: Record<string, { panel: Panel; label: string }> = {
   news: { panel: "news", label: "News" },
   options: { panel: "options", label: "Options" },
+  "order book": { panel: "order_book", label: "Order book" },
+  depth: { panel: "order_book", label: "Order book" },
   earnings: { panel: "earnings", label: "Earnings" },
   ownership: { panel: "ownership", label: "Ownership" },
   insiders: { panel: "ownership", label: "Ownership: insiders" },
@@ -323,7 +325,7 @@ function parseCommand(text: string, tokens: string[], ctx: CommandContext): Comm
   const [w0, w1] = tokens;
   const rest = tokens.slice(1).join(" ");
 
-  if (tokens.length === 1 && PANELS[w0]) return row({ kind: "panel", panel: PANELS[w0].panel }, "Panel", PANELS[w0].label, `Opens ${PANELS[w0].label}`);
+  if (PANELS[text]) return row({ kind: "panel", panel: PANELS[text].panel }, "Panel", PANELS[text].label, `Opens ${PANELS[text].label}`);
   if (ACTIONS[text]) return row({ kind: "action", action: ACTIONS[text].action }, "Action", ACTIONS[text].title, ACTIONS[text].detail);
 
   if (SITES[w0] && tokens.length <= 2) {

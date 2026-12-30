@@ -10,6 +10,7 @@ describe("chart types", () => {
     const seen = CHART_MODES.map(() => (m = nextMode(m)));
     expect(new Set(seen).size).toBe(CHART_MODES.length);
     expect(m).toBe(CHART_MODES[0].id);
+    expect([nextMode("tpo"), nextMode("tpo", false)]).toEqual(["footprint", CHART_MODES[0].id]);
     expect(isOhlc("bars")).toBe(true);
     expect(isOhlc("baseline")).toBe(false);
   });

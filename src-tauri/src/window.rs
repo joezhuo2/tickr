@@ -309,11 +309,12 @@ pub fn on_event(win: &Window, ev: &WindowEvent) {
     if win.label() != LABEL {
         crate::chartwin::on_event(win, ev);
         if matches!(ev, WindowEvent::Destroyed) {
-            crate::stream::unwatch_chart(&win.state::<Arc<Shared>>(), win.label());
+            win.state::<Arc<Shared>>().live.unwatch(win.label());
         }
         return;
     }
     let shared = win.state::<Arc<Shared>>().inner().clone();
+    if matches!(ev, WindowEvent::Destroyed) { shared.live.unwatch(win.label()); }
     let visible = !matches!(ev, WindowEvent::Destroyed)
         && !win.is_minimized().unwrap_or(false) && win.is_visible().unwrap_or(false);
     visibility_changed(&shared, visible);

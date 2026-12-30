@@ -394,6 +394,7 @@ describe("futureTimes", () => {
 
   it("returns nothing it cannot extrapolate", () => {
     expect(futureTimes([], "1d", NY, 3)).toEqual([]);
+    expect(futureTimes(bars("2026-12-30T00:00:00Z", 1348, 60), "1m", { gmtoffset: 0 }, 2)).toEqual(at("2026-12-30T22:28:00Z", "2026-12-30T22:29:00Z"));
     expect(futureTimes([1000], "auto", NY, 3)).toEqual([]);
     expect(futureTimes([1000], "1d", NY, 0)).toEqual([]);
   });
