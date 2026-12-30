@@ -427,7 +427,7 @@ pub fn emit(app: &AppHandle, shared: &Shared) {
 
 /// Re-check the live configuration after network requests: deleted or paused
 /// alerts must not fire from an in-flight quote.
-fn observe(app: &AppHandle, shared: &Shared, symbol: &str, q: &Quote) {
+pub fn observe(app: &AppHandle, shared: &Shared, symbol: &str, q: &Quote) {
     let changed;
     let mut fired = false;
     let mut entries = Vec::new();
@@ -522,7 +522,8 @@ pub async fn poll(app: &AppHandle, shared: &Shared, selected: &str, fresh: Optio
         }
     }
     crate::provider::Provider::current(shared).overlay_quotes(&shared.http, quotes.iter_mut().map(|(_, q)| q).collect()).await;
-    for (symbol, q) in &quotes {
+    for (symbol, q) in &mut quotes {
+        shared.live.seed(q);
         observe(app, shared, symbol, q);
     }
     trading || quotes.len() < wanted || quotes.iter().any(|(_, q)| q.session != Session::Closed)

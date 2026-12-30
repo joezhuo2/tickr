@@ -52,7 +52,9 @@
   import { addCompare, compare, removeCompare } from "./lib/compareStore.svelte";
   import ExtraChart from "./ExtraChart.svelte";
   import IntervalPicker from "./IntervalPicker.svelte";
-  import { aggregateChart, withTick } from "./lib/aggregate";
+  import { aggregateChart, volumeGrowth, withQuote } from "./lib/aggregate";
+  import { watchLive } from "./lib/live";
+  import { followTrades } from "./lib/tickFeed.svelte";
   import { prefs, stream } from "./lib/prefsStore.svelte";
   import Settings from "./Settings.svelte";
   import PineEditor from "./PineEditor.svelte";
@@ -114,6 +116,7 @@
     type Keybinds,
     type IndicatorConfig,
     type IndicatorPreset,
+    type Quote,
     type QuoteState,
     type PriceAlert,
     type RatingChange,
@@ -1588,12 +1591,21 @@
   const mainChart = $derived(replay ? replayChart : chart);
   let ticked = $state.raw<{ from: Chart; chart: Chart } | null>(null);
   const liveChart = $derived(prefs.live_candles && ticked && ticked.from === chart ? ticked.chart : chart);
+  const grewBy = volumeGrowth();
   function tickChart() {
-    if (!prefs.live_candles || !chart || !quote || practice || chart.meta.symbol.toUpperCase() !== quote.symbol.toUpperCase()) return;
+    const grew = quote ? grewBy(quote) : 0;
+    if (!prefs.live_candles || !chart || !quote || practice) return;
     const base = ticked?.from === chart ? ticked.chart : chart;
-    if (quote.session === "regular" && !quote.extended) ticked = { from: chart, chart: withTick(base, quote.price, quote.market_time) };
-    else if (chart.extended && quote.extended && quote.session !== "regular") ticked = { from: chart, chart: withTick(base, quote.extended.price, quote.extended.t) };
+    const next = withQuote(base, quote, grew);
+    if (next !== base) ticked = { from: chart, chart: next };
   }
+  function takeLive(quotes: Quote[]) {
+    liveAt = Date.now();
+    setQuote({ quote: quotes[quotes.length - 1], error: null, updated_at: Math.floor(Date.now() / 1000) });
+    tickChart();
+    refreshChart();
+  }
+  $effect(() => (pair ? undefined : watchLive("chart", [symbol], persist ? undefined : takeLive)));
   const split = $derived(layout.split && !practice);
   const analysisOffset = $derived(
     techAnalysis && mainChart
@@ -3006,10 +3018,25 @@
 
   $effect(() => {
     if (!isTradeInterval(interval)) return;
+    let live = 0;
+    const sym = symbol;
+    const free = () => !document.hidden && !replay && !practice && !loading;
+    const stop = pair ? undefined : followTrades(sym, interval, range, () => chartExtended, (next) => {
+      if (sym !== symbol || replay || practice || !chart) return;
+      if (!live) void loadChart(true, true);
+      live = Date.now();
+      const key = cacheKey();
+      const merged = withOlder(key, next);
+      keepChart(key, { chart: merged, at: chartAt });
+      chart = merged;
+    });
     const tradePoll = setInterval(() => {
-      if (!document.hidden && !replay && !practice && !loading) void loadChart(true, true);
+      if (free() && Date.now() - chartAt >= (live ? 15_000 : 2_000)) void loadChart(true, true);
     }, 2_000);
-    return () => clearInterval(tradePoll);
+    return () => {
+      clearInterval(tradePoll);
+      stop?.();
+    };
   });
 
   $effect(() => {
@@ -3080,15 +3107,8 @@
     };
     window.addEventListener("focus", onFocus);
     const poll = persist ? undefined : setInterval(() => {
-      if ((refreshMode !== "low_power" || !document.hidden) && shouldPoll(dataProvider.stream?.kind === "live", liveAt, polledAt, Date.now())) void pollOwn();
+      if ((refreshMode !== "low_power" || !document.hidden) && shouldPoll(liveAt, polledAt, Date.now())) void pollOwn();
     }, 15_000);
-    const unChartQuote = persist ? undefined : listen<QuoteState>("chart-quote", (e) => {
-      if (e.payload.quote?.symbol !== symbol) return;
-      liveAt = Date.now();
-      setQuote(e.payload);
-      tickChart();
-      refreshChart();
-    });
     const unLink = listen(LINK_EVENT, (e) => {
       const m = readLink(e.payload, windowId);
       if (!m) return;
@@ -3102,7 +3122,6 @@
     document.addEventListener("visibilitychange", onHidden);
     window.addEventListener("blur", saveLocal);
     return () => {
-      unChartQuote?.then((f) => f());
       unLink.then((f) => f());
       unTraySymbol?.then((f) => f());
       document.removeEventListener("visibilitychange", onHidden);

@@ -18,13 +18,14 @@
     onchange: (interval: string) => void;
   } = $props();
 
-  const GROUPS = [["Seconds", SECOND_INTERVALS], ["Ticks", TICK_INTERVALS]] as const;
+  const seconds = $derived([...new Set([...SECOND_INTERVALS, ...[...recent, value].filter((i) => i.endsWith("s") && isTradeInterval(i))])].sort((a, b) => parseInt(a, 10) - parseInt(b, 10)));
+  const groups = $derived([["Seconds", seconds], ["Ticks", TICK_INTERVALS]] as const);
 
   let typing = $state(false);
   let text = $state("");
   const parsed = $derived(text.trim() ? parseInterval(text) : null);
   const error = $derived(parsed && "error" in parsed ? parsed.error : null);
-  const hint = $derived(error ?? (parsed && "hint" in parsed ? parsed.hint : null) ?? "Minutes (m), hours (h), days (D), weeks (W) or months (mo)");
+  const hint = $derived(error ?? (parsed && "hint" in parsed ? parsed.hint : null) ?? "Seconds (s), minutes (m), hours (h), days (D), weeks (W) or months (mo)");
 
   function pick(next: string) {
     if (next !== "custom") return onchange(next);
@@ -49,7 +50,7 @@
       use:focus
       aria-label={`${label}, custom`}
       aria-invalid={!!error}
-      placeholder="45m, 4h, 2D"
+      placeholder="45s, 4h, 2D"
       maxlength="8"
       spellcheck="false"
       bind:value={text}
@@ -68,7 +69,7 @@
       <option value={i} title={intervalHint(i) ?? undefined}>{intervalLabel(i)}</option>
     {/each}
     {#if trades !== undefined || isTradeInterval(value)}
-      {#each GROUPS as [name, list] (name)}
+      {#each groups as [name, list] (name)}
         <optgroup label={trades ? `${name} (${trades})` : name}>
           {#each list as i (i)}
             <option value={i} disabled={!!trades && i !== value} title={trades ?? intervalHint(i) ?? undefined}>{intervalLabel(i)}</option>

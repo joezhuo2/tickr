@@ -116,8 +116,10 @@ pub fn spawn(app: AppHandle, shared: Arc<Shared>) {
                 if settings.symbol != symbol || shared.revision() != revision { continue; }
                 let mut q = lock(&shared.quote);
                 match result {
-                    Ok(quote) => {
+                    Ok(mut quote) => {
                         failures = 0;
+                        if let Some(old) = &q.quote { crate::live::carry(&mut quote, old, now_secs()); }
+                        shared.live.seed(&mut quote);
                         let session = quote.session;
                         *q = QuoteState { quote: Some(quote), error: None, updated_at: now_secs() };
                         Some(session)

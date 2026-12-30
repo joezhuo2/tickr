@@ -442,7 +442,7 @@ pub async fn switch_symbol(app: &AppHandle, shared: &Shared, symbol: String) -> 
     let q = crate::provider::Provider::current(shared).fetch_quote(&shared.http, &symbol, now_secs()).await?;
     let state = QuoteState { quote: Some(q), error: None, updated_at: now_secs() };
     if !store_symbol(shared, &symbol, &state, pick, revision)? { return Ok(state); }
-    shared.stream_wake.notify_one();
+    shared.live.wake();
     crate::tray::update(app, shared);
     shared.wake.notify_one();
     Ok(state)
@@ -554,7 +554,7 @@ pub fn set_paper_alpaca(shared: State<'_, Arc<Shared>>, enabled: bool) {
 #[tauri::command]
 pub fn set_stream_ms(shared: State<'_, Arc<Shared>>, ms: u64) {
     shared.update_settings(|s| s.stream_ms = ms.clamp(100, 2000));
-    shared.stream_wake.notify_one();
+    shared.live.wake();
 }
 
 #[tauri::command]
@@ -1164,6 +1164,7 @@ pub async fn watch_quotes(shared: &Shared, symbols: Vec<String>) -> Result<Vec<W
     }
     let provider = crate::provider::Provider::current(shared);
     provider.overlay_quotes(&shared.http, out.iter_mut().filter_map(|w| w.quote.as_mut()).collect()).await;
+    out.iter_mut().filter_map(|w| w.quote.as_mut()).for_each(|q| shared.live.seed(q));
     Ok(out)
 }
 
@@ -1707,7 +1708,7 @@ pub fn get_data_provider(shared: State<'_, Arc<Shared>>) -> DataProvider { provi
 
 fn provider_changed(app: &AppHandle, shared: &Shared) -> DataProvider {
     crate::stream::set_status(app, shared, crate::stream::Status::Off);
-    shared.stream_wake.notify_one();
+    shared.live.wake();
     shared.wake.notify_one();
     let payload = provider_payload(shared);
     let _ = app.emit("data-provider", &payload);

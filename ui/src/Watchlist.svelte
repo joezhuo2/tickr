@@ -21,6 +21,7 @@
   import WatchIO from "./WatchIO.svelte";
   import WatchRowMenu from "./WatchRowMenu.svelte";
   import { reorder } from "./lib/reorder";
+  import { watchLive } from "./lib/live";
   import { closedRest } from "./lib/ticker";
   import { shownSession } from "./lib/session";
   import { FLAGS, composeRows, decomposeRows, flagColor, flagLabel, flagRank, importMessage, mergeImported, moveItem, nextDividerId, planImport, renameList, rowKey, withDividers, withFlag, withNote, type WatchDivider as Divider, type WatchFlag, type WatchRow } from "./lib/watchMeta";
@@ -291,6 +292,9 @@
 
   // Refetch when the set changes.
   const key = $derived([...symbols].sort().join(","));
+  $effect(() => watchLive("list", key ? key.split(",") : [], (live) => {
+    quotes = { ...quotes, ...Object.fromEntries(live.map((quote) => [quote.symbol, { symbol: quote.symbol, quote, error: null }])) };
+  }));
   $effect(() => {
     key;
     const refresh = () => {

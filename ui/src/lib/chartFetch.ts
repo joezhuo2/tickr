@@ -1,7 +1,7 @@
 import { invoke } from "@tauri-apps/api/core";
 import { combineFormula, combineLegs, isCombo, markCombo, mayBeSymbol, parseFormula } from "./combo";
 import { fetchEconChart, isEconSymbol } from "./econSeries";
-import { tradeChart } from "./tickFeed.svelte";
+import { olderTradeBars, tradeChart } from "./tickFeed.svelte";
 import { isTradeInterval, type Candle, type Chart } from "./types";
 
 export interface ChartArgs {
@@ -25,7 +25,7 @@ function legFetch<T>(leg: string, run: () => Promise<T>): Promise<T> {
 }
 
 export async function fetchChart(symbol: string, args: ChartArgs): Promise<Chart> {
-  if (isTradeInterval(args.interval)) return tradeChart(symbol, args.interval, args.extended);
+  if (isTradeInterval(args.interval)) return tradeChart(symbol, args.interval, args.extended, args.range);
   if (isEconSymbol(symbol)) return fetchEconChart(symbol, args);
   const formula = parseFormula(symbol);
   if (!formula) return invoke<Chart>("get_chart", { symbol, ...args });
@@ -49,7 +49,7 @@ export async function fetchChart(symbol: string, args: ChartArgs): Promise<Chart
 }
 
 export async function fetchOlder(symbol: string, args: { interval: string; start: number; end: number; extended: boolean }): Promise<Candle[]> {
-  if (isTradeInterval(args.interval)) return [];
+  if (isTradeInterval(args.interval)) return olderTradeBars(symbol, args.interval, args.end);
   if (isEconSymbol(symbol)) return [];
   const formula = isCombo(symbol) ? parseFormula(symbol) : null;
   if (!formula) return invoke<Candle[]>("get_older", { symbol, ...args });

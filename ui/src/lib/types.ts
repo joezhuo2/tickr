@@ -797,7 +797,7 @@ export const SECOND_INTERVALS: readonly string[] = ["1s", "5s", "10s", "15s", "3
 export const TICK_INTERVALS: readonly string[] = ["10t", "100t", "500t", "1000t"];
 
 export function isTradeInterval(interval: string): boolean {
-  return SECOND_INTERVALS.includes(interval) || TICK_INTERVALS.includes(interval);
+  return /^([1-9]|[1-5]\d)s$/.test(interval) || TICK_INTERVALS.includes(interval);
 }
 
 export type IntervalUnit = "s" | "t" | "m" | "h" | "d" | "wk" | "mo";
@@ -809,9 +809,9 @@ export interface IntervalSpec {
 }
 
 const UNIT_SECONDS: Record<IntervalUnit, number> = { s: 1, t: 0, m: 60, h: 3600, d: 86_400, wk: 604_800, mo: 2_592_000 };
-const UNIT_MAX: Record<IntervalUnit, number> = { s: 30, t: 1000, m: 1440, h: 24, d: 30, wk: 8, mo: 12 };
+const UNIT_MAX: Record<IntervalUnit, number> = { s: 59, t: 1000, m: 1440, h: 24, d: 30, wk: 8, mo: 12 };
 const UNIT_NAMES: Record<IntervalUnit, string> = { s: "Seconds", t: "Ticks", m: "Minutes", h: "Hours", d: "Days", wk: "Weeks", mo: "Months" };
-const UNIT_ALIASES = new Map<string, IntervalUnit>([["m", "m"], ["min", "m"], ["h", "h"], ["hr", "h"], ["d", "d"], ["w", "wk"], ["wk", "wk"], ["mo", "mo"]]);
+const UNIT_ALIASES = new Map<string, IntervalUnit>([["s", "s"], ["sec", "s"], ["m", "m"], ["min", "m"], ["h", "h"], ["hr", "h"], ["d", "d"], ["w", "wk"], ["wk", "wk"], ["mo", "mo"]]);
 const ONE: Record<IntervalUnit, string> = { s: "1s", t: "10t", m: "1m", h: "60m", d: "1d", wk: "1wk", mo: "1mo" };
 const HOUR_BASES = ["30m", "60m"];
 const YEAR_RANGES = ["ytd", "1y", "5y", "max"];
@@ -839,7 +839,7 @@ export function isCustom(interval: string): boolean {
 
 export function baseFor(interval: string, range: string): string | null {
   const spec = intervalSpec(interval);
-  if (spec && isTradeInterval(interval)) return range === "1d" ? interval : null;
+  if (spec && isTradeInterval(interval)) return range === "1d" || range === "5d" ? interval : null;
   if (!spec || (spec.unit === "d" && spec.count > 1 && !YEAR_RANGES.includes(range))) return null;
   return spec.bases.find((b) => intervalsFor(range).includes(b)) ?? null;
 }
@@ -874,7 +874,7 @@ function minutes(n: number): string {
 export function intervalHint(interval: string): string | null {
   const spec = intervalSpec(interval);
   if (!spec || !isCustom(interval)) return null;
-  if (isTradeInterval(interval)) return "Built from real trades: Coinbase for crypto, Alpaca for US stocks; shown on 1D.";
+  if (isTradeInterval(interval)) return "Built from real trades: Coinbase for crypto, Alpaca for US stocks; shown on 1D and 5D.";
   if (spec.bases === HOUR_BASES) return "Built from 30m bars, or 60m bars on 6M, YTD and 1Y.";
   if (spec.unit === "d") return "Built from daily bars, counted from each year's first trading day; shown on YTD, 1Y, 5Y and Max.";
   if (spec.unit === "wk") return "Built from weekly bars, counted from Monday 5 January 1970.";
@@ -890,7 +890,7 @@ export type ParsedInterval = { interval: string; hint: string | null } | { error
 export function parseInterval(text: string): ParsedInterval {
   const m = /^(\d+)\s*([a-z]+)$/.exec(text.trim().toLowerCase());
   let unit = m ? UNIT_ALIASES.get(m[2]) : undefined;
-  if (!m || !unit) return { error: "Type a number and a unit, such as 45m, 4h, 2D, 3W or 2mo." };
+  if (!m || !unit) return { error: "Type a number and a unit, such as 45s, 45m, 4h, 2D, 3W or 2mo." };
   let count = Number(m[1]);
   if (!(count >= 1 && count <= UNIT_MAX[unit])) return { error: `${UNIT_NAMES[unit]} go from 1 to ${UNIT_MAX[unit]}.` };
   if (unit === "m" && count % 60 === 0) {
