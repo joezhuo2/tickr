@@ -238,6 +238,7 @@ export function futureTimes(times: readonly number[], interval: string, clock: C
     close = Math.max(close, tod);
     weekdays.add(mod(Math.floor(w / DAY) + 4, 7));
   }
+  if (open === 0) close = DAY - 1;
   // shortcut: only the NYSE calendar is known; other exchanges skip weekends only
   const nyse = clock.timezone === "America/New_York" && !weekdays.has(0) && !weekdays.has(6);
   const skip = (day: number) => {
