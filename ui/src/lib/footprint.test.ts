@@ -1,4 +1,4 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { compactSize, coveredFrom, firstTradeAt, footBar, footSeconds, footprint, footprintReason, type FootCache } from "./footprint";
 import { MAX_TRADES, coinbaseTrades, type Trade } from "./ticks";
 import type { Candle } from "./types";
@@ -55,9 +55,23 @@ describe("followFootprint", () => {
     const after = Number(new URL(url).searchParams.get("after") ?? newest() + 1);
     return Array.from({ length: Math.max(0, Math.min(1000, after - oldest)) }, (_, k) => row(after - 1 - k));
   };
-  async function run(get: (url: string) => Promise<unknown>, turns: number, have: Trade[] = [], clock = () => 0) {
+  interface Fake { at: number; send: (trades: Trade[]) => void }
+  async function run(get: (url: string) => Promise<unknown>, turns: number, have: Trade[] = [], step: (n: number, fake: Fake) => number | void = () => {}) {
     const seen: FootFeed[] = [];
-    await followFootprint("BTC-USD", have, get, (f) => seen.push(f), () => seen.length < turns, async () => {}, clock);
+    let stop = () => {};
+    let turn = 0;
+    const fake: Fake = { at: 0, send: () => {} };
+    await new Promise<void>((done) => {
+      stop = followFootprint("BTC-USD", have, (f) => { seen.push(f); if (!f.loading && f.error?.includes("does not trade")) done(); }, {
+        get,
+        live: (_, take) => { fake.send = take; return () => {}; },
+        now: () => fake.at,
+        sleep: async () => {
+          if (++turn >= turns) { stop(); return done(); }
+          fake.at += step(turn, fake) ?? 0;
+        },
+      });
+    });
     return seen;
   }
   it("shows the newest page first, then walks back to the first trade", async () => {
@@ -72,13 +86,26 @@ describe("followFootprint", () => {
     expect(seen[done].trades.length).toBeGreaterThan(MAX_TRADES - 2000);
   });
   it("adds new trades and starts again after a gap", async () => {
-    let at = 0;
     let newest = 500;
-    const seen = await run(server(() => newest), 3, [], () => { newest = at > 1 ? 90_000 : at ? 700 : 500; return (at++) * 6000; });
-    expect(seen[1].trades.at(-1)!.i).toBeGreaterThan(500);
-    const last = seen[2].trades;
-    expect(last.at(-1)!.i).toBe(90_000);
-    expect(last[0].i).toBe(85_001);
+    const seen = await run(server(() => newest), 3, [], (n) => { newest = n === 1 ? 700 : 90_000; return 6000; });
+    expect(seen.map((f) => f.trades.at(-1)!.i)).toEqual([500, 700, 90_000]);
+    expect(seen[2].trades[0].i).toBe(85_001);
+    expect(seen[2].loading).toBe(true);
+  });
+  it("shows live trades at once and closes the gap before them", async () => {
+    vi.useFakeTimers();
+    try {
+      let newest = 500;
+      const live = (id: number): Trade => ({ t: id * 1000, p: 1, s: 1, i: id, buy: false });
+      const seen = await run(server(() => newest), 3, [], (n, fake) => {
+        if (n === 1) { fake.send([live(504)]); vi.advanceTimersByTime(300); newest = 505; return 5000; }
+        return 5000;
+      });
+      expect(seen[1].trades.slice(-2).map((x) => x.i)).toEqual([500, 504]);
+      expect(seen[2].trades.slice(-6).map((x) => x.i)).toEqual([500, 501, 502, 503, 504, 505]);
+    } finally {
+      vi.useRealTimers();
+    }
   });
   it("keeps loaded trades when Coinbase is busy and gives up on unknown pairs", async () => {
     let calls = 0;

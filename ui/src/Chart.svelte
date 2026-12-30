@@ -2964,12 +2964,8 @@
     }
     const sym = chartSymbol;
     if (replay || hidden || footReason) return;
-    let alive = true;
     footCache = new Map();
-    void followFootprint(sym, untrack(() => footTrades), fetchJson, (f) => (foot = { ...f, symbol: sym }), () => alive);
-    return () => {
-      alive = false;
-    };
+    return followFootprint(sym, untrack(() => footTrades), (f) => (foot = { ...f, symbol: sym }), { get: fetchJson });
   });
 
   $effect(() => {
