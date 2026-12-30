@@ -12,7 +12,11 @@
   import ChartSkeleton from "./ChartSkeleton.svelte";
   import IntervalPicker from "./IntervalPicker.svelte";
   import Search from "./Search.svelte";
-  import { aggregateChart } from "./lib/aggregate";
+  import { aggregateChart, volumeGrowth, withQuote } from "./lib/aggregate";
+  import { isCombo } from "./lib/combo";
+  import { isCsvSymbol } from "./lib/csvSymbol";
+  import { isEconSymbol } from "./lib/econSeries";
+  import { watchLive } from "./lib/live";
   import { fetchChart as getChart, fetchOlder } from "./lib/chartFetch";
   import type { ExtraPane } from "./lib/chartgrid";
   import { secondaryDefaults, type TimeWindow } from "./lib/chartsync";
@@ -166,6 +170,16 @@
   $effect(() => {
     void key;
     untrack(() => load());
+  });
+
+  const grewBy = volumeGrowth();
+  $effect(() => {
+    if (replayAt != null || isCombo(symbol) || isCsvSymbol(symbol) || isEconSymbol(symbol)) return;
+    return watchLive("grid", [symbol], (quotes) => {
+      const quote = quotes[quotes.length - 1];
+      const grew = grewBy(quote);
+      if (chart && prefs.live_candles) chart = withQuote(chart, quote, grew);
+    });
   });
 
   $effect(() => {

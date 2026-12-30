@@ -7,12 +7,13 @@ import { aggregateChart } from "./aggregate";
 const tr = (t: number, p: number, s = 1, i = t, buy?: boolean): Trade => ({ t, p, s, i, ...(buy === undefined ? {} : { buy }) });
 
 describe("trade intervals", () => {
-  it("parses only the listed seconds and tick intervals and keeps them on 1D", () => {
+  it("parses seconds under a minute and the listed tick intervals, on 1D and 5D", () => {
     expect(intervalSpec("5s")).toMatchObject({ count: 5, unit: "s", seconds: 5, bases: [] });
     expect(intervalSpec("100t")).toMatchObject({ count: 100, unit: "t", seconds: 0 });
-    for (const bad of ["2s", "60s", "1t", "20t", "0s"]) expect(intervalSpec(bad)).toBeNull();
+    for (const bad of ["60s", "1t", "20t", "0s"]) expect(intervalSpec(bad)).toBeNull();
     expect(baseFor("5s", "1d")).toBe("5s");
-    expect(baseFor("5s", "5d")).toBeNull();
+    expect(baseFor("5s", "5d")).toBe("5s");
+    expect(baseFor("5s", "1mo")).toBeNull();
     expect(validInterval("1mo", "500t")).toBe("auto");
     expect(isCustom("10t")).toBe(true);
     expect(intervalLabel("15s")).toBe("15s");
@@ -141,5 +142,18 @@ describe("saneBidAsk", () => {
     expect(saneBidAsk({ bid: null, ask: 100 }, 100)).toBeNull();
     expect(saneBidAsk({ bid: 99, ask: 101 }, null)).toBeNull();
     expect(saneBidAsk(null, 100)).toBeNull();
+  });
+});
+
+describe("trade intervals", () => {
+  it("takes any length under a minute", () => {
+    expect(barSize("45s")).toEqual({ seconds: 45 });
+    for (const bad of ["0s", "60s", "05s", "s", "7t"]) expect(barSize(bad)).toBeNull();
+  });
+  it("starts older pages before a known trade", async () => {
+    const urls: string[] = [];
+    await coinbasePages("BTC-USD", null, async (url) => { urls.push(url); return []; }, undefined, 10, 500);
+    expect(urls).toHaveLength(1);
+    expect(urls[0]).toContain("after=500");
   });
 });

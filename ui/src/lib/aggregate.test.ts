@@ -1,9 +1,9 @@
 import { describe, expect, it } from "vitest";
-import { aggregate, aggregateChart, withTick, type Frame } from "./aggregate";
+import { aggregate, aggregateChart, volumeGrowth, withQuote, withTick, type Frame } from "./aggregate";
 import { indexToTime, timeToIndex } from "./drawing";
 import { isTradingDay } from "./holidays";
 import { futureTimes, type Clock, type TradingPeriods } from "./session";
-import type { Candle, Chart } from "./types";
+import type { Candle, Chart, Quote } from "./types";
 
 const utc = (iso: string) => Date.parse(iso) / 1000;
 const iso = (t: number) => new Date(t * 1000).toISOString().slice(0, 16);
@@ -262,5 +262,25 @@ describe("aggregate", () => {
     expect(later).toHaveLength(ahead);
     expect(known).toEqual(full.slice(0, known.length));
     expect(futureTimes(known, interval, frame.clock, ahead).map(iso)).toEqual(later.map(iso));
+  });
+});
+
+describe("live quotes", () => {
+  const chart = { interval: "5m", extended: false, meta: { symbol: "MU" }, candles: [{ t: 300, o: 1, h: 2, l: 1, c: 2, v: 10 }] } as unknown as Chart;
+  const quote = (over: Partial<Quote>) => ({ symbol: "MU", session: "regular", extended: null, price: 3, market_time: 310, volume: 100, ...over }) as Quote;
+
+  it("moves the candle and adds the new volume", () => {
+    expect(withQuote(chart, quote({}), 5).candles[0]).toMatchObject({ h: 3, c: 3, v: 15 });
+    expect(withQuote(chart, quote({ price: 2 }), 0)).toBe(chart);
+  });
+  it("skips other symbols and hidden extended hours", () => {
+    expect(withQuote(chart, quote({ symbol: "QQQ" }))).toBe(chart);
+    const post = quote({ session: "post", extended: { label: "After hours", price: 9, change: 0, change_pct: 0, t: 320 } });
+    expect(withQuote(chart, post)).toBe(chart);
+    expect(withQuote({ ...chart, extended: true }, post).candles[0].c).toBe(9);
+  });
+  it("counts only volume added to the same symbol", () => {
+    const grew = volumeGrowth();
+    expect([grew(quote({})), grew(quote({ volume: 130 })), grew(quote({ volume: 90 })), grew(quote({ symbol: "QQQ", volume: 500 })), grew(quote({ symbol: "BTC-USD" }))]).toEqual([0, 30, 0, 0, 0]);
   });
 });

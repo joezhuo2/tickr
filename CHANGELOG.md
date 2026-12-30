@@ -6,6 +6,25 @@ All notable changes to tickr are listed here. The format follows
 
 ## [Unreleased]
 
+### Added
+
+- **Live prices everywhere.** Open charts now check Yahoo every second and also
+  follow a live stream: Alpaca for US stocks when keys are saved, Coinbase for
+  crypto, Yahoo's own stream for the rest. The watchlist, grid charts, chart
+  windows and price alerts stream too.
+- Seconds candles follow every trade, take any length under a minute (such as
+  45s), work on 5D, and load older trades when you scroll back.
+- Technicals shows how often past fair value gaps and inverse gaps held on the
+  symbol and interval you are viewing.
+
+### Changed
+
+- Saved Alpaca keys move live prices while Yahoo stays the provider, so candles
+  and volume keep covering the whole market.
+- Volume on the forming candle grows between chart refreshes.
+- Draw on liquidity was backtested: it does not reliably beat picking the
+  nearest level. Its description now says so.
+
 ## [0.12.31] - 2026-12-27
 
 ### Changed

@@ -134,7 +134,7 @@ taskbar to keep it visible.
 - The window button next to the layout control (= by default) opens the current symbol in a new window.
 - Each window keeps its own symbol, range, candle length, chart type and view, and you can open as many as you like.
 - Closing one just closes it; the main window keeps its saved size, position, symbol and layout.
-- With Alpaca keys, chart windows also update from the live stream; without keys, or if the stream drops, they refresh every 15 seconds.
+- Chart windows get the same live prices as the main window (see [Refresh](#refresh)).
 - Chart windows open when you quit reopen on the next launch with their symbol, interval, size and position.
 - The crosshair follows across chart windows, and a link button beside Open in new window keeps the symbol in sync between linked windows.
 
@@ -254,7 +254,7 @@ taskbar to keep it visible.
 - Lengths you type are remembered in the list.
 - If the current range cannot show that interval, tickr moves to the nearest range that can (5m on 1Y becomes 5m on 1M) and you scroll back for more.
 - The choice is saved, and switching to a range that does not support it returns to Auto.
-- On 1D the list also has seconds (1s, 5s, 10s, 15s, 30s) and tick intervals (10T, 100T, 500T, 1000T), built from real trades: Coinbase for crypto, Alpaca for US stocks with keys. They refresh every 2 seconds and give the volume delta studies real buy and sell volume.
+- On 1D and 5D the list also has seconds (1s, 5s, 10s, 15s, 30s, or any length under a minute through Custom…, such as `45s`) and tick intervals (10T, 100T, 500T, 1000T), built from real trades: Coinbase for crypto, Alpaca for US stocks with keys. They follow each trade as it streams, seconds candles load older trades when you scroll back (up to 200,000 trades), and they give the volume delta studies real buy and sell volume.
 
 ### Scroll back for history
 
@@ -340,6 +340,11 @@ taskbar to keep it visible.
 
 - The button in the bottom bar fetches the quote and reloads the chart right away, then force-reloads the panel on screen (News, Earnings, Stats, Analysts, Events, Market, Options or the Watchlist cards).
 - The bar says "<Panel> refreshed" or shows the error, and a failed refresh keeps what was already shown.
+- **Live prices:** while its market trades, every open chart asks Yahoo for the newest price once a second, and also takes trades from a live stream: Alpaca for US stocks when keys are saved, Coinbase for crypto, and Yahoo's stream for the rest. The newest trade wins, and Yahoo stays the source of candles and volume unless you choose Alpaca.
+- Grid charts, the watchlist and symbols with armed alerts use the same streams. Grid charts take turns with the one-second check; formulas and imported data do not stream.
+- Streams follow only what is on screen, plus armed alerts. Nothing streams for a hidden window without alerts, unless Alpaca is the provider.
+- If Yahoo refuses requests, the one-second check slows to as little as every 15 seconds and recovers by itself.
+- Futures and indices rely on the one-second check, and are as delayed as Yahoo's own data.
 - **Background refresh** in Settings defaults to **Balanced**: quotes update every 15 seconds during regular trading, 60 seconds pre/post-market, and 15 minutes when closed.
 - **Low-power** keeps that cadence while visible and slows it to 60 seconds, 5 minutes, and 30 minutes while hidden or minimized.
 - Armed alerts keep their usual 15-second cadence in either mode, and slow to 60 seconds while every symbol with an alert is closed.
@@ -541,6 +546,7 @@ it is instant.
 - **Options positioning** (symbols with options) sums the nearest eight expiries: put/call ratio by open interest and by volume, net gamma exposure (GEX, dollars per 1% move, assuming dealers are long calls and short puts), the gamma regime, the gamma flip and the GEX call and put walls. Gamma is a Black-Scholes estimate from Yahoo's implied volatility. These never change the score or bias: they add signals, alert buttons, cap the upside or downside target at a wall that sits before it, and nudge the confidence shown (−10 in positive gamma between the walls, +5 in negative gamma with a directional bias).
 - **Chart patterns** are found from swing highs and lows in the analyzed candles: head and shoulders and its inverse, double and triple tops and bottoms, ascending, descending and symmetrical triangles, bull and bear flags and pennants, rising and falling wedges, rectangles, rising and falling channels, and cup and handle.
 - **Fair value gaps** (a gap of at least half the average candle range between the first and third of three candles) are drawn as two lines until price fills them; only the three most recent unfilled gaps on each side are shown.
+- Above its pattern list, the Technicals panel shows how often past **fair value gaps** and **inverse gaps** held on this symbol and interval, both directions together. A gap is tested when price comes back into it; it **held** if a candle then closed at least the gap's own height back out the side price came from, and **failed** if one closed out the far side first, so a coin flip is about 50%. Each gap is sized against the average range of the candles up to it, and the newest candle and undecided gaps are left out. Under 20 tested gaps it says there are too few to judge.
 - A **liquidity sweep** is a wick past a swing high or low that closes back inside; its line marks the swept level.
 - Fair value gaps and sweeps are left out of the quiz.
 - Each is drawn through its swing points with its neckline or trendlines and a label (a `?` means the breakout has not happened yet); hover it for what it means.
@@ -692,9 +698,14 @@ remembers its state.
   liquidity** shows Likely up, Likely down or Mixed in a corner readout with its
   reasons, and highlights the nearest untouched level that way. It weighs four
   facts: 1h and daily structure, the last sweep today, distance to untouched
-  levels, and distance to open 1h and daily gaps. It is a rule of thumb that has
-  not been backtested, never changes the Technicals score, and leaves the call
-  to you.
+  levels, and distance to open 1h and daily gaps. In a
+  backtest on 39 trading days of 5m candles (Nov to Dec 2026, 8 US stocks and
+  ETFs), price reached the called side first 74.0% of the time, but always
+  picking the nearest level got 73.7% on the same candles, so it does not
+  reliably beat that (1.7 points worse in the first 23 days, 2.9 better in the
+  last 16). Distance does nearly all the work, no other weights held up, and
+  they are unchanged. Rerun it with `node scripts/backtest-liquidity.mjs`. The
+  study never changes the Technicals score and leaves the call to you.
 
   Seven more indicators are off by default. **Auto support and resistance**
   comes from swing clusters with touch counts, and **auto trendlines** are
@@ -961,8 +972,7 @@ updates the alert, and deleting the drawing pauses it. They are saved on this co
 
 **Zone alerts** work the same way for a box or channel drawing: they fire when a candle closes into or out of the box's price range or the channel, follow the drawing when it is moved and pause if it is deleted.
 
-With an Alpaca stream connected, alerts on the symbol on screen are also
-checked on each streamed trade, about four times a second.
+Price alerts are also checked on every live price, for any symbol a stream covers.
 Armed symbols are checked about every 15 seconds while tickr is running,
 including with the window closed and when viewing a different stock. The
 first successful price after arming or restarting establishes a baseline;

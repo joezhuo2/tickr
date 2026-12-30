@@ -31,6 +31,7 @@ pub mod fundamentals;
 pub mod grades;
 pub mod hotkey;
 pub mod ivrank;
+pub mod live;
 pub mod logo;
 pub mod market;
 pub mod marketcal;
@@ -269,7 +270,8 @@ pub fn run() {
             backup::set_backup_local,
             portfolio::get_portfolio,
             portfolio::set_portfolio,
-            stream::chart_quote,
+            live::chart_quote,
+            live::live_watch,
             chartwin::set_chart_view,
             webfetch::fetch_public,
             depth::depth_open,

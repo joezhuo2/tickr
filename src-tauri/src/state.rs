@@ -53,7 +53,7 @@ pub struct Shared {
     pub connections: Mutex<crate::connections::Connections>,
     /// Wakes the poller early (symbol changed).
     pub wake: Notify,
-    pub stream_wake: Notify,
+    pub live: crate::live::Live,
     pub provider: Mutex<crate::provider::Provider>,
     pub provider_revision: std::sync::atomic::AtomicU64,
     pub stream_status: Mutex<crate::stream::Status>,
@@ -85,9 +85,6 @@ pub struct Shared {
     pub pending_update: Mutex<Option<tauri_plugin_updater::Update>>,
     pub watch_quotes: Mutex<Vec<Quote>>,
     pub watch_wake: Notify,
-    /// Chart window label to its latest answered request and the symbol it shows.
-    pub chart_watch: Mutex<HashMap<String, (u64, String)>>,
-    pub chart_quotes: Mutex<HashMap<String, Quote>>,
 }
 
 impl Shared {
@@ -103,7 +100,7 @@ impl Shared {
             provider: Mutex::new(crate::provider::Provider::load(&settings)),
             provider_revision: std::sync::atomic::AtomicU64::new(0),
             stream_status: Mutex::new(crate::stream::Status::Off),
-            stream_wake: Notify::new(),
+            live: Default::default(),
             settings: Mutex::new(settings),
             settings_path,
             http: crate::quote::client(),
@@ -133,8 +130,6 @@ impl Shared {
             pending_update: Mutex::new(None),
             watch_quotes: Mutex::new(Vec::new()),
             watch_wake: Notify::new(),
-            chart_watch: Mutex::new(HashMap::new()),
-            chart_quotes: Mutex::new(HashMap::new()),
         }
     }
 

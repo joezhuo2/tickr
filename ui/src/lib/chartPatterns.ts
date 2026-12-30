@@ -249,12 +249,20 @@ function cups(cs: readonly Candle[], ps: readonly Pivot[], tol: number): Found[]
   return out;
 }
 
+export function gapZone(cs: readonly Candle[], i: number, tol: number): { lo: number; hi: number } | null {
+  const lo = cs[i - 2].h;
+  const hi = cs[i].l;
+  return hi - lo < tol / 2 ? null : { lo, hi };
+}
+
+export const flipCandles = (cs: readonly Candle[]): Candle[] => cs.map((c) => ({ ...c, o: -c.o, h: -c.l, l: -c.h, c: -c.c }));
+
 function gaps(cs: readonly Candle[], tol: number): Found[] {
   const out: Found[] = [];
   for (let i = 2; i < cs.length; i++) {
-    const lo = cs[i - 2].h;
-    const hi = cs[i].l;
-    if (hi - lo < tol / 2) continue;
+    const zone = gapZone(cs, i, tol);
+    if (!zone) continue;
+    const { lo, hi } = zone;
     if (cs.some((c, j) => j > i && c.l <= lo)) continue;
     const entry = cs.findIndex((c, j) => j > i && c.l < hi);
     const back = entry < 0 ? -1 : cs.findIndex((c, j) => j >= entry && c.c > hi);
@@ -267,9 +275,9 @@ function gaps(cs: readonly Candle[], tol: number): Found[] {
 function inverseGaps(cs: readonly Candle[], tol: number): Found[] {
   const out: Found[] = [];
   for (let i = 2; i < cs.length; i++) {
-    const lo = cs[i - 2].h;
-    const hi = cs[i].l;
-    if (hi - lo < tol / 2) continue;
+    const zone = gapZone(cs, i, tol);
+    if (!zone) continue;
+    const { lo, hi } = zone;
     let flip = i + 1;
     while (flip < cs.length && cs[flip].c >= lo) flip++;
     if (flip >= cs.length) continue;
@@ -496,7 +504,7 @@ export function detectChartPatterns(candles: readonly Candle[], kinds: readonly 
   if (!kinds.length || candles.length < minBars) return [];
   const tol = candles.reduce((s, c) => s + c.h - c.l, 0) / candles.length;
   if (!(tol > 0)) return [];
-  const flipped = candles.map((c) => ({ ...c, o: -c.o, h: -c.l, l: -c.h, c: -c.c }));
+  const flipped = flipCandles(candles);
   const tops = (cs: readonly Candle[], ps: Pivot[], span: number) => [...headAndShoulders(cs, ps, tol), ...doubleTops(cs, ps, tol), ...bullFlags(cs, ps, tol), ...pennants(cs, ps, tol), ...sweeps(cs, ps, 10 * span, tol), ...diamonds(cs, ps, tol), ...rounds(cs, ps, tol), ...harmonics(cs, ps, tol)];
   const found = SPANS.flatMap((span) => {
     const up = pivots(candles, span);
