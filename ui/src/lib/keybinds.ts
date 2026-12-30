@@ -87,6 +87,7 @@ export const ACTIONS: { id: Action; label: string; category: Category }[] = [
   { id: "ownership", label: "Open Ownership", category: "panels" },
   { id: "screener", label: "Open Screener", category: "panels" },
   { id: "portfolio", label: "Open Portfolio", category: "panels" },
+  { id: "order_book", label: "Open Order book", category: "panels" },
   { id: "shortcuts", label: "Keyboard shortcuts", category: "general" },
 ];
 
@@ -160,6 +161,7 @@ export const DEFAULT_KEYBINDS: Keybinds = {
   ownership: "",
   screener: "",
   portfolio: "",
+  order_book: "",
   shortcuts: "?",
 };
 

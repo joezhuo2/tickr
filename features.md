@@ -828,6 +828,14 @@ remembers its state.
 - **Profile** charts call and put volume or open interest by strike for one expiry or the nearest eight, with walls, the put/call ratio and max pain.
 - Chart buttons open an option contract in the main chart, and clicking a strike shows a one-month sparkline.
 
+### Order book
+
+- A live, view-only order book for crypto pairs that trade on Coinbase: asks above, bids below, the spread between them, and for each price the size and the running total from the best price.
+- **Group** joins prices into steps that suit the price, or **Exact** shows every price.
+- Open it from the Order book button in the rail or by typing `order book` or `depth` in search; it has no keybind by default.
+- It needs no key. It connects only while the panel is open and the window is visible, updates up to four times a second and reconnects by itself.
+- Stock and futures depth needs paid data, so other symbols say there is no order book.
+
 ### Ownership
 
 - Insiders (recent insider transactions and the share held by insiders), Holders (institutional and fund holders with shares, % held and change, plus the institutional share of the stock) and Filings (recent SEC EDGAR filings; click a form to open it on sec.gov).

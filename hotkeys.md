@@ -61,7 +61,7 @@ With the chart focused, typing a letter or digit that is not a keybind opens sea
 | | `H` | Open Paper trading |
 | | `.` | Open Strategy backtest |
 | | `F2` | Open Stats and financials |
-| | (unbound) | Open Strategy dashboard, Ownership, Screener, Portfolio |
+| | (unbound) | Open Strategy dashboard, Ownership, Screener, Portfolio, Order book |
 | Options | `U` | Cycle calls / puts / both |
 | | `D` | Next expiry date (wraps around) |
 | Watchlist | `W` | Toggle Watchlist |

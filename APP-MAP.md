@@ -123,6 +123,7 @@ Rendered in the `panel` snippet of `App.svelte`.
 | Stats and financials | `ui/src/Stats.svelte`, `PriceStats.svelte`, `Peers.svelte`, `Financials.svelte` | `StatsView`, `PriceStats`, `Peers`, `FinancialsView` | |
 | Ownership | `ui/src/Ownership.svelte` | `OwnershipView` | |
 | Options | `ui/src/Options.svelte` | `OptionsView` | tabs: chain, `OptionsAnalytics.svelte`, `Strategy.svelte`, `OptionsCompare.svelte`, `OptionsProfile.svelte` |
+| Order book | `ui/src/OrderBook.svelte` | `OrderBook` | Group select, asks, spread, bids; not-crypto, loading, empty and failed looks; `ui/src/lib/depth.ts`, feed in `src-tauri/src/depth.rs` |
 | News | `ui/src/News.svelte` | `News` | Headlines / live wire (`NewsFlow.svelte`) |
 | Market | `ui/src/Market.svelte` | `MarketView` | Overview/Heatmap, `Correlation.svelte`, `Macro.svelte`, `MarketBreadth.svelte`, `YieldCurves.svelte` |
 | Events | `ui/src/Events.svelte` | `EventsView` | Economic, `WatchCalendar.svelte`, `MarketCalendar.svelte`, `IpoCalendar.svelte` |

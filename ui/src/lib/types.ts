@@ -369,6 +369,7 @@ export interface Keybinds extends Record<MoreToolAction, string> {
   ownership: string;
   screener: string;
   portfolio: string;
+  order_book: string;
   dashboard: string;
   shortcuts: string;
 }

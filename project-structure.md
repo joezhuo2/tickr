@@ -11,6 +11,7 @@ src-tauri/src/
   quote.rs      Yahoo chart/search: fetch, parse, market session, extended-hours price
   provider.rs   data provider routing (Yahoo or Alpaca) with Yahoo fallback, overnight session prices
   alpaca.rs     Alpaca keys and market data requests
+  depth.rs      live Coinbase order book for the Order book panel
   stream.rs     Alpaca trade stream parsing and reconnect backoff
   analysis/     local technical analysis: indicators (RSI, SMA/EMA, ATR, σ), patterns, Fibonacci swing, score and targets
   analyst.rs    Yahoo quoteSummary: cookie/crumb session, consensus and price targets, 12 h cache
