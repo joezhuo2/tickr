@@ -567,7 +567,8 @@ remembers its state.
   again. Auto analyze only runs the local analysis, never the AI, and in
   replay and practice it sees only the revealed candles. The Analyze overlays
   and which patterns to draw, with the chart patterns' minimum candles, are set
-  only in the Indicators overlay. Overlay visibility is preserved. VWAP resets each day on intraday charts and is
+  only in the Indicators overlay. Overlay visibility is preserved. VWAP resets each day on intraday charts
+  (`=F` futures at the 18:00 New York open) and is
   anchored to the first candle on daily and longer intervals. Short histories
   show warm-up estimates and reduced confidence. Computed locally; not
   investment advice.
@@ -659,6 +660,10 @@ remembers its state.
   lines that many standard deviations, or percent, from VWAP (1, 0 and 0 by
   default; 0 hides a pair). A session is a calendar day in the exchange's time
   zone, premarket included, so on daily and longer bars pick a longer anchor.
+  Futures (`=F` symbols and imported contracts) start each session at 18:00 New
+  York time, so Sunday evening opens Monday's session and the new week, and
+  longer anchors follow the same trade date. The `vwap` rule, Pine's `ta.vwap`,
+  session profiles, floor pivots and day separators use the same start.
   It only sees loaded bars: if a period began earlier, VWAP starts at the first
   loaded one. EMA and VWAP, and each copy of them, have a **Color**, a line
   style (solid, dashed or dotted) and a width.

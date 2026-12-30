@@ -1,6 +1,6 @@
 import { isTradingDay } from "./holidays";
 import { isCrypto } from "./links";
-import { exchangeOffset, scheduleFor, type Clock, type TradingPeriods } from "./session";
+import { exchangeOffset, scheduleFor, sessionDay, type Clock, type TradingPeriods } from "./session";
 import { intervalSpec, isCustom, isTradeInterval, type Candle, type Chart, type IntervalSpec } from "./types";
 
 const DAY = 86_400;
@@ -9,10 +9,6 @@ export interface Frame {
   clock: Clock;
   periods?: TradingPeriods | null;
   extended?: boolean;
-}
-
-function localDay(t: number, clock: Clock): number {
-  return Math.floor((t + exchangeOffset(t, clock)) / DAY);
 }
 
 function dateOf(day: number): Date {
@@ -42,7 +38,7 @@ function weekdaysBefore(day: number): number {
 }
 
 function tradingDaysSince(from: number, to: number, meta: Chart["meta"]): number {
-  const [a, b] = [localDay(from, meta), localDay(to, meta)];
+  const [a, b] = [sessionDay(from, meta), sessionDay(to, meta)];
   if (dateOf(a).getUTCFullYear() !== dateOf(b).getUTCFullYear()) return Infinity;
   const crypto = isCrypto(meta.symbol ?? "");
   const nyse = meta.timezone === "America/New_York" && !/=F$/i.test(meta.symbol ?? "");
@@ -59,7 +55,7 @@ function yearBuckets(candles: readonly Candle[], count: number, clock: Clock): n
   let last = NaN;
   let n = 0;
   return candles.map(({ t }, i) => {
-    const day = localDay(t, clock);
+    const day = sessionDay(t, clock);
     const y = dateOf(day).getUTCFullYear();
     if (y !== year) {
       year = y;
@@ -71,12 +67,12 @@ function yearBuckets(candles: readonly Candle[], count: number, clock: Clock): n
 }
 
 function weekBuckets(candles: readonly Candle[], count: number, clock: Clock): number[] {
-  return candles.map(({ t }) => Math.floor(Math.floor((localDay(t, clock) - 4) / 7) / count));
+  return candles.map(({ t }) => Math.floor(Math.floor((sessionDay(t, clock) - 4) / 7) / count));
 }
 
 function monthBuckets(candles: readonly Candle[], count: number, clock: Clock): number[] {
   return candles.map(({ t }) => {
-    const d = dateOf(localDay(t, clock));
+    const d = dateOf(sessionDay(t, clock));
     return d.getUTCFullYear() * 1000 + Math.floor(d.getUTCMonth() / count);
   });
 }

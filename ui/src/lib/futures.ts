@@ -114,6 +114,8 @@ export function readSetup(v: unknown): FuturesSetup {
 // Bare roots like MET or HE are also stock tickers, so only Yahoo futures and CSV imports switch futures on by themselves.
 export const autoContract = (symbol: string | null | undefined): Contract | null => (/=F\s*$|^\s*CSV:/i.test(symbol ?? "") ? contractFor(symbol) : null);
 
+export const isFutures = (symbol: string | null | undefined): boolean => /=F\s*$/i.test(symbol ?? "") || !!autoContract(symbol);
+
 export const futuresOn = (setup: FuturesSetup, symbol: string): boolean => setup.on ?? !!autoContract(symbol);
 
 export function specFor(setup: FuturesSetup, symbol: string): Spec | null {
