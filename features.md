@@ -134,7 +134,7 @@ taskbar to keep it visible.
 - The window button next to the layout control (= by default) opens the current symbol in a new window.
 - Each window keeps its own symbol, range, candle length, chart type and view, and you can open as many as you like.
 - Closing one just closes it; the main window keeps its saved size, position, symbol and layout.
-- With Alpaca keys, chart windows also update from the live stream; without keys, or if the stream drops, they refresh every 15 seconds.
+- Chart windows get the same live prices as the main window (see [Refresh](#refresh)).
 - Chart windows open when you quit reopen on the next launch with their symbol, interval, size and position.
 - The crosshair follows across chart windows, and a link button beside Open in new window keeps the symbol in sync between linked windows.
 
@@ -251,7 +251,7 @@ taskbar to keep it visible.
 - Lengths you type are remembered in the list.
 - If the current range cannot show that interval, tickr moves to the nearest range that can (5m on 1Y becomes 5m on 1M) and you scroll back for more.
 - The choice is saved, and switching to a range that does not support it returns to Auto.
-- On 1D the list also has seconds (1s, 5s, 10s, 15s, 30s) and tick intervals (10T, 100T, 500T, 1000T), built from real trades: Coinbase for crypto, Alpaca for US stocks with keys. They refresh every 2 seconds and give the volume delta studies real buy and sell volume.
+- On 1D and 5D the list also has seconds (1s, 5s, 10s, 15s, 30s, or any length under a minute through Custom…, such as `45s`) and tick intervals (10T, 100T, 500T, 1000T), built from real trades: Coinbase for crypto, Alpaca for US stocks with keys. They follow each trade as it streams, seconds candles load older trades when you scroll back (up to 200,000 trades), and they give the volume delta studies real buy and sell volume.
 
 ### Scroll back for history
 
@@ -337,6 +337,11 @@ taskbar to keep it visible.
 
 - The button in the bottom bar fetches the quote and reloads the chart right away, then force-reloads the panel on screen (News, Earnings, Stats, Analysts, Events, Market, Options or the Watchlist cards).
 - The bar says "<Panel> refreshed" or shows the error, and a failed refresh keeps what was already shown.
+- **Live prices:** while its market trades, every open chart asks Yahoo for the newest price once a second, and also takes trades from a live stream: Alpaca for US stocks when keys are saved, Coinbase for crypto, and Yahoo's stream for the rest. The newest trade wins, and Yahoo stays the source of candles and volume unless you choose Alpaca.
+- Grid charts, the watchlist and symbols with armed alerts use the same streams. Grid charts take turns with the one-second check; formulas and imported data do not stream.
+- Streams follow only what is on screen, plus armed alerts. Nothing streams for a hidden window without alerts, unless Alpaca is the provider.
+- If Yahoo refuses requests, the one-second check slows to as little as every 15 seconds and recovers by itself.
+- Futures and indices rely on the one-second check, and are as delayed as Yahoo's own data.
 - **Background refresh** in Settings defaults to **Balanced**: quotes update every 15 seconds during regular trading, 60 seconds pre/post-market, and 15 minutes when closed.
 - **Low-power** keeps that cadence while visible and slows it to 60 seconds, 5 minutes, and 30 minutes while hidden or minimized.
 - Armed alerts keep their usual 15-second cadence in either mode, and slow to 60 seconds while every symbol with an alert is closed.
@@ -956,8 +961,7 @@ updates the alert, and deleting the drawing pauses it. They are saved on this co
 
 **Zone alerts** work the same way for a box or channel drawing: they fire when a candle closes into or out of the box's price range or the channel, follow the drawing when it is moved and pause if it is deleted.
 
-With an Alpaca stream connected, alerts on the symbol on screen are also
-checked on each streamed trade, about four times a second.
+Price alerts are also checked on every live price, for any symbol a stream covers.
 Armed symbols are checked about every 15 seconds while tickr is running,
 including with the window closed and when viewing a different stock. The
 first successful price after arming or restarting establishes a baseline;

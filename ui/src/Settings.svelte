@@ -1047,7 +1047,7 @@
       <button class="link" disabled={marketBusy || !market.has_keys} onclick={() => marketAction("test")}>Test connection</button>
       <button class="link" disabled={marketBusy || !market.has_keys} onclick={() => marketAction("clear")}>Clear keys</button>
     </div>
-    <p class="hint">Free Alpaca keys give real-time IEX trades for US stocks in the chart, watchlist and alerts, and deeper intraday history when you scroll the chart back. Yahoo quotes can be delayed.</p>
+    <p class="hint">Saved Alpaca keys stream real-time US stock trades with either provider. Choosing Alpaca also takes candles, volume and older history from its feed; the free IEX feed counts only one exchange's volume.</p>
     {#if marketStatus}<p class="hint" class:error={!marketStatus.ok}>{marketStatus.text}</p>{/if}
     <div class="row">
       <button class="link" onclick={clearHistory}>Clear cached history</button>

@@ -43,7 +43,7 @@
   } = $props();
   const source = $derived(quote?.source ?? "yahoo");
   const sourceLabel = $derived(source === "yahoo"
-    ? dataProvider.provider === "alpaca" && /^[A-Z]{1,5}$/.test(quote?.symbol ?? "") ? "Yahoo (fallback)" : "Yahoo"
+    ? dataProvider.provider === "alpaca" && /^[A-Z]{1,5}$/.test(quote?.symbol ?? "") ? "Yahoo (fallback)" : dataProvider.stream.kind === "off" ? "Yahoo" : `Yahoo · ${dataProvider.stream.kind}`
     : `${sourceName(source)} · ${dataProvider.stream.kind}`);
   const detail = $derived([quoteLabel?.text, chartLabel?.text, sourceLabel, delayText].filter(Boolean).join(" · "));
 </script>
