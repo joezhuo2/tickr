@@ -112,7 +112,13 @@ export async function coinbasePages(product: string, known: number | null, get: 
   const trades: Trade[] = [];
   let cursor: number | null = before;
   for (let page = 0; page < pages; page++) {
-    const rows = coinbaseTrades(await get(`https://api.exchange.coinbase.com/products/${encodeURIComponent(product)}/trades?limit=${COINBASE_PAGE}${cursor != null ? `&after=${cursor}` : ""}`));
+    let rows: Trade[];
+    try {
+      rows = coinbaseTrades(await get(`https://api.exchange.coinbase.com/products/${encodeURIComponent(product)}/trades?limit=${COINBASE_PAGE}${cursor != null ? `&after=${cursor}` : ""}`));
+    } catch (e) {
+      if (!trades.length) throw e;
+      break;
+    }
     trades.push(...rows);
     onPage?.(trades.length);
     cursor = nextCursor(rows);

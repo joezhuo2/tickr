@@ -150,6 +150,14 @@ describe("trade intervals", () => {
     expect(barSize("45s")).toEqual({ seconds: 45 });
     for (const bad of ["0s", "60s", "05s", "s", "7t"]) expect(barSize(bad)).toBeNull();
   });
+  it("keeps the pages it got when Coinbase refuses more", async () => {
+    const row = (id: number) => ({ time: "2026-12-30T10:00:00Z", trade_id: id, price: "1", size: "1", side: "buy" });
+    const full = Array.from({ length: 1000 }, (_, i) => row(5000 - i));
+    let calls = 0;
+    const get = async () => { if (calls++) throw new Error("HTTP 429"); return full; };
+    expect((await coinbasePages("BTC-USD", null, get)).trades).toHaveLength(1000);
+    await expect(coinbasePages("BTC-USD", null, async () => { throw new Error("HTTP 429"); })).rejects.toThrow("429");
+  });
   it("starts older pages before a known trade", async () => {
     const urls: string[] = [];
     await coinbasePages("BTC-USD", null, async (url) => { urls.push(url); return []; }, undefined, 10, 500);
