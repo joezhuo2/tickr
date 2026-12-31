@@ -43,19 +43,20 @@ Get the latest installer from
 
 ### First launch
 
-> [!WARNING]
-> tickr is not code-signed yet, so Windows and macOS both warn the first time
-> you open it. The builds come from the public
-> [build workflow](.github/workflows/build.yml), so you can check what went
-> into them.
-
-**Windows:** SmartScreen says "Windows protected your PC". Click **More info**,
-then **Run anyway**. You only see this once.
+**Windows:** the app and its installer are code-signed since v0.12.33. If
+SmartScreen still says "Windows protected your PC" on a new release, click
+**More info**, then **Run anyway**.
 
 > [!TIP]
-> If Microsoft Defender removes tickr as `Trojan:Win32/Bearfoos` (a false
-> positive on the unsigned build), update to the newest release, or restore it
-> under **Windows Security > Protection history**.
+> If Microsoft Defender removes a version before v0.12.33 as
+> `Trojan:Win32/Bearfoos` (a false positive on the unsigned builds), install
+> the newest release.
+
+> [!WARNING]
+> The macOS app is not notarized yet, so macOS warns the first time you open
+> it. The builds come from the public
+> [build workflow](.github/workflows/build.yml), so you can check what went
+> into them.
 
 **macOS 15 (Sequoia) or later:** open tickr and close the warning that it can't
 be verified. Go to **System Settings > Privacy & Security**, scroll down to the
