@@ -6,6 +6,13 @@ All notable changes to tickr are listed here. The format follows
 
 ## [Unreleased]
 
+## [0.12.33] - 2026-12-31
+
+### Changed
+
+- **Signed Windows builds:** the installer, the app and the uninstaller are now
+  code-signed with Azure Artifact Signing, so Windows can show who made them.
+
 ## [0.12.32] - 2026-12-30
 
 ### Added

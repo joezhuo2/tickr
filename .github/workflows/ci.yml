@@ -57,6 +57,10 @@ jobs:
   build:
     needs: gate
     uses: ./.github/workflows/build.yml
+    permissions:
+      contents: read
+      actions: read
+      id-token: write
     with:
       warm: ${{ !needs.gate.outputs.tag || !!needs.gate.outputs.run }}
     secrets: inherit

@@ -31,7 +31,7 @@ jobs:
       NOTES: |
         See [CHANGELOG.md](https://github.com/joezhuo2/tickr/blob/main/CHANGELOG.md) for what changed.
 
-        **Windows:** download the `-setup.exe` installer. It is not code-signed, so SmartScreen may show "Windows protected your PC": click **More info** > **Run anyway**.
+        **Windows:** download the `-setup.exe` installer. It is code-signed. If SmartScreen still warns about a new release, click **More info** > **Run anyway**.
         **macOS:** download the `.dmg` (universal, Apple silicon and Intel). It is not notarized, so macOS blocks the first launch. On macOS 15 or later, open tickr, close the warning, then go to **System Settings > Privacy & Security** and click **Open Anyway**. On macOS 14 or earlier, right-click tickr in Applications and choose **Open**.
 
         Already on v0.5.1 or later? tickr updates itself: right-click the tray icon and pick **Install vX.Y.Z and restart**.
