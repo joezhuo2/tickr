@@ -29,7 +29,7 @@ const FIELDS: [&str; 8] = [
     "originally_reported_actual",
 ];
 const PAGE: u32 = 100;
-const MAX_PAGES: u32 = 8;
+const MAX_PAGES: u32 = 11;
 const WEEK_DAYS: i64 = 7;
 const MAX_SHIFT_DAYS: i64 = 366;
 const CACHED_WEEKS: usize = 12;
@@ -96,7 +96,7 @@ pub struct EventAnalysis {
     pub impacts: Vec<Impact>,
 }
 
-static LISTS: Mutex<Vec<EventsReport>> = Mutex::new(Vec::new());
+static LISTS: Mutex<Vec<(i64, EventsReport)>> = Mutex::new(Vec::new());
 /// Serializes read-modify-write of the analysis cache file.
 static CACHE_FILE: Mutex<()> = Mutex::new(());
 
@@ -256,43 +256,57 @@ pub fn merge_pages(pages: Vec<Page>) -> (Vec<MarketEvent>, usize) {
     (events, total)
 }
 
-async fn fetch_list(analysts: &Analysts, start: &str, end: &str, now: i64) -> Result<EventsReport, String> {
+pub fn local_day(at: i64, utc_offset: i64) -> String {
+    ymd(if at.rem_euclid(DAY) == 0 { at } else { at + utc_offset })
+}
+
+fn around(start: &str, end: &str) -> Option<(String, String)> {
+    Some((ymd((parse_day(start)? - 1) * DAY), ymd((parse_day(end)? + 1) * DAY)))
+}
+
+async fn fetch_list(analysts: &Analysts, start: &str, end: &str, utc_offset: i64, now: i64) -> Result<EventsReport, String> {
+    let (from, to) = around(start, end).ok_or("Invalid start date")?;
     let mut pages = Vec::new();
     let mut offset = 0u32;
+    let mut whole = false;
     for _ in 0..MAX_PAGES {
-        let body = calendar_query(start, end, offset);
+        let body = calendar_query(&from, &to, offset);
         let page = parse_calendar(&analysts.post(CALENDAR_URL, &[("lang", "en-US"), ("region", "US")], &body).await?)?;
         offset += page.rows as u32;
         let done = page.rows == 0 || offset as usize >= page.total;
         pages.push(page);
         if done {
+            whole = true;
             break;
         }
     }
-    let (events, total) = merge_pages(pages);
+    let (mut events, total) = merge_pages(pages);
+    events.retain(|e| (start..end).contains(&local_day(e.at, utc_offset).as_str()));
+    let total = if whole { events.len() } else { total };
     Ok(EventsReport { fetched: now, start: start.to_string(), total, events })
 }
 
-fn store_list(report: EventsReport) {
+fn store_list(utc_offset: i64, report: EventsReport) {
     let mut lists = lock(&LISTS);
-    lists.retain(|r| r.start != report.start);
-    lists.push(report);
+    lists.retain(|(o, r)| (*o, &r.start) != (utc_offset, &report.start));
+    lists.push((utc_offset, report));
     let over = lists.len().saturating_sub(CACHED_WEEKS);
     lists.drain(..over);
 }
 
-pub async fn fetch(analysts: &Analysts, start: Option<&str>, force: bool) -> Result<EventsReport, String> {
+pub async fn fetch(analysts: &Analysts, start: Option<&str>, utc_offset: i64, force: bool) -> Result<EventsReport, String> {
     let now = now_secs();
     let (start, end) = week_window(start, now)?;
-    let cached = lock(&LISTS).iter().find(|r| r.start == start).cloned();
+    let cached = lock(&LISTS).iter().find(|(o, r)| *o == utc_offset && r.start == start).map(|(_, r)| r.clone());
     if let Some(r) = cached.as_ref().filter(|r| !force && fresh(r.fetched, now, LIST_TTL)) {
         return Ok(r.clone());
     }
-    match fetch_list(analysts, &start, &end, now).await {
+    match fetch_list(analysts, &start, &end, utc_offset, now).await {
         Ok(r) => {
-            store_list(r.clone());
+            store_list(utc_offset, r.clone());
             Ok(r)
         }
+        Err(e) if force => Err(e),
         Err(e) => cached.ok_or(e).inspect(|_| log::warn!("events refresh failed, using the last list")),
     }
 }
@@ -571,6 +585,15 @@ mod tests {
     }
 
     #[test]
+    fn each_release_lands_on_the_readers_own_day() {
+        let at = |s: &str| parse_utc(s).unwrap();
+        assert_eq!(local_day(at("2026-01-06T00:00:00Z"), -5 * 3600), "2026-01-06");
+        assert_eq!(local_day(at("2026-01-06T01:00:00Z"), -5 * 3600), "2026-01-05");
+        assert_eq!(local_day(at("2026-01-05T15:30:00Z"), 9 * 3600), "2026-01-06");
+        assert_eq!(around("2026-01-01", "2026-01-08").unwrap(), ("2025-12-31".into(), "2026-01-09".into()));
+    }
+
+    #[test]
     fn formats_and_parses_dates() {
         assert_eq!(ymd(0), "1970-01-01");
         assert_eq!(ymd(1_767_225_600), "2026-01-01");
@@ -742,19 +765,19 @@ mod tests {
     fn list_cache_keeps_one_report_per_week_and_caps() {
         let report = |start: &str, fetched| EventsReport { fetched, start: start.into(), total: 0, events: Vec::new() };
         lock(&LISTS).clear();
-        store_list(report("2026-11-01", 1));
-        store_list(report("2026-11-08", 2));
-        store_list(report("2026-11-01", 3));
+        store_list(0, report("2026-11-01", 1));
+        store_list(0, report("2026-11-08", 2));
+        store_list(0, report("2026-11-01", 3));
         {
             let lists = lock(&LISTS);
-            assert_eq!(lists.iter().map(|r| (r.start.as_str(), r.fetched)).collect::<Vec<_>>(), [("2026-11-08", 2), ("2026-11-01", 3)]);
+            assert_eq!(lists.iter().map(|(_, r)| (r.start.as_str(), r.fetched)).collect::<Vec<_>>(), [("2026-11-08", 2), ("2026-11-01", 3)]);
         }
         for d in 0..CACHED_WEEKS + 3 {
-            store_list(report(&format!("2027-01-{:02}", d + 1), 10));
+            store_list(0, report(&format!("2027-01-{:02}", d + 1), 10));
         }
         let lists = lock(&LISTS);
         assert_eq!(lists.len(), CACHED_WEEKS);
-        assert_eq!(lists[0].start, "2027-01-04");
+        assert_eq!(lists[0].1.start, "2027-01-04");
     }
 
     /// Hits Yahoo. Run with `cargo test -- --ignored live`.
@@ -764,7 +787,7 @@ mod tests {
         let a = Analysts::new();
         let now = now_secs();
         let (start, end) = week_window(None, now).unwrap();
-        let r = tauri::async_runtime::block_on(fetch_list(&a, &start, &end, now)).unwrap();
+        let r = tauri::async_runtime::block_on(fetch_list(&a, &start, &end, ET_OFFSET, now)).unwrap();
         assert!(!r.events.is_empty(), "{r:?}");
         assert!(r.events.iter().any(|e| e.country != "US"), "{r:?}");
     }

@@ -171,7 +171,7 @@ pub async fn poll(app: &AppHandle, shared: &Shared) {
         }
         if has(&[AlertKind::EconRelease]) {
             if econ.is_none() {
-                econ = Some(crate::market::events::fetch(&shared.analysts, None, false).await.ok());
+                econ = Some(crate::market::events::fetch(&shared.analysts, None, crate::feeds::alpaca::new_york_offset(now), false).await.ok());
             }
             facts.release = econ.as_ref().and_then(|r| r.as_ref()).and_then(|r| crate::alerts::econ_alerts::next_release(&r.events, &symbol, now));
         }
