@@ -1,6 +1,6 @@
 import { MAX_SAVED, cleanHeatDefs, type HeatDef, type SavedHeatmap } from "./customHeatmap";
 
-export const HEATMAPS_KEY = "tickr.heatmaps";
+const HEATMAPS_KEY = "tickr.heatmaps";
 
 function read(): unknown {
   try { return JSON.parse(localStorage.getItem(HEATMAPS_KEY) ?? "null"); } catch { return null; }

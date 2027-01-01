@@ -140,9 +140,9 @@
   const aria = (k: SortKey) => (sortKey === k ? (sortDesc ? "descending" : "ascending") : "none");
 </script>
 
-<div class="macro">
+<div class="macro econ-view">
   <div class="bar">
-    <div class="seg" role="group" aria-label="Macro view">
+    <div class="seg seg-box" role="group" aria-label="Macro view">
       <button class:on={tab === "map"} aria-pressed={tab === "map"} onclick={() => (tab = "map")}>Map</button>
       <button class:on={tab === "yields"} aria-pressed={tab === "yields"} onclick={() => (tab = "yields")}>Yield curves</button>
     </div>
@@ -271,31 +271,8 @@
     gap: 8px;
     padding: 10px 10px 8px 4px;
   }
-  .bar {
-    display: flex;
-    flex-wrap: wrap;
-    align-items: center;
-    gap: 12px;
-  }
-  .seg {
-    display: flex;
-    background: var(--surface);
-    border: 1px solid var(--faint);
-    border-radius: 7px;
-    padding: 2px;
-  }
   .seg button {
-    border: 0;
-    background: none;
     padding: 3px 10px;
-    border-radius: 5px;
-    cursor: pointer;
-    color: var(--muted);
-  }
-  .seg button.on {
-    background: var(--bg);
-    color: var(--text);
-    box-shadow: 0 1px 2px rgba(0, 0, 0, 0.15);
   }
   .pick {
     display: inline-flex;
@@ -313,25 +290,10 @@
     font: inherit;
     font-size: 12px;
   }
-  .muted {
-    color: var(--muted);
-  }
-  .note {
-    margin: 0;
-    font-size: 12px;
-  }
   .legend {
-    display: flex;
     align-items: center;
-    gap: 6px;
     font-size: 11px;
     color: var(--muted);
-  }
-  .ramp {
-    width: 120px;
-    height: 8px;
-    border-radius: 4px;
-    border: 1px solid var(--faint);
   }
   .grid {
     display: grid;
@@ -379,34 +341,20 @@
     letter-spacing: 0.04em;
   }
   svg {
-    width: 100%;
-    height: auto;
     max-height: 200px;
     font-size: 11px;
-    fill: var(--muted);
   }
   .line {
-    fill: none;
     stroke: var(--accent);
-    stroke-width: 2;
   }
   .dot {
     fill: var(--accent);
   }
-  .zero {
-    stroke: var(--faint);
-    stroke-dasharray: 3 3;
-  }
   .scroll {
     max-height: 320px;
-    overflow: auto;
-    flex-shrink: 0;
   }
   table {
     width: 100%;
-    border-collapse: collapse;
-    font-size: 12px;
-    font-variant-numeric: tabular-nums;
   }
   th {
     position: sticky;
@@ -417,18 +365,9 @@
   }
   th button {
     width: 100%;
-    border: 0;
-    background: none;
-    padding: 4px 8px;
-    color: var(--muted);
-    font: inherit;
-    font-weight: 600;
     text-align: inherit;
-    cursor: pointer;
   }
   td {
-    text-align: right;
-    padding: 3px 8px;
     border-top: 1px solid var(--faint);
     white-space: nowrap;
   }
@@ -453,11 +392,7 @@
     text-decoration: underline;
   }
   .msg {
-    display: grid;
-    place-content: center;
     gap: 8px;
     padding: 16px 0;
-    color: var(--muted);
-    text-align: center;
   }
 </style>

@@ -21,7 +21,7 @@ export interface SavedHeatmap extends HeatDef {
 export const MAX_SYMBOLS = 300;
 export const MAX_SAVED = 50;
 export const CODE_PREFIX = "tickrhm1:";
-export const UNGROUPED = "Symbols";
+const UNGROUPED = "Symbols";
 const MAX_CODE = 30_000;
 const NAME_MAX = 60;
 const GROUP_MAX = 40;

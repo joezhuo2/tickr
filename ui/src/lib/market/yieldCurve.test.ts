@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { parseFredCsv } from "./econSeries";
-import { buildCurve, fetchFredIds, longId, oecdCurve, OECD_ECONOMIES, parseEcbCsv, shortId, splitCsvLine, toSeries, US_TENORS, yieldRow } from "./yieldCurve";
+import { buildCurve, fetchFredIds, longId, oecdCurve, OECD_ECONOMIES, parseEcbCsv, shortId, toSeries, US_TENORS, yieldRow } from "./yieldCurve";
+import { splitCsvLine } from "../watchlist/watchMeta";
 
 const d = (iso: string) => Date.parse(`${iso}T00:00:00Z`) / 1000;
 

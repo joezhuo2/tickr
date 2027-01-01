@@ -13,7 +13,7 @@ export const HOTLISTS = [
 
 export type HotlistId = (typeof HOTLISTS)[number]["id"];
 
-export const HOTLIST_SIZE = 25;
+const HOTLIST_SIZE = 25;
 
 export interface HotRow {
   mover: Mover;

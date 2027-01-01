@@ -69,7 +69,7 @@
   }
 </script>
 
-<section aria-label="Audit">
+<section class="ledger" aria-label="Audit">
   <h3>Audit</h3>
   <div class="bar">
     <button type="button" class="btn" disabled={running || !report.count} onclick={run}>{running ? "Auditing…" : "Run audit"}</button>
@@ -109,24 +109,9 @@
 </section>
 
 <style>
-  h3 {
-    margin: 10px 0 4px;
-    font-size: 12px;
-    font-weight: 600;
-  }
   p,
   ul {
     margin: 2px 0;
-  }
-  .bar {
-    display: flex;
-    flex-wrap: wrap;
-    align-items: center;
-    gap: 6px 10px;
-  }
-  .note,
-  th {
-    color: var(--muted);
   }
   .grade {
     display: flex;
@@ -135,19 +120,10 @@
     gap: 4px 8px;
     margin: 6px 0;
   }
-  .badge {
-    font-weight: 600;
-    border: 1px solid currentColor;
-    border-radius: 6px;
-    padding: 1px 8px;
-  }
   .wait {
     display: inline-flex;
     align-items: center;
     gap: 6px;
-  }
-  .thinking summary {
-    cursor: pointer;
   }
   .review {
     white-space: pre-wrap;
@@ -173,20 +149,10 @@
     color: var(--up);
   }
   table {
-    border-collapse: collapse;
     width: 100%;
   }
-  th,
-  td {
-    padding: 3px 8px 3px 0;
-    text-align: left;
-  }
   th {
-    font-weight: 500;
     border-bottom: 1px solid var(--faint);
-  }
-  td {
-    border-bottom: 1px solid var(--grid);
   }
   td:first-child {
     white-space: nowrap;

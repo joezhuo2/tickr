@@ -7,9 +7,9 @@ import { bestRow } from "./sweepTune";
 import type { Candle } from "../types";
 import type { Runner, Split } from "./walkForward";
 
-export type Status = "pass" | "warn" | "fail";
+type Status = "pass" | "warn" | "fail";
 export type Grade = "Fail" | "Bronze" | "Silver" | "Gold" | "Platinum";
-export const GRADES: Grade[] = ["Fail", "Bronze", "Silver", "Gold", "Platinum"];
+const GRADES: Grade[] = ["Fail", "Bronze", "Silver", "Gold", "Platinum"];
 
 export interface Check {
   id: string;
@@ -34,25 +34,25 @@ export interface AuditResult {
   grade: Grade;
 }
 
-export const TRADES_FAIL = 30;
-export const TRADES_WARN = 100;
-export const EFFICIENCY_WARN = 0.5;
-export const EFFICIENCY_STRONG = 0.8;
-export const FRAGILE_DROP = 0.5;
-export const TOP2_SHARE_WARN = 0.5;
-export const PF_FAIL = 1;
-export const PF_WARN = 1.3;
-export const SHARPE_WARN = 0.5;
-export const DD_WARN = 25;
-export const DD_FAIL = 50;
-export const MC_LOSS_WARN = 20;
-export const MC_LOSS_FAIL = 50;
-export const MC_LOSS_STRONG = 5;
-export const MC_DD_WARN = 35;
-export const MC_DD_FAIL = 60;
-export const MIN_BARS = 250;
-export const EXPOSURE_WARN = 5;
-export const SILVER_MAX_WARNINGS = 2;
+const TRADES_FAIL = 30;
+const TRADES_WARN = 100;
+const EFFICIENCY_WARN = 0.5;
+const EFFICIENCY_STRONG = 0.8;
+const FRAGILE_DROP = 0.5;
+const TOP2_SHARE_WARN = 0.5;
+const PF_FAIL = 1;
+const PF_WARN = 1.3;
+const SHARPE_WARN = 0.5;
+const DD_WARN = 25;
+const DD_FAIL = 50;
+const MC_LOSS_WARN = 20;
+const MC_LOSS_FAIL = 50;
+const MC_LOSS_STRONG = 5;
+const MC_DD_WARN = 35;
+const MC_DD_FAIL = 60;
+const MIN_BARS = 250;
+const EXPOSURE_WARN = 5;
+const SILVER_MAX_WARNINGS = 2;
 
 export const GRADE_RULES: { grade: Grade; rule: string }[] = [
   { grade: "Fail", rule: "Any check fails." },
@@ -164,7 +164,7 @@ function costs(c: Costs): Check {
   return { id: "costs", label: "Trading costs", status: zero ? "warn" : "pass", detail: zero ? "Commission and slippage are zero: results ignore trading costs" : "Commission or slippage included" };
 }
 
-export function grade(checks: readonly Check[]): Grade {
+function grade(checks: readonly Check[]): Grade {
   if (checks.some((c) => c.status === "fail")) return "Fail";
   if (checks.filter((c) => c.status === "warn").length > SILVER_MAX_WARNINGS) return "Bronze";
   const pass = (id: string) => checks.find((c) => c.id === id)?.status === "pass";
@@ -191,7 +191,7 @@ export function audit(input: AuditInput): AuditResult {
   return { checks, grade: grade(checks) };
 }
 
-export const PREFIX_CUTS = [0.5, 0.75, 0.9];
+const PREFIX_CUTS = [0.5, 0.75, 0.9];
 
 const day = (t: number) => new Date(t * 1000).toISOString().slice(0, 10);
 const barAt = (candles: readonly Candle[], t: number) => {
@@ -317,7 +317,7 @@ export function atLeast(g: string, min: Grade): boolean {
   return GRADES.indexOf(g as Grade) >= GRADES.indexOf(min);
 }
 
-export const AUDIT_SYSTEM =
+const AUDIT_SYSTEM =
   "You review the robustness audit of a trading strategy backtest. Explain in plain words what the grade and the failed or warned checks mean, which risks matter most, and two to four concrete changes or tests that could raise the grade. Be brief, under 200 words, plain text without tables. Do not invent numbers that are not given.";
 
 export function auditPrompt(result: AuditResult, report: Report): { system: string; user: string } {

@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { tone } from "../lib/backtest/metrics";
   import { untrack } from "svelte";
   import { invoke } from "@tauri-apps/api/core";
   import Icon from "../ui/Icon.svelte";
@@ -126,10 +127,9 @@
     await run(() => invoke<Journal>("delete_paper_snapshot", { key: r.key, file }));
   }
 
-  const tone = (v: number | null) => (v == null ? "" : v > 0 ? "up" : v < 0 ? "down" : "");
 </script>
 
-<section class="journal" aria-label="Paper trading journal">
+<section class="journal ledger" aria-label="Paper trading journal">
   <h3>
     <button type="button" aria-expanded={open} title="Tags, notes and chart snapshots for each paper trade" aria-label="Journal" onclick={() => (open = !open)}>{open ? "▾" : "▸"} Journal</button>
   </h3>
@@ -211,21 +211,17 @@
 </section>
 
 <style>
-  h3 { margin: 10px 0 4px; font-size: 12px; font-weight: 600; }
   h3 button { font-weight: 600; padding: 0; border: 0; background: none; }
-  p { margin: 2px 0; }
   .muted, .note, label { color: var(--muted); }
-  label { display: flex; align-items: center; gap: 4px; margin: 6px 0; }
+  label { margin: 6px 0; }
   input, select, button, textarea { font: inherit; color: var(--text); background: var(--surface); border: 1px solid var(--faint); border-radius: 6px; padding: 3px 7px; }
-  button { cursor: pointer; }
   button:disabled { opacity: 0.5; cursor: default; }
   .error { color: var(--down); }
   .up { color: var(--up); }
   .down { color: var(--down); }
-  table { border-collapse: collapse; width: 100%; }
-  th, td { padding: 3px 8px 3px 0; text-align: left; white-space: nowrap; }
-  th { color: var(--muted); font-weight: 500; border-bottom: 1px solid var(--faint); }
-  td { border-bottom: 1px solid var(--grid); }
+  table { width: 100%; }
+  th, td { white-space: nowrap; }
+  th { border-bottom: 1px solid var(--faint); }
   td.text { white-space: normal; max-width: 260px; overflow-wrap: anywhere; }
   .edit { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin: 4px 0; }
   .tags { width: 200px; }

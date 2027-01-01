@@ -10,8 +10,8 @@ export function tickerCell(row: TickerRow, percent: boolean): { price: string; c
   };
 }
 
-export const LIVE_STALE_MS = 60_000;
-export const LIVE_REFRESH_MS = 300_000;
+const LIVE_STALE_MS = 60_000;
+const LIVE_REFRESH_MS = 300_000;
 
 const QUARTER_HOUR_MS = 900_000;
 const sameQuarter = (a: number, b: number) => Math.floor(a / QUARTER_HOUR_MS) === Math.floor(b / QUARTER_HOUR_MS);

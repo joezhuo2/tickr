@@ -2,8 +2,8 @@ import { num, signed } from "../format";
 import { CHART_PATTERN_INFO, CHART_PATTERN_KINDS, PATTERN_INFO, PATTERN_KINDS } from "../studies/patternInfo";
 import type { SavedScreen, ScreenFundamentals, ScreenItem, ScreenOp, ScreenRow, ScreenRule } from "../types";
 
-export const SMA_LENGTHS = [20, 50, 200];
-export const RSI_LENGTH = 14;
+const SMA_LENGTHS = [20, 50, 200];
+const RSI_LENGTH = 14;
 export const MAX_RULES = 10;
 export const MAX_NAME = 40;
 export const MAX_VALUES = 20;
@@ -33,8 +33,7 @@ export const PATTERN_CHOICES: Choice[] = [
 ];
 const SECTOR_CHOICES: Choice[] = SECTORS.map((s) => ({ value: s, label: s }));
 
-export type FieldGroup = "Price & volume" | "Performance" | "Technical" | "Fundamentals";
-export const FIELD_GROUPS: FieldGroup[] = ["Price & volume", "Performance", "Technical", "Fundamentals"];
+type FieldGroup = "Price & volume" | "Performance" | "Technical" | "Fundamentals";
 
 export interface FieldDef {
   key: string;
@@ -199,21 +198,25 @@ export function screenRows<T extends ScreenItem>(rows: T[], rules: ScreenRule[])
 
 export type SortDir = "asc" | "desc";
 
+export function sortBy<T>(items: readonly T[], read: (item: T) => number | string | null, dir: SortDir): T[] {
+  const sign = dir === "asc" ? 1 : -1;
+  return [...items].sort((a, b) => {
+    const [x, y] = [read(a), read(b)];
+    if (x == null || y == null) return x == null && y == null ? 0 : x == null ? 1 : -1;
+    if (typeof x === "string" || typeof y === "string") return sign * String(x).localeCompare(String(y));
+    return sign * (x - y);
+  });
+}
+
 export function sortItems<T extends ScreenItem>(items: T[], key: string | null, dir: SortDir): T[] {
   if (!key) return items;
   const def = fieldOf(key);
   const read = (r: T) => {
     const v = key === "symbol" ? r.symbol : def?.get(r);
-    return Array.isArray(v) ? (v.length ? v.join(", ") : null) : v;
+    if (Array.isArray(v)) return v.length ? v.join(", ") : null;
+    return typeof v === "string" || finite(v) ? v : null;
   };
-  const sign = dir === "asc" ? 1 : -1;
-  const known = (v: unknown): v is number | string => typeof v === "string" || finite(v);
-  return [...items].sort((a, b) => {
-    const [x, y] = [read(a), read(b)];
-    if (!known(x) || !known(y)) return known(x) === known(y) ? 0 : known(x) ? -1 : 1;
-    if (typeof x === "string" || typeof y === "string") return sign * String(x).localeCompare(String(y));
-    return sign * (x - y);
-  });
+  return sortBy(items, read, dir);
 }
 
 export function canSave(name: string, rules: ScreenRule[]): boolean {

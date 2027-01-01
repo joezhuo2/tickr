@@ -1,6 +1,7 @@
+import { mean } from "../backtest/metrics";
 import { atrPct, evaluate, type Decision, type SavedRun } from "./practice";
 
-export type Outcome = "win" | "loss" | "even";
+type Outcome = "win" | "loss" | "even";
 
 export interface TradeRow {
   id: number;
@@ -38,7 +39,6 @@ export interface Group {
 }
 
 const outcomeOf = (pct: number): Outcome => (pct > 0 ? "win" : pct < 0 ? "loss" : "even");
-const mean = (v: number[]) => (v.length ? v.reduce((a, b) => a + b, 0) / v.length : null);
 
 export function tradeRows(runs: readonly SavedRun[]): TradeRow[] {
   const rows: TradeRow[] = [];

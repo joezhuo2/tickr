@@ -1,6 +1,7 @@
 import { describe, EnumV, fail, isNa, num, PArr, PMap, PMat, text, truthy, type Args, type LogRec, type Run, type Value } from "./pineBase";
 import type { Call } from "./pineParse";
-import { modeOf, type Builtin } from "./pineTa";
+import { modeOf } from "./pineRolling";
+import type { Builtin } from "./pineTa";
 import { formatTime, isoWeek, parseDate, parts, toUtc } from "./pineTime";
 
 export const COLORS: Record<string, string> = { aqua: "#00BCD4", black: "#363A45", blue: "#2962FF", fuchsia: "#E040FB", gray: "#787B86", green: "#4CAF50", lime: "#00E676", maroon: "#880E4F", navy: "#311B92", olive: "#808000", orange: "#FF9800", purple: "#9C27B0", red: "#F23645", silver: "#B2B5BE", teal: "#089981", white: "#FFFFFF", yellow: "#FDD835" };
@@ -63,7 +64,7 @@ function pattern(v: number, fmt: string): string {
   return `${v < 0 ? "-" : ""}${m[1]}${whole}${f ? `.${f}` : ""}${m[4]}`;
 }
 
-export function tostr(v: Value | undefined, fmt?: string | null, mintick = 0.01): string {
+function tostr(v: Value | undefined, fmt?: string | null, mintick = 0.01): string {
   if (typeof v === "string") return v;
   if (typeof v === "boolean") return String(v);
   if (v instanceof PArr) return `[${v.v.map((y) => tostr(y, fmt, mintick)).join(", ")}]`;
@@ -136,7 +137,13 @@ const stat = (f: (v: number[]) => number) => (a: Args, _x: Run, _s: unknown, e: 
   const v = nums(arr(a[0], e));
   return v.length ? f(v) : NaN;
 };
-const mean = (v: number[]) => v.reduce((s, y) => s + y, 0) / v.length;
+export function medianOf(w: number[]): number {
+  const s = w.slice().sort((p, q) => p - q);
+  const h = s.length >> 1;
+  return s.length % 2 ? s[h] : (s[h - 1] + s[h]) / 2;
+}
+
+export const mean = (v: number[]) => v.reduce((s, y) => s + y, 0) / v.length;
 const variance = (v: number[], biased: boolean) => {
   const m = mean(v);
   return v.reduce((s, y) => s + (y - m) ** 2, 0) / (biased ? v.length : v.length - 1);
@@ -340,14 +347,7 @@ export const LIB: Record<string, Builtin> = {
   "array.avg": { p: "id", f: stat(mean) },
   "array.min": { p: "id ?nth", f: (a, _x, _s, e) => ((v) => v[a[1] === undefined ? 0 : num(a[1], e.line)] ?? NaN)(nums(arr(a[0], e)).sort((p, q) => p - q)) },
   "array.max": { p: "id ?nth", f: (a, _x, _s, e) => ((v) => v[a[1] === undefined ? 0 : num(a[1], e.line)] ?? NaN)(nums(arr(a[0], e)).sort((p, q) => q - p)) },
-  "array.median": {
-    p: "id",
-    f: stat((w) => {
-      const s = w.slice().sort((p, q) => p - q);
-      const h = s.length >> 1;
-      return s.length % 2 ? s[h] : (s[h - 1] + s[h]) / 2;
-    }),
-  },
+  "array.median": { p: "id", f: stat(medianOf) },
   "array.mode": { p: "id", f: stat(modeOf) },
   "array.range": { p: "id", f: stat((v) => Math.max(...v) - Math.min(...v)) },
   "array.stdev": { p: "id ?biased", f: (a, x, s, e) => stat((v) => Math.sqrt(variance(v, a[1] !== false)))(a, x, s, e) },

@@ -24,7 +24,7 @@
     type ScreenOptions,
     type Universe,
   } from "../lib/market/screenExtras";
-  import { MAX_NAME, MAX_RULES, fieldOf, migrateRule, needsFundamentals, sameRules } from "../lib/market/screener";
+  import { MAX_NAME, MAX_RULES, fieldOf, migrateRule, needsFundamentals, sameRules, type SortDir } from "../lib/market/screener";
   import {
     MAX_COLUMNS,
     STAGE2_CAP,
@@ -45,7 +45,6 @@
     uiOps,
     type Item,
     type ScreenField,
-    type SortDir,
     type UiOp,
   } from "../lib/market/screenFields";
   import type { Candle, SavedScreen, ScreenFundamentals, ScreenRow, ScreenRule } from "../lib/types";
@@ -440,7 +439,7 @@
   });
 </script>
 
-<div class="screener">
+<div class="screener results">
   <div class="universe" role="group" aria-label="Universe">
     {#each UNIVERSES as u (u.id)}
       <button class:on={universe === u.id} aria-pressed={universe === u.id} disabled={u.id === "watchlist" && !symbols.length} title={u.id === "watchlist" && !symbols.length ? "Star a stock to screen your watchlist" : undefined} onclick={() => setOption({ universe: u.id })}>{u.label}</button>
@@ -629,14 +628,7 @@
 
 <style>
   .screener {
-    flex: 1;
-    min-height: 0;
     margin-top: 6px;
-    overflow-y: auto;
-    overscroll-behavior: contain;
-    display: flex;
-    flex-direction: column;
-    gap: 8px;
   }
   .universe {
     display: flex;
@@ -675,22 +667,7 @@
     align-items: center;
   }
   .opt {
-    display: inline-flex;
-    align-items: center;
-    gap: 4px;
     margin-left: 6px;
-    color: var(--muted);
-    font-size: 11px;
-    font-weight: 600;
-  }
-  .skrow .sk {
-    display: inline-block;
-    width: 40px;
-    height: 10px;
-    border-radius: 3px;
-  }
-  .skrow:hover {
-    background: none;
   }
   .universe button:disabled {
     opacity: 0.5;
@@ -760,9 +737,6 @@
   .adds {
     flex-wrap: wrap;
   }
-  .unit {
-    color: var(--muted);
-  }
   select,
   input:not([type="checkbox"]) {
     padding: 2px 6px;
@@ -785,9 +759,6 @@
   select.bad,
   input.bad {
     border-color: var(--down);
-  }
-  .x {
-    margin-left: auto;
   }
   .rule button,
   .save button {
@@ -820,59 +791,16 @@
     color: var(--down);
     font-size: 12px;
   }
-  .status {
-    margin: 0;
-    color: var(--muted);
-    font-size: 12px;
-  }
-  .wrap {
-    overflow-x: auto;
-    padding-bottom: 2px;
-  }
-  table {
-    border-collapse: collapse;
-    width: 100%;
-    font-size: 12px;
-    font-variant-numeric: tabular-nums;
-  }
-  th,
-  td {
-    padding: 4px 8px;
-    text-align: right;
-    white-space: nowrap;
-  }
-  thead th {
-    color: var(--muted);
-    font-weight: 600;
-  }
-  thead th:first-child,
-  tbody th {
-    text-align: left;
-  }
   td.text {
     text-align: left;
   }
   thead button,
   tbody th button {
-    border: 0;
-    background: none;
-    padding: 0;
-    color: inherit;
     font: inherit;
-    cursor: pointer;
-  }
-  thead button:hover {
-    color: var(--text);
   }
   tbody th button {
     font-weight: 750;
     font-size: 13px;
-  }
-  tbody tr {
-    border-top: 1px solid var(--faint);
-  }
-  tbody tr:hover {
-    background: var(--surface);
   }
   .up {
     color: var(--up);

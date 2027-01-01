@@ -1,12 +1,11 @@
 <script lang="ts">
   import { num, amount, signed } from "../lib/format";
-  import { moreMetrics } from "../lib/backtest/metrics";
+  import { moreMetrics, tone } from "../lib/backtest/metrics";
   import type { Report } from "../lib/backtest/backtest";
 
   let { report, currency }: { report: Report; currency: string } = $props();
   const m = $derived(moreMetrics(report));
 
-  const tone = (v: number | null) => (v == null ? "" : v > 0 ? "up" : v < 0 ? "down" : "");
   const pct = (v: number | null) => (v == null ? "—" : `${signed(v)}%`);
   const ratio = (v: number | null) => (v == null ? "—" : Number.isFinite(v) ? num(v, 2) : "∞");
   function held(s: number | null): string {
@@ -17,7 +16,7 @@
   }
 </script>
 
-<section aria-label="More metrics">
+<section class="ledger" aria-label="More metrics">
   <h3>More metrics</h3>
   <div class="more">
     <div><span title="Like Sharpe, but divides by the deviation of losing bars only">Sortino</span><strong>{ratio(m.sortino)}</strong></div>
@@ -38,11 +37,6 @@
 </section>
 
 <style>
-  h3 {
-    margin: 10px 0 4px;
-    font-size: 12px;
-    font-weight: 600;
-  }
   .more {
     display: grid;
     grid-template-columns: repeat(auto-fill, minmax(118px, 1fr));

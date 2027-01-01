@@ -6,7 +6,7 @@
   import { buildCondition, check, DEFAULT_CLOCK, type Condition, type Operand, type SessionClock } from "../lib/options/strategy";
   import { prefs, setPref } from "../lib/ui/prefsStore.svelte";
   import { PREF_OPTIONS } from "../lib/ui/prefs";
-  import { DEFAULT_SIZING, grid, MAX_RUNS, MAX_SYMBOLS, monthlyReturns, monthScale, monthShade, parameters, parseSymbols, sizingError, symbolRows, thin, toRow, tradesCsv, withParam, type ExitReason, type Param, type PositionSizing, type Range, type Report, type Rules, type SweepRow } from "../lib/backtest/backtest";
+  import { DEFAULT_SIZING, grid, MAX_RUNS, MAX_SYMBOLS, parameters, parseSymbols, sizingError, symbolRows, thin, toRow, tradesCsv, withParam, type ExitReason, type Param, type PositionSizing, type Range, type Report, type Rules, type SweepRow } from "../lib/backtest/backtest";
   import { cashError, costsError, DEFAULT_COSTS, DEFAULT_STARTING_CASH, LIMITS, type Costs } from "../lib/paper/paper";
   import { checkPine, pineInputs, pineKind, runPine, type PineContext, type PineInputs } from "../lib/pine/pine";
   import { pineContextFor, pineLibraries } from "../lib/pine/pineData";
@@ -28,6 +28,10 @@
   import Filters from "./Filters.svelte";
   import { applyFilters, filtered, filtersError, restoreFilters, withFilterParam, type Filter } from "../lib/backtest/filters";
   import WalkForward from "./WalkForward.svelte";
+  import ReportCharts from "./ReportCharts.svelte";
+  import MultiSymbol from "./MultiSymbol.svelte";
+  import { METRICS, show, tone, type Metric } from "../lib/backtest/metrics";
+  import { saveBlob } from "../lib/ui/download";
   import MoreMetrics from "./MoreMetrics.svelte";
   import MonteCarlo from "./MonteCarlo.svelte";
   import AiOptimizer from "./AiOptimizer.svelte";
@@ -45,7 +49,7 @@
   import { getVersion } from "@tauri-apps/api/app";
   import { INTRABAR_HINT, INTRABAR_TFS, intrabarLine, intrabarOptions, restoreIntrabar, type IntrabarData, type IntrabarSetting } from "../lib/chart/intrabar";
   import { symbolClock } from "../lib/watchlist/symbolMeta";
-  import { multiSheets, reportHtml, reportSheets, settingRows, strategyTitle, type ReportInfo } from "../lib/backtest/report";
+  import { reportHtml, reportSheets, settingRows, strategyTitle, type ReportInfo, type SymbolRun } from "../lib/backtest/report";
   import { xlsx } from "../lib/xlsx";
   import { markOptimized, recordGrade, trackStrategy } from "../lib/backtest/workflow.svelte";
   import { ENGINES, runRules, type Engine } from "../lib/backtest/vectorBacktest";
@@ -375,42 +379,12 @@ if ta.crossunder(fast, slow)
     return () => clearInterval(t);
   });
 
-  function tone(v: number): string {
-    return v > 0 ? "up" : v < 0 ? "down" : "";
-  }
-
-  const W = 600;
-  const EH = 110;
-  const DH = 36;
   let hover = $state<number | null>(null);
-  const curve = $derived(thin(report?.curve ?? [], 1200).points);
-  const shape = $derived.by(() => {
-    const n = curve.length;
-    if (n < 2) return null;
-    const lo = Math.min(1, ...curve.map((p) => p.equity));
-    const hi = Math.max(1, ...curve.map((p) => p.equity));
-    const maxDd = Math.max(...curve.map((p) => p.drawdown), 1e-9);
-    const x = (i: number) => (i / (n - 1)) * W;
-    const y = (e: number) => 4 + (1 - (e - lo) / (hi - lo || 1)) * (EH - 8);
-    const line = curve.map((p, i) => `${i ? "L" : "M"}${x(i).toFixed(1)} ${y(p.equity).toFixed(1)}`).join("");
-    const area = `M0 0${curve.map((p, i) => `L${x(i).toFixed(1)} ${((p.drawdown / maxDd) * DH).toFixed(1)}`).join("")}L${W} 0Z`;
-    return { x, line, area, base: y(1) };
-  });
-  const point = $derived(curve[hover ?? curve.length - 1]);
-  const months = $derived(report ? monthlyReturns(report.curve, clock) : []);
-  const monthMax = $derived(monthScale(months));
-  const MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
 
-  function download(data: BlobPart, name: string, type = "text/csv") {
-    const link = document.createElement("a");
-    link.href = URL.createObjectURL(new Blob([data], { type }));
-    link.download = name;
-    link.click();
-    URL.revokeObjectURL(link.href);
-  }
+  const download = (data: BlobPart, name: string, type = "text/csv") => saveBlob(new Blob([data], { type }), name);
 
   function exportTrades() {
-    if (report) download(tradesCsv([{ symbol: symbol || "symbol", report }]), `tickr-backtest-${symbol || "trades"}-${new Date().toISOString().slice(0, 10)}.csv`);
+    if (report) download(tradesCsv([{ symbol: symbol || "symbol", report }]), `tickr-backtest-${symbol || "trades"}-${stampDay()}.csv`);
   }
 
   const stampDay = () => new Date().toISOString().slice(0, 10);
@@ -441,66 +415,30 @@ if ta.crossunder(fast, slow)
     }
   }
 
-  async function exportMultiXlsx() {
-    if (!multi || !multiTable) return;
-    try {
-      const info = await reportInfo(multiLine);
-      download(xlsx(multiSheets(multi, multiTable, info)), `tickr-backtest-symbols-${stampDay()}.xlsx`, "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet");
-    } catch (e) {
-      formError = e instanceof Error ? e.message : String(e);
-    }
-  }
-
-  type MultiRun = { symbol: string; report: Report | null; error: string | null; clock?: SessionClock };
-  let multi = $state.raw<MultiRun[] | null>(null);
-  let multiBusy = $state(false);
-  let multiLine: string | null = null;
-  let multiDone = $state(0);
-  const multiSymbols = $derived(parseSymbols(symbolText));
-  const multiTable = $derived(multi ? symbolRows(multi) : null);
-
   const market = $derived(`${symbol}|${ctx?.interval ?? ""}`);
   $effect(() => {
     void market;
     untrack(() => (swept = keptSweep(market, sweepSig)));
   });
 
-  async function runMulti() {
-    if (!loadBars) return;
+  function startMulti(ready: boolean): ((sym: string, seen: (tf: string) => void) => Promise<SymbolRun>) | null {
+    if (!loadBars) return null;
+    const load = loadBars;
     formError = pine ? scriptError : rulesError();
-    if (formError || !multiSymbols.length) return;
+    if (formError || !ready) return null;
     const rules = { ...applyFilters(current(), filters), engine };
     const [source, inp, isPine, base, chartClock] = [script, inputs, pine, ctx, clock];
     commit(current());
-    multiBusy = true;
-    multiDone = 0;
-    const out: MultiRun[] = [];
-    let tfSeen: string | null = null;
-    for (const sym of multiSymbols) {
-      try {
-        const bars = await loadBars(sym, from, to);
-        const lower = ranIntrabar && bars.length && loadIntrabar ? await loadIntrabar(sym, bars, { on: true, tf: lowerOptions.some((o) => o.id === intrabarSetting.tf) ? intrabarSetting.tf : "auto" }) : null;
-        if (lower && !tfSeen) tfSeen = lower.tf;
-        if (!bars.length) out.push({ symbol: sym, report: null, error: "No candles in that range" });
-        else {
-          const at = sym === base?.symbol ? chartClock : await symbolClock(sym, isPine ? source : rules, chartClock);
-          out.push({ symbol: sym, report: isPine ? runPine(bars, source, inp, await pineContextFor(source, inp, { ...base, symbol: sym, timezone: at.timezone ?? undefined, intrabar: lower?.bars }, bars)) : runRules(bars, rules, at, lower?.bars), error: null, clock: at });
-        }
-      } catch (e) {
-        out.push({ symbol: sym, report: null, error: e instanceof Error ? e.message : String(e) });
-      }
-      multiDone = out.length;
-      multi = out.slice();
-    }
-    const covers = out.flatMap((r) => (r.report?.intrabar ? [r.report.intrabar] : []));
-    multiLine = intrabarLine(covers.length ? { covered: covers.reduce((n, c) => n + c.covered, 0), total: covers.reduce((n, c) => n + c.total, 0) } : undefined, tfSeen);
-    multiBusy = false;
+    return async (sym, seen) => {
+      const bars = await load(sym, from, to);
+      const lower = ranIntrabar && bars.length && loadIntrabar ? await loadIntrabar(sym, bars, { on: true, tf: lowerOptions.some((o) => o.id === intrabarSetting.tf) ? intrabarSetting.tf : "auto" }) : null;
+      if (lower) seen(lower.tf);
+      if (!bars.length) return { symbol: sym, report: null, error: "No candles in that range" };
+      const at = sym === base?.symbol ? chartClock : await symbolClock(sym, isPine ? source : rules, chartClock);
+      return { symbol: sym, report: isPine ? runPine(bars, source, inp, await pineContextFor(source, inp, { ...base, symbol: sym, timezone: at.timezone ?? undefined, intrabar: lower?.bars }, bars)) : runRules(bars, rules, at, lower?.bars), error: null, clock: at };
+    };
   }
 
-  function exportMulti() {
-    const runs = (multi ?? []).flatMap((r) => (r.report ? [{ symbol: r.symbol, report: r.report }] : []));
-    if (runs.length) download(tradesCsv(runs), `tickr-backtest-symbols-${new Date().toISOString().slice(0, 10)}.csv`);
-  }
   const TABS = [
     { id: "strategy", label: "Strategy" },
     { id: "build", label: "Build" },
@@ -546,21 +484,6 @@ if ta.crossunder(fast, slow)
     const tuned = (o: Record<string, number>) => Object.fromEntries(Object.entries(o).map(([id, v]) => [id, axisValue(axes.find((a) => a.id === id) ?? { id, label: id, value: v }, v)]));
     return (o: Record<string, number>): RunParams => (isPine ? pineParams(source, { ...inp, ...tuned(o) }, libraries) : rulesParams(Object.entries(o).reduce((acc, [id, v]) => withParam(acc, id, v), rules)));
   });
-
-  function track(e: PointerEvent) {
-    const r = (e.currentTarget as HTMLElement).getBoundingClientRect();
-    hover = Math.min(curve.length - 1, Math.max(0, Math.round(((e.clientX - r.left) / r.width) * (curve.length - 1))));
-  }
-
-  const METRICS = [
-    { key: "total_return", label: "Total return" },
-    { key: "profit_factor", label: "Profit factor" },
-    { key: "sharpe", label: "Sharpe" },
-    { key: "max_drawdown", label: "Drawdown" },
-    { key: "win_rate", label: "Win rate" },
-    { key: "count", label: "Trades" },
-  ] as const;
-  type Metric = (typeof METRICS)[number]["key"];
 
   const params = $derived(pine ? pineAxes(pineInputs(script, "strategy", { libraries: pineLibraries() }), inputs) : ruleAxes(parameters(applyFilters(current(), filters))));
   const picked = record(drafted.sweep);
@@ -720,17 +643,9 @@ if ta.crossunder(fast, slow)
     });
   });
 
-  function show(key: Metric, v: number | null | undefined): string {
-    if (v == null || Number.isNaN(v)) return "–";
-    if (v === Infinity) return "∞";
-    if (key === "total_return") return `${signed(v)}%`;
-    if (key === "max_drawdown") return `${v > 0 ? "−" : ""}${num(v, 2)}%`;
-    if (key === "win_rate") return `${num(v, 1)}%`;
-    return num(v, key === "count" ? 0 : 2);
-  }
 </script>
 
-<div class="backtest" aria-label="Strategy backtest">
+<div class="backtest ledger" aria-label="Strategy backtest">
   <div class="title">
     <h2>Strategy backtest</h2>
     <span class="muted" role="status">
@@ -896,42 +811,7 @@ if ta.crossunder(fast, slow)
     {#if intrabarText}<p class="note" role="status">{intrabarText}{#if report.intrabar?.covered === 0}. {INTRABAR_HINT}{/if}</p>{/if}
     {#if report.ms != null}<p class="note engine">{report.engine === "vector" ? "Vectorized engine" : report.engine === "bar" ? `Bar-by-bar engine${engine === "vector" && report.intrabar ? " (intrabar fills)" : ""}` : "Pine engine"} · {num(report.ms, 0)} ms</p>{/if}
     <MoreMetrics {report} {currency} />
-    {#if shape && point}
-      <section aria-label="Equity curve">
-        <h3>Equity curve</h3>
-        <p class="readout">
-          {when(point.t)} · Equity <strong class={tone(point.equity - 1)}>{signed((point.equity - 1) * 100)}%</strong> · Drawdown <strong class={point.drawdown > 0 ? "down" : ""}>{point.drawdown > 0 ? "−" : ""}{num(point.drawdown * 100, 2)}%</strong>
-        </p>
-        <div class="curve" role="presentation" onpointermove={track} onpointerleave={() => (hover = null)}>
-          <svg viewBox="0 0 {W} {EH}" preserveAspectRatio="none" role="img" aria-label="Equity curve, starting at 100%">
-            <line class="base" x1="0" x2={W} y1={shape.base} y2={shape.base} />
-            <path class="eq" d={shape.line} />
-            {#if hover != null}<line class="cursor" x1={shape.x(hover)} x2={shape.x(hover)} y1="0" y2={EH} />{/if}
-          </svg>
-          <svg class="dd" viewBox="0 0 {W} {DH}" preserveAspectRatio="none" role="img" aria-label="Drawdown from the equity peak">
-            <path class="under" d={shape.area} />
-            {#if hover != null}<line class="cursor" x1={shape.x(hover)} x2={shape.x(hover)} y1="0" y2={DH} />{/if}
-          </svg>
-        </div>
-      </section>
-    {/if}
-    {#if months.length}
-      <section aria-label="Monthly returns">
-        <h3>Monthly returns</h3>
-        <table class="months">
-          <thead><tr><th>Year</th>{#each MONTHS as m (m)}<th>{m}</th>{/each}<th>Year</th></tr></thead>
-          <tbody>
-            {#each months as row (row.year)}
-              <tr>
-                <th>{row.year}</th>
-                {#each row.months as v, i (i)}<td style={monthShade(v, monthMax)}>{v != null ? `${signed(v)}%` : ""}</td>{/each}
-                <td class={tone(row.total)}><strong>{signed(row.total)}%</strong></td>
-              </tr>
-            {/each}
-          </tbody>
-        </table>
-      </section>
-    {/if}
+    <ReportCharts {report} {clock} {when} bind:hover />
     <section aria-label="Backtest trades">
       {#if report.trades.length}
         <FoldSection id="backtest-trades" label="Trades" count={report.trades.length} storageKey="tickr.backtestTradesOpen">
@@ -1055,34 +935,7 @@ if ta.crossunder(fast, slow)
   <RunTable scriptHash={hashSource(script)} onload={loadRun} />
 
   {#if loadBars}
-    <section aria-label="Multi-symbol backtest">
-      <h3>Run on several symbols</h3>
-      <div class="sweep">
-        <label class="expr">Symbols <input bind:value={symbolText} spellcheck="false" autocapitalize="characters" placeholder="AAPL, MSFT, NVDA" /></label>
-        {#if watchlist.length}<button type="button" class="btn" onclick={() => (symbolText = watchlist.slice(0, MAX_SYMBOLS).join(", "))}>Use watchlist</button>{/if}
-        <button type="button" class="btn primary" disabled={multiBusy || busy || !multiSymbols.length} onclick={runMulti}>{multiBusy ? `Running ${multiDone + 1} of ${multiSymbols.length}…` : `Run on ${multiSymbols.length} symbol${multiSymbols.length === 1 ? "" : "s"}`}</button>
-        {#if multi?.some((r) => r.report?.trades.length) && !multiBusy}<button type="button" class="btn" onclick={exportMulti}>Export trades CSV</button>{/if}
-        {#if multi?.some((r) => r.report) && !multiBusy}<button type="button" class="btn" onclick={exportMultiXlsx}>Export XLSX</button>{/if}
-      </div>
-      <p class="note">Each symbol loads candles at the chart's interval for the same dates (or the chart's span with no dates) and runs the strategy above with its own capital. The total averages the symbols' returns as equal slices and pools their trades; its drawdown is the worst symbol's. Up to {MAX_SYMBOLS} symbols.</p>
-      {#if multiTable}
-        <table aria-label="Results per symbol">
-          <thead><tr><th>Symbol</th>{#each METRICS as m (m.key)}<th>{m.label}</th>{/each}</tr></thead>
-          <tbody>
-            {#each multiTable.rows as row (row.symbol)}
-              <tr>
-                <td>{row.symbol}</td>
-                {#if row.error}<td colspan={METRICS.length} class="muted">{row.error}</td>{:else}{#each METRICS as m (m.key)}<td class={m.key === "total_return" ? tone(row.total_return) : ""}>{show(m.key, row[m.key])}</td>{/each}{/if}
-              </tr>
-            {/each}
-            <tr class="total">
-              <td><strong>{multiTable.total.symbol}</strong></td>
-              {#each METRICS as m (m.key)}<td class={m.key === "total_return" ? tone(multiTable.total.total_return) : ""}><strong>{show(m.key, multiTable.total[m.key])}</strong></td>{/each}
-            </tr>
-          </tbody>
-        </table>
-      {/if}
-    </section>
+    <MultiSymbol bind:symbols={symbolText} {watchlist} {busy} start={startMulti} info={reportInfo} {download} {stampDay} {show} onerror={(e) => (formError = e)} />
   {/if}
   </div>
   {/if}
@@ -1095,11 +948,11 @@ if ta.crossunder(fast, slow)
 {/if}
 
 {#snippet blank()}
-  <p class="muted" role="status">{#if busy}{running ? "Running backtest…" : "Loading candles…"}{:else}No report yet. <button type="button" class="link" onclick={runHere}>Run backtest</button> on the current strategy, or <button type="button" class="link" onclick={() => go("strategy")}>edit it</button> first.{/if}</p>
+  <p class="muted ledger" role="status">{#if busy}{running ? "Running backtest…" : "Loading candles…"}{:else}No report yet. <button type="button" class="link" onclick={runHere}>Run backtest</button> on the current strategy, or <button type="button" class="link" onclick={() => go("strategy")}>edit it</button> first.{/if}</p>
 {/snippet}
 
 {#snippet picker(name: "A" | "B", id: string, range: Range, set: (r: Range) => void)}
-  <div class="pickrow">
+  <div class="pickrow ledger">
     <select aria-label={`Sweep parameter ${name}`} value={id} onchange={(e) => pickParam(name, e.currentTarget.value)}>
       <option value="">{name === "A" ? "Parameter A" : "Parameter B (optional)"}</option>
       {#each params as p (p.id)}<option value={p.id}>{p.label}</option>{/each}
@@ -1113,12 +966,12 @@ if ta.crossunder(fast, slow)
 {/snippet}
 
 {#snippet operand(o: Operand, set: (o: Operand) => void, name: string)}
-  <select aria-label={`${name} operand`} value={o.kind} onchange={(e) => set(pick(o, e.currentTarget.value as Operand["kind"]))}>
+  <select class="ledger" aria-label={`${name} operand`} value={o.kind} onchange={(e) => set(pick(o, e.currentTarget.value as Operand["kind"]))}>
     {#each KINDS as k (k.id)}<option value={k.id}>{k.label}</option>{/each}
   </select>
   {#if KINDS.find((k) => k.id === o.kind)?.period != null}
     <input
-      class="n"
+      class="n ledger"
       type="number"
       aria-label={`${name} ${o.kind === "value" ? "value" : "period"}`}
       min={o.kind === "value" ? undefined : 1}
@@ -1151,8 +1004,6 @@ if ta.crossunder(fast, slow)
     margin-left: auto;
   }
   .head {
-    display: flex;
-    align-items: center;
     flex-wrap: wrap;
     gap: 6px 12px;
     padding: 5px 10px;
@@ -1182,11 +1033,6 @@ if ta.crossunder(fast, slow)
     align-items: center;
     flex-wrap: wrap;
     gap: 6px 10px;
-  }
-  h2 {
-    margin: 0;
-    font-size: 14px;
-    font-weight: 600;
   }
   .body {
     display: grid;
@@ -1230,27 +1076,13 @@ if ta.crossunder(fast, slow)
       flex-flow: row wrap;
     }
   }
-  h3 {
-    margin: 10px 0 4px;
-    font-size: 12px;
-    font-weight: 600;
-  }
-  p {
-    margin: 2px 0;
-  }
   .muted,
   .note,
   .stats span {
     color: var(--muted);
   }
   .link {
-    border: 0;
-    padding: 0;
-    background: none;
-    color: var(--accent);
     font: inherit;
-    text-decoration: underline;
-    cursor: pointer;
   }
   .builder,
   form {
@@ -1261,12 +1093,6 @@ if ta.crossunder(fast, slow)
     margin: 8px 0 0;
   }
   .builder code {
-    color: var(--muted);
-  }
-  label {
-    display: flex;
-    align-items: center;
-    gap: 4px;
     color: var(--muted);
   }
   .expr {
@@ -1299,33 +1125,16 @@ if ta.crossunder(fast, slow)
   input {
     width: 70px;
   }
-  .n {
-    width: 56px;
-  }
   input.bad,
   textarea.bad {
     border-color: var(--down);
-  }
-  button {
-    cursor: pointer;
   }
   button:disabled {
     opacity: 0.5;
     cursor: default;
   }
   .stats {
-    display: flex;
-    flex-wrap: wrap;
-    gap: 6px 18px;
     margin: 8px 0 2px;
-  }
-  .stats div {
-    display: flex;
-    flex-direction: column;
-  }
-  .stats strong {
-    font-size: 14px;
-    font-weight: 600;
   }
   .working {
     display: flex;
@@ -1377,71 +1186,14 @@ if ta.crossunder(fast, slow)
     color: var(--down);
   }
   table {
-    border-collapse: collapse;
     width: 100%;
   }
   th,
   td {
-    padding: 3px 8px 3px 0;
-    text-align: left;
     white-space: nowrap;
   }
   th {
-    color: var(--muted);
-    font-weight: 500;
     border-bottom: 1px solid var(--faint);
-  }
-  td {
-    border-bottom: 1px solid var(--grid);
-  }
-  .readout {
-    color: var(--muted);
-  }
-  .readout strong {
-    color: inherit;
-  }
-  .readout .up,
-  .readout .down {
-    color: var(--up);
-  }
-  .readout .down {
-    color: var(--down);
-  }
-  .curve {
-    cursor: crosshair;
-    touch-action: none;
-  }
-  svg {
-    display: block;
-    width: 100%;
-    height: 110px;
-    overflow: visible;
-  }
-  svg.dd {
-    height: 36px;
-    margin-top: 2px;
-  }
-  svg path,
-  svg line {
-    vector-effect: non-scaling-stroke;
-  }
-  .base,
-  .cursor {
-    stroke: var(--faint);
-    stroke-width: 1;
-  }
-  .cursor {
-    stroke: var(--muted);
-  }
-  .eq {
-    fill: none;
-    stroke: var(--accent);
-    stroke-width: 1.5;
-    stroke-linejoin: round;
-  }
-  .under {
-    fill: var(--down);
-    fill-opacity: 0.35;
   }
   .sweep,
   .pickrow {
@@ -1450,8 +1202,12 @@ if ta.crossunder(fast, slow)
     align-items: center;
     gap: 6px 10px;
   }
-  .sweep {
-    margin: 4px 0;
+  svg {
+    display: block;
+    overflow: visible;
+  }
+  svg path {
+    vector-effect: non-scaling-stroke;
   }
   .pick {
     cursor: pointer;
@@ -1474,23 +1230,5 @@ if ta.crossunder(fast, slow)
   }
   .account input {
     width: 80px;
-  }
-  .months {
-    width: auto;
-  }
-  .months td {
-    padding: 3px 6px;
-    text-align: right;
-    border: 1px solid var(--bg);
-  }
-  .months thead th + th {
-    padding: 3px 6px;
-    text-align: right;
-  }
-  .months td:last-child {
-    border-left-color: var(--faint);
-  }
-  .total td {
-    border-top: 1px solid var(--faint);
   }
 </style>

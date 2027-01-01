@@ -221,7 +221,7 @@
   const priceText = (r: PineRow) => (r.price == null ? "—" : num(r.price, priceDigits(r.symbol, r.price)));
 </script>
 
-<div class="pine">
+<div class="pine results">
   {#if !scripts.length}
     <p class="empty">No indicator scripts yet. Add one in the Pine editor; strategies and libraries cannot be scanned.</p>
   {:else}
@@ -248,7 +248,7 @@
       </label>
     </div>
     <div class="row" role="group" aria-label="Timeframe">
-      <div class="seg">
+      <div class="seg seg-box">
       {#each TIMEFRAMES as t (t.id)}
         <button class:on={interval === t.id} aria-pressed={interval === t.id} aria-label={`Scan ${t.bars}`} onclick={() => setFrame(t.id)}>{t.label}</button>
       {/each}
@@ -363,55 +363,21 @@
     align-items: center;
     gap: 4px;
   }
-  .seg {
-    display: flex;
-    background: var(--surface);
-    border: 1px solid var(--faint);
-    border-radius: 7px;
-    padding: 2px;
-  }
   .seg button {
-    border: 0;
-    background: none;
     padding: 3px 8px;
-    border-radius: 5px;
-    cursor: pointer;
-    color: var(--muted);
     font: inherit;
     font-size: 11px;
   }
-  .seg button.on {
-    background: var(--bg);
-    color: var(--text);
-    box-shadow: 0 1px 2px rgba(0, 0, 0, 0.15);
-  }
   .opt {
-    display: inline-flex;
-    align-items: center;
-    gap: 4px;
     margin-right: 6px;
-    color: var(--muted);
-    font-size: 11px;
-    font-weight: 600;
   }
   .filters {
     display: flex;
     flex-direction: column;
     gap: 4px;
   }
-  .rule {
-    display: flex;
-    flex-wrap: wrap;
-    align-items: center;
-    gap: 6px;
-    font-size: 12px;
-  }
   select,
   input {
-    padding: 2px 6px;
-    border: 1px solid var(--faint);
-    border-radius: 6px;
-    background: var(--surface);
     color: var(--text);
     font: inherit;
     font-size: 12px;
@@ -425,7 +391,6 @@
     border-color: var(--down);
   }
   .x {
-    margin-left: auto;
     border: 0;
     border-radius: 6px;
     background: none;
@@ -442,63 +407,15 @@
   .empty,
   .status {
     margin: 0;
-    color: var(--muted);
     font-size: 12px;
-  }
-  .wrap {
-    overflow-x: auto;
-    padding-bottom: 2px;
-  }
-  table {
-    border-collapse: collapse;
-    width: 100%;
-    font-size: 12px;
-    font-variant-numeric: tabular-nums;
-  }
-  th,
-  td {
-    padding: 4px 8px;
-    text-align: right;
-    white-space: nowrap;
-  }
-  thead th {
-    color: var(--muted);
-    font-weight: 600;
-  }
-  thead th:first-child,
-  tbody th {
-    text-align: left;
   }
   thead button,
   tbody th button {
-    border: 0;
-    background: none;
-    padding: 0;
-    color: inherit;
     font: inherit;
-    cursor: pointer;
-  }
-  thead button:hover {
-    color: var(--text);
   }
   tbody th button {
     font-weight: 750;
     font-size: 13px;
-  }
-  tbody tr {
-    border-top: 1px solid var(--faint);
-  }
-  tbody tr:hover {
-    background: var(--surface);
-  }
-  .skrow .sk {
-    display: inline-block;
-    width: 40px;
-    height: 10px;
-    border-radius: 3px;
-  }
-  .skrow:hover {
-    background: none;
   }
   td.flag {
     color: var(--muted);

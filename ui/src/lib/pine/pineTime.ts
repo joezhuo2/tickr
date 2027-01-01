@@ -4,7 +4,7 @@ import { isCrypto } from "../links";
 export type Tf = { kind: "s" | "m" | "D" | "W" | "M"; n: number; secs: number };
 export type Parts = { y: number; mo: number; d: number; h: number; mi: number; s: number; dow: number; off: number };
 
-export const DAY = 86_400_000;
+const DAY = 86_400_000;
 const HOUR = 3_600_000;
 const MONTHS = ["January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December"];
 const DAYS = ["Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"];
@@ -52,7 +52,7 @@ function zone(tz: string): Zone {
   return z;
 }
 
-export function offset(tz: string, ms: number): number {
+function offset(tz: string, ms: number): number {
   const z = zone(tz);
   if (z.off !== null) return z.off;
   const key = Math.floor(ms / 3_600_000);

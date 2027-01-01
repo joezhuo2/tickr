@@ -1,7 +1,7 @@
 import { MIN_IV, expiryClose, greeks, yearsTo } from "./greeks";
 import type { Options } from "../types";
 
-export interface StrikeGex { strike: number; gex: number }
+interface StrikeGex { strike: number; gex: number }
 
 export interface Gex {
   spot: number;

@@ -120,7 +120,7 @@
   const pct = (v: number | null) => (v == null ? "—" : `${num(v, 2)}%`);
 </script>
 
-<div class="yc">
+<div class="yc econ-view">
   <p class="note muted">
     United States: full Treasury curve (FRED, daily). Euro area: AAA government spot curve (ECB, daily). Other economies: 3-month interbank and 10-year government yields only (OECD via FRED, monthly). Free public data; blanks mean the source has no series.
   </p>
@@ -201,13 +201,6 @@
     flex-direction: column;
     gap: 8px;
   }
-  .note {
-    margin: 0;
-    font-size: 12px;
-  }
-  .muted {
-    color: var(--muted);
-  }
   .warn {
     display: flex;
     flex-wrap: wrap;
@@ -220,7 +213,6 @@
     font-size: 12px;
   }
   .legend {
-    display: flex;
     flex-wrap: wrap;
     gap: 12px;
     font-size: 11px;
@@ -233,33 +225,17 @@
     border-top: 2px solid;
   }
   svg {
-    width: 100%;
-    height: auto;
     max-height: 260px;
     font-size: 11px;
-    fill: var(--muted);
-  }
-  .line {
-    fill: none;
-    stroke-width: 2;
   }
   .grid {
     stroke: var(--grid);
   }
-  .zero {
-    stroke: var(--faint);
-    stroke-dasharray: 3 3;
-  }
   .scroll {
     max-height: 360px;
-    overflow: auto;
-    flex-shrink: 0;
   }
   table {
     width: 100%;
-    border-collapse: collapse;
-    font-size: 12px;
-    font-variant-numeric: tabular-nums;
   }
   th {
     position: sticky;
@@ -275,18 +251,9 @@
   }
   th button {
     width: 100%;
-    border: 0;
-    background: none;
-    padding: 4px 8px;
-    color: var(--muted);
-    font: inherit;
-    font-weight: 600;
     text-align: inherit;
-    cursor: pointer;
   }
   td {
-    text-align: right;
-    padding: 3px 8px;
     border-top: 1px solid var(--faint);
     white-space: nowrap;
   }
@@ -294,18 +261,8 @@
   td:nth-child(-n + 2) {
     text-align: left;
   }
-  .up {
-    color: var(--up);
-  }
-  .down {
-    color: var(--down);
-  }
   .msg {
-    display: grid;
-    place-content: center;
     gap: 8px;
     padding: 16px 0;
-    color: var(--muted);
-    text-align: center;
   }
 </style>

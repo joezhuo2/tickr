@@ -1,4 +1,4 @@
-export const EARNINGS_SOON_DAYS = 14;
+const EARNINGS_SOON_DAYS = 14;
 
 export function rangePosition(price: number | null | undefined, low: number | null | undefined, high: number | null | undefined): number | null {
   if (price == null || low == null || high == null || !Number.isFinite(price) || !(high > low)) return null;

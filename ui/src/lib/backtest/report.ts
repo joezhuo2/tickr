@@ -1,7 +1,7 @@
 import { monthlyReturns, thin, type Report, type Rules, type SymbolRow, type Trade } from "./backtest";
 import { INTRABAR_HINT } from "../chart/intrabar";
 import { amount, num, price, signed } from "../format";
-import { moreMetrics } from "./metrics";
+import { moreMetrics, tone } from "./metrics";
 import { exchangeOffset, type Clock } from "../session";
 import { intervalSpec } from "../types";
 import { escapeXml, type Cell, type Sheet } from "../xlsx";
@@ -18,6 +18,8 @@ export interface ReportInfo {
   intrabar: string | null;
 }
 
+export type SymbolRun = { symbol: string; report: Report | null; error: string | null; clock?: Clock };
+
 export interface Stat {
   label: string;
   value: number | null;
@@ -26,7 +28,7 @@ export interface Stat {
   tone: boolean;
 }
 
-export const REASON_LABELS: Record<Trade["reason"], string> = { signal: "Exit signal", stop: "Stop-loss", target: "Take-profit", end: "Open at end" };
+const REASON_LABELS: Record<Trade["reason"], string> = { signal: "Exit signal", stop: "Stop-loss", target: "Take-profit", end: "Open at end" };
 
 const MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
 
@@ -97,12 +99,12 @@ export function reportStats(report: Report, currency: string): Stat[] {
 
 const intraday = (interval: string) => (intervalSpec(interval)?.seconds ?? 86_400) < 86_400;
 
-export function formatTime(t: number, clock: Clock, withTime: boolean): string {
+function formatTime(t: number, clock: Clock, withTime: boolean): string {
   const iso = shifted(t, clock).toISOString();
   return withTime ? `${iso.slice(0, 10)} ${iso.slice(11, 16)}` : iso.slice(0, 10);
 }
 
-export function dateRange(report: Report, info: Pick<ReportInfo, "interval" | "clock">): string {
+function dateRange(report: Report, info: Pick<ReportInfo, "interval" | "clock">): string {
   const c = report.curve;
   if (!c.length) return "";
   const withTime = intraday(info.interval);
@@ -165,7 +167,7 @@ export function reportSheets(report: Report, info: ReportInfo): Sheet[] {
   ];
 }
 
-export function multiSheets(runs: readonly { symbol: string; report: Report | null; error: string | null; clock?: Clock }[], table: { rows: SymbolRow[]; total: SymbolRow }, info: ReportInfo): Sheet[] {
+export function multiSheets(runs: readonly SymbolRun[], table: { rows: SymbolRow[]; total: SymbolRow }, info: ReportInfo): Sheet[] {
   const row = (r: SymbolRow): Cell[] => [r.symbol, { v: r.total_return / 100, f: "pct" }, r.profit_factor != null && Number.isFinite(r.profit_factor) ? { v: r.profit_factor, f: "num" } : r.profit_factor === Infinity ? "∞" : null, r.sharpe == null ? null : { v: r.sharpe, f: "num" }, { v: r.max_drawdown / 100, f: "pct" }, r.win_rate == null ? null : { v: r.win_rate / 100, f: "pct" }, { v: r.count, f: "int" }, r.error];
   const done = runs.flatMap((r) => (r.report ? [{ symbol: r.symbol, report: r.report, clock: r.clock ?? info.clock }] : []));
   return [
@@ -204,8 +206,6 @@ function curves(report: Report): string {
   const area = `M0 0${points.map((p, i) => `L${x(i)} ${((p.drawdown / maxDd) * (DH - 6)).toFixed(1)}`).join("")}L${W} 0Z`;
   return `<h2>Equity curve</h2><svg viewBox="0 0 ${W} ${EH}" preserveAspectRatio="none" role="img" aria-label="Equity curve, starting at 100%"><line class="base" x1="0" x2="${W}" y1="${y(1)}" y2="${y(1)}"/><path class="eq" d="${line}"/></svg><div class="axis"><span>Low ${signed((lo - 1) * 100)}%</span><span>High ${signed((hi - 1) * 100)}%</span></div><h2>Drawdown</h2><svg viewBox="0 0 ${W} ${DH}" preserveAspectRatio="none" role="img" aria-label="Drawdown from the equity peak"><path class="dd" d="${area}"/></svg><div class="axis"><span>0%</span><span>Worst −${num(maxDd * 100, 2)}%</span></div>`;
 }
-
-const tone = (v: number) => (v > 0 ? "up" : v < 0 ? "down" : "");
 
 export function reportHtml(report: Report, info: ReportInfo): string {
   const e = escapeXml;

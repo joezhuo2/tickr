@@ -99,7 +99,7 @@ export function loadHistory(store: Pick<Storage, "getItem">): History {
   try { return cleanHistory(JSON.parse(store.getItem(HISTORY_KEY) ?? "null")); } catch { return {}; }
 }
 
-export function saveHistory(store: Store, h: History): boolean {
+function saveHistory(store: Store, h: History): boolean {
   try {
     store.setItem(HISTORY_KEY, JSON.stringify(h));
     return true;

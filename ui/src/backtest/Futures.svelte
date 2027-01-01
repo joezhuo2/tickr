@@ -9,7 +9,7 @@
   const fmt = (v: number) => v.toLocaleString("en-US", { maximumFractionDigits: 10 });
 </script>
 
-<section class="futures" aria-label="Futures contract">
+<section class="futures ledger" aria-label="Futures contract">
   <label><input type="checkbox" checked={on} onchange={(e) => (setup.on = e.currentTarget.checked)} /> Treat as futures contract</label>
   {#if on}
     {#if found}<span class="muted">{found.name} ({found.root})</span>{/if}
@@ -34,12 +34,6 @@
     align-items: center;
     gap: 6px 10px;
     margin: 8px 0 0;
-  }
-  label {
-    display: flex;
-    align-items: center;
-    gap: 4px;
-    color: var(--muted);
   }
   .muted,
   .note {

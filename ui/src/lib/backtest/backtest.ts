@@ -92,14 +92,41 @@ export function profitFactor(returns: readonly number[]): number | null {
   return loss > 0 ? win / loss : win > 0 ? Infinity : null;
 }
 
-export function sharpe(curve: readonly CurvePoint[]): number | null {
+export function returnRatio(curve: readonly CurvePoint[], spread: (r: number[], mean: number) => number): number | null {
   const n = curve.length - 1;
   const span = n > 0 ? curve[n].t - curve[0].t : 0;
   if (n < 2 || span <= 0 || curve.some((p) => p.equity <= 0)) return null;
   const r = curve.slice(1).map((p, i) => p.equity / curve[i].equity - 1);
   const mean = r.reduce((a, b) => a + b, 0) / n;
-  const sd = Math.sqrt(r.reduce((a, b) => a + (b - mean) ** 2, 0) / (n - 1));
-  return sd > 1e-12 ? (mean / sd) * Math.sqrt((n / span) * YEAR_SECONDS) : null;
+  const dev = spread(r, mean);
+  return dev > 1e-12 ? (mean / dev) * Math.sqrt((n / span) * YEAR_SECONDS) : null;
+}
+
+export const sharpe = (curve: readonly CurvePoint[]) => returnRatio(curve, (r, mean) => Math.sqrt(r.reduce((a, b) => a + (b - mean) ** 2, 0) / (r.length - 1)));
+
+export function accountOf(rules: Rules) {
+  const costs = rules.costs ?? DEFAULT_COSTS;
+  const sizing = rules.sizing ?? DEFAULT_SIZING;
+  const capital = rules.capital ?? DEFAULT_STARTING_CASH;
+  const fut = rules.contract;
+  const counted = sizing.mode === "contracts" || sizing.mode === "risk";
+  const m = fut && counted ? fut.point : 1;
+  const stopTicks = fut ? (rules.stop_ticks ?? null) : null;
+  const targetTicks = fut ? (rules.target_ticks ?? null) : null;
+  const fee = (qty: number, price: number) => (fut && counted ? costs.commission * qty + (qty * price * m * costs.commission_bps) / 10_000 : commissionFor(costs, qty, price));
+  const size = (price: number, cash: number): { qty: number; frac: number } | null => {
+    if (counted) {
+      const risk = fut && stopTicks != null ? stopTicks * fut.tick : rules.stop_pct != null ? (price * rules.stop_pct) / 100 : 0;
+      const n = Math.floor(sizing.mode === "contracts" ? sizing.value : (cash * sizing.value) / 100 / (risk * m));
+      return n > 0 && Number.isFinite(n) ? { qty: n, frac: (n * price * m) / cash } : null;
+    }
+    const frac = sizing.mode === "percent" ? sizing.value / 100 : sizing.mode === "cash" ? sizing.value / cash : (sizing.value * price) / cash;
+    const qty = sizing.mode === "qty" ? sizing.value : sizing.mode === "cash" ? sizing.value / price : (frac * cash) / price;
+    return !(qty > 0) || !Number.isFinite(qty) || !(frac > 0) || !Number.isFinite(frac) ? null : { qty, frac };
+  };
+  const stopAt = (price: number, dir: 1 | -1): number | null => (fut && stopTicks != null ? roundToTick(fut, price - dir * stopTicks * fut.tick) : rules.stop_pct != null ? price * (1 - (dir * rules.stop_pct) / 100) : null);
+  const targetAt = (price: number, dir: 1 | -1): number | null => (fut && targetTicks != null ? roundToTick(fut, price + dir * targetTicks * fut.tick) : rules.target_pct != null ? price * (1 + (dir * rules.target_pct) / 100) : null);
+  return { costs, capital, m, fee, size, stopAt, targetAt };
 }
 
 export function barStep(candles: readonly Candle[]): number {
@@ -154,15 +181,7 @@ export function backtest(candles: readonly Candle[], rules: Rules, clock: Sessio
   const leave = { 1: short ? none : exit, [-1]: short ? exit : both ? signals(rules.short_exit) : none } as Record<number, boolean[]>;
   const level = rules.entry_stop?.trim() ? values(parse(rules.entry_stop, "num"), candles, clock) : null;
   const leveled = short ? -1 : 1;
-  const costs = rules.costs ?? DEFAULT_COSTS;
-  const sizing = rules.sizing ?? DEFAULT_SIZING;
-  const capital = rules.capital ?? DEFAULT_STARTING_CASH;
-  const fut = rules.contract;
-  const counted = sizing.mode === "contracts" || sizing.mode === "risk";
-  const m = fut && counted ? fut.point : 1;
-  const fee = (qty: number, price: number) => (fut && counted ? costs.commission * qty + (qty * price * m * costs.commission_bps) / 10_000 : commissionFor(costs, qty, price));
-  const stopTicks = fut ? (rules.stop_ticks ?? null) : null;
-  const targetTicks = fut ? (rules.target_ticks ?? null) : null;
+  const { costs, capital, m, fee, size, stopAt, targetAt } = accountOf(rules);
   const trades: Trade[] = [];
   let pos = null as { dir: 1 | -1; t: number; price: number; qty: number; frac: number; comm: number } | null;
   let pending = null as { close: boolean; open: 1 | -1 | 0 } | null;
@@ -174,16 +193,8 @@ export function backtest(candles: readonly Candle[], rules: Rules, clock: Sessio
   const open = (t: number, raw: number, dir: 1 | -1) => {
     const price = slipped(side(dir, true), raw, costs.slippage_bps);
     const cash = equity * capital;
-    if (counted) {
-      const risk = fut && stopTicks != null ? stopTicks * fut.tick : rules.stop_pct != null ? (price * rules.stop_pct) / 100 : 0;
-      const n = Math.floor(sizing.mode === "contracts" ? sizing.value : (cash * sizing.value) / 100 / (risk * m));
-      if (n > 0 && Number.isFinite(n)) pos = { dir, t, price, qty: n, frac: (n * price * m) / cash, comm: fee(n, price) };
-      return;
-    }
-    const frac =sizing.mode === "percent" ? sizing.value / 100 : sizing.mode === "cash" ? sizing.value / cash : (sizing.value * price) / cash;
-    const qty = sizing.mode === "qty" ? sizing.value : sizing.mode === "cash" ? sizing.value / price : (frac * cash) / price;
-    if (!(qty > 0) || !Number.isFinite(qty) || !(frac > 0) || !Number.isFinite(frac)) return;
-    pos = { dir, t, price, qty, frac, comm: fee(qty, price) };
+    const sized = size(price, cash);
+    if (sized) pos = { dir, t, price, ...sized, comm: fee(sized.qty, price) };
   };
   const close = (t: number, price: number, reason: ExitReason) => {
     const p = pos!;
@@ -219,8 +230,8 @@ export function backtest(candles: readonly Candle[], rules: Rules, clock: Sessio
     }
     if (pos) {
       const { dir, price } = pos;
-      const stop = fut && stopTicks != null ? roundToTick(fut, price - dir * stopTicks * fut.tick) : rules.stop_pct != null ? price * (1 - (dir * rules.stop_pct) / 100) : null;
-      const target = fut && targetTicks != null ? roundToTick(fut, price + dir * targetTicks * fut.tick) : rules.target_pct != null ? price * (1 + (dir * rules.target_pct) / 100) : null;
+      const stop = stopAt(price, dir);
+      const target = targetAt(price, dir);
       const hit = (k: Candle, n = 0): boolean => {
         const first = n === 0 && filled != null ? filled : k.o;
         if (stop != null && (dir < 0 ? k.h >= stop : k.l <= stop)) close(c.t, slipped(side(dir, false), dir < 0 ? Math.max(first, stop) : Math.min(first, stop), costs.slippage_bps), "stop");

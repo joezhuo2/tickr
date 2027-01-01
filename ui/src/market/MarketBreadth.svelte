@@ -89,12 +89,6 @@
     font-weight: 600;
     font-variant-numeric: tabular-nums;
   }
-  .up {
-    color: var(--up);
-  }
-  .down {
-    color: var(--down);
-  }
   .muted,
   .empty,
   .note {

@@ -28,7 +28,7 @@ export type WatchRow = { kind: "symbol"; symbol: string } | { kind: "divider"; d
 
 export const emptyMeta = (): WatchMeta => ({ flags: {}, notes: {}, dividers: {} });
 
-export const isFlag = (v: unknown): v is WatchFlag => FLAGS.some((f) => f.id === v);
+const isFlag = (v: unknown): v is WatchFlag => FLAGS.some((f) => f.id === v);
 export const flagColor = (flag: string | undefined) => FLAGS.find((f) => f.id === flag)?.color;
 export const flagLabel = (flag: string | undefined) => FLAGS.find((f) => f.id === flag)?.label;
 

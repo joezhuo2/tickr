@@ -1,6 +1,8 @@
 import { describe, fail, isNa, num, PArr, PMap, PMat, type Args, type Value } from "./pineBase";
+import { mean, medianOf } from "./pineLib";
 import type { Call } from "./pineParse";
-import { modeOf, type Builtin } from "./pineTa";
+import { modeOf } from "./pineRolling";
+import type { Builtin } from "./pineTa";
 
 export function targs(t: string): string[] {
   const inner = t.slice(t.indexOf("<") + 1, -1);
@@ -305,14 +307,10 @@ export const MAT: Record<string, Builtin> = {
       return out;
     },
   },
-  "matrix.avg": stat((v) => v.reduce((s, y) => s + y, 0) / v.length),
+  "matrix.avg": stat(mean),
   "matrix.min": stat((v) => Math.min(...v)),
   "matrix.max": stat((v) => Math.max(...v)),
-  "matrix.median": stat((w) => {
-    const s = w.slice().sort((p, q) => p - q);
-    const h = s.length >> 1;
-    return s.length % 2 ? s[h] : (s[h - 1] + s[h]) / 2;
-  }),
+  "matrix.median": stat(medianOf),
   "matrix.mode": stat(modeOf),
   "matrix.is_square": { p: "id", f: (a, _x, _s, e) => ((m) => rowsOf(m) === m.cols)(mat(a[0], e)) },
   "matrix.is_identity": test((m, n) => every(n, (i, j) => m[i][j] === (i === j ? 1 : 0))),

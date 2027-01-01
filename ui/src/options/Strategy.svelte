@@ -162,7 +162,7 @@
   }
 </script>
 
-<aside class="strategy" aria-label="Strategy builder">
+<aside class="strategy payoff" aria-label="Strategy builder">
   <div class="presets" role="group" aria-label="Preset strategies">
     {#each PRESETS as p (p.id)}
       <button class="chip" disabled={!available.get(p.id)} onclick={() => applyPreset(p.id, p.label)}>{p.label}</button>
@@ -381,9 +381,6 @@
     border-radius: 6px;
     padding: 3px 8px;
   }
-  .chip {
-    cursor: pointer;
-  }
   .chip:disabled {
     opacity: 0.45;
     cursor: default;
@@ -436,15 +433,6 @@
   .px input {
     width: 76px;
   }
-  .x {
-    border: 0;
-    background: none;
-    color: var(--muted);
-    cursor: pointer;
-    font-size: 16px;
-    line-height: 1;
-    padding: 2px 6px;
-  }
   .x:hover {
     color: var(--text);
   }
@@ -469,43 +457,21 @@
     font-weight: 650;
     font-variant-numeric: tabular-nums;
   }
-  figure {
-    margin: 0;
-  }
   figcaption {
     display: flex;
     flex-wrap: wrap;
     gap: 4px 12px;
     margin-bottom: 4px;
-    color: var(--muted);
-  }
-  .key {
-    display: inline-flex;
-    align-items: center;
-    gap: 5px;
-  }
-  .key i {
-    width: 8px;
-    height: 8px;
-    border-radius: 2px;
-  }
-  svg {
-    display: block;
-    width: 100%;
-    height: auto;
   }
   .grid {
     stroke: var(--grid);
     stroke-width: 1;
   }
   .zero {
-    stroke: var(--muted);
     stroke-width: 1;
   }
   .spot {
-    stroke: var(--crosshair);
     stroke-width: 1;
-    stroke-dasharray: 4 3;
   }
   .tick,
   .spot-label {
@@ -522,9 +488,6 @@
     fill-opacity: 0.16;
   }
   .line {
-    fill: none;
-    stroke-width: 2;
-    stroke-linejoin: round;
     stroke-linecap: round;
   }
   .today {
@@ -582,11 +545,5 @@
     align-items: center;
     gap: 4px;
     justify-content: flex-end;
-  }
-  .up {
-    color: var(--up);
-  }
-  .down {
-    color: var(--down);
   }
 </style>

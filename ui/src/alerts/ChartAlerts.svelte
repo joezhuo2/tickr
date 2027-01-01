@@ -61,7 +61,7 @@
   }
 </script>
 
-<section aria-label="Chart alerts">
+<section class="alert-set" aria-label="Chart alerts">
   <h3>Indicator and drawing alerts</h3>
   <form onsubmit={(e) => { e.preventDefault(); addCombined(); }}>
     <select aria-label="Condition preset" onchange={(e) => { if (e.currentTarget.value) expr = e.currentTarget.value; }}>
@@ -132,12 +132,5 @@
 
 <style>
   section { margin-top: 16px; padding-top: 12px; border-top: 1px solid var(--faint); }
-  h3 { margin: 0 0 8px; font-size: 13px; }
-  form { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin-bottom: 6px; }
   .expr { flex: 1; min-width: 220px; font-family: var(--font-mono); }
-  .hint, .muted { color: var(--muted); font-size: 12px; }
-  .error { color: var(--down); font-size: 12px; }
-  ul { list-style: none; margin: 8px 0 0; padding: 0; display: grid; gap: 4px; }
-  li { display: flex; align-items: center; gap: 8px; font-size: 12px; }
-  .details { flex: 1; display: flex; flex-wrap: wrap; gap: 6px; align-items: baseline; }
 </style>

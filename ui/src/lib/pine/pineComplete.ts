@@ -3,7 +3,7 @@ import { LIB, COLORS, MATH } from "./pineLib";
 import { KEYWORDS, TYPE_WORDS } from "./pineParse";
 import { TA, TA_VARS } from "./pineTa";
 
-export type Kind = "keyword" | "variable" | "constant" | "function" | "namespace" | "type" | "user";
+type Kind = "keyword" | "variable" | "constant" | "function" | "namespace" | "type" | "user";
 export interface Item { label: string; kind: Kind; detail: string; insert: string }
 export interface Completion { from: number; to: number; items: Item[] }
 export interface Hint { name: string; params: string[]; active: number; ret: string; before: boolean; after: boolean }

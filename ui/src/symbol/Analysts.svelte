@@ -75,12 +75,12 @@
 </script>
 
 {#if given === null && error}
-  <div class="msg">
+  <div class="msg msg-mid facts">
     Could not load analyst ratings: {error}
     <button class="btn" onclick={load}>Retry</button>
   </div>
 {:else if analyst === undefined}
-  <div class="panel" aria-busy="true" aria-label="Loading analyst consensus">
+  <div class="panel facts" aria-busy="true" aria-label="Loading analyst consensus">
     <div class="col">
       <span class="sk" style="width: 120px; height: 12px"></span>
       <span class="sk" style="width: 140px; height: 30px; margin-top: 10px"></span>
@@ -94,9 +94,9 @@
     </div>
   </div>
 {:else if analyst === null}
-  <div class="msg">No analyst coverage for {symbol}</div>
+  <div class="msg msg-mid facts">No analyst coverage for {symbol}</div>
 {:else}
-  <div class="panel">
+  <div class="panel facts">
     <div class="col">
       <h2>12-month price target</h2>
       {#if analyst.target_mean != null}
@@ -154,30 +154,6 @@
 {/if}
 
 <style>
-  .panel {
-    flex: 1;
-    min-height: 0;
-    display: grid;
-    grid-template-columns: minmax(0, 1fr);
-    align-content: start;
-    gap: 22px;
-    padding: 14px 10px 8px 4px;
-    overflow: auto;
-    overscroll-behavior: contain;
-  }
-  .col {
-    display: flex;
-    flex-direction: column;
-    min-width: 0;
-  }
-  h2 {
-    margin: 0 0 6px;
-    font-size: 12px;
-    font-weight: 600;
-    color: var(--muted);
-    text-transform: uppercase;
-    letter-spacing: 0.04em;
-  }
   .target {
     display: flex;
     align-items: baseline;
@@ -291,13 +267,5 @@
     font-size: 12px;
     text-align: right;
     font-variant-numeric: tabular-nums;
-  }
-  .msg {
-    flex: 1;
-    display: grid;
-    place-content: center;
-    gap: 8px;
-    color: var(--muted);
-    text-align: center;
   }
 </style>

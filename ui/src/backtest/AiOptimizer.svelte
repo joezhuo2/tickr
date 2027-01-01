@@ -165,7 +165,7 @@
 </script>
 
 {#if params.length}
-  <div class="sweep">
+  <div class="sweep ledger">
     <fieldset class="goals" disabled={running}>
       <legend>Goals and weights</legend>
       {#each GOALS as g (g.key)}
@@ -184,9 +184,9 @@
     {#if status}<span class="muted" role="status">{status}</span>{/if}
     {#if running && best}<span class="muted">Best so far: step {best.step}, score {fmtScore(score(best.metrics, runWeights))}</span>{/if}
   </div>
-  {#if error}<p class="error" role="alert">{error}</p>{/if}
+  {#if error}<p class="error ledger" role="alert">{error}</p>{/if}
   {#if log.length}
-    <table aria-label="AI optimizer steps">
+    <table class="ledger" aria-label="AI optimizer steps">
       <thead>
         <tr><th>Step</th><th>Changes</th>{#each metrics as m (m.key)}<th>{m.label}</th>{/each}<th>Reason</th></tr>
       </thead>
@@ -202,45 +202,25 @@
       </tbody>
     </table>
     {#if !running}
-      <p class="note">
+      <p class="note ledger">
         {#if best}Best: step {best.step}, score {fmtScore(score(best.metrics, runWeights))} versus {fmtScore(score(log[0].metrics, runWeights))} for the baseline ({objective(runWeights)}).
           {#if best.step}<button type="button" class="btn" onclick={apply}>Apply best</button>{/if}
         {:else}No step produced a score to compare.{/if}
       </p>
-      <p class="note">Parameters tuned on the same data can be overfit; check them in the Out-of-sample section.</p>
+      <p class="note ledger">Parameters tuned on the same data can be overfit; check them in the Out-of-sample section.</p>
     {/if}
   {/if}
 {:else}
-  <p class="muted">There are no parameters for the AI to tune.</p>
+  <p class="muted ledger">There are no parameters for the AI to tune.</p>
 {/if}
 
 <style>
-  p {
-    margin: 2px 0;
-  }
-  .sweep {
-    display: flex;
-    flex-wrap: wrap;
-    align-items: center;
-    gap: 6px 10px;
-    margin: 4px 0;
-  }
-  label {
-    display: flex;
-    align-items: center;
-    gap: 4px;
-    color: var(--muted);
-  }
   input {
     font: inherit;
     color: var(--text);
     background: var(--surface);
     border: 1px solid var(--faint);
     border-radius: 6px;
-    padding: 3px 7px;
-  }
-  .n {
-    width: 56px;
   }
   .goals {
     display: flex;
@@ -272,23 +252,15 @@
     color: var(--up);
   }
   table {
-    border-collapse: collapse;
     width: 100%;
     margin: 4px 0;
   }
   th,
   td {
-    padding: 3px 8px 3px 0;
-    text-align: left;
     white-space: nowrap;
   }
   th {
-    color: var(--muted);
-    font-weight: 500;
     border-bottom: 1px solid var(--faint);
-  }
-  td {
-    border-bottom: 1px solid var(--grid);
   }
   .best {
     background: var(--grid);
@@ -302,8 +274,5 @@
     color: var(--muted);
     font-weight: normal;
     white-space: pre-wrap;
-  }
-  .thinking summary {
-    cursor: pointer;
   }
 </style>

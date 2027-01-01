@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import type { ChartPattern } from "../studies/chartPatterns";
 import { CHART_PATTERN_KINDS, OPT_IN_PATTERNS, PATTERN_INFO, PATTERN_KINDS as ALL_PATTERN_KINDS } from "../studies/patternInfo";
 const PATTERN_KINDS = ALL_PATTERN_KINDS.filter((k) => !OPT_IN_PATTERNS.has(k));
-import { seeded } from "./practice";
+import { mulberry32 as seeded } from "../backtest/monteCarlo";
 import { CHOICES, EMPTY_SCORE, NEXT_BARS, build, buildChart, choices, grade, outcome, quizInfo, record } from "./quiz";
 import type { Candle, Pattern } from "../types";
 

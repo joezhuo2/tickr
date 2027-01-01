@@ -173,25 +173,18 @@ export function parse(src: string, kind: Kind = "bool"): Expr {
     return { e, kind: "bool", pos: left.pos };
   }
 
-  function sum(): { e: Expr; kind: Kind; pos: number } {
-    let left = product();
-    while (peek().t === "op" && (peek().v === "+" || peek().v === "-")) {
+  function leftAssoc(ops: string, next: () => { e: Expr; kind: Kind; pos: number }): { e: Expr; kind: Kind; pos: number } {
+    let left = next();
+    while (peek().t === "op" && (peek().v === ops[0] || peek().v === ops[1])) {
       const op = tokens[p++].v as "+";
-      const right = product();
+      const right = next();
       left = { e: { k: "math", op, a: need(left, "num", `"${op}"`), b: need(right, "num", `"${op}"`) }, kind: "num", pos: left.pos };
     }
     return left;
   }
 
-  function product(): { e: Expr; kind: Kind; pos: number } {
-    let left = unary();
-    while (peek().t === "op" && (peek().v === "*" || peek().v === "/")) {
-      const op = tokens[p++].v as "*";
-      const right = unary();
-      left = { e: { k: "math", op, a: need(left, "num", `"${op}"`), b: need(right, "num", `"${op}"`) }, kind: "num", pos: left.pos };
-    }
-    return left;
-  }
+  const product = () => leftAssoc("*/", unary);
+  const sum = () => leftAssoc("+-", product);
 
   function unary(): { e: Expr; kind: Kind; pos: number } {
     const tok = peek();
@@ -459,7 +452,7 @@ export const OPS: Record<string, (a: number, b: number) => number> = {
 export type Operand = { kind: Field | Indicator | Derived | FnName | "value"; n: number };
 export type Condition = ">" | "<" | ">=" | "<=" | "crosses_above" | "crosses_below";
 
-export function operandText(o: Operand): string {
+function operandText(o: Operand): string {
   if (o.kind === "value") return String(o.n);
   return (INDICATORS as string[]).includes(o.kind) || fnSpec(o.kind) ? `${o.kind}(${o.n})` : o.kind;
 }

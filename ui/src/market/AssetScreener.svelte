@@ -96,7 +96,7 @@
   }
 </script>
 
-<div class="screener">
+<div class="screener results">
   <p class="note">{spec.title}. {spec.note}</p>
   <div class="bar">
     {#each spec.selects as s (s.key)}
@@ -192,15 +192,6 @@
 </div>
 
 <style>
-  .screener {
-    flex: 1;
-    min-height: 0;
-    overflow-y: auto;
-    overscroll-behavior: contain;
-    display: flex;
-    flex-direction: column;
-    gap: 8px;
-  }
   .note,
   .status,
   .error {
@@ -224,15 +215,8 @@
     gap: 4px;
     color: var(--muted);
   }
-  .unit {
-    color: var(--muted);
-  }
   select,
   input {
-    padding: 2px 6px;
-    border: 1px solid var(--faint);
-    border-radius: 6px;
-    background: var(--surface);
     color: var(--text);
     font: inherit;
     font-size: 12px;
@@ -247,26 +231,6 @@
   input.q {
     width: 160px;
   }
-  .wrap {
-    overflow-x: auto;
-    padding-bottom: 2px;
-  }
-  table {
-    border-collapse: collapse;
-    width: 100%;
-    font-size: 12px;
-    font-variant-numeric: tabular-nums;
-  }
-  th,
-  td {
-    padding: 4px 8px;
-    text-align: right;
-    white-space: nowrap;
-  }
-  thead th {
-    color: var(--muted);
-    font-weight: 600;
-  }
   thead th:first-child,
   tbody th,
   td.text {
@@ -277,41 +241,15 @@
     overflow: hidden;
     text-overflow: ellipsis;
   }
-  .empty {
-    color: var(--muted);
-  }
   thead button,
   tbody th button {
-    border: 0;
-    background: none;
-    padding: 0;
-    color: inherit;
     font: inherit;
-    cursor: pointer;
-  }
-  thead button:hover {
-    color: var(--text);
   }
   tbody th {
     font-weight: 750;
   }
   tbody th button:hover {
     color: var(--accent);
-  }
-  tbody tr {
-    border-top: 1px solid var(--faint);
-  }
-  tbody tr:hover {
-    background: var(--surface);
-  }
-  .skrow .sk {
-    display: inline-block;
-    width: 40px;
-    height: 10px;
-    border-radius: 3px;
-  }
-  .skrow:hover {
-    background: none;
   }
   .up {
     color: var(--up);

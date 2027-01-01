@@ -5,7 +5,7 @@ import type { Builtin } from "./pineTa";
 type Kind = Draw["kind"];
 type Field = "x1" | "y1" | "x2" | "y2" | "xloc" | "yloc" | "text" | "color" | "textcolor" | "bgcolor" | "style" | "size" | "width" | "extend";
 
-export const KINDS: Kind[] = ["label", "line", "box"];
+const KINDS: Kind[] = ["label", "line", "box"];
 export const MAX_DRAWS = 500;
 export const DEFAULT_DRAWS = 50;
 

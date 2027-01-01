@@ -38,7 +38,7 @@
   <!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_static_element_interactions -->
   <div class="panel" role="dialog" tabindex="-1" aria-modal="true" use:modal aria-label="Alerts" onclick={(e) => e.stopPropagation()} in:dialog out:fadeOut>
     <header>
-      <div class="seg" role="tablist" aria-label="Alerts sections">
+      <div class="seg seg-box" role="tablist" aria-label="Alerts sections">
         {#each TABS as t (t.key)}
           <button type="button" role="tab" class:on={tab === t.key} aria-selected={tab === t.key} onclick={() => (tab = t.key)}>{t.label}{#if t.key === "history" && center.history.length} <span class="count">{center.history.length}</span>{/if}</button>
         {/each}
@@ -103,9 +103,7 @@
   header { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
   .body { flex: 1; min-height: 0; overflow: auto; overscroll-behavior: contain; display: flex; flex-direction: column; margin-top: 8px; }
   .body > :global(.alerts) { flex: none; overflow: visible; padding: 0; }
-  .seg { display: flex; background: var(--surface); border: 1px solid var(--faint); border-radius: 7px; padding: 2px; }
-  .seg button { border: 0; background: none; padding: 2px 10px; border-radius: 5px; cursor: pointer; color: var(--muted); font: inherit; }
-  .seg button.on { background: var(--bg); color: var(--text); box-shadow: 0 1px 2px rgba(0, 0, 0, 0.15); }
+  .seg button { font: inherit; }
   .seg button:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
   .count { opacity: 0.75; font-variant-numeric: tabular-nums; }
   .close { border: 0; background: none; font-size: 18px; line-height: 1; color: var(--muted); cursor: pointer; }

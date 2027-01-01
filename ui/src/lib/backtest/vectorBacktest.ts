@@ -1,6 +1,5 @@
-import { backtest, DEFAULT_SIZING, summarize, type CurvePoint, type ExitReason, type Report, type Rules, type Trade } from "./backtest";
-import { roundToTick } from "../futures";
-import { commissionFor, DEFAULT_COSTS, DEFAULT_STARTING_CASH, slipped } from "../paper/paper";
+import { accountOf, backtest, summarize, type CurvePoint, type ExitReason, type Report, type Rules, type Trade } from "./backtest";
+import { slipped } from "../paper/paper";
 import { DEFAULT_CLOCK, OPS, parse, values, type Expr, type SessionClock } from "../options/strategy";
 import type { Candle } from "../types";
 
@@ -96,16 +95,8 @@ export function vectorBacktest(candles: readonly Candle[], rules: Rules, clock: 
   const leveled = short ? -1 : 1;
   const field = (name: "open" | "high" | "low" | "close") => column({ k: "field", name }, candles, clock, cols);
   const [o, h, l, c] = [field("open"), field("high"), field("low"), field("close")];
-  const costs = rules.costs ?? DEFAULT_COSTS;
+  const { costs, capital, m, fee, size, stopAt, targetAt } = accountOf(rules);
   const slip = costs.slippage_bps;
-  const sizing = rules.sizing ?? DEFAULT_SIZING;
-  const capital = rules.capital ?? DEFAULT_STARTING_CASH;
-  const fut = rules.contract;
-  const counted = sizing.mode === "contracts" || sizing.mode === "risk";
-  const m = fut && counted ? fut.point : 1;
-  const fee = (qty: number, price: number) => (fut && counted ? costs.commission * qty + (qty * price * m * costs.commission_bps) / 10_000 : commissionFor(costs, qty, price));
-  const stopTicks = fut ? (rules.stop_ticks ?? null) : null;
-  const targetTicks = fut ? (rules.target_ticks ?? null) : null;
   const trades: Trade[] = [];
   const curve: CurvePoint[] = [];
   let equity = 1;
@@ -118,22 +109,14 @@ export function vectorBacktest(candles: readonly Candle[], rules: Rules, clock: 
 
   const hold = (d: 1 | -1, t: number, price: number, qty: number, frac: number, comm: number) => {
     [dir, pt, pp, pq, pf, pc] = [d, t, price, qty, frac, comm];
-    stop = fut && stopTicks != null ? roundToTick(fut, price - d * stopTicks * fut.tick) : rules.stop_pct != null ? price * (1 - (d * rules.stop_pct) / 100) : NaN;
-    target = fut && targetTicks != null ? roundToTick(fut, price + d * targetTicks * fut.tick) : rules.target_pct != null ? price * (1 + (d * rules.target_pct) / 100) : NaN;
+    stop = stopAt(price, d) ?? NaN;
+    target = targetAt(price, d) ?? NaN;
   };
   const open = (t: number, raw: number, d: 1 | -1) => {
     const price = slipped(d > 0 ? "buy" : "sell", raw, slip);
     const cash = equity * capital;
-    if (counted) {
-      const risk = fut && stopTicks != null ? stopTicks * fut.tick : rules.stop_pct != null ? (price * rules.stop_pct) / 100 : 0;
-      const q = Math.floor(sizing.mode === "contracts" ? sizing.value : (cash * sizing.value) / 100 / (risk * m));
-      if (q > 0 && Number.isFinite(q)) hold(d, t, price, q, (q * price * m) / cash, fee(q, price));
-      return;
-    }
-    const frac = sizing.mode === "percent" ? sizing.value / 100 : sizing.mode === "cash" ? sizing.value / cash : (sizing.value * price) / cash;
-    const qty = sizing.mode === "qty" ? sizing.value : sizing.mode === "cash" ? sizing.value / price : (frac * cash) / price;
-    if (!(qty > 0) || !Number.isFinite(qty) || !(frac > 0) || !Number.isFinite(frac)) return;
-    hold(d, t, price, qty, frac, fee(qty, price));
+    const sized = size(price, cash);
+    if (sized) hold(d, t, price, sized.qty, sized.frac, fee(sized.qty, price));
   };
   const close = (t: number, price: number, reason: ExitReason) => {
     const comm = pc + fee(pq, price);

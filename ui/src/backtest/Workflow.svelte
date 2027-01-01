@@ -76,7 +76,7 @@
   const at = $derived(s ? STAGES.indexOf(s.stage) : -1);
 </script>
 
-<section class="workflow" aria-label="Research workflow">
+<section class="workflow ledger" aria-label="Research workflow">
   <ol class="steps">
     {#each STAGES as st, i (st)}
       {@const done = i < at || s?.stage === "ready"}
@@ -165,42 +165,17 @@
     border-color: var(--accent);
     font-weight: 600;
   }
-  .bar {
-    display: flex;
-    flex-wrap: wrap;
-    align-items: center;
-    gap: 6px 10px;
-  }
   .muted {
     color: var(--muted);
   }
   .badge {
     color: var(--up);
-    border: 1px solid currentColor;
-    border-radius: 6px;
-    padding: 1px 8px;
-    font-weight: 600;
   }
   button {
-    font: inherit;
-    color: var(--text);
-    background: var(--surface);
-    border: 1px solid var(--faint);
-    border-radius: 6px;
     padding: 3px 7px;
-  }
-  button {
-    cursor: pointer;
   }
   button:disabled {
     opacity: 0.5;
     cursor: default;
-  }
-  .link {
-    border: 0;
-    padding: 0;
-    background: none;
-    color: var(--accent);
-    text-decoration: underline;
   }
 </style>

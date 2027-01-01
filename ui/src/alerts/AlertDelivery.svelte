@@ -58,7 +58,7 @@
   }
 </script>
 
-<section aria-label="Alert sound">
+<section class="alert-set" aria-label="Alert sound">
   <h3>Sound</h3>
   <div class="row">
     <select aria-label="Alert sound" value={sound} onchange={(e) => pickSound(e.currentTarget.value)}>
@@ -69,7 +69,7 @@
   <p class="hint">Played by tickr when an alert fires, on top of the system notification. Silent during Do not disturb.</p>
 </section>
 
-<section aria-label="Webhooks">
+<section class="alert-set" aria-label="Webhooks">
   <h3>Webhooks</h3>
   <form onsubmit={add}>
     <select aria-label="Webhook service" bind:value={kind} disabled={busy}>
@@ -98,14 +98,8 @@
 
 <style>
   section { margin-bottom: 16px; }
-  h3 { margin: 0 0 8px; font-size: 13px; }
   .row, form { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin-bottom: 6px; }
   .name { width: 150px; }
   .target { flex: 1; min-width: 200px; }
-  .hint, .muted { color: var(--muted); font-size: 12px; }
   .hint { max-width: 640px; line-height: 1.5; margin: 0; }
-  .error { color: var(--down); font-size: 12px; }
-  ul { list-style: none; margin: 8px 0 0; padding: 0; display: grid; gap: 4px; }
-  li { display: flex; align-items: center; gap: 8px; font-size: 12px; }
-  .details { flex: 1; display: flex; flex-wrap: wrap; gap: 6px; align-items: baseline; }
 </style>

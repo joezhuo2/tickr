@@ -1,4 +1,5 @@
-import type { CurvePoint, Report } from "./backtest";
+import { num, signed } from "../format";
+import { returnRatio, type CurvePoint, type Report } from "./backtest";
 
 const YEAR_SECONDS = 365.25 * 86_400;
 const MIN_CAGR_SECONDS = 90 * 86_400;
@@ -22,17 +23,9 @@ export interface MoreMetrics {
   recovery: number | null;
 }
 
-const mean = (xs: readonly number[]): number | null => (xs.length ? xs.reduce((a, b) => a + b, 0) / xs.length : null);
+export const mean = (xs: readonly number[]): number | null => (xs.length ? xs.reduce((a, b) => a + b, 0) / xs.length : null);
 
-export function sortino(curve: readonly CurvePoint[]): number | null {
-  const n = curve.length - 1;
-  const span = n > 0 ? curve[n].t - curve[0].t : 0;
-  if (n < 2 || span <= 0 || curve.some((p) => p.equity <= 0)) return null;
-  const r = curve.slice(1).map((p, i) => p.equity / curve[i].equity - 1);
-  const avg = r.reduce((a, b) => a + b, 0) / n;
-  const down = Math.sqrt(r.reduce((a, b) => a + Math.min(b, 0) ** 2, 0) / n);
-  return down > 1e-12 ? (avg / down) * Math.sqrt((n / span) * YEAR_SECONDS) : null;
-}
+export const sortino = (curve: readonly CurvePoint[]) => returnRatio(curve, (r) => Math.sqrt(r.reduce((a, b) => a + Math.min(b, 0) ** 2, 0) / r.length));
 
 function bar(curve: readonly CurvePoint[], t: number): number {
   let lo = 0;
@@ -107,3 +100,24 @@ export function moreMetrics(report: Report): MoreMetrics {
     recovery: trades.length && dd > 0 ? report.total_return / dd : null,
   };
 }
+
+export const METRICS = [
+  { key: "total_return", label: "Total return" },
+  { key: "profit_factor", label: "Profit factor" },
+  { key: "sharpe", label: "Sharpe" },
+  { key: "max_drawdown", label: "Drawdown" },
+  { key: "win_rate", label: "Win rate" },
+  { key: "count", label: "Trades" },
+] as const;
+export type Metric = (typeof METRICS)[number]["key"];
+
+export function show(key: Metric, v: number | null | undefined): string {
+  if (v == null || Number.isNaN(v)) return "–";
+  if (v === Infinity) return "∞";
+  if (key === "total_return") return `${signed(v)}%`;
+  if (key === "max_drawdown") return `${v > 0 ? "−" : ""}${num(v, 2)}%`;
+  if (key === "win_rate") return `${num(v, 1)}%`;
+  return num(v, key === "count" ? 0 : 2);
+}
+
+export const tone = (v: number | null | undefined) => (v == null ? "" : v > 0 ? "up" : v < 0 ? "down" : "");

@@ -52,7 +52,7 @@ export function saveWirePrefs(p: WirePrefs) {
   try { localStorage.setItem(KEY, JSON.stringify(p)); } catch { /* storage unavailable */ }
 }
 
-export function normTitle(title: string): string {
+function normTitle(title: string): string {
   return title.toLowerCase().replace(/[^a-z0-9]+/g, " ").trim();
 }
 

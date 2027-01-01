@@ -27,13 +27,13 @@ import {
   importedSymbols,
   scopeSymbols,
   scopes,
-  seeded,
   summarize,
   validSetup,
   type Bar,
   type Exercise,
   type SavedRun,
 } from "./practice";
+import { mulberry32 as seeded } from "../backtest/monteCarlo";
 
 const DAY = 86_400;
 

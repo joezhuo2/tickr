@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { tone } from "../lib/backtest/metrics";
   import { invoke } from "@tauri-apps/api/core";
   import { onMount } from "svelte";
   import { amount, num, price, signed } from "../lib/format";
@@ -14,10 +15,6 @@
   const change = $derived(data ? dayChange(data.account) : null);
   const orders = $derived((data?.orders ?? []).map((o) => orderRow(o, (v) => price(v, currency))));
   const positions = $derived((data?.positions ?? []).map(positionRow));
-
-  function tone(v: number | null): string {
-    return v == null ? "" : v > 0 ? "up" : v < 0 ? "down" : "";
-  }
 
   async function refresh() {
     try {
@@ -62,19 +59,19 @@
 </script>
 
 {#if data}
-  <div class="stats" role="group" aria-label="Alpaca paper account">
+  <div class="stats ledger" role="group" aria-label="Alpaca paper account">
     <div><span>Equity</span><strong>{money(data.account.equity)}</strong>{#if change != null}<em class={tone(change)}>{signed(change)} today</em>{/if}</div>
     <div><span>Cash</span><strong>{money(data.account.cash)}</strong></div>
     <div><span>Buying power</span><strong>{money(data.account.buying_power)}</strong></div>
   </div>
-  {#if data.account.trading_blocked}<p class="error">Alpaca reports trading is blocked on this paper account.</p>{/if}
+  {#if data.account.trading_blocked}<p class="error ledger">Alpaca reports trading is blocked on this paper account.</p>{/if}
 {:else if !error}
-  <p class="muted">Loading the Alpaca paper account…</p>
+  <p class="muted ledger">Loading the Alpaca paper account…</p>
 {/if}
-{#if error}<p class="error" role="alert">{error}</p>{/if}
-{#if notice}<p class="notice" role="status">{notice}</p>{/if}
+{#if error}<p class="error ledger" role="alert">{error}</p>{/if}
+{#if notice}<p class="notice ledger" role="status">{notice}</p>{/if}
 
-<section aria-label="Alpaca paper positions">
+<section class="ledger" aria-label="Alpaca paper positions">
   <h3>Positions</h3>
   {#if positions.length}
     <table>
@@ -97,7 +94,7 @@
   {/if}
 </section>
 
-<section aria-label="Open Alpaca paper orders">
+<section class="ledger" aria-label="Open Alpaca paper orders">
   <h3>Open orders</h3>
   {#if orders.length}
     <table>
@@ -120,38 +117,16 @@
     <p class="muted">{data ? "None" : "—"}</p>
   {/if}
 </section>
-<p class="note">Fills, positions and history live in your Alpaca paper account; refreshed every 15 seconds and after each order.</p>
+<p class="note ledger">Fills, positions and history live in your Alpaca paper account; refreshed every 15 seconds and after each order.</p>
 
 <style>
-  h3 {
-    margin: 10px 0 4px;
-    font-size: 12px;
-    font-weight: 600;
-  }
-  p {
-    margin: 2px 0;
-  }
   .muted,
   .note,
   .stats span {
     color: var(--muted);
   }
   .stats {
-    display: flex;
-    flex-wrap: wrap;
-    gap: 6px 18px;
     margin: 8px 0 2px;
-  }
-  .stats div {
-    display: flex;
-    flex-direction: column;
-  }
-  .stats strong {
-    font-size: 14px;
-    font-weight: 600;
-  }
-  .stats em {
-    font-style: normal;
   }
   .error {
     color: var(--down);
@@ -163,30 +138,17 @@
     color: var(--down);
   }
   table {
-    border-collapse: collapse;
     width: 100%;
   }
   th,
   td {
-    padding: 3px 8px 3px 0;
-    text-align: left;
     white-space: nowrap;
   }
   th {
-    color: var(--muted);
-    font-weight: 500;
     border-bottom: 1px solid var(--faint);
   }
-  td {
-    border-bottom: 1px solid var(--grid);
-  }
   button {
-    font: inherit;
-    color: var(--text);
     background: none;
-    border: 1px solid var(--faint);
-    border-radius: 6px;
     padding: 3px 7px;
-    cursor: pointer;
   }
 </style>

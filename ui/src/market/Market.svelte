@@ -286,7 +286,7 @@
 {/snippet}
 
 {#if market === undefined && error}
-  <div class="msg">
+  <div class="msg msg-mid">
     Could not load the market: {error}
     <button class="btn" onclick={onretry}>Retry</button>
   </div>
@@ -302,7 +302,7 @@
     {/each}
   </div>
 {:else}
-  <div class="seg top" role="group" aria-label="Market view">
+  <div class="seg top seg-box" role="group" aria-label="Market view">
     <button class:on={mode === "overview"} aria-pressed={mode === "overview"} onclick={() => (mode = "overview")}>Overview</button>
     <button class:on={mode === "heatmap"} aria-pressed={mode === "heatmap"} onclick={() => (mode = "heatmap")}>Heatmap</button>
     <button class:on={mode === "correlation"} aria-pressed={mode === "correlation"} onclick={() => (mode = "correlation")}>Correlation</button>
@@ -315,7 +315,7 @@
 {:else if mode === "heatmap"}
   <div class="mapwrap">
     <div class="controls">
-      <div class="seg" role="group" aria-label="Universe">
+      <div class="seg seg-box" role="group" aria-label="Universe">
         {#each HEAT_INDEXES as x (x.id)}
           <button class:on={heat.index === x.id} aria-pressed={heat.index === x.id} onclick={() => setHeat({ index: x.id })}>{x.label}</button>
         {/each}
@@ -389,14 +389,14 @@
         {#if editError}<div class="note err" role="alert">{editError}</div>{/if}
       </div>
     {/if}
-    <div class="seg" role="group" aria-label="Sector">
+    <div class="seg seg-box" role="group" aria-label="Sector">
       <button class:on={sector === null} aria-pressed={sector === null} onclick={() => (sector = null)}>All</button>
       {#each names as n (n)}
         <button class:on={sector === n} aria-pressed={sector === n} onclick={() => (sector = n)}>{n}</button>
       {/each}
     </div>
     {#if rows === undefined && mapError}
-      <div class="msg">
+      <div class="msg msg-mid">
         Could not load the heatmap: {mapError}
         <button class="btn" onclick={loadMap}>Retry</button>
       </div>
@@ -449,7 +449,7 @@
     {/each}
     <MarketBreadth />
     <section class="hot">
-      <div class="seg" role="group" aria-label="Hotlist">
+      <div class="seg seg-box" role="group" aria-label="Hotlist">
         {#each HOTLISTS as h (h.id)}
           <button class:on={list === h.id} aria-pressed={list === h.id} onclick={() => (list = h.id)}>{h.label}</button>
         {/each}
@@ -645,26 +645,11 @@
     font-size: 12px;
   }
   .seg {
-    display: flex;
     flex-wrap: wrap;
     align-self: flex-start;
-    background: var(--surface);
-    border: 1px solid var(--faint);
-    border-radius: 7px;
-    padding: 2px;
   }
   .seg button {
-    border: 0;
-    background: none;
     padding: 3px 10px;
-    border-radius: 5px;
-    cursor: pointer;
-    color: var(--muted);
-  }
-  .seg button.on {
-    background: var(--bg);
-    color: var(--text);
-    box-shadow: 0 1px 2px rgba(0, 0, 0, 0.15);
   }
   h2 {
     margin: 0 0 4px;
@@ -716,13 +701,5 @@
   }
   .down {
     color: var(--down);
-  }
-  .msg {
-    flex: 1;
-    display: grid;
-    place-content: center;
-    gap: 8px;
-    color: var(--muted);
-    text-align: center;
   }
 </style>

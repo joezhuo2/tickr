@@ -6,9 +6,9 @@ export const CONTEXT = 60;
 export const AFTER = 50;
 export const KEEP_BEFORE = 300;
 export const HORIZON = 120;
-export const ATR_PERIOD = 14;
-export const VOLATILE_SHARE = 1 / 3;
-export const VOLATILE_FRACTION = 0.25;
+const ATR_PERIOD = 14;
+const VOLATILE_SHARE = 1 / 3;
+const VOLATILE_FRACTION = 0.25;
 export const MAX_TRIES = 5;
 export const PERIOD_RANGE = "period";
 const DAY = 86_400;
@@ -92,17 +92,6 @@ export function fetchWindow(setup: Setup, now: number): { start: number; end: nu
   return { start: from - PAD_DAYS[setup.interval] * DAY, end: now, from };
 }
 
-export function seeded(seed: number): Rng {
-  let a = seed >>> 0;
-  return () => {
-    a = (a + 0x6d2b79f5) >>> 0;
-    let t = a;
-    t = Math.imul(t ^ (t >>> 15), t | 1);
-    t ^= t + Math.imul(t ^ (t >>> 7), t | 61);
-    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
-  };
-}
-
 export function randomInt(rng: Rng, n: number): number {
   return Math.min(n - 1, Math.max(0, Math.floor(rng() * n)));
 }
@@ -161,7 +150,7 @@ export interface Trade {
   cancelled: boolean;
 }
 
-export type Status = "skipped" | "pending" | "open" | "closed" | "unfilled";
+type Status = "skipped" | "pending" | "open" | "closed" | "unfilled";
 
 export interface Result {
   decision: Decision;
@@ -184,7 +173,7 @@ export interface Exercise {
   ended: boolean;
 }
 
-export function directionOf(decision: Decision): Direction | null {
+function directionOf(decision: Decision): Direction | null {
   return decision === "long" || decision === "short" ? decision : null;
 }
 
@@ -192,11 +181,11 @@ export function decide(decision: Decision, cursor: number): Trade {
   return { decision, decided: cursor, exit: null, cancelled: false };
 }
 
-export function entryIndex(t: Trade): number {
+function entryIndex(t: Trade): number {
   return t.decided + 1;
 }
 
-export function fillPrice(t: Trade, bars: readonly Bar[]): number | null {
+function fillPrice(t: Trade, bars: readonly Bar[]): number | null {
   const direction = directionOf(t.decision);
   const i = entryIndex(t);
   if (!direction || t.decided < 0 || i >= bars.length) return null;

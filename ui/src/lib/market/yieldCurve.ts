@@ -1,7 +1,8 @@
 import { fredUrl, parseFredCsv, type FredTable } from "./econSeries";
 import { fetchPublic } from "../webFetch";
+import { splitCsvLine } from "../watchlist/watchMeta";
 
-export interface CurvePoint {
+interface CurvePoint {
   label: string;
   years: number;
   now: number | null;
@@ -72,7 +73,7 @@ export function toSeries(tables: FredTable[]): Series {
   return out;
 }
 
-export function valueAt(pts: [number, number][] | undefined, t: number): number | null {
+function valueAt(pts: [number, number][] | undefined, t: number): number | null {
   if (!pts) return null;
   let v: number | null = null;
   for (const [pt, pv] of pts) {
@@ -103,25 +104,6 @@ export const oecdCurve = (cc: string, name: string, series: Series) =>
     [shortId(cc), "3M", 0.25],
     [longId(cc), "10Y", 10],
   ]);
-
-export function splitCsvLine(line: string): string[] {
-  const out: string[] = [];
-  let cur = "";
-  let quoted = false;
-  for (let i = 0; i < line.length; i++) {
-    const ch = line[i];
-    if (quoted && ch === '"' && line[i + 1] === '"') {
-      cur += '"';
-      i++;
-    } else if (ch === '"') quoted = !quoted;
-    else if (ch === "," && !quoted) {
-      out.push(cur);
-      cur = "";
-    } else cur += ch;
-  }
-  out.push(cur);
-  return out;
-}
 
 export function parseEcbCsv(text: string): Series {
   const lines = text.trim().split(/\r?\n/);

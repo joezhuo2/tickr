@@ -1,4 +1,4 @@
-export interface Rect {
+interface Rect {
   x: number;
   y: number;
   w: number;
@@ -14,7 +14,7 @@ export type HeatTile = HeatItem & Rect;
 export type TileDetail = "full" | "ticker" | "none";
 
 export const HEAT_CLAMP = 5;
-export const HEAT_MAX_MIX = 60;
+const HEAT_MAX_MIX = 60;
 const MIN_SHARE = 0.15;
 
 export function heatColor(pct: number | null | undefined, clamp = HEAT_CLAMP): string {
