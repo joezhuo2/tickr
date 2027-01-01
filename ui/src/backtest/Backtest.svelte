@@ -13,6 +13,7 @@
   import { record } from "../lib/pine/pineStyle";
   import { axisText, axisValue, defaultRange, pineAxes, ruleAxes, spread, type Axis } from "../lib/backtest/sweepTune";
   import { FULL, keepDraft, put, readDraft, unsaved } from "../lib/backtest/draft.svelte";
+  import { saveError } from "../lib/ui/storage";
   import { keepSweep, keptSweep, setupSig, type Sweep } from "../lib/backtest/backtestKeep";
   import { pendingLoad, saveStrategy, strategies } from "../lib/backtest/strategyLib.svelte";
   import type { SavedStrategy } from "../lib/backtest/strategyLib";
@@ -667,7 +668,7 @@ if ta.crossunder(fast, slow)
   </div>
   <Workflow {report} form={workflowForm} onbacktest={() => { formError = pine ? scriptError : rulesError(); if (!formError) runNow(); }} onaudit={() => { go("audit"); void tick().then(() => auditor?.run()); }} onsweep={() => go("sweep")} onstage={(st) => go(st === "backtest" ? "report" : st === "ready" ? "audit" : st)} />
   {#if formError ?? error}<p class="error" role="alert">{formError ?? error}</p>{/if}
-  {#if unsaved.keys.length}<p class="error" role="alert">{FULL}</p>{/if}
+  {#if unsaved.keys.length}<p class="error" role="alert">{saveError(FULL)}</p>{/if}
   <div class="body">
   <div class="cats" role="tablist" tabindex="-1" aria-label="Backtest sections" aria-orientation="vertical" onkeydown={navKey}>
     {#each TABS as t (t.id)}<button type="button" role="tab" id="bt-tab-{t.id}" class="cat" aria-selected={tab === t.id} tabindex={tab === t.id ? 0 : -1} onclick={() => go(t.id)}>{t.label}</button>{/each}

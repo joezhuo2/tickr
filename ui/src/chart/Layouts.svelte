@@ -3,6 +3,7 @@
   import { chartLayouts, setChartLayouts } from "../lib/chart/layoutStore.svelte";
   import { MAX_NAME, deleteNamed, findNamed, renameNamed, saveNamed, type ChartSetup } from "../lib/chart/layouts";
   import { keyTip } from "../lib/ui/keybinds";
+  import { saveError } from "../lib/ui/storage";
 
   let { capture, onapply, disabled = false, hotkey = "" }: {
     hotkey?: string;
@@ -30,7 +31,7 @@
       return false;
     }
     if (!setChartLayouts(r)) {
-      note = FULL;
+      note = saveError(FULL);
       return false;
     }
     note = done;
@@ -60,7 +61,7 @@
   }
 
   function remove(n: string) {
-    note = setChartLayouts(deleteNamed(chartLayouts.list, n)) ? `Deleted ${n}` : FULL;
+    note = setChartLayouts(deleteNamed(chartLayouts.list, n)) ? `Deleted ${n}` : saveError(FULL);
   }
 
   let root: HTMLDivElement | undefined = $state();

@@ -15,7 +15,7 @@
   import { completionAt, hintAt, type Hint, type Item } from "../lib/pine/pineComplete";
   import { FULL, mark, unsaved as failed } from "../lib/backtest/draft.svelte";
   import { diffLines, HISTORY_KEY, lineCount, loadHistory, relTime, removeVersion, setLabel, snapshot, writeVersions, type Version } from "../lib/pine/pineHistory";
-  import { local } from "../lib/ui/storage";
+  import { local, saveError } from "../lib/ui/storage";
   import PineSettings from "./PineSettings.svelte";
 
   let { symbol = "", interval = "", chart = null, onclose }: { symbol?: string; interval?: string; chart?: Chart | null; onclose: () => void } = $props();
@@ -329,7 +329,7 @@
       <h2>Pine scripts</h2>
       <button class="close" aria-label="Close" title="Close (Esc)" onclick={onclose}>×</button>
     </header>
-    {#if failed.keys.length}<p class="error" role="alert">{FULL}</p>{/if}
+    {#if failed.keys.length}<p class="error" role="alert">{saveError(FULL)}</p>{/if}
     <div class="body">
       <nav aria-label="Saved scripts">
         <div class="tools">
