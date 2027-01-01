@@ -6,6 +6,89 @@ All notable changes to tickr are listed here. The format follows
 
 ## [Unreleased]
 
+## [0.12.35] - 2027-01-01
+
+### Changed
+
+- **Scheduled backups** now carry the computer's name, such as
+  `tickr-auto-MY-PC-2027-01-01-090000.json`, so two computers can share a
+  folder. Older scheduled backups are left in place and are no longer deleted
+  for you.
+
+### Fixed
+
+Your data:
+
+- A window with an older copy of the simulated account can no longer overwrite
+  trades made in another window.
+- A settings, account or journal file that cannot be opened at launch is left
+  as it was, instead of being replaced by defaults on the next save, and tickr
+  says so.
+- tickr now tells you when a change could not be saved, such as on a full disk.
+- A damaged simulated trading journal is no longer reset without notice.
+- Backups include drawing groups, allow up to 40 MB of window data, and say so
+  when that data is out of date.
+- A backup folder path can be pasted with quotes.
+- Importing a backup tells you when a hotkey could not be used, and swapped
+  hotkeys now work.
+- A practice note that cannot be saved stays open instead of being lost, and
+  notes may contain tabs.
+
+Alerts:
+
+- Snoozed, recurring and paused alerts, and alerts on a renamed group, now keep
+  working as set. The alert form, history and group alerts show the right state.
+- "Alert set" in Technicals clears when you switch symbols.
+
+Charts and data:
+
+- Analyze works on ratio, spread, economic and imported charts.
+- Alpaca hourly charts keep 9:30 to 10:00 when extended hours are off, and 5Y
+  and Max keep the older candles that Alpaca does not have.
+- After a stock split, old and new prices are no longer mixed in one chart.
+- The last trade after the close no longer adds an extra flat candle.
+- Session times, opening range and key levels stay right after a clock change,
+  including on London and Frankfurt charts, and prior-day levels stay on 1D
+  with Overnight on.
+- Daily charts scroll back past 1970.
+- Futures show their delay, and the tray shows futures and forex breaks as
+  closed.
+- A CSV with more than one symbol is refused instead of merged.
+- Reopening the window shows the last chart at once for custom intervals too.
+- Refresh on an imported or economic chart no longer waits 15 seconds.
+
+Backtests:
+
+- A backtest says when part of its history could not be loaded.
+- Setting only an end date, a start before 1970, or dates from a monthly chart
+  now works.
+
+Analysis:
+
+- Fibonacci swings use the chart's real high and low, and say "confirmed" only
+  once they are. Downside targets stay above zero.
+- Engulfing and three methods patterns need a real pullback or a real body.
+- The confidence label matches the percent shown.
+- "Name the pattern" no longer gives the answer in Signals.
+
+Events:
+
+- Releases without a set time say so and stay on the right day, also in the
+  calendar export. All of today's events show in every time zone.
+- The Events panel updates while open, reports a failed refresh, and covers
+  watchlists of more than 100 symbols.
+- The calendar export follows the Earnings filter, and "Regenerate" uses the
+  latest figures.
+
+Windows and tray:
+
+- "Open in tickr" from quick quote switches the main window, even when it was
+  hidden.
+- The floating ticker keeps the last price of a symbol that fails to update.
+- Switching symbols from the tray shows a notification when it fails.
+- The main window picks up sort, column and session settings changed in a chart
+  window, and the watchlist table keeps Score and RSI up to date.
+
 ## [0.12.34] - 2026-12-31
 
 ### Changed
