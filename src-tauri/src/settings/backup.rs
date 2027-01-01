@@ -263,8 +263,8 @@ fn validate(s: &mut Settings) -> Result<(), String> {
     s.chart_layout = s.chart_layout.clone().cleaned()?;
     s.event_filter = s.event_filter.clone().cleaned()?;
     s.portfolio = crate::settings::portfolio::clean(std::mem::take(&mut s.portfolio))?;
-    s.watchlist = crate::commands::clean_symbols(std::mem::take(&mut s.watchlist));
-    s.groups = crate::commands::clean_groups(std::mem::take(&mut s.groups), &s.watchlist);
+    s.watchlist = crate::commands::watchlist::clean_symbols(std::mem::take(&mut s.watchlist));
+    s.groups = crate::commands::watchlist::clean_groups(std::mem::take(&mut s.groups), &s.watchlist);
     s.watch_meta = std::mem::take(&mut s.watch_meta).cleaned();
     Ok(())
 }

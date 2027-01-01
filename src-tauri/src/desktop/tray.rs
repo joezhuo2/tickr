@@ -356,7 +356,7 @@ fn pick_symbol(app: &AppHandle, symbol: String) {
     let app = app.clone();
     tauri::async_runtime::spawn(async move {
         let shared = app.state::<Arc<Shared>>().inner().clone();
-        if let Err(e) = crate::commands::switch_symbol(&app, &shared, symbol).await {
+        if let Err(e) = crate::commands::symbol::switch_symbol(&app, &shared, symbol).await {
             log::warn!("tray symbol: {e}");
         }
     });

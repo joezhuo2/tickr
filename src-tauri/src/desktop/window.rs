@@ -113,7 +113,7 @@ fn build(app: &AppHandle, label: &str, title: &str, script: &str) -> tauri::Resu
     let settings = lock(&shared.settings).clone();
     let on_top = settings.always_on_top;
     // The page reads this before its first frame instead of invoking get_init.
-    let init = serde_json::to_string(&crate::commands::init_payload(&shared)).unwrap_or_else(|_| "null".into());
+    let init = serde_json::to_string(&crate::commands::init::init_payload(&shared)).unwrap_or_else(|_| "null".into());
     // Match the page background so the window never flashes white.
     let bg = background(settings.theme);
 

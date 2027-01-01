@@ -141,7 +141,7 @@ fn open_alert(app: &AppHandle, shared: &Arc<Shared>, symbol: String) {
     }
     let (app, shared) = (app.clone(), shared.clone());
     tauri::async_runtime::spawn(async move {
-        if let Err(e) = crate::commands::switch_symbol(&app, &shared, symbol).await {
+        if let Err(e) = crate::commands::symbol::switch_symbol(&app, &shared, symbol).await {
             log::warn!("alert symbol: {e}");
         }
         let handle = app.clone();

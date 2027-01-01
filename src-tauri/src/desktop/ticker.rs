@@ -78,7 +78,7 @@ pub fn spawn(app: AppHandle, shared: Arc<Shared>) {
             if !needed(&s) || s.watchlist.is_empty() {
                 lock(&shared.watch_quotes).clear();
             } else {
-                match crate::commands::watch_quotes(&shared, s.watchlist.clone()).await {
+                match crate::commands::watchlist::watch_quotes(&shared, s.watchlist.clone()).await {
                     Ok(list) => {
                         let fresh: Vec<Quote> = list.into_iter().filter_map(|w| w.quote).collect();
                         wait = delay(&fresh);
