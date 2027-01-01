@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { amount, ago, alertSummary, alignTimes, axisTime, biasLabel, biasTone, byGain, candleAt, candlesCsv, change, compactMoney, direction, fullTime, netSentiment, newsDate, niceTicks, price, quarterLabel, ratingLabel, ratingTone, sentimentLabel, sentimentTone, sessionMove, signed, span, statTone, upside, volume } from "./format";
+import { amount, ago, alertSummary, alignTimes, axisTime, biasLabel, biasTone, byGain, candleAt, candlesCsv, change, compactMoney, confidenceLabel, direction, fullTime, netSentiment, newsDate, niceTicks, price, quarterLabel, ratingLabel, ratingTone, sentimentLabel, sentimentTone, sessionMove, signed, span, statTone, upside, volume } from "./format";
 import { accelerator, display } from "./ui/hotkey";
 
 it("labels hourly bars on long ranges with the date and exchange-local time", () => {
@@ -21,6 +21,10 @@ const key = (code: string, mods: Partial<Record<"ctrlKey" | "altKey" | "shiftKey
 });
 
 describe("technicals", () => {
+  it("confidence labels follow the percent shown", () => {
+    expect([100, 60, 59, 55, 35, 34, 0].map(confidenceLabel)).toEqual(["high", "high", "medium", "medium", "medium", "low", "low"]);
+  });
+
   it("bias labels and tones", () => {
     expect(biasLabel("strong_bullish")).toBe("Strong bullish");
     expect(biasTone("strong_bearish")).toBe("down");

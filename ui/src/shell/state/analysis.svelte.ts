@@ -1,6 +1,7 @@
 import { invoke } from "@tauri-apps/api/core";
 import { untrack } from "svelte";
 import * as Scrollback from "../../lib/chart/scrollback";
+import { withoutPatterns } from "../../lib/paper/quiz";
 import { displayOffset } from "../../lib/session";
 import { hasAnalyzeLines, mergeAnalyze } from "../../lib/studies/templates";
 import { detectChartPatterns } from "../../lib/studies/chartPatterns";
@@ -24,7 +25,7 @@ export function createAnalysis(app: Workspace) {
 
   const activeAnalysis = $derived(analysis && analysisKey === app.chart.key() ? analysis : null);
   const shownAnalysis = $derived(app.replay.state ? app.replay.shownAnalysis : activeAnalysis);
-  const techAnalysis = $derived(shownAnalysis && app.practice.quiz && app.practice.quiz.mode !== "move" && app.practice.quizGuess == null ? { ...shownAnalysis, patterns: [] } : shownAnalysis);
+  const techAnalysis = $derived(shownAnalysis && app.practice.quiz && app.practice.quiz.mode !== "move" && app.practice.quizGuess == null ? withoutPatterns(shownAnalysis) : shownAnalysis);
   const chartAnalysis = $derived(techAnalysis && indicators ? { ...techAnalysis, patterns: techAnalysis.patterns.filter((p) => patternPicked(indicators!, "patterns", p.kind)) } : techAnalysis);
   const chartPatterns = $derived.by(() => {
     const a = techAnalysis;
@@ -45,7 +46,7 @@ export function createAnalysis(app: Workspace) {
 
   function analyzeArgs(shown: Chart | null) {
     const custom = isCustom(app.nav.interval) && shown?.interval === app.nav.interval;
-    return { symbol: app.nav.symbol, range: app.nav.range, interval: baseFor(app.nav.interval, app.nav.range) ?? app.nav.interval, extended: app.settings.extended, overnight: app.settings.overnight, candles: custom || app.nav.pair || app.chart.olderKept.has(app.chart.key()) ? shown?.candles : undefined };
+    return { symbol: app.nav.symbol, range: app.nav.range, interval: baseFor(app.nav.interval, app.nav.range) ?? app.nav.interval, extended: app.settings.extended, overnight: app.settings.overnight, candles: custom || app.nav.pair || app.chart.olderKept.has(app.chart.key()) ? shown?.candles : undefined, meta: app.nav.pair ? shown?.meta : undefined };
   }
 
   /** Runs the local technical analysis on the chart on screen. */

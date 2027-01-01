@@ -2,7 +2,7 @@ import type { ChartPattern } from "../studies/chartPatterns";
 import { CHART_PATTERN_INFO, DEFAULT_CHART_PATTERN_KINDS, OPT_IN_PATTERNS, PATTERN_INFO, PATTERN_KINDS as ALL_PATTERN_KINDS, isPatternKind, type ChartPatternKind, type PatternInfo, type PatternKind } from "../studies/patternInfo";
 import { KEEP_BEFORE, randomInt, type Rng } from "./practice";
 import { MIN_CONTEXT } from "./replay";
-import type { Candle, Pattern } from "../types";
+import type { Analysis, Candle, Pattern } from "../types";
 
 export const NEXT_BARS = 5;
 export const CHOICES = 4;
@@ -33,6 +33,11 @@ export const EMPTY_SCORE: Score = { correct: 0, total: 0, streak: 0 };
 
 export function quizInfo(kind: QuizKind): PatternInfo {
   return isPatternKind(kind) ? PATTERN_INFO[kind] : CHART_PATTERN_INFO[kind];
+}
+
+export function withoutPatterns(analysis: Analysis): Analysis {
+  const names = analysis.patterns.map((p) => `${p.name}, `);
+  return { ...analysis, patterns: [], signals: analysis.signals.filter((s) => !names.some((n) => s.label.startsWith(n))) };
 }
 
 export function record(score: Score, correct: boolean): Score {

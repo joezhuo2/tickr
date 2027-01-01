@@ -3,8 +3,8 @@ import type { ChartPattern } from "../studies/chartPatterns";
 import { CHART_PATTERN_KINDS, OPT_IN_PATTERNS, PATTERN_INFO, PATTERN_KINDS as ALL_PATTERN_KINDS } from "../studies/patternInfo";
 const PATTERN_KINDS = ALL_PATTERN_KINDS.filter((k) => !OPT_IN_PATTERNS.has(k));
 import { mulberry32 as seeded } from "../backtest/monteCarlo";
-import { CHOICES, EMPTY_SCORE, NEXT_BARS, build, buildChart, choices, grade, outcome, quizInfo, record } from "./quiz";
-import type { Candle, Pattern } from "../types";
+import { CHOICES, EMPTY_SCORE, NEXT_BARS, build, buildChart, choices, grade, outcome, quizInfo, record, withoutPatterns } from "./quiz";
+import type { Analysis, Candle, Pattern } from "../types";
 
 const bars = (closes: number[]): Candle[] => closes.map((c, i) => ({ t: 1000 + i, o: c, h: c, l: c, c, v: 1 }));
 
@@ -156,4 +156,12 @@ describe("score", () => {
     s = record(s, false);
     expect(s).toEqual({ correct: 2, total: 3, streak: 0 });
   });
+});
+
+it("hides the pattern and the signal that names it", () => {
+  const signal = (label: string) => ({ label, direction: "bullish" as const, limited: false });
+  const analysis = { patterns: [{ name: "Hammer" }], signals: [signal("RSI 28.0, oversold"), signal("Hammer, 2 bars ago")] } as unknown as Analysis;
+  const hidden = withoutPatterns(analysis);
+  expect(hidden.patterns).toEqual([]);
+  expect(hidden.signals.map((s) => s.label)).toEqual(["RSI 28.0, oversold"]);
 });
