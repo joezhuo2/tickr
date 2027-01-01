@@ -11,6 +11,7 @@ use tokio_tungstenite::tungstenite::Message;
 use crate::feeds::alpaca::{self, AlpacaCreds, Trade};
 use crate::feeds::live::{self, Price};
 use crate::feeds::provider::{eligible, Feed};
+use crate::feeds::socket::{backoff, connect, keep_alive, retry_failures, COINBASE_URL, PING_EVERY, START_WITHIN};
 use crate::state::{lock, Shared};
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize)]
@@ -23,11 +24,8 @@ pub enum Source { Alpaca, Coinbase, Yahoo }
 #[derive(Debug, PartialEq)]
 pub enum Event { Connected, Authenticated, Trade(String, Trade), Active(Vec<String>), Unlisted(String), Error(u64) }
 
-const PING_EVERY: Duration = Duration::from_secs(20);
-const SILENT_AFTER: Duration = Duration::from_secs(60);
 const SLOW_FLUSH: Duration = Duration::from_millis(500);
 const ALPACA_MAX: usize = 30;
-const COINBASE_URL: &str = "wss://ws-feed.exchange.coinbase.com";
 const YAHOO_URL: &str = "wss://streamer.finance.yahoo.com/?version=2";
 const CRYPTO_QUOTES: [&str; 5] = ["USD", "USDT", "USDC", "EUR", "GBP"];
 
@@ -133,8 +131,6 @@ pub fn parse(source: Source, text: &str) -> Result<Vec<Event>, String> {
     Ok(events)
 }
 
-pub fn backoff(failures: u32) -> Duration { Duration::from_secs((1u64 << failures.min(6)).min(60)) }
-pub fn retry_failures(failures: u32, healthy: Duration) -> u32 { if healthy >= Duration::from_secs(60) { 0 } else { failures } }
 pub fn terminal(code: u64) -> bool { matches!(code, 402 | 409) }
 fn error_message(code: u64) -> String {
     match code { 402 => "Authentication failed", 406 => "Connection limit reached", 409 => "Insufficient subscription", _ => "Stream error" }.to_string() + &format!(" ({code})")
@@ -228,7 +224,7 @@ impl Runner {
             (Source::Coinbase, _) => COINBASE_URL,
             (Source::Yahoo, _) => YAHOO_URL,
         };
-        let (mut socket, _) = tokio::time::timeout(Duration::from_secs(15), tokio_tungstenite::connect_async(url)).await.map_err(|_| None)?.map_err(|_| None)?;
+        let mut socket = connect(url).await.ok_or(None)?;
         let mut on: Vec<String> = Vec::new();
         let mut open = self.source != Source::Alpaca;
         let mut sync = open;
@@ -236,7 +232,7 @@ impl Runner {
         let mut pending: HashMap<String, Trade> = HashMap::new();
         let mut tape: HashMap<String, Vec<Trade>> = HashMap::new();
         let mut every = Duration::from_millis(250);
-        let deadline = Instant::now() + Duration::from_secs(15);
+        let deadline = Instant::now() + START_WITHIN;
         let mut ping = tokio::time::interval(PING_EVERY);
         let mut heard = Instant::now();
         let mut flush_at: Option<Instant> = None;
@@ -271,8 +267,7 @@ impl Runner {
                     sync = open;
                 }
                 _ = ping.tick(), if open => {
-                    if heard.elapsed() > SILENT_AFTER { return Err(None); }
-                    socket.send(Message::Ping(Default::default())).await.map_err(|_| None)?;
+                    keep_alive(&mut socket, heard).await.ok_or(None)?;
                 }
                 message = socket.next() => {
                     heard = Instant::now();

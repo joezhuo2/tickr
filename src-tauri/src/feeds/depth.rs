@@ -8,18 +8,14 @@ use serde::{Deserialize, Serialize};
 use serde_json::json;
 use tauri::ipc::Channel;
 use tauri::{AppHandle, Manager, State, WebviewWindow};
-use tokio::time::{interval, sleep, sleep_until, timeout, Instant, MissedTickBehavior};
-use tokio_tungstenite::{connect_async, tungstenite::Message};
+use tokio::time::{interval, sleep, sleep_until, Instant, MissedTickBehavior};
+use tokio_tungstenite::tungstenite::Message;
 
 use crate::state::lock;
-use crate::feeds::stream::{backoff, retry_failures};
+use crate::feeds::socket::{backoff, connect, keep_alive, retry_failures, COINBASE_URL, PING_EVERY, START_WITHIN};
 
-const URL: &str = "wss://ws-feed.exchange.coinbase.com";
 const MAX_ROWS: usize = 40;
 const SEND_EVERY: Duration = Duration::from_millis(250);
-const PING_EVERY: Duration = Duration::from_secs(20);
-const SILENT_AFTER: Duration = Duration::from_secs(60);
-const START_WITHIN: Duration = Duration::from_secs(15);
 
 type Row = (f64, f64);
 
@@ -99,7 +95,7 @@ fn valid(symbol: &str) -> bool {
 
 async fn session(symbol: &str, step: &AtomicU64, live_since: &mut Option<Instant>, send: &(impl Fn(Frame) -> bool + Sync)) -> Result<(), Option<String>> {
     let deadline = Instant::now() + START_WITHIN;
-    let (mut socket, _) = timeout(START_WITHIN, connect_async(URL)).await.map_err(|_| None)?.map_err(|_| None)?;
+    let mut socket = connect(COINBASE_URL).await.ok_or(None)?;
     let subscribe = json!({"type": "subscribe", "product_ids": [symbol], "channels": ["level2_batch"]});
     socket.send(Message::Text(subscribe.to_string().into())).await.map_err(|_| None)?;
     let mut book: Option<Book> = None;
@@ -120,8 +116,7 @@ async fn session(symbol: &str, step: &AtomicU64, live_since: &mut Option<Instant
                 if !send(book.frame(f64::from_bits(bits))) { return Ok(()); }
             }
             _ = ping.tick() => {
-                if heard.elapsed() > SILENT_AFTER { return Err(None); }
-                socket.send(Message::Ping(Default::default())).await.map_err(|_| None)?;
+                keep_alive(&mut socket, heard).await.ok_or(None)?;
             }
             message = socket.next() => {
                 heard = Instant::now();
