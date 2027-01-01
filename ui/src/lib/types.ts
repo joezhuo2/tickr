@@ -1,6 +1,6 @@
-// Mirrors the Rust types in src-tauri/src/quote.rs, analyst.rs, news.rs and state.rs.
+// Mirrors the Rust types in src-tauri/src (feeds/quote, company/analyst.rs, market/news.rs, state.rs).
 
-import type { MoreTool } from "./drawTools";
+import type { MoreTool } from "./drawing/drawTools";
 
 export type Session = "pre" | "regular" | "post" | "closed";
 export type RefreshMode = "balanced" | "low_power";
@@ -20,7 +20,7 @@ export interface ChartLayout {
   interval: string;
 }
 export type WatchlistSortKey = "change" | "price" | "volume" | "manual" | "flag";
-export type WatchlistSortDir = "desc" | "asc";
+type WatchlistSortDir = "desc" | "asc";
 export type WatchlistView = "cards" | "heatmap" | "table";
 export interface WatchlistColumns {
   score: boolean;
@@ -184,7 +184,7 @@ export interface SearchHit {
   currency: string;
 }
 
-export interface Ratings {
+interface Ratings {
   strong_buy: number;
   buy: number;
   hold: number;
@@ -299,7 +299,7 @@ export interface Group {
   symbols: string[];
 }
 
-/** In-window shortcuts from settings.rs: one key each, "" when unbound. */
+/** In-window shortcuts from settings/keybinds.rs: one key each, "" when unbound. */
 export type MoreToolAction = `draw_${MoreTool}` | "draw_eraser";
 
 export interface Keybinds extends Record<MoreToolAction, string> {
@@ -444,7 +444,7 @@ export interface AiTestResult {
   error: string | null;
 }
 
-export type AiProvider = "claude" | "chatgpt" | "openai_compatible";
+type AiProvider = "claude" | "chatgpt" | "openai_compatible";
 
 /** AI settings: the news toggle from settings.json plus the .env.local credentials and models. */
 export interface AiConfig {
@@ -476,10 +476,10 @@ export const AI_FEATURES: { id: AiFeature; label: string }[] = [
   { id: "audit", label: "Audit model" },
 ];
 
-/** Tone of a headline, from sentiment.rs. */
+/** Tone of a headline, from ai/sentiment.rs. */
 export type Sentiment = "positive" | "negative" | "neutral";
 
-/** A headline from news.rs. */
+/** A headline from market/news.rs. */
 export interface Article {
   title: string;
   publisher: string;
@@ -505,7 +505,7 @@ export interface EarningsReport {
   period_end: string | null;
 }
 
-export interface EarningsOlder {
+interface EarningsOlder {
   date: string;
   eps_actual: number;
   revenue: number | null;
@@ -652,7 +652,7 @@ export interface Reading {
   limited: boolean;
 }
 
-export interface Component {
+interface Component {
   key: string;
   label: string;
   weight: number;
@@ -666,14 +666,14 @@ export interface Target {
   fib: string | null;
 }
 
-export interface FibLevel {
+interface FibLevel {
   ratio: number;
   price: number;
   kind: "retracement" | "extension";
   label: string;
 }
 
-export interface FibPoint {
+interface FibPoint {
   i: number;
   t: number;
   price: number;
@@ -754,7 +754,7 @@ export interface Overlays {
 
 declare global {
   interface Window {
-    /** Injected by the backend before the page loads (window.rs). */
+    /** Injected by the backend before the page loads (desktop/window.rs). */
     __TICKR_INIT__?: Init | null;
     __TICKR_CHART__?: string;
     __TICKR_CHART_VIEW__?: { range: string; interval: string };
@@ -792,8 +792,8 @@ export function intervalsFor(range: string): readonly string[] {
   }
 }
 
-export const NATIVE_INTERVALS: readonly string[] = ["1m", "5m", "15m", "30m", "60m", "1d", "1wk", "1mo"];
-export const PRESET_INTERVALS: readonly string[] = ["2m", "3m", "10m", "45m", "2h", "3h", "4h", "2d", "3d"];
+const NATIVE_INTERVALS: readonly string[] = ["1m", "5m", "15m", "30m", "60m", "1d", "1wk", "1mo"];
+const PRESET_INTERVALS: readonly string[] = ["2m", "3m", "10m", "45m", "2h", "3h", "4h", "2d", "3d"];
 export const SECOND_INTERVALS: readonly string[] = ["1s", "5s", "10s", "15s", "30s"];
 export const TICK_INTERVALS: readonly string[] = ["10t", "100t", "500t", "1000t"];
 
@@ -801,7 +801,7 @@ export function isTradeInterval(interval: string): boolean {
   return /^([1-9]|[1-5]\d)s$/.test(interval) || TICK_INTERVALS.includes(interval);
 }
 
-export type IntervalUnit = "s" | "t" | "m" | "h" | "d" | "wk" | "mo";
+type IntervalUnit = "s" | "t" | "m" | "h" | "d" | "wk" | "mo";
 export interface IntervalSpec {
   count: number;
   unit: IntervalUnit;
@@ -886,7 +886,7 @@ export function intervalHint(interval: string): string | null {
   return `Built from 1m bars, so history is short: Yahoo serves 1m bars for about the last 30 days. ${near} reach further back.`;
 }
 
-export type ParsedInterval = { interval: string; hint: string | null } | { error: string };
+type ParsedInterval = { interval: string; hint: string | null } | { error: string };
 
 export function parseInterval(text: string): ParsedInterval {
   const m = /^(\d+)\s*([a-z]+)$/.exec(text.trim().toLowerCase());
@@ -902,8 +902,8 @@ export function parseInterval(text: string): ParsedInterval {
   return { interval, hint: intervalHint(interval) };
 }
 
-export interface IndicatorStyle { color: string; visible: boolean }
-export interface LengthIndicator extends IndicatorStyle { length: number }
+interface IndicatorStyle { color: string; visible: boolean }
+interface LengthIndicator extends IndicatorStyle { length: number }
 export interface IndicatorConfig {
   sma: LengthIndicator[];
   ema: LengthIndicator[];
@@ -967,7 +967,7 @@ export interface Holder {
   reported: number | null;
 }
 
-export interface OwnershipBreakdown {
+interface OwnershipBreakdown {
   insiders_pct: number | null;
   institutions_pct: number | null;
   institutions_float_pct: number | null;

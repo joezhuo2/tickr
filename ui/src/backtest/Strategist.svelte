@@ -1,12 +1,12 @@
 <script lang="ts">
   import { invoke } from "@tauri-apps/api/core";
-  import ThinkingOrb from "../ThinkingOrb.svelte";
+  import ThinkingOrb from "../ui/ThinkingOrb.svelte";
   import { AI_OFF_HINT, aiReady, type AiConfigLike, type AiReply } from "../lib/aiAssist";
-  import { keepDraft, readDraft } from "../lib/draft.svelte";
-  import { saveStrategy, strategies } from "../lib/strategyLib.svelte";
-  import { savedRuns } from "../lib/aiOptimize";
-  import { runLog } from "../lib/runLog.svelte";
-  import { capMessages, cardParams, MAX_MESSAGE, parseStrategist, riskReward, sizeText, strategistPrompt, strategistUser, withCardParam, type ChatMsg, type StrategyCard, readMessages } from "../lib/strategist";
+  import { keepDraft, readDraft } from "../lib/backtest/draft.svelte";
+  import { saveStrategy, strategies } from "../lib/backtest/strategyLib.svelte";
+  import { savedRuns } from "../lib/backtest/aiOptimize";
+  import { runLog } from "../lib/backtest/runLog.svelte";
+  import { capMessages, cardParams, MAX_MESSAGE, parseStrategist, riskReward, sizeText, strategistPrompt, strategistUser, withCardParam, type ChatMsg, type StrategyCard, readMessages } from "../lib/backtest/strategist";
 
   let { symbol = "", interval, busy = false, onrun }: {
     symbol?: string;
@@ -94,7 +94,7 @@
   }
 </script>
 
-<section class="strategist" aria-label="AI Strategist">
+<section class="strategist ledger" aria-label="AI Strategist">
   <div class="top">
     <h3>AI Strategist</h3>
     {#if msgs.length}<button type="button" class="btn" onclick={reset} disabled={asking}>New chat</button>{/if}
@@ -168,27 +168,24 @@
 
 <style>
   .strategist { margin: 8px 0; }
-  .top { display: flex; align-items: center; gap: 8px; }
-  h3 { margin: 10px 0 4px; font-size: 12px; font-weight: 600; }
+  .top { gap: 8px; }
   .thread { display: flex; flex-direction: column; gap: 6px; max-height: 420px; overflow: auto; overscroll-behavior: contain; padding: 4px 0; }
   .bubble { margin: 0; padding: 6px 9px; border-radius: 8px; max-width: 85%; white-space: pre-wrap; }
   .bubble p { margin: 2px 0; }
   .user { align-self: flex-end; background: var(--surface); border: 1px solid var(--faint); }
   .bot { align-self: flex-start; border: 1px solid var(--faint); }
-  .wait { display: flex; align-items: center; gap: 8px; white-space: normal; }
+  .wait { align-items: center; white-space: normal; }
   .thinking { color: var(--muted); white-space: pre-wrap; }
-  .thinking summary { cursor: pointer; }
   .card { display: flex; flex-direction: column; gap: 4px; margin-top: 4px; white-space: normal; }
   dl { display: grid; grid-template-columns: max-content 1fr; gap: 2px 10px; margin: 0; }
   dt { color: var(--muted); }
   dd { margin: 0; }
   .params { display: flex; flex-wrap: wrap; gap: 4px 10px; }
   code { font-family: ui-monospace, monospace; }
-  .actions, form { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 8px; }
+  .actions, form { flex-wrap: wrap; align-items: center; gap: 6px 8px; }
   form { margin: 6px 0 0; }
   form input { flex: 1; min-width: 200px; max-width: 460px; }
-  label { display: flex; align-items: center; gap: 4px; color: var(--muted); }
-  input { font: inherit; color: var(--text); background: var(--surface); border: 1px solid var(--faint); border-radius: 6px; padding: 3px 7px; }
+  input { font: inherit; color: var(--text); background: var(--surface); border: 1px solid var(--faint); border-radius: 6px; }
   input[type="number"] { width: 70px; }
   input:disabled { opacity: 0.5; cursor: default; }
   .muted { color: var(--muted); }

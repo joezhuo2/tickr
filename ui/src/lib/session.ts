@@ -16,7 +16,7 @@ export interface TradingPeriods {
   post: Period;
 }
 
-export interface Schedule {
+interface Schedule {
   preStart: number;
   regularStart: number;
   regularEnd: number;
@@ -113,7 +113,7 @@ export function isIntraday(interval: string): boolean {
   return unit === "m" || unit === "h" || unit === "s" || unit === "t";
 }
 
-export type AxisZone = ChartTimeZone | (string & {});
+type AxisZone = ChartTimeZone | (string & {});
 
 export function isZone(zone: string): boolean {
   return zone.length > 0 && zone.length <= 64 && wallClock(zone) !== null;

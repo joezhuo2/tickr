@@ -1,8 +1,8 @@
 <script lang="ts">
-  import { keepDraft, readDraft } from "../lib/draft.svelte";
+  import { keepDraft, readDraft } from "../lib/backtest/draft.svelte";
   import { num, signed } from "../lib/format";
-  import type { SweepRow } from "../lib/backtest";
-  import { axisText, bestRow, type Axis } from "../lib/sweepTune";
+  import type { SweepRow } from "../lib/backtest/backtest";
+  import { axisText, bestRow, type Axis } from "../lib/backtest/sweepTune";
 
   let {
     params,
@@ -34,7 +34,7 @@
   }
 </script>
 
-<div class="card" role="group" aria-label="Best configuration">
+<div class="card ledger" role="group" aria-label="Best configuration">
   <h4>Best configuration <span class="muted">by Sharpe, of {num(rows.length, 0)} combination{rows.length === 1 ? "" : "s"} tested{skipped ? `, ${num(skipped, 0)} skipped` : ""}</span></h4>
   {#if best}
     <div class="stats">
@@ -72,39 +72,14 @@
   }
   h4 {
     margin: 0 0 4px;
-    font-size: 12px;
-    font-weight: 600;
   }
   .muted,
   .stats span {
     color: var(--muted);
     font-weight: 400;
   }
-  p {
-    margin: 2px 0;
-  }
-  .stats {
-    display: flex;
-    flex-wrap: wrap;
-    gap: 6px 18px;
-  }
-  .stats div {
-    display: flex;
-    flex-direction: column;
-  }
-  .stats strong {
-    font-size: 14px;
-    font-weight: 600;
-  }
-  .up {
-    color: var(--up);
-  }
-  .down {
-    color: var(--down);
-  }
   .actions,
   form {
-    display: flex;
     flex-wrap: wrap;
     align-items: center;
     gap: 6px 10px;
@@ -119,7 +94,6 @@
     background: var(--surface);
     border: 1px solid var(--faint);
     border-radius: 6px;
-    padding: 3px 7px;
   }
   input {
     width: 160px;

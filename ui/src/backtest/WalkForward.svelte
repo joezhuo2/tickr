@@ -1,8 +1,9 @@
 <script lang="ts">
+  import { tone } from "../lib/backtest/metrics";
   import { num, signed } from "../lib/format";
-  import { prefs } from "../lib/prefsStore.svelte";
-  import { thin, type Param, type Report } from "../lib/backtest";
-  import { DEFAULT_FOLDS, DEFAULT_SPLIT, WARMUP, annualized, inOutSample, walkForward, windows, type Runner, type Split, type WalkResult } from "../lib/walkForward";
+  import { prefs } from "../lib/ui/prefsStore.svelte";
+  import { thin, type Param, type Report } from "../lib/backtest/backtest";
+  import { DEFAULT_FOLDS, DEFAULT_SPLIT, WARMUP, annualized, inOutSample, walkForward, windows, type Runner, type Split, type WalkResult } from "../lib/backtest/walkForward";
   import type { Candle } from "../lib/types";
 
   let {
@@ -95,10 +96,6 @@
     return row.label === "Trades" ? signed(b - a, 0) : row.fmt === pctFmt ? `${signed(b - a)} pts` : signed(b - a);
   }
 
-  function tone(v: number | null | undefined): string {
-    return v == null ? "" : v > 0 ? "up" : v < 0 ? "down" : "";
-  }
-
   function range([a, b]: [number, number]): string {
     return `${when(candles[a].t)} – ${when(candles[b - 1].t)}`;
   }
@@ -121,15 +118,15 @@
   });
 </script>
 
-<div class="row">
+<div class="row ledger">
   <label>In-sample <input type="range" min="10" max="90" step="5" bind:value={pct} aria-label="In-sample share of candles" /></label>
   <label><input class="n" type="number" min="10" max="90" step="1" bind:value={pct} aria-label="In-sample percent" />%</label>
   <button type="button" class="btn" disabled={busy || candles.length < 4 || !(pct >= 10 && pct <= 90)} onclick={runSplit}>Run split</button>
 </div>
-<p class="note">The first {pct}% of candles is in-sample and the rest out-of-sample. The out-of-sample run starts up to {WARMUP} candles early so indicators warm up, then counts equity and trades only from the split on; a position already open at the split carries its gains into the out-of-sample curve but is not listed as a trade.</p>
-{#if error}<p class="error" role="alert">{error}</p>{/if}
+<p class="note ledger">The first {pct}% of candles is in-sample and the rest out-of-sample. The out-of-sample run starts up to {WARMUP} candles early so indicators warm up, then counts equity and trades only from the split on; a position already open at the split carries its gains into the out-of-sample curve but is not listed as a trade.</p>
+{#if error}<p class="error ledger" role="alert">{error}</p>{/if}
 {#if split}
-  <table aria-label="In-sample versus out-of-sample">
+  <table class="ledger" aria-label="In-sample versus out-of-sample">
     <thead><tr><th></th><th>In-sample</th><th>Out-of-sample</th><th>Change</th></tr></thead>
     <tbody>
       {#each ROWS as row (row.label)}
@@ -139,28 +136,28 @@
       {/each}
     </tbody>
   </table>
-  <p class="note">
+  <p class="note ledger">
     {when(candles[0].t)} – {when(candles[split.at - 1].t)} in-sample, {when(candles[split.at].t)} – {when(candles[candles.length - 1].t)} out-of-sample.
     Efficiency (out-of-sample over in-sample): annualized return {show(split.efficiency.annual, ratioFmt)}, Sharpe {show(split.efficiency.sharpe, ratioFmt)}.
   </p>
 {/if}
 
-<h4>Walk-forward</h4>
-<div class="row">
+<h4 class="ledger">Walk-forward</h4>
+<div class="row ledger">
   <label>Folds <input class="n" type="number" min="2" max="20" step="1" bind:value={folds} /></label>
   <label><select bind:value={anchored} aria-label="In-sample window"><option value={false}>Rolling</option><option value={true}>Anchored</option></select></label>
   <button type="button" class="btn" disabled={busy || !wins.length || over || empty} onclick={runWalk}>{walking ? `Running ${done} of ${total}…` : `Run walk-forward (${total})`}</button>
 </div>
-<p class="note">
+<p class="note ledger">
   The last {100 - pct}% of candles is cut into {folds} out-of-sample windows, each tested after {anchored ? "all candles before it" : "an in-sample window of the same length"}.
   {optimising ? `Each fold sweeps ${sweep.params.map((p) => p.label).join(" and ")} over the Parameter sweep ranges in-sample, keeps the best Sharpe (total return when Sharpe is missing) and runs it out-of-sample.` : "Pick sweep parameters above to optimize each fold in-sample; otherwise each fold runs the strategy as set."}
 </p>
-{#if over}<p class="error" role="alert">{folds} folds × {num(sweep.total, 0)} sweep runs is {num(folds * sweep.total, 0)} runs; the limit is {num(prefs.sweep_runs, 0)}. Use fewer folds, narrow the sweep, or raise the limit in Settings.</p>{/if}
-{#if empty}<p class="error" role="alert">The sweep ranges have no values to try.</p>{/if}
-{#if !wins.length}<p class="muted">Not enough candles for {folds} folds.</p>{/if}
+{#if over}<p class="error ledger" role="alert">{folds} folds × {num(sweep.total, 0)} sweep runs is {num(folds * sweep.total, 0)} runs; the limit is {num(prefs.sweep_runs, 0)}. Use fewer folds, narrow the sweep, or raise the limit in Settings.</p>{/if}
+{#if empty}<p class="error ledger" role="alert">The sweep ranges have no values to try.</p>{/if}
+{#if !wins.length}<p class="muted ledger">Not enough candles for {folds} folds.</p>{/if}
 {#if walk && !busy}
-  {#if walk.skipped}<p class="note">{walk.skipped} in-sample runs were skipped because the strategy failed with those values.</p>{/if}
-  <table aria-label="Walk-forward folds">
+  {#if walk.skipped}<p class="note ledger">{walk.skipped} in-sample runs were skipped because the strategy failed with those values.</p>{/if}
+  <table class="ledger" aria-label="Walk-forward folds">
     <thead><tr><th>Fold</th><th>In-sample</th><th>Out-of-sample</th>{#if optimising}<th>Parameters</th>{/if}<th>IS return</th><th>IS Sharpe</th><th>OOS return</th><th>OOS Sharpe</th></tr></thead>
     <tbody>
       {#each walk.folds as f, i (i)}
@@ -177,7 +174,7 @@
       {/each}
     </tbody>
   </table>
-  <div class="stats" role="group" aria-label="Walk-forward out-of-sample results">
+  <div class="stats ledger" role="group" aria-label="Walk-forward out-of-sample results">
     <div><span>OOS return</span><strong class={tone(walk.oos.total_return)}>{pctFmt(walk.oos.total_return)}</strong></div>
     <div><span>OOS annualized</span><strong>{show(annualized(walk.oos), pctFmt)}</strong></div>
     <div><span>OOS Sharpe</span><strong>{show(walk.oos.sharpe, ratioFmt)}</strong></div>
@@ -185,7 +182,7 @@
     <div><span title="Annualized out-of-sample return over the mean annualized in-sample return">Walk-forward efficiency</span><strong>{show(walk.efficiency, ratioFmt)}</strong></div>
   </div>
   {#if shape}
-    <svg viewBox="0 0 {W} {H}" preserveAspectRatio="none" role="img" aria-label="Stitched out-of-sample equity curve, starting at 100%">
+    <svg class="ledger" viewBox="0 0 {W} {H}" preserveAspectRatio="none" role="img" aria-label="Stitched out-of-sample equity curve, starting at 100%">
       <line class="base" x1="0" x2={W} y1={shape.base} y2={shape.base} />
       <path class="eq" d={shape.line} />
     </svg>
@@ -195,11 +192,6 @@
 <style>
   h4 {
     margin: 10px 0 4px;
-    font-size: 12px;
-    font-weight: 600;
-  }
-  p {
-    margin: 2px 0;
   }
   .row {
     display: flex;
@@ -208,12 +200,6 @@
     gap: 6px 10px;
     margin: 4px 0;
   }
-  label {
-    display: flex;
-    align-items: center;
-    gap: 4px;
-    color: var(--muted);
-  }
   input,
   select {
     font: inherit;
@@ -221,16 +207,12 @@
     background: var(--surface);
     border: 1px solid var(--faint);
     border-radius: 6px;
-    padding: 3px 7px;
   }
   input[type="range"] {
     padding: 0;
     border: 0;
     background: none;
     accent-color: var(--accent);
-  }
-  .n {
-    width: 56px;
   }
   .muted,
   .note,
@@ -245,42 +227,21 @@
     color: var(--up);
   }
   table {
-    border-collapse: collapse;
     width: 100%;
     margin: 4px 0;
   }
   th,
   td {
-    padding: 3px 8px 3px 0;
-    text-align: left;
     white-space: nowrap;
   }
   th {
-    color: var(--muted);
-    font-weight: 500;
     border-bottom: 1px solid var(--faint);
   }
-  td {
-    border-bottom: 1px solid var(--grid);
-  }
   .stats {
-    display: flex;
-    flex-wrap: wrap;
-    gap: 6px 18px;
     margin: 8px 0 2px;
-  }
-  .stats div {
-    display: flex;
-    flex-direction: column;
-  }
-  .stats strong {
-    font-size: 14px;
-    font-weight: 600;
   }
   svg {
     display: block;
-    width: 100%;
-    height: 110px;
     overflow: visible;
   }
   svg path,
@@ -292,9 +253,6 @@
     stroke-width: 1;
   }
   .eq {
-    fill: none;
     stroke: var(--accent);
-    stroke-width: 1.5;
-    stroke-linejoin: round;
   }
 </style>

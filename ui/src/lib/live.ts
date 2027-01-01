@@ -1,11 +1,11 @@
 import { invoke } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
-import type { Trade } from "./ticks";
+import type { Trade } from "./chart/ticks";
 import type { Quote } from "./types";
 
-export type LiveKind = "chart" | "grid" | "list" | "tape";
-export interface LiveView { chart: string; grid: string[]; list: string[]; tape: string[] }
-export interface Want { kind: LiveKind; symbols: readonly string[]; onquotes?: (quotes: Quote[]) => void }
+type LiveKind = "chart" | "grid" | "list" | "tape";
+interface LiveView { chart: string; grid: string[]; list: string[]; tape: string[] }
+interface Want { kind: LiveKind; symbols: readonly string[]; onquotes?: (quotes: Quote[]) => void }
 
 const SETTLE_MS = 50;
 const wants = new Set<Want>();

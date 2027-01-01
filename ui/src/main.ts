@@ -1,8 +1,8 @@
 import { mount } from "svelte";
 import "./theme.css";
 import App from "./App.svelte";
-import { install } from "./lib/micro";
-import { applyCustom, loadCustom } from "./lib/display";
+import { install } from "./lib/ui/micro";
+import { applyCustom, loadCustom } from "./lib/ui/display";
 
 import { invoke } from "@tauri-apps/api/core";
 

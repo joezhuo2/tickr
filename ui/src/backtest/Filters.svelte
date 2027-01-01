@@ -1,7 +1,7 @@
 <script lang="ts">
-  import Icon from "../Icon.svelte";
-  import type { Report, Rules } from "../lib/backtest";
-  import { addFilter, filterError, PRESETS, type Applies, type Filter } from "../lib/filters";
+  import Icon from "../ui/Icon.svelte";
+  import type { Report, Rules } from "../lib/backtest/backtest";
+  import { addFilter, filterError, PRESETS, type Applies, type Filter } from "../lib/backtest/filters";
   import { num } from "../lib/format";
 
   let {
@@ -20,7 +20,7 @@
   }
 </script>
 
-<div class="filters" role="group" aria-label="Entry filters">
+<div class="filters ledger" role="group" aria-label="Entry filters">
   <div class="top">
     <strong>Filters</strong>
     <span class="muted">Every checked filter must pass for an entry to be taken.</span>
@@ -68,14 +68,6 @@
   .muted,
   label {
     color: var(--muted);
-  }
-  label {
-    display: flex;
-    align-items: center;
-    gap: 4px;
-  }
-  p {
-    margin: 2px 0;
   }
   .on {
     min-width: 140px;

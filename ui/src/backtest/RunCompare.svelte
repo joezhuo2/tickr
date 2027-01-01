@@ -1,6 +1,6 @@
 <script lang="ts">
   import { isoDay, num, signed, stamp } from "../lib/format";
-  import { pointAt, sameRange, type RunEntry } from "../lib/runLog";
+  import { pointAt, sameRange, type RunEntry } from "../lib/backtest/runLog";
 
   let { runs }: { runs: RunEntry[] } = $props();
 
@@ -41,7 +41,7 @@
   }
 </script>
 
-<section aria-label="Compare runs">
+<section class="ledger" aria-label="Compare runs">
   <h3>Compare runs</h3>
   <p class="note">
     {byTime ? "Same dates: the curves line up by time." : "Different dates: each curve is stretched across the full width."}
@@ -71,23 +71,9 @@
 </section>
 
 <style>
-  h3 {
-    margin: 10px 0 4px;
-    font-size: 12px;
-    font-weight: 600;
-  }
-  p {
-    margin: 2px 0;
-  }
   .note,
   .muted {
     color: var(--muted);
-  }
-  .up {
-    color: var(--up);
-  }
-  .down {
-    color: var(--down);
   }
   .legend {
     list-style: none;
@@ -101,19 +87,12 @@
     margin-right: 4px;
     vertical-align: middle;
   }
-  .curve {
-    cursor: crosshair;
-    touch-action: none;
-  }
   svg {
     display: block;
-    width: 100%;
-    height: 110px;
     overflow: visible;
   }
   svg.dd {
     height: 48px;
-    margin-top: 2px;
   }
   svg path,
   svg line {
@@ -126,10 +105,5 @@
   }
   .cursor {
     stroke: var(--muted);
-  }
-  .eq {
-    fill: none;
-    stroke-width: 1.5;
-    stroke-linejoin: round;
   }
 </style>

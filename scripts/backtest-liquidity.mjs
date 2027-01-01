@@ -13,7 +13,7 @@ const FACTS = ["structure", "sweep", "distance", "gaps"];
 const cache = join(tmpdir(), "tickr-liquidity");
 
 const load = async (name) => (await runnerImport(resolve(import.meta.dirname, `../ui/src/lib/${name}.ts`), { configFile: false, logLevel: "error" })).module;
-const { closedBars, htfGaps, liquidityDraw, liquidityLevels, untouched } = await load("liquidity");
+const { closedBars, htfGaps, liquidityDraw, liquidityLevels, untouched } = await load("studies/liquidity");
 const { classifyBars, exchangeOffset } = await load("session");
 
 async function bars(symbol, interval, days, extended) {

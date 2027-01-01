@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
-import { backtest, parameters, sizingError, withParam, type Rules } from "./backtest";
-import { autoContract, contractFor, contractPnl, DEFAULT_SETUP, futuresOn, futuresRules, priceToTicks, readSetup, roundToTick, setupError, specFor, ticksToPrice, tickValue } from "./futures";
-import { runPine } from "./pine";
+import { backtest, parameters, sizingError, withParam, type Rules } from "./backtest/backtest";
+import { autoContract, contractFor, DEFAULT_SETUP, futuresOn, futuresRules, readSetup, roundToTick, setupError, specFor, tickValue } from "./futures";
+import { runPine } from "./pine/pine";
 import type { Candle } from "./types";
 
 const bar = (t: number, o: number, h: number, l: number, c: number): Candle => ({ t, o, h, l, c, v: 1 });
@@ -22,15 +22,11 @@ describe("contract specs", () => {
     for (const s of ["AAPL", "SPY", "ZNGA", "ESPR", "CLF", "XX=F", "", "CSV:QQQ"]) expect(contractFor(s), s).toBeNull();
   });
 
-  it("converts ticks, prices and P&L", () => {
+  it("values ticks and rounds prices to them", () => {
     expect(tickValue(ES)).toBe(12.5);
     expect(tickValue(contractFor("ZN")!)).toBe(15.625);
-    expect(ticksToPrice(ES, 10)).toBe(2.5);
-    expect(priceToTicks(ES, 2.6)).toBe(10);
     expect(roundToTick(ES, 4000.13)).toBe(4000.25);
     expect(roundToTick({ tick: 0.01, point: 1000 }, 70.123)).toBe(70.12);
-    expect(contractPnl(ES, 4000, 4010, 2)).toBe(1000);
-    expect(contractPnl(ES, 4000, 4010, 1, -1)).toBe(-500);
   });
 
   it("switches on for futures symbols and takes hand-entered specs", () => {

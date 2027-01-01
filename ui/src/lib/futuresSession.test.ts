@@ -1,10 +1,10 @@
 import { describe, expect, it } from "vitest";
-import type { Rules } from "./backtest";
+import type { Rules } from "./backtest/backtest";
 import { isFutures } from "./futures";
-import { rulesToPython } from "./pythonGen";
+import { rulesToPython } from "./backtest/pythonGen";
 import { sessionBreaks, sessionDay, type Clock } from "./session";
-import { clockFor, sessionTerms } from "./strategy";
-import { instanceOutputs, pivotPeriod } from "./studies";
+import { clockFor, sessionTerms } from "./options/strategy";
+import { instanceOutputs, pivotPeriod } from "./studies/studies";
 import type { Candle } from "./types";
 
 const at = (iso: string) => Date.parse(iso) / 1000;

@@ -3,7 +3,7 @@ import { futuresBreak } from "./session";
 import { intervalSpec, type Chart, type Quote, type Session } from "./types";
 
 export type FreshnessState = "fresh" | "stale" | "closed" | "unknown";
-export type StatusKind = "live" | "delayed" | "recent" | "stale" | "closed" | "unknown" | "offline" | "loading";
+type StatusKind = "live" | "delayed" | "recent" | "stale" | "closed" | "unknown" | "offline" | "loading";
 
 export interface Reading {
   state: FreshnessState;
@@ -22,7 +22,7 @@ export interface Segment {
   stale: boolean;
 }
 
-export interface StaleContext {
+interface StaleContext {
   source: string;
   error?: string | null;
   stream?: string | null;
@@ -31,10 +31,10 @@ export interface StaleContext {
 }
 
 const REOPEN_SECS = 3600;
-export const LIVE_SECS = 90;
-export const QUOTE_LIMIT_SECS = { regular: 300, extended: 900 };
-export const UNKNOWN_DELAY_SECS = 900;
-export const CHART_GRACE_SECS = 120;
+const LIVE_SECS = 90;
+const QUOTE_LIMIT_SECS = { regular: 300, extended: 900 };
+const UNKNOWN_DELAY_SECS = 900;
+const CHART_GRACE_SECS = 120;
 
 const DAY = 86400;
 const DAYS = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
@@ -114,7 +114,7 @@ function ageState(time: number, now: number, limit: number, symbol: string): Fre
   return futuresBreak(symbol, now) || futuresBreak(symbol, now - Math.min(limit, REOPEN_SECS)) ? "closed" : "stale";
 }
 
-export interface QuoteInput {
+interface QuoteInput {
   symbol?: string;
   time: number | null;
   session: Session | null;
@@ -130,7 +130,7 @@ export function classifyQuote({ symbol = "", time, session, now, delay }: QuoteI
   return make(time, now, ageState(time, now, limit, symbol), limit);
 }
 
-export interface ChartInput {
+interface ChartInput {
   symbol?: string;
   time: number | null;
   interval: string;
@@ -149,7 +149,7 @@ export function classifyChart({ symbol = "", time, interval, session, now, delay
   return make(time, now, ageState(time, now, limit, symbol), limit);
 }
 
-export interface StatusInput {
+interface StatusInput {
   hasQuote: boolean;
   error: string | null;
   reading: Reading | null;

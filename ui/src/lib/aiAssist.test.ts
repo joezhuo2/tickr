@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { aiReady, alertPrompt, cachedWhy, extractJson, parseAlerts, parseScreen, parseStrategy, parseWhy, screenPrompt, storeWhy, strategyPrompt, whyUser, WHY_TTL, type Parsed } from "./aiAssist";
-import { FIELDS, SECTORS } from "./screener";
+import { FIELDS, SECTORS } from "./market/screener";
 
 const ok = <T>(p: Parsed<T>): T => {
   if (!p.ok) throw new Error(p.error);

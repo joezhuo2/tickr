@@ -1,15 +1,15 @@
 <script lang="ts">
   import { invoke } from "@tauri-apps/api/core";
   import { untrack } from "svelte";
-  import { keepDraft, readDraft } from "../lib/draft.svelte";
-  import Icon from "../Icon.svelte";
-  import ThinkingOrb from "../ThinkingOrb.svelte";
+  import { keepDraft, readDraft } from "../lib/backtest/draft.svelte";
+  import Icon from "../ui/Icon.svelte";
+  import ThinkingOrb from "../ui/ThinkingOrb.svelte";
   import { AI_OFF_HINT, aiReady, type AiConfigLike, type AiReply } from "../lib/aiAssist";
-  import type { Rules } from "../lib/backtest";
-  import { saveBlob } from "../lib/download";
-  import { checkPython, PYTHON_SYSTEM, pythonUser, rulesToPython, stripFences } from "../lib/pythonGen";
-  import { MAX_MESSAGE } from "../lib/strategist";
-  import type { SessionClock } from "../lib/strategy";
+  import type { Rules } from "../lib/backtest/backtest";
+  import { saveBlob } from "../lib/ui/download";
+  import { checkPython, PYTHON_SYSTEM, pythonUser, rulesToPython, stripFences } from "../lib/backtest/pythonGen";
+  import { MAX_MESSAGE } from "../lib/backtest/strategist";
+  import type { SessionClock } from "../lib/options/strategy";
 
   let { rules, clock }: { rules: () => Rules; clock: SessionClock } = $props();
 
@@ -68,7 +68,7 @@
   }
 </script>
 
-<section class="python" aria-label="Python export">
+<section class="python ledger" aria-label="Python export">
   <h3>Python</h3>
   <div class="row">
     <button type="button" class="btn" title="Convert the current rules into a Python signal module; no AI" onclick={fromRules}>Current rules to Python</button>
@@ -94,13 +94,11 @@
 
 <style>
   .python { margin: 8px 0; }
-  h3 { margin: 10px 0 4px; font-size: 12px; font-weight: 600; }
   .row { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 8px; margin: 4px 0; }
   .row input { flex: 1; min-width: 200px; max-width: 460px; }
-  .wait { display: flex; align-items: center; gap: 8px; }
-  input { font: inherit; color: var(--text); background: var(--surface); border: 1px solid var(--faint); border-radius: 6px; padding: 3px 7px; }
+  .wait { align-items: center; }
+  input { font: inherit; color: var(--text); background: var(--surface); border: 1px solid var(--faint); border-radius: 6px; }
   input:disabled { opacity: 0.5; cursor: default; }
-  p { margin: 2px 0; }
   pre { margin: 4px 0; padding: 8px; max-height: 420px; overflow: auto; border: 1px solid var(--faint); border-radius: 6px; background: var(--surface); }
   code { font-family: ui-monospace, monospace; font-size: 11px; }
   .muted { color: var(--muted); }

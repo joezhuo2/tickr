@@ -2,9 +2,9 @@
   import { invoke } from "@tauri-apps/api/core";
   import { listen } from "@tauri-apps/api/event";
   import { onMount } from "svelte";
-  import { applyDisplay } from "./lib/display";
-  import { tint } from "./lib/motion";
-  import { tickerCell } from "./lib/ticker";
+  import { applyDisplay } from "./lib/ui/display";
+  import { tint } from "./lib/ui/motion";
+  import { tickerCell } from "./lib/watchlist/ticker";
   import type { TickerPayload } from "./lib/types";
 
   let data = $state<TickerPayload>(window.__TICKR_TICKER__ ?? { rows: [], theme: "system", palette: "standard", percent: true });
