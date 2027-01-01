@@ -111,19 +111,13 @@ pub fn import_settings(app: AppHandle, shared: State<'_, Arc<Shared>>, text: Str
     next.mini_ticker_geometry = settings.mini_ticker_geometry;
     next.backup_schedule = settings.backup_schedule.clone();
     next.paper_alpaca = settings.paper_alpaca;
-    let old_hotkey = settings.hotkey.clone();
-    let hotkey_changed = crate::desktop::hotkey::swap(&app, &old_hotkey, &next.hotkey).is_ok();
-    if !hotkey_changed {
-        next.hotkey = old_hotkey.clone();
-    }
-    let old_quote = settings.quote_hotkey.clone();
-    if crate::desktop::quickquote::swap(&app, &old_quote, &next.quote_hotkey).is_err() {
-        next.quote_hotkey = old_quote.clone();
-    }
-    let (new_hotkey, new_quote) = (next.hotkey.clone(), next.quote_hotkey.clone());
+    let old_keys = [settings.hotkey.clone(), settings.quote_hotkey.clone()];
+    let wanted = [next.hotkey.clone(), next.quote_hotkey.clone()];
+    let keys = crate::desktop::hotkey::swap_both(&app, old_keys.each_ref().map(String::as_str), wanted.each_ref().map(String::as_str));
+    let hotkey_changed = keys[0] == wanted[0];
+    [next.hotkey, next.quote_hotkey] = keys.clone();
     if let Err(e) = store_import(&shared, &mut settings, next, paper) {
-        let _ = crate::desktop::hotkey::swap(&app, &new_hotkey, &old_hotkey);
-        let _ = crate::desktop::quickquote::swap(&app, &new_quote, &old_quote);
+        crate::desktop::hotkey::swap_both(&app, keys.each_ref().map(String::as_str), old_keys.each_ref().map(String::as_str));
         return Err(e);
     }
     let (theme, text_size) = (settings.theme, settings.text_size);
@@ -135,6 +129,11 @@ pub fn import_settings(app: AppHandle, shared: State<'_, Arc<Shared>>, text: Str
     for win in app.webview_windows().into_values() {
         let _ = win.set_background_color(Some(crate::desktop::window::background(theme)));
         let _ = win.set_zoom(f64::from(text_size) / 100.0);
+    }
+    for (name, taken) in [("hotkey", keys[0] != wanted[0]), ("quote_hotkey", keys[1] != wanted[1])] {
+        if taken && !skipped.iter().any(|s| s == name) {
+            skipped.push(name.into());
+        }
     }
     crate::desktop::tray::update(&app, &shared);
     shared.wake.notify_one();

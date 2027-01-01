@@ -9,10 +9,12 @@ const NAMES: Record<string, string> = {
   dots: "chart event markers",
   event_filter: "calendar filter",
   groups: "watchlist groups",
+  hotkey: "the show/hide hotkey",
   keybinds: "keyboard shortcuts",
   palette: "color palette",
   paper: "paper accounts",
   quiet: "quiet hours",
+  quote_hotkey: "the quick quote hotkey",
   screens: "saved screens",
   sec_email: "SEC contact email",
   stream_ms: "streaming speed",
@@ -24,7 +26,7 @@ export function skippedNote(skipped: readonly string[] | null | undefined): stri
   const names = skipped.map((k) => NAMES[k] ?? k.replaceAll("_", " "));
   const listed = names.length > SHOWN ? [...names.slice(0, SHOWN), `${names.length - SHOWN} more`] : names;
   const text = listed.length > 1 ? `${listed.slice(0, -1).join(", ")} and ${listed[listed.length - 1]}` : listed[0];
-  return `Backup imported, but part of it could not be read: ${text}. Check these in tickr.`;
+  return `Backup imported, but part of it could not be used: ${text}. Check these in tickr.`;
 }
 
 export function keepImportNote(text: string) {
