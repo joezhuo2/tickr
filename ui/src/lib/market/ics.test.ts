@@ -73,6 +73,7 @@ describe("UIDs", () => {
 
   it("keeps a macro event's UID when its figures change", () => {
     expect(macroIcs(ev).uid).toBe(macroIcs({ ...ev, actual: "0.4%" }).uid);
+    expect(macroIcs({ ...ev, at: Date.UTC(2026, 10, 5) / 1000 }).start).toBe("2026-11-05");
   });
 
   it("keeps an earnings UID when the date moves within the quarter", () => {

@@ -7,7 +7,9 @@
     countryName,
     countryOptions,
     countrySummary,
+    failedSymbols,
     filterEvents,
+    filterKind,
     formatDay,
     groupByDay,
     IMPORTANCE_LABELS,
@@ -18,8 +20,10 @@
     setCountries,
     setImportance,
     toggleCountry,
+    untimed,
     watchEntries,
     type EventsTab,
+    type WatchKindFilter,
     type WeekRange,
   } from "../lib/market/calendar";
   import type { EventAnalysis, EventFilter, EventImportance, EventsReport, MarketEvent, WatchDates } from "../lib/types";
@@ -68,7 +72,7 @@
     watchLoading: boolean;
     watchAt: number;
     watchCount: number;
-    onrefresh: () => void;
+    onrefresh: () => unknown;
     onwatchrefresh: () => void;
     ontab: (tab: EventsTab) => void;
     onweek: (offset: number) => void;
@@ -120,6 +124,8 @@
   }
 
   let selected = $state<MarketEvent | null>(null);
+  let watchKind = $state<WatchKindFilter>("all");
+  const latest = (e: MarketEvent) => report?.events.find((x) => x.id === e.id) ?? e;
   let summaryOpen = $state(false);
   let reasonOpen = $state<Record<string, boolean>>({});
   // The AI analysis runs only for the opened event.
@@ -145,6 +151,15 @@
     }
   }
 
+  async function regenerate(e: MarketEvent) {
+    const mine = ++analysisSeq;
+    analysis = null;
+    analysisError = null;
+    analyzing = true;
+    if (!e.actual && e.at <= now) await onrefresh();
+    if (mine === analysisSeq) await analyze(latest(e), true);
+  }
+
   function open(e: MarketEvent) {
     selected = e;
     summaryOpen = false;
@@ -158,8 +173,8 @@
     analyzing = false;
   }
 
-  const day = (t: number) => stamp(t * 1000, { weekday: "short", month: "short", day: "numeric" });
-  const time = (t: number) => stamp(t * 1000, { hour: "numeric", minute: "2-digit" });
+  const day = (t: number) => stamp(t * 1000, { weekday: "short", month: "short", day: "numeric", timeZone: untimed(t) ? "UTC" : undefined });
+  const time = (t: number) => (untimed(t) ? "No set time" : stamp(t * 1000, { hour: "numeric", minute: "2-digit" }));
 
   const offsetFor = (t: number) => -new Date(t * 1000).getTimezoneOffset() * 60;
   const visible = $derived(filterEvents(report?.events ?? [], filter));
@@ -167,6 +182,8 @@
   const usToday = $derived(nyDay(now));
   const entries = $derived(watchEntries(watchDates ?? [], today, usToday));
   const range = $derived(weekOffset === 0 && usToday < week.start ? { ...week, start: usToday } : week);
+  const watchFailed = $derived(failedSymbols(watchDates ?? []));
+  const quiet = $derived([!watchError && watchDates && !watchFailed.length && "your watchlist", !error && "the economic calendar"].filter(Boolean).join(" or "));
   const merged = $derived(mergeCalendar(report?.events ?? [], entries, range, filter, offsetFor));
   const watchOnly = $derived(tab === "calendar" && report === undefined && merged.length > 0);
   const options = $derived(countryOptions(report?.events ?? [], filter.countries));
@@ -179,7 +196,7 @@
       ? visible.map(macroIcs)
       : tab === "calendar"
         ? merged.flatMap((d) => d.items.map((it) => (it.kind === "watch" ? watchIcs(it.entry) : macroIcs(it.event))))
-        : entries.map(watchIcs),
+        : filterKind(entries, watchKind).map(watchIcs),
   );
 
   export function exportIcs(): string | null {
@@ -229,7 +246,7 @@
 {/snippet}
 
 {#if selected}
-  {@const ev = selected}
+  {@const ev = latest(selected)}
   <div class="detail agenda">
     <div class="bar">
       <button class="btn icon" title="Back to the calendar" aria-label="Back to the calendar" onclick={back}><Icon name="back" /></button>
@@ -262,7 +279,7 @@
         <h3>Details</h3>
         <div class="bar">
           <span class="muted">AI{#if analysis.model}{" "}· {analysis.model}{/if} · generated {ago(analysis.generated, now)}</span>
-          <button class="btn icon" title="Regenerate" aria-label="Regenerate the analysis" disabled={analyzing} onclick={() => analyze(ev, true)}><Icon name="refresh" /></button>
+          <button class="btn icon" title="Regenerate" aria-label="Regenerate the analysis" disabled={analyzing} onclick={() => regenerate(ev)}><Icon name="refresh" /></button>
         </div>
         <p class="summary" class:clamp={!summaryOpen}>{analysis.summary}</p>
         <button class="more" aria-expanded={summaryOpen} aria-label={summaryOpen ? "Show less" : "Show full details"} onclick={() => (summaryOpen = !summaryOpen)}>…</button>
@@ -324,6 +341,7 @@
       count={watchCount}
       {today}
       {now}
+      bind:kind={watchKind}
       onopen={onopensymbol}
       onretry={onwatchrefresh}
     />
@@ -388,10 +406,14 @@
       <p class="sub muted agenda">Loading economic events…</p>
     {/if}
     {#if tab === "calendar"}
-      {#if watchError}<p class="err agenda" role="alert">{watchError}</p>{/if}
-      {#if merged.length === 0}
+      {#if watchError}
+        <p class="err agenda" role="alert">{watchError}</p>
+      {:else if watchFailed.length}
+        <p class="err agenda" role="alert">Could not load watchlist dates for {watchFailed.length === 1 ? watchFailed[0] : `${watchFailed.length} symbols`} <button class="btn" onclick={onwatchrefresh}>Retry</button></p>
+      {/if}
+      {#if merged.length === 0 && quiet}
         <div class="msg msg-mid agenda">
-          Nothing on your watchlist or the economic calendar for {rangeLabel(week)}
+          Nothing on {quiet} for {rangeLabel(week)}
           {#if hidden > 0}<button class="btn" onclick={() => onfilter({ countries: [], importance: "all" })}>Show everything</button>{/if}
         </div>
       {:else}

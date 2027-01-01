@@ -290,6 +290,10 @@ describe("groupByDay", () => {
   });
 
   it("handles an empty list and does not reorder the input", () => {
+    const day = Date.UTC(2026, 10, 5) / 1000;
+    const untimedOne = event("none", "US", day);
+    const evening = event("evening", "US", day + 3600);
+    expect(groupByDay([untimedOne, evening], () => -5 * 3600).map((g) => g.key)).toEqual(["2026-11-04", "2026-11-05"]);
     expect(groupByDay([], utc)).toEqual([]);
     const items = [event("b", "US", 2), event("a", "US", 1)];
     groupByDay(items, utc);

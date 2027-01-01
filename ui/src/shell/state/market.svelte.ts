@@ -4,6 +4,8 @@ import { DEFAULT_EVENT_FILTER, type EventsTab, localDay, weekRange } from "../..
 import type { EventFilter, EventsReport, Market, WatchDates } from "../../lib/types";
 import type { Workspace } from "./workspace.svelte";
 
+const EVENTS_TTL = 15 * 60;
+
 export function createMarket(app: Workspace) {
   let market = $state.raw<Market | undefined>(undefined);
   let marketError = $state<string | null>(null);
@@ -12,6 +14,7 @@ export function createMarket(app: Workspace) {
   let eventsError = $state<string | null>(null);
   let eventsLoading = $state(false);
   let eventsSeq = 0;
+  let eventsTried = 0;
   let eventsTab = $state<EventsTab>("economic");
   let eventsWeek = $state(0);
   const eventsCache = new Map<string, EventsReport>();
@@ -51,6 +54,7 @@ export function createMarket(app: Workspace) {
   async function loadEvents(force = false, manual = false) {
     const mine = ++eventsSeq;
     const start = eventsRange.start;
+    eventsTried = Date.now() / 1000;
     eventsError = null;
     eventsLoading = true;
     try {
@@ -75,6 +79,11 @@ export function createMarket(app: Workspace) {
     untrack(() => {
       if (app.panels.view === "events" && eventsTab !== "watchlist") loadEvents();
     });
+  }
+
+  function keepFresh() {
+    if (app.panels.view !== "events" || eventsTab === "watchlist" || eventsLoading || !shownEvents) return;
+    if (app.quote.now - Math.max(shownEvents.fetched, eventsTried) >= EVENTS_TTL) untrack(() => void loadEvents());
   }
 
   async function loadWatchCalendar(force = false, manual = false) {
@@ -146,5 +155,6 @@ export function createMarket(app: Workspace) {
     saveEventFilter,
     followWatchlist,
     followWeek,
+    keepFresh,
   };
 }

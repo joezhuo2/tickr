@@ -11,6 +11,7 @@
     count,
     today,
     now,
+    kind = $bindable("all"),
     onopen,
     onretry,
   }: {
@@ -21,6 +22,7 @@
     count: number;
     today: string;
     now: number;
+    kind?: WatchKindFilter;
     onopen: (symbol: string) => void;
     onretry: () => void;
   } = $props();
@@ -30,8 +32,6 @@
     { id: "earnings", label: "Earnings" },
     { id: "dividend", label: "Ex-dividend" },
   ];
-
-  let kind = $state<WatchKindFilter>("all");
 
   const entries = $derived(watchEntries(dates ?? [], today, nyDay(now)));
   const days = $derived(groupByDate(filterKind(entries, kind)));
