@@ -6,6 +6,8 @@ All notable changes to tickr are listed here. The format follows
 
 ## [Unreleased]
 
+## [0.12.34] - 2026-12-31
+
 ### Changed
 
 - Reorganized the code into smaller files grouped by area, and merged repeated
