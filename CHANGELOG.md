@@ -13,6 +13,14 @@ All notable changes to tickr are listed here. The format follows
 - Reorganized the code into smaller files grouped by area, and merged repeated
   code. Nothing looks or works differently.
 
+### Fixed
+
+- Loading a saved chart layout now also restores its study settings, panes and
+  split charts, and shows a message if it cannot load.
+- The chart layouts hotkey now opens the list when the toolbar is too narrow to
+  show its button.
+- tickr now opens when the browser storage it uses is blocked.
+
 ## [0.12.33] - 2026-12-31
 
 ### Changed
