@@ -1,10 +1,10 @@
 <script lang="ts">
   import { tick, untrack } from "svelte";
-  import type { Report } from "../lib/backtest";
-  import { STAGES, type SavedStrategy, type Stage } from "../lib/strategyLib";
-  import { patchStrategy } from "../lib/strategyLib.svelte";
-  import { canAdvance, confirmReady, nextStage, STAGE_LABEL, stageHint, type Facts } from "../lib/workflow";
-  import { trackStrategy, tracked } from "../lib/workflow.svelte";
+  import type { Report } from "../lib/backtest/backtest";
+  import { STAGES, type SavedStrategy, type Stage } from "../lib/backtest/strategyLib";
+  import { patchStrategy } from "../lib/backtest/strategyLib.svelte";
+  import { canAdvance, confirmReady, nextStage, STAGE_LABEL, stageHint, type Facts } from "../lib/backtest/workflow";
+  import { trackStrategy, tracked } from "../lib/backtest/workflow.svelte";
 
   type Form = Partial<Omit<SavedStrategy, "id" | "created">>;
   let { report, form, onbacktest, onaudit, onsweep, onstage }: { report: Report | null; form: () => Form; onbacktest: () => void; onaudit: () => void; onsweep?: () => void; onstage?: (stage: Stage) => void } = $props();

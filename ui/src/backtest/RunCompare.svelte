@@ -1,6 +1,6 @@
 <script lang="ts">
   import { isoDay, num, signed, stamp } from "../lib/format";
-  import { pointAt, sameRange, type RunEntry } from "../lib/runLog";
+  import { pointAt, sameRange, type RunEntry } from "../lib/backtest/runLog";
 
   let { runs }: { runs: RunEntry[] } = $props();
 

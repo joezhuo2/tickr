@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
-import { backtest, parameters, sizingError, withParam, type Rules } from "./backtest";
+import { backtest, parameters, sizingError, withParam, type Rules } from "./backtest/backtest";
 import { autoContract, contractFor, contractPnl, DEFAULT_SETUP, futuresOn, futuresRules, priceToTicks, readSetup, roundToTick, setupError, specFor, ticksToPrice, tickValue } from "./futures";
-import { runPine } from "./pine";
+import { runPine } from "./pine/pine";
 import type { Candle } from "./types";
 
 const bar = (t: number, o: number, h: number, l: number, c: number): Candle => ({ t, o, h, l, c, v: 1 });

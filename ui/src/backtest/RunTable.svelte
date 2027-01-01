@@ -1,8 +1,8 @@
 <script lang="ts">
-  import Icon from "../Icon.svelte";
+  import Icon from "../ui/Icon.svelte";
   import { num, signed, stamp } from "../lib/format";
-  import { baselineOf, compareValues, MAX_COMPARE, metricDelta, paramDiff, RUN_METRICS, sortValue, type RunEntry, type RunMetric, type RunSort } from "../lib/runLog";
-  import { clearRuns, deleteRun, labelRun, pinLoggedRun, runLog } from "../lib/runLog.svelte";
+  import { baselineOf, compareValues, MAX_COMPARE, metricDelta, paramDiff, RUN_METRICS, sortValue, type RunEntry, type RunMetric, type RunSort } from "../lib/backtest/runLog";
+  import { clearRuns, deleteRun, labelRun, pinLoggedRun, runLog } from "../lib/backtest/runLog.svelte";
   import RunCompare from "./RunCompare.svelte";
 
   let { scriptHash, onload }: { scriptHash: string; onload: (r: RunEntry) => void } = $props();

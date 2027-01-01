@@ -1,7 +1,7 @@
 <script lang="ts">
   import { num } from "../lib/format";
-  import type { SweepRow } from "../lib/backtest";
-  import { axisText, labelEvery, type Axis } from "../lib/sweepTune";
+  import type { SweepRow } from "../lib/backtest/backtest";
+  import { axisText, labelEvery, type Axis } from "../lib/backtest/sweepTune";
 
   type Metric = Exclude<keyof SweepRow, "values">;
   let {

@@ -1,6 +1,6 @@
 import { invoke } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
-import type { Trade } from "./ticks";
+import type { Trade } from "./chart/ticks";
 import type { Quote } from "./types";
 
 export type LiveKind = "chart" | "grid" | "list" | "tape";

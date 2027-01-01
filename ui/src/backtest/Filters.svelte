@@ -1,7 +1,7 @@
 <script lang="ts">
-  import Icon from "../Icon.svelte";
-  import type { Report, Rules } from "../lib/backtest";
-  import { addFilter, filterError, PRESETS, type Applies, type Filter } from "../lib/filters";
+  import Icon from "../ui/Icon.svelte";
+  import type { Report, Rules } from "../lib/backtest/backtest";
+  import { addFilter, filterError, PRESETS, type Applies, type Filter } from "../lib/backtest/filters";
   import { num } from "../lib/format";
 
   let {

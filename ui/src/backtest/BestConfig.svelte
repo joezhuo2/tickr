@@ -1,8 +1,8 @@
 <script lang="ts">
-  import { keepDraft, readDraft } from "../lib/draft.svelte";
+  import { keepDraft, readDraft } from "../lib/backtest/draft.svelte";
   import { num, signed } from "../lib/format";
-  import type { SweepRow } from "../lib/backtest";
-  import { axisText, bestRow, type Axis } from "../lib/sweepTune";
+  import type { SweepRow } from "../lib/backtest/backtest";
+  import { axisText, bestRow, type Axis } from "../lib/backtest/sweepTune";
 
   let {
     params,

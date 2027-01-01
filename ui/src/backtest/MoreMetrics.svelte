@@ -1,7 +1,7 @@
 <script lang="ts">
   import { num, amount, signed } from "../lib/format";
-  import { moreMetrics } from "../lib/metrics";
-  import type { Report } from "../lib/backtest";
+  import { moreMetrics } from "../lib/backtest/metrics";
+  import type { Report } from "../lib/backtest/backtest";
 
   let { report, currency }: { report: Report; currency: string } = $props();
   const m = $derived(moreMetrics(report));

@@ -1,8 +1,8 @@
 import { afterEach, describe, expect, it } from "vitest";
 import { axisTime, fullTime, isoDay, newsDate, stamp, useTimeFormat, type ClockFormat, type DateOrder } from "./format";
 import { asOf, clock } from "./freshness";
-import { formatDay } from "./calendar";
-import { fireTime } from "./alerts";
+import { formatDay } from "./market/calendar";
+import { fireTime } from "./alerts/alerts";
 
 const t = Date.UTC(2026, 9, 2, 14, 5, 9) / 1000;
 

@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { amount, ago, alertSummary, alignTimes, axisTime, biasLabel, biasTone, byGain, candleAt, candlesCsv, change, compactMoney, direction, fullTime, netSentiment, newsDate, niceTicks, price, quarterLabel, ratingLabel, ratingTone, sentimentLabel, sentimentTone, sessionMove, signed, span, statTone, upside, volume } from "./format";
-import { accelerator, display } from "./hotkey";
+import { accelerator, display } from "./ui/hotkey";
 
 it("labels hourly bars on long ranges with the date and exchange-local time", () => {
   const t = Date.UTC(2026, 9, 2, 14, 30) / 1000;

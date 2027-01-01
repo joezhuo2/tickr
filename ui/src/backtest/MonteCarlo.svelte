@@ -1,7 +1,7 @@
 <script lang="ts">
   import { num, signed } from "../lib/format";
-  import { MC_MIN_TRADES, MC_PERCENTILES, monteCarlo, type McMode, type McResult } from "../lib/monteCarlo";
-  import type { Report } from "../lib/backtest";
+  import { MC_MIN_TRADES, MC_PERCENTILES, monteCarlo, type McMode, type McResult } from "../lib/backtest/monteCarlo";
+  import type { Report } from "../lib/backtest/backtest";
 
   let { report }: { report: Report } = $props();
 

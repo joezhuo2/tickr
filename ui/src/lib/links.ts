@@ -1,4 +1,4 @@
-import { isCombo } from "./combo";
+import { isCombo } from "./chart/combo";
 import { instrumentOf } from "./instrument";
 
 export type LinkSite = "yahoo" | "tradingview" | "sec";

@@ -1,6 +1,6 @@
 // Mirrors the Rust types in src-tauri/src/quote.rs, analyst.rs, news.rs and state.rs.
 
-import type { MoreTool } from "./drawTools";
+import type { MoreTool } from "./drawing/drawTools";
 
 export type Session = "pre" | "regular" | "post" | "closed";
 export type RefreshMode = "balanced" | "low_power";

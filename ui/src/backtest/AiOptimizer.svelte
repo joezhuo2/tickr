@@ -1,15 +1,15 @@
 <script lang="ts">
   import { invoke } from "@tauri-apps/api/core";
-  import { keepDraft, readDraft } from "../lib/draft.svelte";
-  import ThinkingOrb from "../ThinkingOrb.svelte";
+  import { keepDraft, readDraft } from "../lib/backtest/draft.svelte";
+  import ThinkingOrb from "../ui/ThinkingOrb.svelte";
   import { num } from "../lib/format";
-  import { toRow, type Report, type SweepRow } from "../lib/backtest";
+  import { toRow, type Report, type SweepRow } from "../lib/backtest/backtest";
   import type { Candle } from "../lib/types";
   import { AI_OFF_HINT, aiReady, type AiConfigLike } from "../lib/aiAssist";
-  import { axisText, type Axis } from "../lib/sweepTune";
-  import { GOALS, bestStep, objective, optimizePrompt, parseStep, savedRuns, score, seen, type Goal, type Metrics, type OptStep, type Values, type Weights } from "../lib/aiOptimize";
-  import { paramDiff, type RunParams } from "../lib/runLog";
-  import { recordRun, runLog } from "../lib/runLog.svelte";
+  import { axisText, type Axis } from "../lib/backtest/sweepTune";
+  import { GOALS, bestStep, objective, optimizePrompt, parseStep, savedRuns, score, seen, type Goal, type Metrics, type OptStep, type Values, type Weights } from "../lib/backtest/aiOptimize";
+  import { paramDiff, type RunParams } from "../lib/backtest/runLog";
+  import { recordRun, runLog } from "../lib/backtest/runLog.svelte";
 
   type Metric = keyof Metrics;
   let {

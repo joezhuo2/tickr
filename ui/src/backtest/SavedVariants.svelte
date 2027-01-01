@@ -1,7 +1,7 @@
 <script lang="ts">
-  import Icon from "../Icon.svelte";
-  import { deleteStrategy, strategies } from "../lib/strategyLib.svelte";
-  import type { SavedStrategy } from "../lib/strategyLib";
+  import Icon from "../ui/Icon.svelte";
+  import { deleteStrategy, strategies } from "../lib/backtest/strategyLib.svelte";
+  import type { SavedStrategy } from "../lib/backtest/strategyLib";
 
   let { onload }: { onload: (s: SavedStrategy) => void } = $props();
   let picked = $state("");

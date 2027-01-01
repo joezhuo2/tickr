@@ -1,8 +1,8 @@
 <script lang="ts">
   import { num, signed } from "../lib/format";
-  import { prefs } from "../lib/prefsStore.svelte";
-  import { thin, type Param, type Report } from "../lib/backtest";
-  import { DEFAULT_FOLDS, DEFAULT_SPLIT, WARMUP, annualized, inOutSample, walkForward, windows, type Runner, type Split, type WalkResult } from "../lib/walkForward";
+  import { prefs } from "../lib/ui/prefsStore.svelte";
+  import { thin, type Param, type Report } from "../lib/backtest/backtest";
+  import { DEFAULT_FOLDS, DEFAULT_SPLIT, WARMUP, annualized, inOutSample, walkForward, windows, type Runner, type Split, type WalkResult } from "../lib/backtest/walkForward";
   import type { Candle } from "../lib/types";
 
   let {

@@ -1,4 +1,4 @@
-import { releaseName } from "./econRelease";
+import { releaseName } from "./market/econRelease";
 import { priceDigits } from "./instrument";
 import { isIntraday } from "./session";
 import { isTradeInterval, type Candle, type PriceAlert, type Sentiment } from "./types";

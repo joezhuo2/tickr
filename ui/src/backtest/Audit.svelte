@@ -1,14 +1,14 @@
 <script lang="ts">
   import { invoke } from "@tauri-apps/api/core";
-  import ThinkingOrb from "../ThinkingOrb.svelte";
+  import ThinkingOrb from "../ui/ThinkingOrb.svelte";
   import { AI_OFF_HINT, aiReady, type AiConfigLike, type AiReply } from "../lib/aiAssist";
-  import { audit, auditPrompt, GRADE_RULES, lookahead, topWarnings, type AuditResult } from "../lib/audit";
-  import type { Report, SweepRow } from "../lib/backtest";
-  import { moreMetrics } from "../lib/metrics";
-  import { monteCarlo } from "../lib/monteCarlo";
-  import type { Costs } from "../lib/paper";
+  import { audit, auditPrompt, GRADE_RULES, lookahead, topWarnings, type AuditResult } from "../lib/backtest/audit";
+  import type { Report, SweepRow } from "../lib/backtest/backtest";
+  import { moreMetrics } from "../lib/backtest/metrics";
+  import { monteCarlo } from "../lib/backtest/monteCarlo";
+  import type { Costs } from "../lib/paper/paper";
   import type { Candle } from "../lib/types";
-  import { inOutSample, type Runner, type Split } from "../lib/walkForward";
+  import { inOutSample, type Runner, type Split } from "../lib/backtest/walkForward";
 
   let {
     report,

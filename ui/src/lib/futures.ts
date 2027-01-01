@@ -1,4 +1,4 @@
-import type { PositionSizing, Rules } from "./backtest";
+import type { PositionSizing, Rules } from "./backtest/backtest";
 
 export interface Spec {
   tick: number;

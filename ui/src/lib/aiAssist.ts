@@ -1,6 +1,6 @@
-import { kindLevelError, usesLevel } from "./alerts";
-import { FIELDS, MAX_RULES, PATTERN_CHOICES, SECTORS, fieldOf, opsFor, ruleLabel, ruleValid } from "./screener";
-import { DERIVED, FIELDS as PRICE_FIELDS, FUNCTIONS, INDICATORS, MAX_PERIOD, check } from "./strategy";
+import { kindLevelError, usesLevel } from "./alerts/alerts";
+import { FIELDS, MAX_RULES, PATTERN_CHOICES, SECTORS, fieldOf, opsFor, ruleLabel, ruleValid } from "./market/screener";
+import { DERIVED, FIELDS as PRICE_FIELDS, FUNCTIONS, INDICATORS, MAX_PERIOD, check } from "./options/strategy";
 import type { AiFeature, AlertKind, ScreenOp, ScreenRule } from "./types";
 
 export const AI_OFF_HINT = "AI not configured — set it in Settings";

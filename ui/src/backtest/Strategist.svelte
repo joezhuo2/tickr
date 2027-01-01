@@ -1,12 +1,12 @@
 <script lang="ts">
   import { invoke } from "@tauri-apps/api/core";
-  import ThinkingOrb from "../ThinkingOrb.svelte";
+  import ThinkingOrb from "../ui/ThinkingOrb.svelte";
   import { AI_OFF_HINT, aiReady, type AiConfigLike, type AiReply } from "../lib/aiAssist";
-  import { keepDraft, readDraft } from "../lib/draft.svelte";
-  import { saveStrategy, strategies } from "../lib/strategyLib.svelte";
-  import { savedRuns } from "../lib/aiOptimize";
-  import { runLog } from "../lib/runLog.svelte";
-  import { capMessages, cardParams, MAX_MESSAGE, parseStrategist, riskReward, sizeText, strategistPrompt, strategistUser, withCardParam, type ChatMsg, type StrategyCard, readMessages } from "../lib/strategist";
+  import { keepDraft, readDraft } from "../lib/backtest/draft.svelte";
+  import { saveStrategy, strategies } from "../lib/backtest/strategyLib.svelte";
+  import { savedRuns } from "../lib/backtest/aiOptimize";
+  import { runLog } from "../lib/backtest/runLog.svelte";
+  import { capMessages, cardParams, MAX_MESSAGE, parseStrategist, riskReward, sizeText, strategistPrompt, strategistUser, withCardParam, type ChatMsg, type StrategyCard, readMessages } from "../lib/backtest/strategist";
 
   let { symbol = "", interval, busy = false, onrun }: {
     symbol?: string;

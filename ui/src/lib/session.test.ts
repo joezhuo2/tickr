@@ -21,7 +21,7 @@ import {
   type Session,
   type TradingPeriods,
 } from "./session";
-import { indexToTime, timeToIndex } from "./drawing";
+import { indexToTime, timeToIndex } from "./drawing/drawing";
 
 const utc = (iso: string) => Date.parse(iso) / 1000;
 const period = (start: string, end: string) => ({ start: utc(start), end: utc(end) });

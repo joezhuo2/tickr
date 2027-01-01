@@ -1,7 +1,7 @@
 import { invoke } from "@tauri-apps/api/core";
 import { convertPrice, converts, fxPairs, majorUnit } from "./fx";
 import { num } from "./format";
-import { prefs } from "./prefsStore.svelte";
+import { prefs } from "./ui/prefsStore.svelte";
 import type { WatchQuote } from "./types";
 
 const rates = $state<Record<string, number>>({});

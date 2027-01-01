@@ -1,15 +1,15 @@
 <script lang="ts">
   import { invoke } from "@tauri-apps/api/core";
   import { untrack } from "svelte";
-  import { keepDraft, readDraft } from "../lib/draft.svelte";
-  import Icon from "../Icon.svelte";
-  import ThinkingOrb from "../ThinkingOrb.svelte";
+  import { keepDraft, readDraft } from "../lib/backtest/draft.svelte";
+  import Icon from "../ui/Icon.svelte";
+  import ThinkingOrb from "../ui/ThinkingOrb.svelte";
   import { AI_OFF_HINT, aiReady, type AiConfigLike, type AiReply } from "../lib/aiAssist";
-  import type { Rules } from "../lib/backtest";
-  import { saveBlob } from "../lib/download";
-  import { checkPython, PYTHON_SYSTEM, pythonUser, rulesToPython, stripFences } from "../lib/pythonGen";
-  import { MAX_MESSAGE } from "../lib/strategist";
-  import type { SessionClock } from "../lib/strategy";
+  import type { Rules } from "../lib/backtest/backtest";
+  import { saveBlob } from "../lib/ui/download";
+  import { checkPython, PYTHON_SYSTEM, pythonUser, rulesToPython, stripFences } from "../lib/backtest/pythonGen";
+  import { MAX_MESSAGE } from "../lib/backtest/strategist";
+  import type { SessionClock } from "../lib/options/strategy";
 
   let { rules, clock }: { rules: () => Rules; clock: SessionClock } = $props();
 

@@ -1,11 +1,11 @@
 <script lang="ts">
   import { invoke } from "@tauri-apps/api/core";
   import { onMount, tick } from "svelte";
-  import { fetchChart } from "./lib/chartFetch";
-  import { applyDisplay } from "./lib/display";
+  import { fetchChart } from "./lib/chart/chartFetch";
+  import { applyDisplay } from "./lib/ui/display";
   import { change, direction, price, span } from "./lib/format";
   import type { Palette, Quote, Theme, WatchQuote } from "./lib/types";
-  import Sparkline from "./Sparkline.svelte";
+  import Sparkline from "./watchlist/Sparkline.svelte";
 
   const init: { theme: Theme; palette: Palette; symbol: string } = window.__TICKR_QUOTE__ ?? { theme: "system", palette: "standard", symbol: "" };
   const SYMBOL = /^\^?[A-Z0-9][A-Z0-9.\-=^]{0,19}$/;

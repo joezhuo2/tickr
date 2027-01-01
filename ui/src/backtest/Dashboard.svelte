@@ -1,15 +1,15 @@
 <script lang="ts">
   import { untrack } from "svelte";
-  import Icon from "../Icon.svelte";
+  import Icon from "../ui/Icon.svelte";
   import { amount, num, signed } from "../lib/format";
-  import { backtest, thin, type CurvePoint } from "../lib/backtest";
-  import { DEFAULT_CLOCK, type SessionClock } from "../lib/strategy";
-  import { runPine, type PineContext } from "../lib/pine";
-  import { pineContextFor } from "../lib/pineData";
-  import { capitalOf, portfolio, strategyPnl, type StrategyPnl } from "../lib/dashboard";
-  import { deleteStrategy, patchStrategy, pendingLoad, strategies } from "../lib/strategyLib.svelte";
-  import type { SavedStrategy } from "../lib/strategyLib";
-  import { symbolClock } from "../lib/symbolMeta";
+  import { backtest, thin, type CurvePoint } from "../lib/backtest/backtest";
+  import { DEFAULT_CLOCK, type SessionClock } from "../lib/options/strategy";
+  import { runPine, type PineContext } from "../lib/pine/pine";
+  import { pineContextFor } from "../lib/pine/pineData";
+  import { capitalOf, portfolio, strategyPnl, type StrategyPnl } from "../lib/backtest/dashboard";
+  import { deleteStrategy, patchStrategy, pendingLoad, strategies } from "../lib/backtest/strategyLib.svelte";
+  import type { SavedStrategy } from "../lib/backtest/strategyLib";
+  import { symbolClock } from "../lib/watchlist/symbolMeta";
   import type { Candle } from "../lib/types";
 
   let {
