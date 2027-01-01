@@ -29,5 +29,5 @@ export interface PineLine { price: number; color: string | null; title: string; 
 export interface PineMark { title: string; kind: "shape" | "char" | "arrow"; shape: string; location: "abovebar" | "belowbar" | "top" | "bottom" | "absolute"; text: string; size: string; points: { i: number; price: number | null; color: string | null; up?: boolean }[] }
 export interface PineFill { from: { plot: number } | { line: number }; to: { plot: number } | { line: number }; color: string | null; colors?: (string | null)[] }
 export interface PineDrawing { kind: "label" | "line" | "box"; x1: number; y1: number; x2: number; y2: number; yloc: string; text: string; color: string | null; textcolor: string | null; bgcolor: string | null; style: string; size: string; width: number; extend: string }
-export interface PineAlert { title: string; message: string; prev: boolean; last: boolean }
+interface PineAlert { title: string; message: string; prev: boolean; last: boolean }
 export interface PineIndicator { title: string; overlay: boolean; plots: PinePlot[]; lines: PineLine[]; marks: PineMark[]; fills: PineFill[]; bg: (string | null)[] | null; barcolors: (string | null)[] | null; drawings: PineDrawing[]; tables: PineTable[]; alerts: PineAlert[]; calls: string[]; logs: PineLog[]; profile?: PineProfileLine[] }
