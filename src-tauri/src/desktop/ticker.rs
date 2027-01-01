@@ -6,6 +6,7 @@ use std::time::Duration;
 use serde::Serialize;
 use tauri::{AppHandle, Emitter, Manager, State, WebviewUrl, WebviewWindowBuilder, Window, WindowEvent};
 
+use crate::commands::watchlist::WatchQuote;
 use crate::feeds::quote::{Quote, Session};
 use crate::settings::{Geometry, Palette, Settings, Theme};
 use crate::state::{lock, QuoteState, Shared};
@@ -17,7 +18,7 @@ const HEIGHT: f64 = 30.0;
 #[derive(Debug, Clone, PartialEq, Serialize)]
 pub struct Row {
     symbol: String,
-    price: f64,
+    price: Option<f64>,
     change: Option<f64>,
     change_pct: Option<f64>,
     currency: String,
@@ -49,15 +50,22 @@ pub fn quotes(shared: &Shared) -> Vec<Quote> {
     with_selected(lock(&shared.watch_quotes).clone(), &lock(&shared.quote))
 }
 
+fn or_last(list: Vec<WatchQuote>, old: &[Quote]) -> Vec<Quote> {
+    list.into_iter().filter_map(|w| w.quote.or_else(|| old.iter().find(|q| q.symbol == w.symbol).cloned())).collect()
+}
+
 fn delay(watch: &[Quote]) -> Duration {
     let open = watch.iter().any(|q| matches!(q.session, Session::Regular | Session::Pre | Session::Post));
     Duration::from_secs(if open { 20 } else { 300 })
 }
 
 pub fn payload(watch: &[Quote], s: &Settings) -> Payload {
-    let rows = watch
-        .iter()
-        .map(|q| Row { symbol: q.symbol.clone(), price: q.price, change: q.change, change_pct: q.change_pct, currency: q.currency.clone() })
+    let rows = crate::commands::watchlist::clean_symbols(s.watchlist.clone())
+        .into_iter()
+        .map(|symbol| match watch.iter().find(|q| q.symbol == symbol) {
+            Some(q) => Row { symbol, price: Some(q.price), change: q.change, change_pct: q.change_pct, currency: q.currency.clone() },
+            None => Row { symbol, price: None, change: None, change_pct: None, currency: String::new() },
+        })
         .collect();
     Payload { rows, theme: s.theme, palette: s.palette, percent: s.show_percent }
 }
@@ -80,7 +88,7 @@ pub fn spawn(app: AppHandle, shared: Arc<Shared>) {
             } else {
                 match crate::commands::watchlist::watch_quotes(&shared, s.watchlist.clone()).await {
                     Ok(list) => {
-                        let fresh: Vec<Quote> = list.into_iter().filter_map(|w| w.quote).collect();
+                        let fresh = or_last(list, &lock(&shared.watch_quotes));
                         wait = delay(&fresh);
                         if lock(&shared.settings).watchlist == s.watchlist {
                             *lock(&shared.watch_quotes) = fresh;
@@ -205,6 +213,14 @@ mod tests {
     }
 
     #[test]
+    fn a_failed_quote_keeps_its_last_price() {
+        let failed = |symbol: &str| WatchQuote { symbol: symbol.into(), quote: None, error: Some("offline".into()) };
+        let old = [quote("AAPL", 1.0), quote("MSFT", 2.0)];
+        let fresh = WatchQuote { symbol: "MSFT".into(), quote: Some(quote("MSFT", 3.0)), error: None };
+        assert_eq!(or_last(vec![failed("AAPL"), fresh, failed("NVDA")], &old), [quote("AAPL", 1.0), quote("MSFT", 3.0)]);
+    }
+
+    #[test]
     fn needed_only_when_a_feature_uses_it() {
         assert!(!needed(&Settings::default()));
         assert!(needed(&Settings { mini_ticker: true, ..Settings::default() }));
@@ -213,9 +229,10 @@ mod tests {
 
     #[test]
     fn payload_rows_and_sizes() {
-        let p = payload(&[quote("MSFT", 2.5)], &Settings::default());
+        let p = payload(&[quote("MSFT", 2.5)], &Settings { watchlist: vec!["MSFT".into(), "AAPL".into()], ..Settings::default() });
         assert_eq!(p.rows[0].symbol, "MSFT");
-        assert_eq!(p.rows[0].price, 2.5);
+        assert_eq!(p.rows[0].price, Some(2.5));
+        assert_eq!((p.rows[1].symbol.as_str(), p.rows[1].price), ("AAPL", None));
         assert!(p.percent);
         assert_eq!(width(0), width(1));
         assert!(width(3) > width(1));

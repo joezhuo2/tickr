@@ -2,10 +2,12 @@
 //!
 //! These endpoints are unofficial and need a browser-like User-Agent.
 
+mod breaks;
 mod http;
 mod intervals;
 mod yahoo;
 
+pub use breaks::on_break;
 pub use http::*;
 pub use intervals::*;
 pub use yahoo::*;
@@ -22,7 +24,7 @@ pub struct Candle {
     pub v: f64,
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Period {
     pub start: i64,
     pub end: i64,
@@ -34,14 +36,14 @@ impl Period {
     }
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Periods {
     pub pre: Period,
     pub regular: Period,
     pub post: Period,
 }
 
-#[derive(Debug, Clone, PartialEq, Serialize)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct Meta {
     pub symbol: String,
     pub name: String,
@@ -161,6 +163,13 @@ pub fn yahoo_delay(symbol: &str, exchange: &str) -> Option<i64> {
     let symbol = symbol.trim().to_ascii_uppercase();
     if let Some((_, suffix)) = symbol.rsplit_once('.') {
         return YAHOO_DELAY_MINUTES.iter().find(|(s, _)| *s == suffix).map(|(_, m)| m * 60);
+    }
+    if symbol.ends_with("=F") {
+        return match exchange {
+            "CME" | "CBOT" | "CBT" => Some(600),
+            "NY Mercantile" | "NYM" | "COMEX" | "CMX" | "ICE Futures" | "NYBOT" | "NYB" => Some(1800),
+            _ => None,
+        };
     }
     if symbol.ends_with("=X") || (exchange.starts_with("Nasdaq") && !symbol.starts_with('^')) {
         return Some(0);

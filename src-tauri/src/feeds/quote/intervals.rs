@@ -31,6 +31,14 @@ pub fn resolve_interval(range: &str, interval: &str, extended: bool) -> Option<(
     })
 }
 
+pub fn base_interval<'a>(range: &str, interval: &'a str) -> &'a str {
+    let natives = intervals_for(range);
+    if natives.contains(&interval) || !interval_supported(range, interval) {
+        return interval;
+    }
+    custom_bases(interval).iter().find(|b| natives.contains(b)).copied().unwrap_or(interval)
+}
+
 pub(super) fn custom_bases(interval: &str) -> &'static [&'static str] {
     let (digits, unit) = interval.split_at(interval.find(|c: char| !c.is_ascii_digit()).unwrap_or(interval.len()));
     let n: u32 = match digits.parse() {

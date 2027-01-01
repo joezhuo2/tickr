@@ -14,7 +14,7 @@ use tauri_plugin_autostart::ManagerExt;
 
 use crate::feeds::quote::{Quote, Session};
 use crate::settings::{Palette, Settings};
-use crate::state::{lock, QuoteState, Shared};
+use crate::state::{lock, now_secs, QuoteState, Shared};
 use crate::desktop::trayicon::{self, Badge};
 
 const TRAY_ID: &str = "main";
@@ -349,15 +349,16 @@ fn on_menu(app: &AppHandle, ev: MenuEvent) {
 
 /// A loaded main window switches itself so the chart follows; otherwise the backend switches.
 fn pick_symbol(app: &AppHandle, symbol: String) {
-    if crate::desktop::window::get(app).is_some() {
+    if crate::desktop::window::get(app).is_some_and(|w| crate::desktop::window::shown(&w) || crate::commands::chart_data::is_formula(&symbol) || crate::bars::barimport::csv_name(&symbol).is_some()) {
         let _ = app.emit_to(crate::desktop::window::LABEL, "tray-symbol", symbol);
         return;
     }
     let app = app.clone();
     tauri::async_runtime::spawn(async move {
         let shared = app.state::<Arc<Shared>>().inner().clone();
-        if let Err(e) = crate::commands::symbol::switch_symbol(&app, &shared, symbol).await {
+        if let Err(e) = crate::commands::symbol::switch_everywhere(&app, &shared, symbol.clone()).await {
             log::warn!("tray symbol: {e}");
+            crate::alerts::notify::show(&app, false, format!("tickr · could not switch to {symbol}"), e, "");
         }
     });
 }
@@ -415,6 +416,13 @@ pub fn open_url(url: &str) {
     }
 }
 
+fn closed_on_break(mut q: QuoteState, now: i64) -> QuoteState {
+    if let Some(quote) = q.quote.as_mut().filter(|q| q.session == Session::Regular && crate::feeds::quote::on_break(&q.symbol, now)) {
+        quote.session = Session::Closed;
+    }
+    q
+}
+
 /// Refreshes the tooltip, and the icon when symbol, badge or logo changed.
 pub fn update(app: &AppHandle, shared: &Shared) {
     let Some(tray) = app.tray_by_id(TRAY_ID) else { return };
@@ -428,6 +436,7 @@ pub fn update(app: &AppHandle, shared: &Shared) {
         TrayMode::Selected => selected,
         mode => shown(mode, &selected, &crate::desktop::ticker::quotes(shared), ROTATION.load(Ordering::Relaxed)),
     };
+    let q = closed_on_break(q, now_secs());
     let shown_symbol = q.quote.as_ref().map_or_else(|| settings.symbol.clone(), |q| q.symbol.clone());
     let _ = tray.set_tooltip(Some(full_tooltip(shared, &q, &settings)));
     // Hover tooltips are easy to miss in the menu bar.
@@ -498,6 +507,19 @@ mod tests {
         let empty = QuoteState { error: Some("No data found".into()), ..QuoteState::default() };
         assert_eq!(tooltip(&empty, &Settings::default()), "tickr: AAPL\nNo data found");
         assert_eq!(badge(&empty), Badge::None);
+    }
+
+    #[test]
+    fn a_futures_break_shows_as_closed() {
+        let mut q = state(|p| p.regular.start + 60);
+        let (open, paused) = (1_781_535_600, 1_781_559_000);
+        q.quote.as_mut().unwrap().symbol = "ES=F".into();
+        assert_eq!(badge(&closed_on_break(q.clone(), open)), Badge::Up);
+        let shut = closed_on_break(q.clone(), paused);
+        assert_eq!(badge(&shut), Badge::Closed);
+        assert!(tooltip(&shut, &Settings::default()).ends_with("(closed)"));
+        q.quote.as_mut().unwrap().symbol = "AAPL".into();
+        assert_eq!(badge(&closed_on_break(q, paused)), Badge::Up);
     }
 
     #[test]
