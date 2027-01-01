@@ -1,4 +1,5 @@
 import { num } from "../format";
+import { RELEASES } from "../market/econRelease";
 import type { AlertKind, PriceAlert } from "../types";
 
 export type WebhookKind = "discord" | "telegram" | "ntfy";
@@ -33,10 +34,14 @@ export function soloAlerts<T extends Pick<PriceAlert, "id">>(alerts: readonly T[
   return alerts.filter((a) => !kids.has(a.id));
 }
 
-export function groupProgress(g: Pick<GroupAlert, "children">, alerts: readonly Pick<PriceAlert, "id" | "enabled" | "triggered_at">[]): { total: number; armed: number; fired: number } {
+export function groupProgress(g: Pick<GroupAlert, "children">, alerts: readonly Pick<PriceAlert, "id" | "enabled" | "triggered_at">[], size: number): { total: number; skipped: number; armed: number; fired: number } {
   const ids = new Set(Object.values(g.children));
   const mine = alerts.filter((a) => ids.has(a.id));
-  return { total: mine.length, armed: mine.filter((a) => a.enabled).length, fired: mine.filter((a) => a.triggered_at != null).length };
+  return { total: Math.max(size, mine.length), skipped: Math.max(0, size - mine.length), armed: mine.filter((a) => a.enabled).length, fired: mine.filter((a) => a.triggered_at != null).length };
+}
+
+export function firedRelease(f: Pick<FiredAlert, "symbol" | "text" | "price">): boolean {
+  return f.price == null && f.text.includes(" is released ") && RELEASES.some((r) => r.key === f.symbol);
 }
 
 export function historyPrice(f: Pick<FiredAlert, "price">): string {

@@ -8,7 +8,7 @@
   import { alertPrompt, parseAlerts, type AiAlert } from "../lib/aiAssist";
   import { PRESETS } from "../lib/alerts/chartAlerts";
   import { invoke } from "@tauri-apps/api/core";
-  import { ALERT_FILTERS, addedAlert, alertCounts, alertStatus, dormancy, emptyMessage, fireTime, isEventKind, kindLevelError, levelNoun, levelUnit, toggleLabel, triggerInfo, usesLevel, visibleAlerts, type AlertFilter } from "../lib/alerts/alerts";
+  import { ALERT_FILTERS, addedAlert, alertCounts, alertStatus, canRecur, dormancy, emptyMessage, fireTime, isEventKind, kindLevelError, levelNoun, levelUnit, nextWake, toggleLabel, triggerInfo, usesLevel, visibleAlerts, type AlertFilter } from "../lib/alerts/alerts";
   import { keepFocus } from "../lib/ui/modal";
   import { paneIn } from "../lib/ui/motion";
   import { localInputToEpoch } from "../lib/alerts/snooze";
@@ -18,7 +18,7 @@
   import { noteTitle, notesOf } from "../lib/chart/notes";
   import type { AlertKind, PriceAlert, Quote } from "../lib/types";
 
-  let { symbol, quote, alerts, onchange, onopen, interval = "", drawings = [], onnote, blocked = null }: {
+  let { symbol, quote, alerts, onchange, onopen, onswitch, interval = "", drawings = [], onnote, blocked = null }: {
     blocked?: string | null;
     interval?: string;
     drawings?: import("../lib/types").Drawing[];
@@ -27,6 +27,7 @@
     alerts: PriceAlert[];
     onchange: (alerts: PriceAlert[]) => void;
     onopen: (symbol: string) => void;
+    onswitch: (symbol: string) => Promise<string | null>;
     onnote?: (id: number) => void;
   } = $props();
 
@@ -65,6 +66,14 @@
   let editingId = $state<number | null>(null);
   let editDirection = $state<"above" | "below">("above");
   let editLevel = $state<number | undefined>(undefined);
+
+  let now = $state(Date.now() / 1000);
+  $effect(() => {
+    const next = nextWake(alerts, now);
+    if (next == null) return;
+    const timer = setTimeout(() => (now = Date.now() / 1000), Math.min((next - Date.now() / 1000) * 1000 + 50, 86_400_000));
+    return () => clearTimeout(timer);
+  });
 
   const counts = $derived(alertCounts(alerts));
   const shown = $derived(visibleAlerts(alerts, filter));
@@ -116,12 +125,21 @@
     const copy = next && addedAlert(before, next);
     if (copy) {
       filter = "all";
-      startEdit(copy);
+      if (usesLevel(copy.kind)) startEdit(copy);
     }
   }
 
-  function useAi(a: AiAlert) {
-    if (a.symbol && a.symbol !== symbol.toUpperCase()) onopen(a.symbol);
+  async function useAi(a: AiAlert) {
+    if (busy) return;
+    if (a.symbol && a.symbol !== symbol.toUpperCase()) {
+      busy = true;
+      const failed = await onswitch(a.symbol);
+      busy = false;
+      if (failed) {
+        error = `Could not open ${a.symbol}: ${failed}`;
+        return;
+      }
+    }
     if (a.type === "condition") chartExpr = a.expr;
     else {
       kind = a.kind;
@@ -210,10 +228,10 @@
         <span class="currency">{quote.currency}</span>
       {/if}
     {/if}
-    {#if kind !== "earnings_days" && kind !== "dividend_days"}
+    {#if canRecur(kind)}
       <label class="check"><input type="checkbox" bind:checked={recurring} disabled={busy} /> Recurring</label>
     {/if}
-    {#if recurring && kind !== "earnings_days" && kind !== "dividend_days"}
+    {#if recurring && canRecur(kind)}
       <label class="check">
         <input class="cooldown" type="number" min="0" step="1" aria-label="Cooldown minutes" bind:value={cooldownMins} disabled={busy} /> min cooldown
       </label>
@@ -255,7 +273,6 @@
   {:else}
     <ul aria-label="Saved price alerts">
       {#each shown as alert (alert.id)}
-        {@const now = Date.now() / 1000}
         {@const status = alertStatus(alert)}
         {@const fired = triggerInfo(alert)}
         {@const label = `${alert.symbol} ${alertSummary(alert)} alert`}

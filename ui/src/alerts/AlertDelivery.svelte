@@ -42,6 +42,8 @@
   async function remove(id: number) {
     try {
       webhooks = await invoke<Webhook[]>("delete_webhook", { id });
+      const { [id]: _, ...kept } = tested;
+      tested = kept;
     } catch (err) {
       error = String(err);
     }
@@ -51,9 +53,9 @@
     tested = { ...tested, [id]: "Sending…" };
     try {
       await invoke("test_webhook", { id });
-      tested = { ...tested, [id]: "Sent" };
+      if (id in tested) tested = { ...tested, [id]: "Sent" };
     } catch (err) {
-      tested = { ...tested, [id]: `Failed: ${err}` };
+      if (id in tested) tested = { ...tested, [id]: `Failed: ${err}` };
     }
   }
 </script>
