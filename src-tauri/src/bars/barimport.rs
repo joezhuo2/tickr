@@ -4,7 +4,7 @@ use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex};
 use std::time::SystemTime;
 use serde::{Deserialize, Serialize};
-use crate::feeds::alpaca::{new_york_offset, regular_bar};
+use crate::feeds::alpaca::{new_york_offset, regular_bar, regular_hour};
 use crate::bars::barcache;
 use crate::feeds::quote::{Candle, Meta, SearchHit};
 use crate::state::lock;
@@ -197,8 +197,11 @@ pub fn parse_csv(text: &str) -> Result<Parsed, String> {
         if !(o > 0.0 && c > 0.0 && l > 0.0 && h >= l && v >= 0.0) {
             return Err(bad());
         }
-        if symbol.is_none() {
-            symbol = sc.and_then(|i| f.get(i)).filter(|s| !s.is_empty()).map(|s| s.to_string());
+        if let Some(s) = sc.and_then(|i| f.get(i)).filter(|s| !s.is_empty()) {
+            let first = symbol.get_or_insert_with(|| s.to_string());
+            if !first.eq_ignore_ascii_case(s) {
+                return Err(format!("This file has bars for more than one symbol ({first} and {s}). Import one symbol per file."));
+            }
         }
         candles.push(Candle { t, o, h, l, c, v });
     }
@@ -312,7 +315,7 @@ pub fn daily(bars: &[Candle]) -> Vec<Candle> {
     })
 }
 
-fn fold(bars: &[Candle], bucket: impl Fn(i64) -> i64) -> Vec<Candle> {
+pub(crate) fn fold(bars: &[Candle], bucket: impl Fn(i64) -> i64) -> Vec<Candle> {
     let mut out: Vec<Candle> = Vec::new();
     for b in bars {
         let t = bucket(b.t);
@@ -335,7 +338,12 @@ pub fn series(dir: &Path, symbol: &str, interval: &str, source: &str, extended: 
     for (finer, s) in INTERVALS.iter().rev().filter(|(_, s)| *s <= want && want % s == 0) {
         let bars = memo.get(dir, &key(symbol, finer));
         if !bars.is_empty() {
-            return if *s == want { bars.iter().copied().filter(keep).collect() } else { resample(&bars, want, source).into_iter().filter(keep).collect() };
+            let bars: Vec<Candle> = bars.iter().copied().filter(keep).collect();
+            return match want {
+                want if want == *s => bars,
+                3600 if !extended && source != "yahoo" => fold(&bars, regular_hour),
+                want => resample(&bars, want, source),
+            };
         }
     }
     Vec::new()
@@ -448,6 +456,9 @@ mod tests {
         assert_eq!(p.candles.iter().map(|c| c.t - p.candles[0].t).collect::<Vec<_>>(), [0, 300, 600]);
         assert_eq!(p.candles[0].c, 1.5);
         assert_eq!(parse_csv("symbol,timestamp,open,high,low,close\nspy,60,1,1,1,1\nspy,120,1,1,1,1\n").unwrap().symbol.as_deref(), Some("spy"));
+        let mixed = parse_csv("symbol,timestamp,open,high,low,close\nSPY,60,1,1,1,1\nQQQ,120,1,1,1,1\n").unwrap_err();
+        assert!(mixed.contains("more than one symbol (SPY and QQQ)"), "{mixed}");
+        assert!(parse_csv("symbol,timestamp,open,high,low,close\nSPY,60,1,1,1,1\nspy,120,1,1,1,1\n").is_ok());
         assert!(parse_csv("").is_err());
         assert!(parse_csv("timestamp,open,high,low\n").is_err());
         assert!(parse_csv("t,o,h,l,c\n60,1,2,1,NaN\n120,1,2,1,1\n").unwrap_err().contains("Line 2"));
@@ -565,13 +576,15 @@ mod tests {
     fn hourly_and_half_hourly_buckets_match_the_provider() {
         let open = ny("2024-07-10 04:00:00-04:00");
         let five: Vec<_> = (0..16 * 12).map(|i| k(open + i * 300, 1.0)).collect();
+        let dir = tempfile::tempdir().unwrap();
+        barcache::write(dir.path(), &key("SPY", "5m"), &five).unwrap();
         let hours = |source: &str, extended: bool| -> Vec<String> {
-            resample(&five, 3600, source).iter().filter(|c| extended || regular_bar(c.t, None))
+            series(dir.path(), "SPY", "60m", source, extended, &Memo::default()).iter()
                 .map(|c| { let s = (c.t - 4 * 3600).rem_euclid(DAY); format!("{:02}:{:02}", s / 3600, s % 3600 / 60) }).collect()
         };
         assert_eq!(hours("yahoo", true), ["04:00", "05:00", "06:00", "07:00", "08:00", "09:00", "09:30", "10:30", "11:30", "12:30", "13:30", "14:30", "15:30", "16:00", "17:00", "18:00", "19:00"]);
         assert_eq!(hours("yahoo", false), ["09:30", "10:30", "11:30", "12:30", "13:30", "14:30", "15:30"]);
-        assert_eq!(hours("alpaca-sip", false), ["10:00", "11:00", "12:00", "13:00", "14:00", "15:00"]);
+        assert_eq!(hours("alpaca-sip", false), ["09:30", "10:00", "11:00", "12:00", "13:00", "14:00", "15:00"]);
         let yahoo = resample(&five, 3600, "yahoo");
         assert_eq!((yahoo[5].v, yahoo[6].v, yahoo[12].v), (60.0, 120.0, 60.0));
         let winter = ny("2024-01-10 09:30:00-05:00");

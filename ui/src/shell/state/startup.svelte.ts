@@ -94,9 +94,38 @@ export function createStartup(app: Workspace) {
     return JSON.stringify(now) === JSON.stringify(next) ? now : next;
   }
 
+  function sharedView() {
+    return {
+      sort: app.watch.sort,
+      view: app.watch.view,
+      columns: app.watch.columns,
+      screenColumns: app.watch.screenColumns,
+      shadeSessions: app.settings.shadeSessions,
+      timeZone: app.settings.timeZone,
+      extended: app.settings.extended,
+      overnight: app.settings.overnight,
+    };
+  }
+
+  function syncView(init: Init, before: ReturnType<typeof sharedView>) {
+    const now = sharedView();
+    const pick = <K extends keyof typeof now>(key: K, next: (typeof now)[K]) => (now[key] === before[key] ? keep(now[key], next) : now[key]);
+    app.watch.sort = pick("sort", init.watchlist_sort ?? DEFAULT_WATCHLIST_SORT);
+    app.watch.view = pick("view", init.watchlist_view ?? "cards");
+    app.watch.columns = pick("columns", init.watchlist_columns ?? DEFAULT_WATCHLIST_COLUMNS);
+    app.watch.screenColumns = pick("screenColumns", init.screen_columns ?? []);
+    app.settings.shadeSessions = pick("shadeSessions", init.chart_shade_sessions ?? true);
+    app.settings.timeZone = pick("timeZone", init.chart_time_zone ?? "exchange");
+    if (app.replay.state) return;
+    app.settings.extended = pick("extended", init.chart_extended_hours ?? true);
+    app.settings.overnight = pick("overnight", init.chart_overnight ?? false);
+    if (app.nav.range === "1d" && (app.settings.extended !== now.extended || app.settings.overnight !== now.overnight)) app.chart.load(true);
+  }
+
   // shortcut: other windows' edits arrive when this window gains focus, not live; broadcast a settings event if side-by-side editing needs it
-  function syncShared(init: Init, drawingsAt: number) {
+  function syncShared(init: Init, drawingsAt: number, before: ReturnType<typeof sharedView>) {
     if (!ready) return;
+    syncView(init, before);
     app.settings.theme = init.theme;
     app.settings.textSize = init.text_size;
     app.settings.palette = init.palette;
@@ -113,7 +142,7 @@ export function createStartup(app: Workspace) {
     app.analysis.presets = keep(app.analysis.presets, init.indicator_presets);
     app.settings.keybinds = keep(app.settings.keybinds, init.keybinds);
     app.settings.dots = keep(app.settings.dots, init.dots);
-    app.paper.write = app.paper.write.then(app.paper.load);
+    void app.paper.load();
   }
 
   function start() {
@@ -167,12 +196,14 @@ export function createStartup(app: Workspace) {
     });
     const unStream = listen<StreamStatus>("stream-status", (e) => (app.quote.dataProvider.stream = e.payload));
     invoke<DataProvider>("get_data_provider").then((c) => (app.quote.dataProvider = c)).catch(console.warn);
+    const unSave = listen<string>("save-failed", (e) => app.refresh.showFailure(`Could not save your change, so it will be lost when tickr restarts: ${e.payload}`));
     const unAlerts = listen<PriceAlert[]>("alerts", (e) => (app.watch.alerts = e.payload));
     const stopChartAlerts = startBackgroundChartAlerts();
     const stopAlertMode = startAlertMode();
     const onFocus = () => {
       const at = app.drawings.seq;
-      invoke<Init>("get_init").then((init) => syncShared(init, at)).catch(console.warn);
+      const before = sharedView();
+      invoke<Init>("get_init").then((init) => syncShared(init, at, before)).catch(console.warn);
     };
     window.addEventListener("focus", onFocus);
     const poll = app.win.persist ? undefined : setInterval(() => {
@@ -206,6 +237,7 @@ export function createStartup(app: Workspace) {
       unProvider.then((f) => f());
       unStream.then((f) => f());
       unAlerts.then((f) => f());
+      unSave.then((f) => f());
       clearInterval(tick);
       clearTimeout(app.refresh.refreshTimer);
       clearTimeout(app.refresh.statusTimer);

@@ -77,7 +77,8 @@ pub async fn get_news_feed(shared: State<'_, Arc<Shared>>, symbols: Vec<String>)
 
 #[tauri::command]
 pub async fn get_events(shared: State<'_, Arc<Shared>>, force: bool, start: Option<String>) -> Result<crate::market::events::EventsReport, String> {
-    crate::market::events::fetch(&shared.analysts, start.as_deref(), force).await.inspect_err(|e| log::warn!("events: {e}"))
+    let offset = i64::from(lock(&shared.settings).quiet.offset_at(now_secs())) * 60;
+    crate::market::events::fetch(&shared.analysts, start.as_deref(), offset, force).await.inspect_err(|e| log::warn!("events: {e}"))
 }
 
 #[tauri::command]
@@ -92,7 +93,8 @@ pub fn set_event_filter(shared: State<'_, Arc<Shared>>, filter: EventFilter) -> 
 pub async fn analyze_event(shared: State<'_, Arc<Shared>>, event: crate::market::events::MarketEvent, force: Option<bool>) -> Result<crate::market::events::EventAnalysis, String> {
     let start = now_secs();
     let result = crate::market::events::analyze(&shared.http, &event, force.unwrap_or(false)).await;
-    if result.as_ref().map_or(true, |a| a.generated >= start) {
+    let asked = crate::ai::load_config(&crate::ai::env_path()).configured(crate::ai::Feature::Events);
+    if asked && result.as_ref().map_or(true, |a| a.generated >= start) {
         lock(&shared.connections).ai.record(&result, now_secs());
     }
     result.inspect_err(|e| log::warn!("event analysis {}: {e}", event.name))

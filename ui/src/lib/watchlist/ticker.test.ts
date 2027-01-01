@@ -10,6 +10,10 @@ describe("mini ticker cells", () => {
     expect(tickerCell(row, false)).toEqual({ price: "$190.50", change: "−1.25", tone: "down" });
   });
 
+  it("shows a dash for a symbol without a quote", () => {
+    expect(tickerCell({ symbol: "AAPL", price: null, change: null, change_pct: null, currency: "" }, true)).toEqual({ price: "—", change: "—", tone: "flat" });
+  });
+
   it("handles missing changes", () => {
     expect(tickerCell({ ...row, change: null, change_pct: null }, true)).toEqual({ price: "$190.50", change: "—", tone: "flat" });
   });

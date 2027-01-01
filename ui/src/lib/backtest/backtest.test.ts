@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { backtest, barStep, dateWindow, intrabarCover, grid, markers, mergeBars, monthlyReturns, monthScale, monthShade, parameters, parseSymbols, profitFactor, sharpe, slowRun, sizingError, steps, sweepRow, symbolRows, thin, tradesCsv, withParam, type Rules } from "./backtest";
+import { backtest, barStep, dateWindow, intrabarCover, grid, markers, mergeBars, partialHistory, monthlyReturns, monthScale, monthShade, parameters, parseSymbols, profitFactor, sharpe, slowRun, sizingError, steps, sweepRow, symbolRows, thin, tradesCsv, withParam, type Rules } from "./backtest";
 import type { Candle } from "../types";
 
 const bar = (t: number, o: number, h: number, l: number, c: number): Candle => ({ t, o, h, l, c, v: 1 });
@@ -234,8 +234,19 @@ describe("short side", () => {
 describe("date range", () => {
   it("turns exchange dates into an epoch window", () => {
     expect(dateWindow("2024-01-02", "2024-01-03", -18_000)).toEqual({ start: 1_704_171_600, end: 1_704_344_400 });
-    expect(dateWindow("", "", 0)).toEqual({ start: 0, end: 4_102_444_800 });
-    expect(dateWindow("nope", "2024-01-02", 0).start).toBe(0);
+    expect(dateWindow("", "", 0)).toEqual({ start: -2_208_988_800, end: 4_102_444_800 });
+    expect(dateWindow("1960-01-04", "", 0).start).toBe(-315_360_000);
+    expect(dateWindow("nope", "2024-01-02", 0).start).toBe(-2_208_988_800);
+  });
+
+  it("says when a failed load left part of the period out", () => {
+    const at = (t: number) => ({ t, o: 1, h: 1, l: 1, c: 1, v: 1 });
+    const day = 86_400;
+    const held = [at(100 * day), at(200 * day)];
+    expect(partialHistory(held, 99 * day, 201 * day, null)).toBeNull();
+    expect(partialHistory(held, 99 * day, 201 * day, "offline")).toBeNull();
+    expect(partialHistory(held, 10 * day, 201 * day, "offline")).toContain("offline");
+    expect(partialHistory(held, 99 * day, 260 * day, "offline")).toContain("offline");
   });
 
   it("merges fetched bars with the chart's, the chart winning, inside the window", () => {

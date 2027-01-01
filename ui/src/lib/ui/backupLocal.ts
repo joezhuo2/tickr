@@ -1,6 +1,7 @@
 import { MAX_CHART_ALERTS, type ChartAlert } from "../alerts/chartAlerts";
 import { sanitizeCustom, type Custom } from "./display";
 import { clampReward, cleanDrawingStyles, type DrawingStyles } from "../drawing/drawing";
+import { cleanGroupTrees, GROUPS_KEY, type GroupTree } from "../drawing/drawGroups";
 import { cleanPrefs, type Prefs } from "./prefs";
 import { STUDIES } from "../studies/studies";
 import { cleanSettings, type StudySettings } from "../studies/studySettings";
@@ -35,6 +36,7 @@ interface LocalBackup {
   prefs?: Prefs;
   chart_type_settings?: TypeSettings;
   drawing_styles?: DrawingStyles;
+  drawing_groups?: Record<string, GroupTree>;
   pine_scripts?: PineScript[];
   pine_history?: History;
   pine_strategy?: { pine: string; inputs: PineInputs };
@@ -54,7 +56,7 @@ interface LocalBackup {
 
 type Store = Pick<Storage, "getItem" | "setItem">;
 
-const KEYS = { custom: "tickr.custom", studies: "tickr.studies", study_settings: "tickr.studySettings", chart_alerts: "tickr.chartAlerts", magnet: "tickr.magnet", hide_drawings: "tickr.hideDrawings", technicals_settings_open: "tickr.technicalsSettingsOpen", technicals_signals_open: "tickr.technicalsSignalsOpen", panes: "tickr.panes", rr: "tickr.rr", prefs: "tickr.prefs", chart_type_settings: "tickr.chartTypeSettings", drawing_styles: "tickr.drawingStyles", compare: "tickr.compare", pine_scripts: "tickr.pineScripts", pine_indicator: "tickr.pineIndicator", pine_history: HISTORY_KEY, backtest: "tickr.backtest", indicator_favorites: "tickr.indicatorFavorites", hidden_indicators: "tickr.hiddenIndicators", chart_grid: GRID_KEY, chart_layouts: LAYOUTS_KEY, drawing_favorites: "tickr.drawFavorites", screen_options: OPTIONS_KEY, heatmap_prefs: HEAT_PREFS_KEY, backtest_runs: RUNS_KEY, strategies: "tickr.strategies", heatmaps: "tickr.heatmaps", pattern_markers: "tickr.patternMarkers" };
+const KEYS = { custom: "tickr.custom", studies: "tickr.studies", study_settings: "tickr.studySettings", chart_alerts: "tickr.chartAlerts", magnet: "tickr.magnet", hide_drawings: "tickr.hideDrawings", technicals_settings_open: "tickr.technicalsSettingsOpen", technicals_signals_open: "tickr.technicalsSignalsOpen", panes: "tickr.panes", rr: "tickr.rr", prefs: "tickr.prefs", chart_type_settings: "tickr.chartTypeSettings", drawing_styles: "tickr.drawingStyles", drawing_groups: GROUPS_KEY, compare: "tickr.compare", pine_scripts: "tickr.pineScripts", pine_indicator: "tickr.pineIndicator", pine_history: HISTORY_KEY, backtest: "tickr.backtest", indicator_favorites: "tickr.indicatorFavorites", hidden_indicators: "tickr.hiddenIndicators", chart_grid: GRID_KEY, chart_layouts: LAYOUTS_KEY, drawing_favorites: "tickr.drawFavorites", screen_options: OPTIONS_KEY, heatmap_prefs: HEAT_PREFS_KEY, backtest_runs: RUNS_KEY, strategies: "tickr.strategies", heatmaps: "tickr.heatmaps", pattern_markers: "tickr.patternMarkers" };
 
 function read(store: Store, key: string): unknown {
   try { return JSON.parse(store.getItem(key) ?? "null"); } catch { return null; }
@@ -95,6 +97,8 @@ export function collectLocal(store: Store): LocalBackup {
   if (prefs != null) out.prefs = cleanPrefs(prefs);
   const styles = read(store, KEYS.drawing_styles);
   if (styles != null) out.drawing_styles = cleanDrawingStyles(styles);
+  const groups = read(store, KEYS.drawing_groups);
+  if (groups != null) out.drawing_groups = cleanGroupTrees(groups);
   const compare = read(store, KEYS.compare);
   if (compare != null) out.compare = cleanCompare(compare);
   for (const k of ["indicator_favorites", "hidden_indicators", "drawing_favorites"] as const) {
@@ -148,6 +152,7 @@ export function parseLocal(text: string): LocalBackup {
   if (typeof l.rr === "number") out.rr = clampReward(l.rr);
   if ("prefs" in l) out.prefs = cleanPrefs(l.prefs);
   if ("drawing_styles" in l) out.drawing_styles = cleanDrawingStyles(l.drawing_styles);
+  if ("drawing_groups" in l) out.drawing_groups = cleanGroupTrees(l.drawing_groups);
   if ("compare" in l) out.compare = cleanCompare(l.compare);
   for (const k of ["indicator_favorites", "hidden_indicators", "drawing_favorites"] as const) if (k in l) out[k] = cleanIds(l[k]);
   if ("pine_scripts" in l) out.pine_scripts = cleanScripts(l.pine_scripts);
@@ -178,6 +183,7 @@ export function applyLocal(store: Store & Pick<Storage, "removeItem">, local: Lo
   if (local.rr !== undefined) put(KEYS.rr, String(local.rr));
   if (local.prefs) put(KEYS.prefs, JSON.stringify(local.prefs));
   if (local.drawing_styles) put(KEYS.drawing_styles, JSON.stringify(local.drawing_styles));
+  if (local.drawing_groups) put(KEYS.drawing_groups, JSON.stringify(local.drawing_groups));
   if (local.compare) put(KEYS.compare, JSON.stringify(local.compare));
   for (const k of ["indicator_favorites", "hidden_indicators", "drawing_favorites"] as const) if (local[k]) put(KEYS[k], JSON.stringify(local[k]));
   if (local.pine_scripts) put(KEYS.pine_scripts, JSON.stringify(local.pine_scripts));

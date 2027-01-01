@@ -16,7 +16,7 @@ pub mod state;
 use std::sync::Arc;
 
 use tauri::plugin::TauriPlugin;
-use tauri::{Manager, RunEvent, Wry};
+use tauri::{Emitter, Manager, RunEvent, Wry};
 use tauri_plugin_autostart::MacosLauncher;
 use tauri_plugin_log::{RotationStrategy, Target, TargetKind, TimezoneStrategy};
 
@@ -248,6 +248,10 @@ pub fn run() {
             crash::configure(handle.path().app_log_dir().ok().map(|d| d.join("crashes")), lock(&shared.settings).save_crash_reports);
 
             // Before the tray, so its first tooltip can report a failure.
+            let teller = handle.clone();
+            let _ = shared.on_save_failed.set(Box::new(move |error| {
+                let _ = teller.emit("save-failed", error);
+            }));
             let hk = lock(&shared.settings).hotkey.clone();
             if let Err(e) = hotkey::register(&handle, &hk) {
                 log::warn!("hotkey: {e}");
@@ -266,9 +270,7 @@ pub fn run() {
             tray::spawn_rotation(handle.clone(), shared.clone());
             backup::spawn(shared.clone());
             ticker::sync(&handle, &shared);
-            if let Some(text) = settings::broken_notice() {
-                notify::show(&handle, false, "tickr · saved data problem".into(), text, "");
-            }
+            notify::show_broken_files(&handle);
 
             if !autostarted && !lock(&shared.settings).start_hidden {
                 window::open(&handle);

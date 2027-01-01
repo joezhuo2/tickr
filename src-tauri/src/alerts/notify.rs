@@ -80,6 +80,12 @@ fn digest_due(q: &Quiet, now: i64) -> bool {
 }
 
 /// A suppressed notification counts as delivered so the alert still records Triggered.
+pub fn show_broken_files(app: &AppHandle) {
+    if let Some(text) = crate::settings::broken_notice() {
+        show(app, false, "tickr · saved data problem".into(), text, "");
+    }
+}
+
 pub fn show(app: &AppHandle, quiet: bool, title: String, body: String, symbol: &str) -> bool {
     if quiet {
         return true;
@@ -128,11 +134,15 @@ fn top_movers(quotes: &[Quote]) -> Vec<(String, f64)> {
     moves
 }
 
+fn fired_since(history: &[crate::alerts::alert_center::Fired], since: i64) -> usize {
+    history.iter().filter(|f| f.at >= since).count()
+}
+
 async fn digest(app: &AppHandle, shared: &Shared, now: i64) {
     let (quiet, watchlist, fired) = {
         let s = lock(&shared.settings);
         let day_ago = now - 86_400;
-        let fired = s.alerts.iter().filter(|a| a.triggered_at.is_some_and(|t| t >= day_ago)).count();
+        let fired = fired_since(&s.alert_center.history, day_ago);
         (s.quiet.clone(), s.watchlist.iter().take(DIGEST_SYMBOLS).cloned().collect::<Vec<_>>(), fired)
     };
     let mut quotes = Vec::new();
@@ -185,6 +195,12 @@ mod tests {
 
     fn quiet(start: u16, end: u16) -> Quiet {
         Quiet { dnd: true, dnd_start: start, dnd_end: end, ..Quiet::default() }
+    }
+
+    #[test]
+    fn digest_counts_every_alert_that_fired_since_yesterday() {
+        let fired = |at| crate::alerts::alert_center::Fired { at, symbol: "AAPL".into(), text: String::new(), price: None };
+        assert_eq!(fired_since(&[fired(300), fired(250), fired(200), fired(90)], 100), 3);
     }
 
     #[test]

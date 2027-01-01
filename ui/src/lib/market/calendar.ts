@@ -146,10 +146,13 @@ export interface DayGroup<T> {
   items: T[];
 }
 
+export const untimed = (at: number): boolean => at % 86_400 === 0;
+
 export function groupByDay<T extends { at: number }>(items: T[], offsetFor: (t: number) => number): DayGroup<T>[] {
   const out: DayGroup<T>[] = [];
-  for (const item of [...items].sort((a, b) => a.at - b.at)) {
-    const key = new Date((item.at + offsetFor(item.at)) * 1000).toISOString().slice(0, 10);
+  const local = (t: number) => (untimed(t) ? t : t + offsetFor(t));
+  for (const item of [...items].sort((a, b) => local(a.at) - local(b.at))) {
+    const key = new Date(local(item.at) * 1000).toISOString().slice(0, 10);
     if (out.at(-1)?.key !== key) out.push({ key, items: [] });
     out[out.length - 1].items.push(item);
   }

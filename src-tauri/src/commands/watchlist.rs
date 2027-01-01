@@ -10,8 +10,7 @@ use crate::state::{lock, now_secs, Shared};
 
 #[tauri::command]
 pub async fn get_watch_calendar(shared: State<'_, Arc<Shared>>, force: Option<bool>) -> Result<Vec<crate::company::calendar::Dates>, String> {
-    let mut symbols = clean_symbols(lock(&shared.settings).watchlist.clone());
-    symbols.truncate(crate::company::calendar::MAX_SYMBOLS);
+    let symbols = clean_symbols(lock(&shared.settings).watchlist.clone());
     let (now, force) = (now_secs(), force.unwrap_or(false));
     let shared: Arc<Shared> = shared.inner().clone();
     let tasks: Vec<_> = symbols
@@ -69,7 +68,13 @@ pub fn set_watchlist(shared: State<'_, Arc<Shared>>, symbols: Vec<String>) -> Ve
 /// Replaces the watchlist groups (add, rename, delete and edit all send the full list).
 #[tauri::command]
 pub fn set_groups(shared: State<'_, Arc<Shared>>, groups: Vec<Group>) -> Vec<Group> {
-    shared.update_settings(|s| s.groups = clean_groups(groups, &s.watchlist)).groups
+    shared
+        .update_settings(|s| {
+            let next = clean_groups(groups, &s.watchlist);
+            crate::alerts::alert_center::follow_renames(&mut s.alert_center, &s.groups, &next);
+            s.groups = next;
+        })
+        .groups
 }
 
 #[tauri::command]

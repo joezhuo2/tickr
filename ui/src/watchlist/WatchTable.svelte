@@ -78,9 +78,14 @@
   const key = $derived([...symbols].sort().join(","));
   const bySymbol = <T extends { symbol: string }>(rows: T[]) => Object.fromEntries(rows.map((r) => [r.symbol, r]));
 
+  const SCREEN_MS = 15 * 60_000;
+  let screened = { key: "", at: 0 };
   $effect(() => {
+    void quotes;
     const list = key ? key.split(",") : [];
     if (!list.length || !(columns.score || columns.rsi)) return;
+    if (screened.key === key && Date.now() - screened.at < SCREEN_MS) return;
+    screened = { key, at: Date.now() };
     untrack(() => invoke<ScreenRow[]>("get_screener_data", { symbols: list }).then((r) => (screen = { ...screen, ...bySymbol(r) }), console.warn));
   });
 

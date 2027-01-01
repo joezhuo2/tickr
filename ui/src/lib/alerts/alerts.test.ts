@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { addedAlert, alertCounts, alertStatus, dormancy, emptyMessage, filterAlerts, fireTime, isEventKind, kindLevelError, levelError, levelNoun, levelUnit, sortAlerts, toggleLabel, triggerInfo, usesLevel, visibleAlerts } from "./alerts";
+import { addedAlert, alertCounts, alertStatus, dormancy, emptyMessage, filterAlerts, fireTime, isEventKind, kindLevelError, levelError, levelNoun, levelUnit, nextWake, sortAlerts, toggleLabel, triggerInfo, usesLevel, visibleAlerts } from "./alerts";
 import type { PriceAlert } from "../types";
 
 function make(over: Partial<PriceAlert> & { id: number }): PriceAlert {
@@ -178,5 +178,14 @@ describe("addedAlert", () => {
   it("finds the alert that was not in the previous list", () => {
     expect(addedAlert([{ id: 1 }, { id: 3 }], [{ id: 1 }, { id: 4 }, { id: 3 }])).toEqual({ id: 4 });
     expect(addedAlert([{ id: 1 }], [{ id: 1 }])).toBeUndefined();
+  });
+});
+
+describe("nextWake", () => {
+  it("finds the next snooze end or expiry still ahead", () => {
+    const a = (snooze_until: number | null, expires_at: number | null) => ({ snooze_until, expires_at });
+    expect(nextWake([a(50, null), a(200, 150), a(null, 900)], 100)).toBe(150);
+    expect(nextWake([a(50, null)], 100)).toBeNull();
+    expect(nextWake([], 100)).toBeNull();
   });
 });

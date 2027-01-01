@@ -73,6 +73,13 @@ describe("backup local state", () => {
     expect(JSON.parse(dst.getItem("tickr.studySettings")!).stoch.k).toBe(14);
   });
 
+  it("round-trips drawing groups", () => {
+    const groups = { AAPL: { groups: [{ id: 1, name: "Levels", parent: null, locked: true }], of: { 7: 1 } } };
+    const dst = fake();
+    applyLocal(dst, parseLocal(withLocal("{}", fake({ "tickr.drawingGroups": JSON.stringify(groups) }))));
+    expect(JSON.parse(dst.getItem("tickr.drawingGroups")!)).toEqual(groups);
+  });
+
   it("round-trips indicator favorites and hidden legends", () => {
     const src = fake({ "tickr.indicatorFavorites": JSON.stringify(["study:kama", 3]), "tickr.hiddenIndicators": JSON.stringify(["sma-2", "pine:4"]), "tickr.drawFavorites": JSON.stringify(["fibext", 7, "trend"]) });
     const dst = fake();

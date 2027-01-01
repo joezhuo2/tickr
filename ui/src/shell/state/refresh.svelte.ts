@@ -40,7 +40,8 @@ export function createRefresh(app: Workspace) {
       };
       refreshTimer = setTimeout(() => finishQuote?.("Quote refresh timed out"), 15_000);
     });
-    if (app.win.persist) invoke("refresh_quote").catch((e) => finishQuote?.(String(e)));
+    if (app.nav.csv) finishQuote?.();
+    else if (app.win.persist) invoke("refresh_quote").catch((e) => finishQuote?.(String(e)));
     else void app.quote.poll();
     const chartDone = app.chart.load(true, true);
     for (const v of app.layout.extraViews) void v?.load(true);

@@ -101,6 +101,14 @@ pub struct PriceAlert {
     pub snooze_until: Option<i64>,
     #[serde(default)]
     pub expires_at: Option<i64>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub day_base: Option<f64>,
+}
+
+impl PriceAlert {
+    fn keeps_state(&self) -> bool {
+        self.kind == AlertKind::RelVolume && self.recurring
+    }
 }
 
 pub fn dormant(alert: &PriceAlert, now: i64) -> bool {
@@ -117,7 +125,7 @@ pub fn expire(alerts: &mut [PriceAlert], now: i64) -> bool {
 }
 
 pub fn forget_baselines(alerts: &mut [PriceAlert]) {
-    for alert in alerts.iter_mut().filter(|a| a.kind.keeps_baseline()) {
+    for alert in alerts.iter_mut().filter(|a| a.kind.keeps_baseline() && !a.keeps_state()) {
         alert.reference = None;
     }
 }
@@ -125,6 +133,7 @@ pub fn forget_baselines(alerts: &mut [PriceAlert]) {
 pub fn snooze(alerts: &mut [PriceAlert], id: u32, until: Option<i64>) -> Result<(), String> {
     let index = position(alerts, id)?;
     alerts[index].snooze_until = until;
+    forget_baselines(&mut alerts[index..=index]);
     Ok(())
 }
 
@@ -181,6 +190,7 @@ pub fn add(
         triggered_price: None,
         snooze_until: None,
         expires_at,
+        day_base: None,
     });
     Ok(())
 }
@@ -192,7 +202,9 @@ pub fn set_enabled(alerts: &mut [PriceAlert], id: u32, enabled: bool) -> Result<
     if enabled {
         alert.triggered_at = None;
         alert.triggered_price = None;
-        alert.reference = None;
+        if !alert.keeps_state() {
+            alert.reference = None;
+        }
         alert.snooze_until = None;
         if alert.expires_at.is_some_and(|t| t <= now_secs()) {
             alert.expires_at = None;

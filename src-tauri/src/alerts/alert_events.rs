@@ -35,7 +35,6 @@ pub fn evaluate(
     for alert in list.iter_mut().filter(|a| a.enabled && a.symbol == symbol && a.kind.is_event()) {
         if alerts::dormant(alert, now) {
             states.remove(&alert.id);
-            changed |= alert.kind == AlertKind::RelVolume && alert.reference.take().is_some();
             continue;
         }
         let before = alert.reference;
@@ -172,7 +171,7 @@ pub async fn poll(app: &AppHandle, shared: &Shared) {
         }
         if has(&[AlertKind::EconRelease]) {
             if econ.is_none() {
-                econ = Some(crate::market::events::fetch(&shared.analysts, None, false).await.ok());
+                econ = Some(crate::market::events::fetch(&shared.analysts, None, crate::feeds::alpaca::new_york_offset(now), false).await.ok());
             }
             facts.release = econ.as_ref().and_then(|r| r.as_ref()).and_then(|r| crate::alerts::econ_alerts::next_release(&r.events, &symbol, now));
         }
@@ -239,6 +238,7 @@ mod tests {
             triggered_price: None,
             snooze_until: None,
             expires_at: None,
+            day_base: None,
         }
     }
 
@@ -249,6 +249,23 @@ mod tests {
             true
         });
         sent
+    }
+
+    #[test]
+    fn a_snoozed_or_paused_volume_alert_waits_for_volume_to_drop() {
+        let mut list = vec![PriceAlert { recurring: true, ..alert(AlertKind::RelVolume, 2.0) }];
+        let volume = |v: f64| Facts { rel_volume: Some(v), ..Facts::default() };
+        assert_eq!(run(&mut list, &mut HashMap::new(), &volume(3.0), 1).len(), 1);
+        alerts::snooze(&mut list, 1, Some(50)).unwrap();
+        run(&mut list, &mut HashMap::new(), &volume(3.0), 10);
+        assert!(run(&mut list, &mut HashMap::new(), &volume(3.0), 60).is_empty());
+        alerts::set_enabled(&mut list, 1, false).unwrap();
+        alerts::set_enabled(&mut list, 1, true).unwrap();
+        alerts::forget_baselines(&mut list);
+        list[0].triggered_at = None;
+        assert!(run(&mut list, &mut HashMap::new(), &volume(3.0), 70).is_empty());
+        run(&mut list, &mut HashMap::new(), &volume(1.0), 80);
+        assert_eq!(run(&mut list, &mut HashMap::new(), &volume(3.0), 90).len(), 1);
     }
 
     #[test]

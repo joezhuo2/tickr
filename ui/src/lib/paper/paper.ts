@@ -88,6 +88,7 @@ export interface Account {
   trades: ClosedTrade[];
   costs: Costs;
   next_id: number;
+  rev?: number;
 }
 
 export interface Bar {

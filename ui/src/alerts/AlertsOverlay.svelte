@@ -5,7 +5,7 @@
   import Alerts from "./Alerts.svelte";
   import AlertDelivery from "./AlertDelivery.svelte";
   import GroupAlerts from "./GroupAlerts.svelte";
-  import { historyPrice, soloAlerts, type AlertCenter, type FiredAlert } from "../lib/alerts/alertCenter";
+  import { firedRelease, historyPrice, soloAlerts, type AlertCenter, type FiredAlert } from "../lib/alerts/alertCenter";
   import { fireTime } from "../lib/alerts/alerts";
   import { backdrop, dialog, fadeOut } from "../lib/ui/motion";
   import { modal } from "../lib/ui/modal";
@@ -48,7 +48,7 @@
     <div class="body">
       {#if tab === "alerts"}
         <Alerts {...rest} alerts={soloAlerts(rest.alerts, center.groups)} />
-        {#if !rest.blocked}<GroupAlerts {groups} bind:list={center.groups} alerts={rest.alerts} />{/if}
+        <GroupAlerts {groups} bind:list={center.groups} alerts={rest.alerts} />
       {:else if tab === "history"}
         <div class="bar">
           <p class="hint">The last 200 alerts that fired, newest first.</p>
@@ -61,7 +61,7 @@
               {#each center.history as f, i (i)}
                 <tr>
                   <td class="when">{fireTime(f.at)}</td>
-                  <td>{#if f.symbol}<button class="ticker" type="button" title={`Open ${f.symbol} chart`} onclick={() => { onclose(); rest.onopen(f.symbol); }}>{f.symbol}</button>{/if}</td>
+                  <td>{#if firedRelease(f)}<strong>{f.symbol}</strong>{:else if f.symbol}<button class="ticker" type="button" title={`Open ${f.symbol} chart`} onclick={() => { onclose(); rest.onopen(f.symbol); }}>{f.symbol}</button>{/if}</td>
                   <td>{f.text}</td>
                   <td class="num">{historyPrice(f)}</td>
                 </tr>

@@ -72,17 +72,27 @@ pub async fn get_dividends(shared: State<'_, Arc<Shared>>, symbol: String) -> Re
     quote::fetch_chart(&shared.http, &symbol, "max", "1mo", false).await.map(|c| c.dividends)
 }
 
+#[derive(serde::Serialize)]
+pub struct Bars {
+    bars: Vec<Candle>,
+    failed: Option<String>,
+}
+
+impl From<Vec<Candle>> for Bars {
+    fn from(bars: Vec<Candle>) -> Self { Self { bars, failed: None } }
+}
+
 #[tauri::command]
-pub async fn get_bars(shared: State<'_, Arc<Shared>>, symbol: String, interval: String, start: i64, end: i64, extended: bool) -> Result<Vec<Candle>, String> {
+pub async fn get_bars(shared: State<'_, Arc<Shared>>, symbol: String, interval: String, start: i64, end: i64, extended: bool) -> Result<Bars, String> {
     let symbol = symbol.trim().to_uppercase();
     if end <= start { return Err("bad date range".into()); }
-    if let Some(name) = barimport::csv_name(&symbol) { return crate::bars::csvchart::range(shared.inner(), name, &interval, start, end, extended).await; }
+    if let Some(name) = barimport::csv_name(&symbol) { return crate::bars::csvchart::range(shared.inner(), name, &interval, start, end, extended).await.map(Bars::from); }
     let provider = crate::feeds::provider::Provider::current(&shared);
     let empty = format!("No {interval} bars for {symbol} in that range");
     let Some(secs) = barimport::chart_secs(&interval) else {
         let mut candles = provider.fetch_period(&shared.http, &symbol, &interval, start, end).await?.candles;
         if candles.len() > barimport::RANGE_CAP { candles.drain(..candles.len() - barimport::RANGE_CAP); }
-        return if candles.is_empty() { Err(empty) } else { Ok(candles) };
+        return if candles.is_empty() { Err(empty) } else { Ok(candles.into()) };
     };
     let cache = barcache::dir(&shared.settings_path);
     let (sh, dir, key) = (shared.inner().clone(), cache.clone(), barcache::key(provider.bar_source(&symbol), &symbol, &interval, extended));
@@ -109,7 +119,7 @@ pub async fn get_bars(shared: State<'_, Arc<Shared>>, symbol: String, interval: 
         barimport::merge_range(&barimport::merge_range(&imported, &cached, start, end), &fresh, start, end)
     }).await.map_err(|e| e.to_string())?;
     match (bars.is_empty(), failed) {
-        (false, _) => Ok(bars),
+        (false, failed) => Ok(Bars { bars, failed }),
         (true, Some(e)) => Err(format!("{empty}: {e}")),
         (true, None) => Err(empty),
     }
@@ -123,19 +133,27 @@ async fn with_imports<T: Send + 'static>(shared: &Arc<Shared>, symbol: &str, int
         .map_err(|e| e.to_string())
 }
 
-async fn imported_chart(shared: &Arc<Shared>, symbol: &str, range: &str, interval: &str, extended: bool) -> Option<Chart> {
-    let (interval, prepost) = quote::resolve_interval(range, interval, extended)?;
-    barimport::chart_secs(interval)?;
-    let symbol = barimport::clean_symbol(symbol).ok()?;
-    let r = range.to_string();
-    let candles = with_imports(shared, &symbol, interval, prepost, move |bars| barimport::chart_tail(&bars, &r)).await.ok()?;
-    let last = *candles.last()?;
-    Some(Chart {
-        source: "import".into(),
-        meta: quote::Meta { price: last.c, market_time: last.t, ..barimport::fallback_meta(&symbol) },
+pub(crate) fn is_formula(symbol: &str) -> bool {
+    symbol.contains(['/', '*', '+', ':']) && barimport::csv_name(symbol).is_none()
+}
+
+async fn unquoted_chart(shared: &Arc<Shared>, symbol: &str, range: &str, interval: &str, extended: bool, candles: Option<&[Candle]>, meta: Option<quote::Meta>) -> Result<Chart, String> {
+    if let Some(name) = barimport::csv_name(symbol) { return crate::bars::csvchart::chart(shared, symbol, name, range, interval, extended).await; }
+    let (interval, prepost) = quote::resolve_interval(range, interval, extended).ok_or_else(|| format!("{range} is not a chart range"))?;
+    let candles = candles.filter(|c| !c.is_empty()).ok_or_else(|| format!("No bars for {symbol} to analyze"))?;
+    let mut chart = shown_chart("window", symbol, range, interval, prepost, candles.to_vec());
+    if let Some(meta) = meta { chart.meta = meta; }
+    Ok(chart)
+}
+
+fn shown_chart(source: &str, symbol: &str, range: &str, interval: &str, extended: bool, candles: Vec<Candle>) -> Chart {
+    let last = candles[candles.len() - 1];
+    Chart {
+        source: source.into(),
+        meta: quote::Meta { price: last.c, market_time: last.t, ..barimport::fallback_meta(symbol) },
         range: range.into(),
         interval: interval.into(),
-        extended: prepost,
+        extended,
         candles,
         dividends: Vec::new(),
         splits: Vec::new(),
@@ -143,7 +161,16 @@ async fn imported_chart(shared: &Arc<Shared>, symbol: &str, range: &str, interva
         delay_secs: None,
         overnight: false,
         overnight_note: None,
-    })
+    }
+}
+
+async fn imported_chart(shared: &Arc<Shared>, symbol: &str, range: &str, interval: &str, extended: bool) -> Option<Chart> {
+    let (interval, prepost) = quote::resolve_interval(range, interval, extended)?;
+    barimport::chart_secs(interval)?;
+    let symbol = barimport::clean_symbol(symbol).ok()?;
+    let r = range.to_string();
+    let candles = with_imports(shared, &symbol, interval, prepost, move |bars| barimport::chart_tail(&bars, &r)).await.ok()?;
+    (!candles.is_empty()).then(|| shown_chart("import", &symbol, range, interval, prepost, candles))
 }
 
 async fn intraday_history(shared: &Arc<Shared>, symbol: &str, interval: &str, start: i64, end: i64, pick: f64) -> Result<Chart, String> {
@@ -228,8 +255,9 @@ fn history_for(shared: &Shared, symbol: &str, interval: &str) -> Result<Chart, S
 /// same candles the window shows; fetches otherwise.
 #[tauri::command]
 #[allow(clippy::too_many_arguments)]
-pub async fn analyze(shared: State<'_, Arc<Shared>>, symbol: String, range: String, interval: String, extended: bool, overnight: Option<bool>, until: Option<i64>, candles: Option<Vec<Candle>>, secondary: Option<bool>) -> Result<Analysis, String> {
+pub async fn analyze(shared: State<'_, Arc<Shared>>, symbol: String, range: String, interval: String, extended: bool, overnight: Option<bool>, until: Option<i64>, candles: Option<Vec<Candle>>, meta: Option<serde_json::Value>, secondary: Option<bool>) -> Result<Analysis, String> {
     let revision = shared.revision();
+    let meta = meta.and_then(|m| serde_json::from_value(m).ok());
     let cached = if range == quote::PERIOD_RANGE {
         Some(history_for(&shared, &symbol, &interval)?)
     } else {
@@ -241,14 +269,20 @@ pub async fn analyze(shared: State<'_, Arc<Shared>>, symbol: String, range: Stri
     };
     let chart = match cached {
         Some(c) => c,
-        None => {
-            let mut c = crate::feeds::provider::Provider::current(&shared).fetch_chart(&shared.http, &symbol, &range, &interval, extended).await?;
-            if overnight == Some(true) { crate::feeds::provider::add_overnight(&shared.http, &mut c).await; }
-            let _settings = lock(&shared.settings);
-            if shared.revision() != revision { return Err("Market data settings changed; try again".into()); }
-            if secondary != Some(true) { *lock(&shared.last_chart) = Some(c.clone()); }
-            c
-        }
+        None if barimport::csv_name(&symbol).is_some() || is_formula(&symbol) => unquoted_chart(shared.inner(), &symbol, &range, &interval, extended, candles.as_deref(), meta).await?,
+        None => match crate::feeds::provider::Provider::current(&shared).fetch_chart(&shared.http, &symbol, &range, &interval, extended).await {
+            Ok(mut c) => {
+                if overnight == Some(true) { crate::feeds::provider::add_overnight(&shared.http, &mut c).await; }
+                let _settings = lock(&shared.settings);
+                if shared.revision() != revision { return Err("Market data settings changed; try again".into()); }
+                if secondary != Some(true) { *lock(&shared.last_chart) = Some(c.clone()); }
+                c
+            }
+            Err(e) => match imported_chart(shared.inner(), &symbol, &range, &interval, extended).await {
+                Some(c) => c,
+                None => unquoted_chart(shared.inner(), &symbol, &range, &interval, extended, candles.as_deref(), meta).await.map_err(|_| e)?,
+            },
+        },
     };
     let chart = match candles {
         Some(candles) => Chart { last_bar_time: candles.last().map(|c| c.t), candles, ..chart },
@@ -260,8 +294,11 @@ pub async fn analyze(shared: State<'_, Arc<Shared>>, symbol: String, range: Stri
     };
     let config = lock(&shared.settings).indicators.clone();
     let mut analysis = crate::analysis::analyze_with_config(&chart, &config).inspect_err(|e| log::info!("analyze {symbol} {range}: {e}"))?;
-    if let Some(day) = crate::analysis::single_day(&chart).filter(|_| config.levels.visible) {
-        let daily = crate::feeds::provider::Provider::current(&shared).fetch_chart(&shared.http, &symbol, "1mo", "1d", false).await;
+    if let Some(day) = crate::analysis::single_day(&chart).filter(|_| config.levels.visible && !is_formula(&symbol)) {
+        let daily = match barimport::csv_name(&symbol) {
+            Some(name) => crate::bars::csvchart::chart(shared.inner(), &symbol, name, "1mo", "1d", false).await,
+            None => crate::feeds::provider::Provider::current(&shared).fetch_chart(&shared.http, &symbol, "1mo", "1d", false).await,
+        };
         if let Ok(daily) = daily {
             crate::analysis::fill_prior_day(&mut analysis, &daily, day);
         }
@@ -286,6 +323,27 @@ mod tests {
         assert!(history_for(&shared, "MSFT", "1d").is_err());
         assert!(lock(&shared.last_chart).is_none());
         assert!(init_payload(&shared).chart.is_none());
+    }
+
+    #[test]
+    fn analyzes_ratio_spread_economic_and_imported_charts_from_what_is_shown() {
+        let dir = tempfile::tempdir().unwrap();
+        let shared = Arc::new(Shared::new(dir.path().join("settings.json"), Default::default()));
+        let candles: Vec<Candle> = (0..80).map(|i| Candle { t: 1_700_000_000 + i * 86_400, o: 1.0, h: 2.0, l: 0.5, c: 1.0 + i as f64 / 100.0, v: 0.0 }).collect();
+        let meta = quote::Meta { gmtoffset: 3600, timezone: "Europe/Berlin".into(), ..barimport::fallback_meta("SAP.DE/SIE.DE") };
+        tauri::async_runtime::block_on(async {
+            for symbol in ["NVDA/SPY", "FRED:CPIAUCSL", "NVDA-SPY"] {
+                let chart = unquoted_chart(&shared, symbol, "6mo", "1d", false, Some(&candles), None).await.unwrap();
+                assert_eq!((chart.meta.symbol.as_str(), chart.candles.len(), chart.meta.price), (symbol, 80, candles[79].c));
+                assert!(crate::analysis::analyze_with_config(&chart, &Default::default()).is_ok());
+            }
+            let chart = unquoted_chart(&shared, "SAP.DE/SIE.DE", "6mo", "1d", false, Some(&candles), Some(meta)).await.unwrap();
+            assert_eq!(chart.meta.gmtoffset, 3600);
+            assert!(unquoted_chart(&shared, "NVDA/SPY", "6mo", "1d", false, None, None).await.is_err());
+            barimport::import(&barimport::dir(&shared.settings_path), "MYTEST", "time,open,high,low,close\n2025-01-06 15:00:00,1,2,0.5,1.5\n2025-01-06 15:05:00,1.5,2,1,1.8\n2025-01-06 15:10:00,1.8,2,1,1.9\n").unwrap();
+            assert_eq!(unquoted_chart(&shared, "CSV:MYTEST", "5d", "5m", false, None, None).await.unwrap().candles.len(), 3);
+        });
+        assert!(is_formula("NVDA/SPY") && is_formula("FRED:CPIAUCSL") && !is_formula("AAPL") && !is_formula("CSV:A+B"));
     }
 
     #[test]

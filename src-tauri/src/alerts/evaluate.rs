@@ -74,15 +74,16 @@ pub(super) fn evaluate(
             if alert.kind.keeps_baseline() && alert.reference.take().is_some() {
                 changed = true;
             }
+            if let (true, Some(current), Some(reference)) = (alert.kind.trails(), seen(alert, obs), alert.reference) {
+                if extreme(alert.direction, current, reference) {
+                    alert.reference = Some(current);
+                    changed = true;
+                }
+            }
             continue;
         }
-        let current = if alert.regular_only {
-            if obs.session != Session::Regular || !valid(obs.regular) {
-                continue;
-            }
-            obs.regular
-        } else {
-            obs.price
+        let Some(current) = seen(alert, obs) else {
+            continue;
         };
         let tracks = alert.kind.tracks_reference();
         if tracks && alert.reference.is_none() {
@@ -96,7 +97,9 @@ pub(super) fn evaluate(
             continue;
         };
         // A level crossed while the app was closed fires on the first observation after restart.
-        let previous = prices.get(&alert.id).copied().or(alert.reference);
+        let day = obs.prev_close.filter(|p| alert.kind == AlertKind::DayPercent && valid(*p));
+        let new_day = day.is_some_and(|d| alert.day_base.is_some_and(|b| (b - d).abs() > d * 1e-4));
+        let previous = prices.get(&alert.id).copied().or(alert.reference.and_then(|r| if new_day { day } else { Some(r) }));
         let cooling = alert.recurring && alert.triggered_at.is_some_and(|t| within(t, now, i64::from(alert.cooldown_mins) * 60));
         let hit = crossed(alert.direction, trigger, previous, current);
         if hit && cooling && tracks {
@@ -122,19 +125,33 @@ pub(super) fn evaluate(
             changed = true;
         } else {
             prices.insert(alert.id, current);
-            let extreme = match alert.direction {
-                Direction::Below => current > reference,
-                Direction::Above => current < reference,
-            };
             let waiting = |p: f64| if alert.direction == Direction::Above { p < trigger } else { p > trigger };
             let switched = !tracks && alert.reference.is_none_or(|r| waiting(r) != waiting(current));
-            if switched || alert.kind.trails() && extreme {
+            if switched || new_day || alert.kind.trails() && extreme(alert.direction, current, reference) {
                 alert.reference = Some(current);
                 changed = true;
             }
         }
+        if day.is_some() && alert.reference.is_some() && (new_day || alert.day_base.is_none()) {
+            alert.day_base = day;
+            changed = true;
+        }
     }
     changed
+}
+
+fn seen(alert: &PriceAlert, obs: &Observed) -> Option<f64> {
+    if !alert.regular_only {
+        return Some(obs.price);
+    }
+    (obs.session == Session::Regular && valid(obs.regular)).then_some(obs.regular)
+}
+
+fn extreme(direction: Direction, current: f64, reference: f64) -> bool {
+    match direction {
+        Direction::Below => current > reference,
+        Direction::Above => current < reference,
+    }
 }
 
 pub(super) fn describe(alert: &PriceAlert, symbol: &str, current: f64, currency: &str) -> String {

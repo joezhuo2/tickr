@@ -6,6 +6,7 @@ import { isCombo } from "../../lib/chart/combo";
 import { addCompare, compare, removeCompare } from "../../lib/chart/compareStore.svelte";
 import { isCsvSymbol, needsLive } from "../../lib/chart/csvSymbol";
 import { isEconSymbol } from "../../lib/market/econSeries";
+import { sameAccount } from "../../lib/paper/accountSync";
 import { toggleOverlay } from "../../lib/studies/indicators";
 import { openIndicators } from "../../lib/studies/indicatorStore.svelte";
 import { studies, toggleStudy } from "../../lib/studies/studyStore.svelte";
@@ -221,8 +222,11 @@ export function createCommands(app: Workspace) {
         const side = c.verb === "buy" || c.verb === "cover" ? "buy" : "sell";
         if (!app.paper.order({ symbol: c.symbol, side, qty: c.qty, kind: c.order, price: c.price, bracket: null })) return app.paper.error ?? "Order rejected";
         const inReplay = !!app.replay.state;
+        const after = app.paper.account;
         return () => {
-          if (!!app.replay.state === inReplay) app.paper.setAccount(before);
+          if (!!app.replay.state !== inReplay) return;
+          if (sameAccount(app.paper.account, after)) app.paper.setAccount(before);
+          else app.refresh.showFailure("The paper account has changed since, so the order was not undone");
         };
       }
     }

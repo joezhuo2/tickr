@@ -187,6 +187,29 @@ fn one_bad_value_keeps_the_rest_and_a_copy() {
 }
 
 #[test]
+fn a_file_that_cannot_be_opened_is_never_overwritten() {
+    let dir = tempfile::tempdir().unwrap();
+    let p = dir.path().join("settings.json");
+    std::fs::create_dir(&p).unwrap();
+    assert_eq!(Settings::load(&p), Settings::default());
+    std::fs::remove_dir(&p).unwrap();
+    std::fs::write(&p, "real").unwrap();
+    assert!(Settings::default().save(&p).is_err());
+    assert_eq!(std::fs::read_to_string(&p).unwrap(), "real");
+}
+
+#[test]
+fn a_broken_file_without_a_copy_is_never_overwritten() {
+    let dir = tempfile::tempdir().unwrap();
+    let p = dir.path().join("settings.json");
+    std::fs::write(&p, "{\"symbol\":\"NV").unwrap();
+    std::fs::create_dir(p.with_extension("invalid.json")).unwrap();
+    assert_eq!(Settings::load(&p), Settings::default());
+    assert!(Settings::default().save(&p).is_err());
+    assert_eq!(std::fs::read_to_string(&p).unwrap(), "{\"symbol\":\"NV");
+}
+
+#[test]
 fn unparsable_settings_are_copied_before_defaults_replace_them() {
     let dir = tempfile::tempdir().unwrap();
     let p = dir.path().join("settings.json");
@@ -525,8 +548,8 @@ fn alerts_roundtrip_preserves_armed_and_triggered_state() {
     let dir = tempfile::tempdir().unwrap();
     let p = dir.path().join("settings.json");
     let mut s = Settings::default();
-    s.alerts.push(PriceAlert { id: 1, symbol: "AAPL".into(), direction: Direction::Above, level: 250.0, enabled: true, triggered_at: None, kind: AlertKind::TrailPercent, reference: Some(251.5), recurring: true, cooldown_mins: 30, regular_only: true, triggered_price: None, snooze_until: Some(9), expires_at: Some(10) });
-    s.alerts.push(PriceAlert { id: 2, symbol: "BTC-USD".into(), direction: Direction::Below, level: 60000.0, enabled: false, triggered_at: Some(123), kind: AlertKind::Price, reference: None, recurring: false, cooldown_mins: 15, regular_only: false, triggered_price: Some(59999.5), snooze_until: None, expires_at: None });
+    s.alerts.push(PriceAlert { id: 1, symbol: "AAPL".into(), direction: Direction::Above, level: 250.0, enabled: true, triggered_at: None, kind: AlertKind::TrailPercent, reference: Some(251.5), recurring: true, cooldown_mins: 30, regular_only: true, triggered_price: None, snooze_until: Some(9), expires_at: Some(10), day_base: Some(249.0) });
+    s.alerts.push(PriceAlert { id: 2, symbol: "BTC-USD".into(), direction: Direction::Below, level: 60000.0, enabled: false, triggered_at: Some(123), kind: AlertKind::Price, reference: None, recurring: false, cooldown_mins: 15, regular_only: false, triggered_price: Some(59999.5), snooze_until: None, expires_at: None, day_base: None });
     s.save(&p).unwrap();
     assert_eq!(Settings::load(&p), s);
 }

@@ -102,6 +102,7 @@ export function createWorkspace(): Workspace {
   $effect(app.analysis.mergeLines);
   $effect(app.nav.rememberView);
   $effect(app.market.followWeek);
+  $effect(app.market.keepFresh);
   $effect(app.sides.hideWeb);
   if (app.win.boot) app.startup.apply(app.win.boot);
   $effect(app.chart.followTicks);

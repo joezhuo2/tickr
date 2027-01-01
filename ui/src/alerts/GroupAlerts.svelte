@@ -2,7 +2,7 @@
   import { invoke } from "@tauri-apps/api/core";
   import Icon from "../ui/Icon.svelte";
   import { groupProgress, type GroupAlert } from "../lib/alerts/alertCenter";
-  import { kindLevelError, levelNoun, levelUnit, usesLevel, isEventKind } from "../lib/alerts/alerts";
+  import { canRecur, kindLevelError, levelNoun, levelUnit, usesLevel, isEventKind } from "../lib/alerts/alerts";
   import { alertSummary } from "../lib/format";
   import { keepFocus } from "../lib/ui/modal";
   import type { AlertKind, Group, PriceAlert } from "../lib/types";
@@ -54,7 +54,7 @@
     if (!name) { error = "Create a watchlist group first."; return; }
     const invalid = kindLevelError(kind, level);
     if (invalid) { error = invalid; return; }
-    void run("add_group_alert", { group: name, kind, direction: isEventKind(kind) ? "above" : direction, level: usesLevel(kind) ? level : 0, recurring, cooldownMins: 15, regularOnly: false });
+    void run("add_group_alert", { group: name, kind, direction: isEventKind(kind) ? "above" : direction, level: usesLevel(kind) ? level : 0, recurring: recurring && canRecur(kind), cooldownMins: 15, regularOnly: false });
   }
 </script>
 
@@ -80,7 +80,7 @@
         <input class="level" type="number" min="0" step="any" placeholder={levelNoun(kind)} aria-label={`Group alert ${levelNoun(kind).toLowerCase()}`} bind:value={level} disabled={busy} />
         {#if levelUnit(kind)}<span class="muted">{levelUnit(kind)}</span>{/if}
       {/if}
-      <label class="muted"><input type="checkbox" bind:checked={recurring} disabled={busy} /> Recurring</label>
+      {#if canRecur(kind)}<label class="muted"><input type="checkbox" bind:checked={recurring} disabled={busy} /> Recurring</label>{/if}
       <button class="btn primary" type="submit" disabled={busy}>Add group alert</button>
     </form>
   {/if}
@@ -89,14 +89,15 @@
   {#if list.length}
     <ul aria-label="Saved group alerts">
       {#each list as g (g.id)}
-        {@const p = groupProgress(g, alerts)}
+        {@const members = groups.find((x) => x.name === g.group)?.symbols}
+        {@const p = groupProgress(g, alerts, members?.length ?? 0)}
         {@const label = `${g.group} ${alertSummary({ ...g, reference: null })} group alert`}
         <li>
           <div class="details">
             <strong>{g.group}</strong>
             <span>{alertSummary({ ...g, reference: null })}</span>
-            {#if g.recurring}<span class="muted">Recurring</span>{/if}
-            <span class="muted">{groups.some((x) => x.name === g.group) ? `${p.armed} of ${p.total} symbols armed${p.fired ? `, ${p.fired} fired` : ""}` : "Group not found"}</span>
+            {#if g.recurring && canRecur(g.kind)}<span class="muted">Recurring</span>{/if}
+            <span class="muted">{members ? `${p.armed} of ${p.total} symbols armed${p.fired ? `, ${p.fired} fired` : ""}${p.skipped ? `, ${p.skipped} skipped: same alert exists or the 50 alert limit is reached` : ""}` : "Group not found"}</span>
           </div>
           <div class="btn-group">
             <button type="button" class="btn icon" title={g.enabled ? "Pause" : "Rearm"} disabled={busy} aria-label={`${g.enabled ? "Pause" : "Rearm"} ${label}`} onclick={() => run("set_group_alert_enabled", { id: g.id, enabled: !g.enabled })}><Icon name={g.enabled ? "pause" : "play"} /></button>

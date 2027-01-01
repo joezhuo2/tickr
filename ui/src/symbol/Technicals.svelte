@@ -9,7 +9,7 @@
   import { untrack } from "svelte";
   import { invoke } from "@tauri-apps/api/core";
   import Icon from "../ui/Icon.svelte";
-  import { biasLabel, biasTone, direction, fullTime, num, price, signed, upside, volume } from "../lib/format";
+  import { biasLabel, biasTone, confidenceLabel, direction, fullTime, num, price, signed, upside, volume } from "../lib/format";
   import type { Analysis, Direction, Target } from "../lib/types";
   import { alertLevels, type AlertLevel } from "../lib/studies/indicators";
   import { openIndicators } from "../lib/studies/indicatorStore.svelte";
@@ -118,6 +118,8 @@
     const c = analysis.close;
     return pos.putWall != null && pos.callWall != null && c > pos.putWall && c < pos.callWall ? -10 : 0;
   });
+  const shownConfidence = $derived(analysis ? Math.min(100, Math.max(0, analysis.confidence + confAdj)) : 0);
+  const shownLabel = $derived(confAdj && analysis ? confidenceLabel(shownConfidence) : (analysis?.confidence_label ?? "low"));
   const confNote = $derived(confAdj < 0
     ? `Shown ${confAdj} points: positive gamma with price between the GEX put and call walls, so the range tends to hold and directional calls are less reliable. Score and bias are unchanged.`
     : confAdj > 0
@@ -131,6 +133,10 @@
   });
   const levels = $derived([...(analysis ? alertLevels(analysis.series) : []), ...gexLevels]);
   let alerted = $state<string | null>(null);
+  $effect(() => {
+    void symbol;
+    alerted = null;
+  });
 
   function addAlert(l: AlertLevel) {
     void edit(async () => {
@@ -194,9 +200,9 @@
         <div class="needle" style:left="{gauge}%"></div>
       </div>
       <span class="muted" title="Agreement between signals and score strength, reduced for short data">
-        Confidence <b class="conf-{a.confidence_label}">{a.confidence_label}</b>
+        Confidence <b class="conf-{shownLabel}">{shownLabel}</b>
         {#if confAdj}
-          <span title={confNote} aria-label="{Math.min(100, Math.max(0, a.confidence + confAdj))}%, adjusted from {a.confidence}%. {confNote}">{Math.min(100, Math.max(0, a.confidence + confAdj))}%<small> {confAdj > 0 ? "+" : "−"}{Math.abs(confAdj)} gamma</small></span>
+          <span title={confNote} aria-label="{shownConfidence}%, adjusted from {a.confidence}%. {confNote}">{shownConfidence}%<small> {confAdj > 0 ? "+" : "−"}{Math.abs(confAdj)} gamma</small></span>
         {:else}
           {a.confidence}%
         {/if}

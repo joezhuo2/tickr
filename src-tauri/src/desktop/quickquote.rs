@@ -117,7 +117,7 @@ pub fn close_quick_quote(app: AppHandle) {
 
 #[tauri::command]
 pub async fn quick_quote_open(app: AppHandle, shared: State<'_, Arc<Shared>>, symbol: String) -> Result<(), String> {
-    crate::commands::symbol::switch_symbol(&app, &shared, symbol).await?;
+    crate::commands::symbol::switch_everywhere(&app, &shared, symbol).await?;
     close_quick_quote(app.clone());
     crate::desktop::window::open(&app);
     Ok(())

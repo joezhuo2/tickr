@@ -7,7 +7,7 @@ import { type IntrabarData, intrabarKey, type IntrabarSetting } from "../../lib/
 import { clockFor } from "../../lib/options/strategy";
 import type { PineContext, PineInputs } from "../../lib/pine/pine";
 import { pineContextFor } from "../../lib/pine/pineData";
-import type { Candle } from "../../lib/types";
+import type { Bars, Candle } from "../../lib/types";
 import { symbolMeta } from "../../lib/watchlist/symbolMeta";
 import type { Workspace } from "./workspace.svelte";
 
@@ -102,15 +102,11 @@ export function createBacktest(app: Workspace) {
     backtestNote = null;
     const span = Backtest.dateWindow(run.from, run.to, base.meta.gmtoffset);
     const w = { start: span.start, end: Math.min(span.end, Math.floor(Date.now() / 1000) + 86_400) };
-    let bars: Candle[] = [];
-    try {
-      bars = await invoke<Candle[]>("get_bars", { symbol: base.meta.symbol, interval: base.interval, start: w.start, end: w.end, extended: base.extended ?? false });
-    } catch (e) {
-      backtestNote = String(e);
-    }
+    const { bars, failed } = await invoke<Bars>("get_bars", { symbol: base.meta.symbol, interval: base.interval, start: w.start, end: w.end, extended: base.extended ?? false })
+      .catch((e): Bars => ({ bars: [], failed: String(e) }));
     if (mine !== backtestSeq) return;
-    const candles = Backtest.mergeBars(bars ?? [], base.candles, w.start, w.end);
-    if (candles.length) backtestNote = null;
+    const candles = Backtest.mergeBars(bars, base.candles, w.start, w.end);
+    backtestNote = candles.length ? Backtest.partialHistory(candles, w.start, Math.min(w.end, Date.now() / 1000), failed) : failed;
     backtestBars = { key, candles: aggregateChart({ ...base, candles }, app.nav.interval).candles };
     backtestBusy = false;
   }
@@ -143,13 +139,11 @@ export function createBacktest(app: Workspace) {
     const meta = sym === base.meta.symbol ? base.meta : await symbolMeta(sym).catch(() => ({ ...base.meta, symbol: sym }));
     const span = from || to ? Backtest.dateWindow(from, to, meta.gmtoffset) : { start: base.candles[0]?.t ?? 0, end: (base.candles[base.candles.length - 1]?.t ?? 0) + 1 };
     const w = { start: span.start, end: Math.min(span.end, Math.floor(Date.now() / 1000) + 86_400) };
-    let bars: Candle[] = [];
-    try {
-      bars = await invoke<Candle[]>("get_bars", { symbol: sym, interval: base.interval, start: w.start, end: w.end, extended: base.extended ?? false });
-    } catch (e) {
-      if (!own.length) throw e;
-    }
-    const candles = Backtest.mergeBars(bars ?? [], own, w.start, w.end);
+    const { bars, failed } = await invoke<Bars>("get_bars", { symbol: sym, interval: base.interval, start: w.start, end: w.end, extended: base.extended ?? false })
+      .catch((e): Bars => ({ bars: [], failed: String(e) }));
+    const candles = Backtest.mergeBars(bars, own, w.start, w.end);
+    const partial = candles.length ? Backtest.partialHistory(candles, w.start, Math.min(w.end, Date.now() / 1000), failed) : failed;
+    if (partial) throw new Error(partial);
     return aggregateChart({ ...base, meta, candles }, app.nav.interval).candles;
   }
 

@@ -281,6 +281,10 @@ export function biasLabel(key: string): string {
 }
 
 /** Color class for a bias or signal direction. */
+export function confidenceLabel(percent: number): "low" | "medium" | "high" {
+  return percent >= 60 ? "high" : percent >= 35 ? "medium" : "low";
+}
+
 export function biasTone(key: string): "up" | "down" | "flat" {
   if (key.endsWith("bullish")) return "up";
   if (key.endsWith("bearish")) return "down";

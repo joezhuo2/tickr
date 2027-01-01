@@ -75,7 +75,7 @@ pub fn init_payload(shared: &Shared) -> Init {
     let chart = lock(&shared.last_chart)
         .clone()
         .filter(|c| c.meta.symbol.eq_ignore_ascii_case(&s.symbol) && c.range == s.range
-            && quote::resolve_interval(&s.range, &s.interval, s.chart_extended_hours).is_some_and(|(i, p)| c.interval == i && c.extended == p)
+            && quote::resolve_interval(&s.range, quote::base_interval(&s.range, &s.interval), s.chart_extended_hours).is_some_and(|(i, p)| c.interval == i && c.extended == p)
             && c.overnight == (s.chart_overnight && crate::feeds::provider::overnight_applies(c)));
     let logo = lock(&shared.logo).clone().filter(|(sym, _)| *sym == s.symbol);
     let analyst = shared.analysts.cached(&s.symbol, now_secs());
@@ -160,6 +160,8 @@ mod tests {
             lock(&shared.settings).interval = interval.into();
             assert!(init_payload(&shared).chart.is_some());
         }
+        lock(&shared.settings).interval = "10m".into();
+        assert!(init_payload(&shared).chart.is_some());
         lock(&shared.settings).interval = "60m".into();
         assert!(init_payload(&shared).chart.is_none());
         lock(&shared.settings).interval = "5m".into();

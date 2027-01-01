@@ -1,6 +1,6 @@
 use std::sync::Arc;
 
-use tauri::{AppHandle, State};
+use tauri::{AppHandle, Emitter, State};
 
 use crate::feeds::quote::{self, SearchHit};
 use crate::state::{lock, now_secs, QuoteState, Shared};
@@ -40,6 +40,14 @@ pub async fn switch_symbol(app: &AppHandle, shared: &Shared, symbol: String) -> 
     crate::desktop::tray::update(app, shared);
     shared.wake.notify_one();
     Ok(state)
+}
+
+pub async fn switch_everywhere(app: &AppHandle, shared: &Shared, symbol: String) -> Result<(), String> {
+    let state = switch_symbol(app, shared, symbol).await?;
+    if let Some(q) = state.quote.filter(|_| crate::desktop::window::get(app).is_some()) {
+        let _ = app.emit_to(crate::desktop::window::LABEL, "tray-symbol", q.symbol);
+    }
+    Ok(())
 }
 
 fn store_symbol(shared: &Shared, symbol: &str, state: &QuoteState, pick: u64, revision: u64) -> Result<bool, String> {

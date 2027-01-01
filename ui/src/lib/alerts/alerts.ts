@@ -82,6 +82,7 @@ const EVENT_KINDS: AlertKind[] = ["earnings_days", "dividend_days", "market_open
 export const isEventKind = (kind: AlertKind): boolean => EVENT_KINDS.includes(kind);
 export const usesLevel = (kind: AlertKind): boolean => kind !== "market_open" && kind !== "market_close" && kind !== "news";
 const usesDays = (kind: AlertKind): boolean => kind === "earnings_days" || kind === "dividend_days";
+export const canRecur = (kind: AlertKind): boolean => !usesDays(kind);
 
 export function levelNoun(kind: AlertKind): string {
   if (kind === "price") return "Price";
@@ -103,6 +104,11 @@ export function kindLevelError(kind: AlertKind, level: number | undefined | null
   if (kind === "econ_release") return leadError(level);
   if (usesDays(kind)) return level != null && Number.isInteger(level) && level >= 0 && level <= 365 ? null : "Enter a whole number of days from 0 to 365.";
   return levelError(level, levelNoun(kind));
+}
+
+export function nextWake(alerts: readonly Pick<PriceAlert, "snooze_until" | "expires_at">[], now: number): number | null {
+  const next = Math.min(...alerts.flatMap((a) => [a.snooze_until, a.expires_at]).filter((t) => t != null && t > now) as number[]);
+  return Number.isFinite(next) ? next : null;
 }
 
 export function dormancy(a: Pick<PriceAlert, "enabled" | "snooze_until" | "expires_at">, now: number): "snoozed" | "expired" | null {

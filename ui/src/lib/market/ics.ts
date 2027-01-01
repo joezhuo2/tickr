@@ -1,4 +1,4 @@
-import type { WatchEntry } from "./calendar";
+import { untimed, type WatchEntry } from "./calendar";
 import type { MarketEvent } from "../types";
 
 export interface IcsEvent {
@@ -67,7 +67,7 @@ export function buildIcs(events: IcsEvent[], now: number): string {
 
 export function macroIcs(e: MarketEvent): IcsEvent {
   const figures = [e.period && `For ${e.period}`, e.actual && `Actual ${e.actual}`, e.expected && `Expected ${e.expected}`, e.prior && `Prior ${e.prior}`].filter(Boolean).join("\n");
-  return { uid: `${e.id}@economic.tickr`, title: e.country ? `${e.country} ${e.name}` : e.name, start: e.at, description: figures || undefined };
+  return { uid: `${e.id}@economic.tickr`, title: e.country ? `${e.country} ${e.name}` : e.name, start: untimed(e.at) ? new Date(e.at * 1000).toISOString().slice(0, 10) : e.at, description: figures || undefined };
 }
 
 export function watchIcs(e: WatchEntry): IcsEvent {

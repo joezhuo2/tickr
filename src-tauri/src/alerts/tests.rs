@@ -95,6 +95,7 @@ fn alert(id: u32, symbol: &str, enabled: bool) -> PriceAlert {
         triggered_price: None,
         snooze_until: None,
         expires_at: None,
+        day_base: None,
     }
 }
 
@@ -666,12 +667,47 @@ fn snoozed_alert_stays_quiet_and_needs_a_fresh_baseline() {
     let mut prices = HashMap::new();
     run(&mut alerts, &mut prices, obs(99.0), 1);
     snooze(&mut alerts, 1, Some(100)).unwrap();
-    assert_eq!(run(&mut alerts, &mut prices, obs(101.0), 50), (true, 0));
+    assert_eq!(run(&mut alerts, &mut prices, obs(101.0), 50), (false, 0));
     assert!(prices.is_empty());
     assert_eq!(run(&mut alerts, &mut prices, obs(102.0), 100), (true, 0));
     assert_eq!(run(&mut alerts, &mut prices, obs(99.0), 101), (true, 0));
     assert_eq!(run(&mut alerts, &mut prices, obs(101.0), 102), (true, 1));
     assert!(snooze(&mut alerts, 9, None).is_err());
+}
+
+#[test]
+fn a_level_crossed_while_snoozed_and_closed_does_not_fire_later() {
+    let mut alerts = vec![alert(1, "AAPL", true)];
+    run(&mut alerts, &mut HashMap::new(), obs(99.0), 1);
+    snooze(&mut alerts, 1, Some(100)).unwrap();
+    assert_eq!(run(&mut alerts, &mut HashMap::new(), obs(105.0), 200).1, 0);
+}
+
+#[test]
+fn a_snoozed_trailing_stop_keeps_following_the_price() {
+    for (direction, path, last) in [(Direction::Below, [100.0, 120.0, 118.0], 110.0), (Direction::Above, [100.0, 80.0, 82.0], 90.0)] {
+        let mut alerts = vec![kind_alert(AlertKind::TrailPercent, direction, 5.0)];
+        let mut prices = HashMap::new();
+        run(&mut alerts, &mut prices, obs(path[0]), 1);
+        snooze(&mut alerts, 1, Some(100)).unwrap();
+        assert_eq!(run(&mut alerts, &mut prices, obs(path[1]), 50), (true, 0));
+        assert_eq!(run(&mut alerts, &mut prices, obs(path[2]), 60), (false, 0));
+        assert_eq!(alerts[0].reference, Some(path[1]));
+        assert_eq!(run(&mut alerts, &mut prices, obs(path[2]), 101).1, 0);
+        assert_eq!(run(&mut alerts, &mut prices, obs(last), 102).1, 1);
+    }
+}
+
+#[test]
+fn day_percent_measures_a_new_day_from_its_own_close() {
+    let day = |p: f64, close: f64| Observed { prev_close: Some(close), ..obs(p) };
+    let mut alerts = vec![kind_alert(AlertKind::DayPercent, Direction::Above, 5.0)];
+    run(&mut alerts, &mut HashMap::new(), day(101.0, 100.0), 1);
+    assert_eq!(run(&mut alerts, &mut HashMap::new(), day(85.0, 80.0), 2).1, 1);
+    let mut recurring = vec![PriceAlert { recurring: true, cooldown_mins: 0, ..kind_alert(AlertKind::DayPercent, Direction::Above, 5.0) }];
+    run(&mut recurring, &mut HashMap::new(), day(101.0, 100.0), 1);
+    assert_eq!(run(&mut recurring, &mut HashMap::new(), day(107.0, 100.0), 2).1, 1);
+    assert_eq!(run(&mut recurring, &mut HashMap::new(), day(108.0, 100.0), 3), (false, 0));
 }
 
 #[test]

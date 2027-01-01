@@ -279,11 +279,11 @@ export function createPractice(app: Workspace) {
     if (now !== drawn) void app.drawings.saveTemp(key, now);
   }
 
-  function annotatePracticeRun(id: number, note: string, tags: string[]) {
+  function annotatePracticeRun(id: number, note: string, tags: string[]): Promise<boolean> {
     const run = practiceRuns.find((r) => r.id === id);
-    if (!run) return;
+    if (!run) return Promise.resolve(false);
     practiceError = null;
-    void writePracticeRuns("save_practice_run", { run: { ...run, note, tags } }, "Could not save the note");
+    return writePracticeRuns("save_practice_run", { run: { ...run, note, tags } }, "Could not save the note");
   }
 
   function deletePracticeRun(id: number) {

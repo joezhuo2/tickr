@@ -47,9 +47,45 @@ pub fn swap(app: &AppHandle, old: &str, new: &str) -> Result<(), String> {
     Ok(())
 }
 
+pub fn swap_both(app: &AppHandle, old: [&str; 2], new: [&str; 2]) -> [String; 2] {
+    for sc in old.iter().filter_map(|a| parse(a).ok()) {
+        let _ = app.global_shortcut().unregister(sc);
+    }
+    settle(old, new, |accel| register(app, accel).is_ok())
+}
+
+fn settle(old: [&str; 2], new: [&str; 2], mut register: impl FnMut(&str) -> bool) -> [String; 2] {
+    let main = if register(new[0]) {
+        new[0]
+    } else {
+        register(old[0]);
+        old[0]
+    };
+    let quote = [new[1], old[1]].into_iter().find(|q| q.is_empty() || (*q != main && register(q))).unwrap_or_default();
+    [main.into(), quote.into()]
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn imported_hotkeys_can_trade_places_and_fall_back_when_taken() {
+        let pick = |old, new, taken: &[&str]| {
+            let mut held: Vec<String> = taken.iter().map(|t| t.to_string()).collect();
+            settle(old, new, |a| {
+                let free = !held.iter().any(|h| h == a);
+                if free { held.push(a.into()); }
+                free
+            })
+        };
+        assert_eq!(pick(["A", "B"], ["B", "A"], &[]), ["B", "A"]);
+        assert_eq!(pick(["A", "B"], ["C", "D"], &["C"]), ["A", "D"]);
+        assert_eq!(pick(["A", "B"], ["C", "D"], &["D"]), ["C", "B"]);
+        assert_eq!(pick(["A", "B"], ["C", "A"], &["C"]), ["A", "B"]);
+        assert_eq!(pick(["A", "B"], ["B", "C"], &["C"]), ["B", ""]);
+        assert_eq!(pick(["A", "B"], ["C", ""], &[]), ["C", ""]);
+    }
 
     #[test]
     fn parses_accelerators() {

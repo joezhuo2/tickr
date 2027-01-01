@@ -68,7 +68,9 @@ pub fn reveal_until(chart: &Chart, until: i64) -> Chart {
 pub fn single_day(chart: &Chart) -> Option<i64> {
     let intraday = chart.interval.ends_with('m') && !chart.interval.ends_with("mo");
     let day = |k: &crate::feeds::quote::Candle| (k.t + chart.meta.gmtoffset).div_euclid(86_400);
-    let (first, last) = (chart.candles.first()?, chart.candles.last()?);
+    let mut sessions = chart.candles.iter().filter(|k| !chart.overnight || !crate::feeds::alpaca::overnight_bar(k.t));
+    let first = sessions.next()?;
+    let last = sessions.next_back().unwrap_or(first);
     (intraday && day(first) == day(last)).then(|| day(first))
 }
 
@@ -228,14 +230,16 @@ pub fn analyze_with_config(chart: &Chart, config: &crate::settings::IndicatorCon
     // Targets: ATR × √horizon either way, snapped to Fibonacci levels.
     let h = (HORIZON as f64).sqrt();
     let atr_move = atr * h;
+    let floor = if c.iter().all(|k| k.l > 0.0) { 0.0 } else { f64::NEG_INFINITY };
+    let below = |t: Target| if t.price < floor { Target { price: floor, raw: t.raw, fib: None } } else { t };
     let targets = Targets {
         horizon: HORIZON,
         atr_move,
         sigma_move: sigma.map(|s| close * s * h),
         upside: snap(close + atr_move, true, close, atr, swing.as_ref()),
-        downside: snap(close - atr_move, false, close, atr, swing.as_ref()),
+        downside: below(snap(close - atr_move, false, close, atr, swing.as_ref())),
         invalidation: match bias.direction() {
-            Direction::Bullish => Some(snap(close - STOP_ATR * atr, false, close, atr, swing.as_ref())),
+            Direction::Bullish => Some(below(snap(close - STOP_ATR * atr, false, close, atr, swing.as_ref()))),
             Direction::Bearish => Some(snap(close + STOP_ATR * atr, true, close, atr, swing.as_ref())),
             Direction::Neutral => None,
         },
@@ -309,7 +313,7 @@ pub fn analyze_with_config(chart: &Chart, config: &crate::settings::IndicatorCon
     let early = if new_york && session_open == 34_200 { (57_600 - session_close).max(0) } else { 0 };
     let session_close = session_close + early;
     let by_session: Vec<Candle> = c.iter().map(|k| {
-        let clock = if new_york { crate::feeds::alpaca::new_york_offset(k.t) - gmt } else { 0 };
+        let clock = crate::feeds::alpaca::zone_offset(&chart.meta.timezone, k.t).map_or(0, |offset| offset - gmt);
         let closed = chart.meta.periods.is_some_and(|p| k.t >= p.regular.end && k.t < p.regular.start + 57_600);
         Candle { t: k.t + clock + if closed { early } else { 0 }, ..*k }
     }).collect();

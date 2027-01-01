@@ -120,6 +120,11 @@ export interface Meta {
   periods: { pre: Period; regular: Period; post: Period } | null;
 }
 
+export interface Bars {
+  bars: Candle[];
+  failed: string | null;
+}
+
 export interface Chart {
   source: string;
   meta: Meta;
@@ -999,7 +1004,7 @@ export interface TrayOptions {
 
 export interface TickerRow {
   symbol: string;
-  price: number;
+  price: number | null;
   change: number | null;
   change_pct: number | null;
   currency: string;

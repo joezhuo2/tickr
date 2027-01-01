@@ -12,7 +12,6 @@ use crate::market::events::{parse_day, ymd};
 const MODULES: &str = "calendarEvents";
 const TTL: i64 = 6 * 3600;
 const CONCURRENCY: usize = 3;
-pub const MAX_SYMBOLS: usize = 100;
 
 #[derive(Debug, Clone, PartialEq, Serialize)]
 pub struct EarningsDate {

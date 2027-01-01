@@ -3,7 +3,7 @@ use std::sync::{Arc, Mutex};
 
 use base64::Engine;
 use serde::{Deserialize, Serialize};
-use tauri::State;
+use tauri::{AppHandle, State};
 
 use crate::paper::practice::{MAX_NOTE, MAX_TAGS, MAX_TAG_LEN};
 use crate::state::{lock, now_secs, Shared};
@@ -180,24 +180,30 @@ fn store(settings_path: &Path, journal: &Journal) -> Result<(), String> {
     journal.save(&journal_path(settings_path)).map_err(|e| format!("Could not save the journal: {e}"))
 }
 
-#[tauri::command]
-pub fn get_paper_journal(shared: State<'_, Arc<Shared>>) -> Result<Journal, String> {
-    let _guard = lock(&FILE);
-    Journal::load(&journal_path(&shared.settings_path))
+fn open(app: &AppHandle, shared: &Shared) -> Result<Journal, String> {
+    let journal = Journal::load(&journal_path(&shared.settings_path));
+    crate::alerts::notify::show_broken_files(app);
+    journal
 }
 
 #[tauri::command]
-pub fn annotate_paper_trade(shared: State<'_, Arc<Shared>>, key: String, note: String, tags: Vec<String>) -> Result<Journal, String> {
+pub fn get_paper_journal(app: AppHandle, shared: State<'_, Arc<Shared>>) -> Result<Journal, String> {
     let _guard = lock(&FILE);
-    let next = Journal::load(&journal_path(&shared.settings_path))?.annotate(&key, &note, &tags)?;
+    open(&app, &shared)
+}
+
+#[tauri::command]
+pub fn annotate_paper_trade(app: AppHandle, shared: State<'_, Arc<Shared>>, key: String, note: String, tags: Vec<String>) -> Result<Journal, String> {
+    let _guard = lock(&FILE);
+    let next = open(&app, &shared)?.annotate(&key, &note, &tags)?;
     store(&shared.settings_path, &next)?;
     Ok(next)
 }
 
 #[tauri::command]
-pub fn add_paper_snapshot(shared: State<'_, Arc<Shared>>, key: String, label: String, png: String) -> Result<Journal, String> {
+pub fn add_paper_snapshot(app: AppHandle, shared: State<'_, Arc<Shared>>, key: String, label: String, png: String) -> Result<Journal, String> {
     let _guard = lock(&FILE);
-    let current = Journal::load(&journal_path(&shared.settings_path))?;
+    let current = open(&app, &shared)?;
     if label == "entry" && current.has_entry_snapshot(&key) {
         return Ok(current);
     }
@@ -226,12 +232,12 @@ pub fn paper_snapshot(shared: State<'_, Arc<Shared>>, file: String) -> Result<St
 }
 
 #[tauri::command]
-pub fn delete_paper_snapshot(shared: State<'_, Arc<Shared>>, key: String, file: String) -> Result<Journal, String> {
+pub fn delete_paper_snapshot(app: AppHandle, shared: State<'_, Arc<Shared>>, key: String, file: String) -> Result<Journal, String> {
     if !valid_file(&file) {
         return Err("Invalid snapshot".into());
     }
     let _guard = lock(&FILE);
-    let next = Journal::load(&journal_path(&shared.settings_path))?.remove_snapshot(&key, &file)?;
+    let next = open(&app, &shared)?.remove_snapshot(&key, &file)?;
     store(&shared.settings_path, &next)?;
     if let Err(e) = std::fs::remove_file(snapshot_dir(&shared.settings_path).join(&file)).or_else(|e| if e.kind() == std::io::ErrorKind::NotFound { Ok(()) } else { Err(e) }) {
         log::warn!("delete journal snapshot {file}: {e}");

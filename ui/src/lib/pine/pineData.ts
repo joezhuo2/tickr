@@ -3,7 +3,7 @@ import { setPineContext } from "../alerts/chartAlerts";
 import { pineLibraryName, pineSecurityRequests, type PineContext, type PineInputs, type PineSecurityRequest } from "./pine";
 import type { PineScript } from "./pineScripts";
 import { pineScripts } from "./pineStore.svelte";
-import type { Candle } from "../types";
+import type { Bars, Candle } from "../types";
 
 type Entry = { start: number; end: number; bars: readonly Candle[]; pending: Promise<void> | null };
 
@@ -44,8 +44,8 @@ function ensure(r: PineSecurityRequest, candles: readonly Candle[], extended: bo
   cache.set(key, e);
   if ((e.start <= start && e.end >= end) || e.pending) return e;
   const want = { start: Math.min(start, e.start), end: Math.max(end, e.end) };
-  e.pending = invoke<Candle[]>("get_bars", { symbol: r.symbol, interval: iv, start: want.start, end: want.end, extended })
-    .then((bars) => {
+  e.pending = invoke<Bars>("get_bars", { symbol: r.symbol, interval: iv, start: want.start, end: want.end, extended })
+    .then(({ bars }) => {
       if (bars.length) e.bars = bars;
     })
     .catch(() => {})
