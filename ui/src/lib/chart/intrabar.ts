@@ -18,7 +18,6 @@ export interface IntrabarData {
   bars: Candle[];
 }
 
-
 function tfLabel(tf: string): string {
   return INTRABAR_TFS.find((t) => t.id === tf)?.label ?? tf;
 }
