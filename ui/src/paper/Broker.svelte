@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { tone } from "../lib/backtest/metrics";
   import { invoke } from "@tauri-apps/api/core";
   import { onMount } from "svelte";
   import { amount, num, price, signed } from "../lib/format";
@@ -14,10 +15,6 @@
   const change = $derived(data ? dayChange(data.account) : null);
   const orders = $derived((data?.orders ?? []).map((o) => orderRow(o, (v) => price(v, currency))));
   const positions = $derived((data?.positions ?? []).map(positionRow));
-
-  function tone(v: number | null): string {
-    return v == null ? "" : v > 0 ? "up" : v < 0 ? "down" : "";
-  }
 
   async function refresh() {
     try {

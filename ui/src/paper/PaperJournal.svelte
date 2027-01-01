@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { tone } from "../lib/backtest/metrics";
   import { untrack } from "svelte";
   import { invoke } from "@tauri-apps/api/core";
   import Icon from "../ui/Icon.svelte";
@@ -126,7 +127,6 @@
     await run(() => invoke<Journal>("delete_paper_snapshot", { key: r.key, file }));
   }
 
-  const tone = (v: number | null) => (v == null ? "" : v > 0 ? "up" : v < 0 ? "down" : "");
 </script>
 
 <section class="journal ledger" aria-label="Paper trading journal">

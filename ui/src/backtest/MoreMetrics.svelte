@@ -1,12 +1,11 @@
 <script lang="ts">
   import { num, amount, signed } from "../lib/format";
-  import { moreMetrics } from "../lib/backtest/metrics";
+  import { moreMetrics, tone } from "../lib/backtest/metrics";
   import type { Report } from "../lib/backtest/backtest";
 
   let { report, currency }: { report: Report; currency: string } = $props();
   const m = $derived(moreMetrics(report));
 
-  const tone = (v: number | null) => (v == null ? "" : v > 0 ? "up" : v < 0 ? "down" : "");
   const pct = (v: number | null) => (v == null ? "—" : `${signed(v)}%`);
   const ratio = (v: number | null) => (v == null ? "—" : Number.isFinite(v) ? num(v, 2) : "∞");
   function held(s: number | null): string {

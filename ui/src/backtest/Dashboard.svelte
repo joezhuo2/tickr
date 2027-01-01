@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { tone } from "../lib/backtest/metrics";
   import { untrack } from "svelte";
   import Icon from "../ui/Icon.svelte";
   import { amount, num, signed } from "../lib/format";
@@ -97,7 +98,6 @@
     deleteStrategy(s.id);
   }
 
-  const tone = (v: number | null | undefined) => (v == null ? "" : v > 0 ? "up" : v < 0 ? "down" : "");
   const money = (v: number | null) => (v == null ? "—" : `${v > 0 ? "+" : v < 0 ? "−" : ""}${amount(Math.abs(v), currency)}`);
   const dd = (v: number) => `${v > 0 ? "−" : ""}${num(v, 2)}%`;
 

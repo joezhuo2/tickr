@@ -1,3 +1,4 @@
+import { num, signed } from "../format";
 import { returnRatio, type CurvePoint, type Report } from "./backtest";
 
 const YEAR_SECONDS = 365.25 * 86_400;
@@ -99,3 +100,24 @@ export function moreMetrics(report: Report): MoreMetrics {
     recovery: trades.length && dd > 0 ? report.total_return / dd : null,
   };
 }
+
+export const METRICS = [
+  { key: "total_return", label: "Total return" },
+  { key: "profit_factor", label: "Profit factor" },
+  { key: "sharpe", label: "Sharpe" },
+  { key: "max_drawdown", label: "Drawdown" },
+  { key: "win_rate", label: "Win rate" },
+  { key: "count", label: "Trades" },
+] as const;
+export type Metric = (typeof METRICS)[number]["key"];
+
+export function show(key: Metric, v: number | null | undefined): string {
+  if (v == null || Number.isNaN(v)) return "–";
+  if (v === Infinity) return "∞";
+  if (key === "total_return") return `${signed(v)}%`;
+  if (key === "max_drawdown") return `${v > 0 ? "−" : ""}${num(v, 2)}%`;
+  if (key === "win_rate") return `${num(v, 1)}%`;
+  return num(v, key === "count" ? 0 : 2);
+}
+
+export const tone = (v: number | null | undefined) => (v == null ? "" : v > 0 ? "up" : v < 0 ? "down" : "");

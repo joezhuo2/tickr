@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { tone } from "../lib/backtest/metrics";
   import { untrack } from "svelte";
   import Icon from "../ui/Icon.svelte";
   import { keepDraft, readDraft } from "../lib/backtest/draft.svelte";
@@ -187,10 +188,6 @@
   function confirmDelete() {
     acctMode = null;
     ondelete(accounts.active);
-  }
-
-  function tone(v: number): string {
-    return v > 0 ? "up" : v < 0 ? "down" : "";
   }
 
   function openSettings() {

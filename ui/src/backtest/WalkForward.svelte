@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { tone } from "../lib/backtest/metrics";
   import { num, signed } from "../lib/format";
   import { prefs } from "../lib/ui/prefsStore.svelte";
   import { thin, type Param, type Report } from "../lib/backtest/backtest";
@@ -93,10 +94,6 @@
   function delta(a: number | null, b: number | null, row: Row): string {
     if (a == null || b == null || !Number.isFinite(a) || !Number.isFinite(b)) return "–";
     return row.label === "Trades" ? signed(b - a, 0) : row.fmt === pctFmt ? `${signed(b - a)} pts` : signed(b - a);
-  }
-
-  function tone(v: number | null | undefined): string {
-    return v == null ? "" : v > 0 ? "up" : v < 0 ? "down" : "";
   }
 
   function range([a, b]: [number, number]): string {

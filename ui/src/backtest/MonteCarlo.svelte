@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { tone } from "../lib/backtest/metrics";
   import { num, signed } from "../lib/format";
   import { MC_MIN_TRADES, MC_PERCENTILES, monteCarlo, type McMode, type McResult } from "../lib/backtest/monteCarlo";
   import type { Report } from "../lib/backtest/backtest";
@@ -18,7 +19,6 @@
     running = false;
   }
 
-  const tone = (v: number) => (v > 0 ? "up" : v < 0 ? "down" : "");
   const W = 600;
   const H = 110;
   const fan = $derived.by(() => {
