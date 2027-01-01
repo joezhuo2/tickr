@@ -13,7 +13,7 @@ export interface TpoProfile {
   vaHigh: number;
 }
 
-export const TPO_PERIOD_SECS = 1800;
+const TPO_PERIOD_SECS = 1800;
 
 export function tpoTick(lo: number, hi: number, target = 40): number {
   const range = hi - lo;

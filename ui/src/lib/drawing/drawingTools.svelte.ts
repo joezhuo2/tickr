@@ -3,14 +3,14 @@ import { type History, PEN_MAX_POINTS, POINT_COUNT, type Pixel, clickSelects, co
 import type { Tool } from "./drawTools";
 import { barsPatternPoints } from "./drawShapes";
 import { drawingFlag } from "./drawGroupStore.svelte";
-import { drawingStyles } from "./drawingStyleStore.svelte";
+import { drawingStyles, rr } from "./drawingDefaults.svelte";
 import { marqueeIds, moveGroup, rectBetween, removeIds, replaceDrawings, toggleId } from "./drawSelect";
 import { noteBar, snapNoteTime } from "../chart/notes";
 import { pan } from "../chart/viewport";
 import { placeable, shiftRange, stretchRange } from "../chart/scale";
 import { prefs } from "../ui/prefsStore.svelte";
-import { rr } from "./rrStore.svelte";
 import { hitDrawing, inPlot, multi, onAxis, screen, stroked } from "./drawingHit";
+import { readFold, writeFold } from "../ui/fold";
 import type { Scene } from "../chart/paint/scene";
 
 export function createDrawingTools(scene: Scene) {
@@ -22,37 +22,29 @@ export function createDrawingTools(scene: Scene) {
   let placed = 0;
   let tool = $state<Tool>("cursor");
   let selected = $state<number | null>(null);
-  let hideDrawings = $state(readFlag("tickr.hideDrawings"));
-  let stayInTool = $state(readFlag("tickr.stayInTool"));
+  let hideDrawings = $state(readFold("tickr.hideDrawings"));
+  let stayInTool = $state(readFold("tickr.stayInTool"));
   let group = $state<number[]>([]);
   let marquee = $state<{ start: Pixel; end: Pixel } | null>(null);
   let pressed: { id: number; start: Pixel } | null = null;
   let groupMoved = $state<Drawing[] | null>(null);
   let erasing = $state<number[] | null>(null);
-  let magnet = $state(readMagnet());
-
-  function readFlag(key: string) {
-    try { return localStorage.getItem(key) === "1"; } catch { return false; }
-  }
-
-  function readMagnet() {
-    return readFlag("tickr.magnet");
-  }
+  let magnet = $state(readFold("tickr.magnet"));
 
   function toggleHideDrawings() {
     hideDrawings = !hideDrawings;
     selected = null;
-    try { localStorage.setItem("tickr.hideDrawings", hideDrawings ? "1" : "0"); } catch { /* storage unavailable */ }
+    writeFold("tickr.hideDrawings", hideDrawings);
   }
 
   function toggleStayInTool() {
     stayInTool = !stayInTool;
-    try { localStorage.setItem("tickr.stayInTool", stayInTool ? "1" : "0"); } catch { /* storage unavailable */ }
+    writeFold("tickr.stayInTool", stayInTool);
   }
 
   function toggleMagnet() {
     magnet = !magnet;
-    try { localStorage.setItem("tickr.magnet", magnet ? "1" : "0"); } catch { /* storage unavailable */ }
+    writeFold("tickr.magnet", magnet);
   }
   let history = $state<History>({ past: [], present: [], future: [] });
   let preview = $state<Drawing | null>(null);

@@ -1,7 +1,7 @@
 import { isCombo } from "./combo";
 import { isEconSymbol } from "../market/econSeries";
 
-export const CSV_PREFIX = "CSV:";
+const CSV_PREFIX = "CSV:";
 
 export const isCsvSymbol = (symbol: string | null | undefined) => (symbol ?? "").trim().toUpperCase().startsWith(CSV_PREFIX);
 

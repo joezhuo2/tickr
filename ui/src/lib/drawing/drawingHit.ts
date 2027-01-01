@@ -2,7 +2,7 @@ import type { Drawing, DrawingPoint } from "../types";
 import { POINT_COUNT, type Pixel, SHAPE_LABELS, anchoredVwap, channelLines, fibExtLevels, fibFanRays, fibLevels, fibTimeZones, gannFanRays, hitBox, hitBrush, hitCallout, hitEllipse, hitPolyline, hitTest, iconBounds, inBounds, markerPath, measuredMoveEnd, pathBounds, pitchforkLines, positionPoints, rayEnd, segmentDistance, shapeSegments, timeToIndex, visibleOn } from "./drawing";
 import { SHAPE_KINDS, type ShapeView, drawingShape, hitShape } from "./drawShapes";
 import { drawingFlag } from "./drawGroupStore.svelte";
-import { rr } from "./rrStore.svelte";
+import { rr } from "./drawingDefaults.svelte";
 import type { Scene } from "../chart/paint/scene";
 
 export const multi = (kind: string) => (POINT_COUNT[kind as Drawing["kind"]] ?? 0) >= 2;

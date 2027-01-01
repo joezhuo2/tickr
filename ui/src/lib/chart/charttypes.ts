@@ -61,7 +61,7 @@ export function brickSize(candles: readonly Candle[], length = 14): number {
   return atr > 0 ? atr : Math.abs(candles[n - 1].c) * 0.01;
 }
 
-export const RENKO_MAX = 5000;
+const RENKO_MAX = 5000;
 
 export function renko(candles: readonly Candle[], size = brickSize(candles)): Candle[] {
   const out: Candle[] = [];
@@ -118,7 +118,7 @@ export function cleanTypeSettings(v: unknown): TypeSettings {
   };
 }
 
-export const RESHAPED: ChartMode[] = ["renko", "range", "linebreak", "kagi", "pointfigure"];
+const RESHAPED: ChartMode[] = ["renko", "range", "linebreak", "kagi", "pointfigure"];
 
 export function isReshaped(mode: ChartMode): boolean {
   return RESHAPED.includes(mode);

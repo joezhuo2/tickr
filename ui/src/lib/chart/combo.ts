@@ -1,9 +1,9 @@
 import { barAt, barSpan } from "./chartsync";
 import type { Candle, Chart, Quote } from "../types";
 
-export type ComboOp = "/" | "-";
+type ComboOp = "/" | "-";
 
-export interface Combo {
+interface Combo {
   a: string;
   b: string;
   op: ComboOp;
@@ -15,14 +15,14 @@ type Node =
   | { k: "u"; x: Node; s: string }
   | { k: "b"; op: string; l: Node; r: Node; s: string };
 
-export interface Formula {
+interface Formula {
   text: string;
   name: string;
   legs: string[];
   node: Node;
 }
 
-export const MAX_LEGS = 8;
+const MAX_LEGS = 8;
 
 const DASHED_LEG = /^\^?[A-Z0-9][A-Z0-9.=^_-]{0,19}$/;
 const NUMBER = /^(\d+\.?\d*|\.\d+)/;

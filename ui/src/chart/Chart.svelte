@@ -41,7 +41,7 @@
   import { panes, setPanes } from "../lib/chart/paneStore.svelte";
   import { placeable, visibleExtremes } from "../lib/chart/scale";
   import { prefs } from "../lib/ui/prefsStore.svelte";
-  import { rr } from "../lib/drawing/rrStore.svelte";
+  import { rr } from "../lib/drawing/drawingDefaults.svelte";
   import { saveBlob } from "../lib/ui/download";
   import { typeSettings } from "../lib/chart/typeStore.svelte";
   import { untrack } from "svelte";

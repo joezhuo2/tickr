@@ -1,6 +1,6 @@
 export const LINK_EVENT = "chart-link";
 
-export type LinkMsg = { from: string; kind: "hover"; t: number | null } | { from: string; kind: "symbol"; symbol: string };
+type LinkMsg = { from: string; kind: "hover"; t: number | null } | { from: string; kind: "symbol"; symbol: string };
 
 export function readLink(payload: unknown, self: string): LinkMsg | null {
   if (!payload || typeof payload !== "object") return null;

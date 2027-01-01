@@ -29,7 +29,7 @@ export const OVERLAY_TOGGLES: { key: keyof Overlays; label: string }[] = [
   { key: "chart_patterns", label: "Chart patterns" },
 ];
 
-export type PatternGroup = "patterns" | "chart_patterns";
+type PatternGroup = "patterns" | "chart_patterns";
 const PATTERN_GROUPS = { patterns: { off: "patterns_off", kinds: PATTERN_KINDS }, chart_patterns: { off: "chart_patterns_off", kinds: CHART_PATTERN_KINDS } } as const;
 
 export function patternPicked(c: IndicatorConfig, group: PatternGroup, kind: string): boolean {
@@ -111,14 +111,14 @@ export function alertLevels(series: Pick<Analysis["series"], "opening_range" | "
   });
 }
 
-export interface OrSignal {
+interface OrSignal {
   i: number;
   kind: "failed" | "retest";
   side: "up" | "down";
 }
 
-export const OR_FAIL_BARS = 3;
-export const OR_RETEST_TOLERANCE = 0.1;
+const OR_FAIL_BARS = 3;
+const OR_RETEST_TOLERANCE = 0.1;
 
 export function orSignals(candles: Pick<Candle, "h" | "l" | "c">[], high: (number | null)[], low: (number | null)[]): OrSignal[] {
   const WAIT = -1;
@@ -153,7 +153,7 @@ export function orSignals(candles: Pick<Candle, "h" | "l" | "c">[], high: (numbe
   return out;
 }
 
-export const PANEL_MIN = 92;
+const PANEL_MIN = 92;
 
 export function clampPanel(height: number, total: number): number {
   return Math.round(Math.max(PANEL_MIN, Math.min(height, total * 0.85)));

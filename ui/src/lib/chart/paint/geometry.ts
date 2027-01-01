@@ -6,7 +6,7 @@ import { positionPoints, timeToIndex, visibleOn } from "../../drawing/drawing";
 import { prefs } from "../../ui/prefsStore.svelte";
 import { priceDigits } from "../../instrument";
 import { rebase } from "../compare";
-import { rr } from "../../drawing/rrStore.svelte";
+import { rr } from "../../drawing/drawingDefaults.svelte";
 import { visible } from "../viewport";
 import { valueAt } from "./canvas";
 import type { Geo, Scene } from "./scene";

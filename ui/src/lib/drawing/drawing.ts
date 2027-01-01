@@ -112,18 +112,18 @@ export function rebaseHistory(state: History, list: Drawing[]): History {
   return { past: state.past.map(rebase), present: list, future: state.future.map(rebase) };
 }
 
+export const signed = (n: number) => `${n >= 0 ? "+" : ""}${n.toFixed(2)}`;
+
 export function rulerMeasurement(a: DrawingPoint, b: DrawingPoint, times: number[]) {
   const delta = b.price - a.price;
   const percent = a.price ? delta / Math.abs(a.price) * 100 : 0;
   const bars = Math.round(Math.abs(timeToIndex(times, b.t) - timeToIndex(times, a.t)));
   const seconds = Math.abs(b.t - a.t);
   const elapsed = seconds >= 86400 ? `${+(seconds / 86400).toFixed(1)}d` : seconds >= 3600 ? `${+(seconds / 3600).toFixed(1)}h` : seconds >= 60 ? `${+(seconds / 60).toFixed(1)}m` : `${Math.round(seconds)}s`;
-  const signed = (n: number) => `${n >= 0 ? "+" : ""}${n.toFixed(2)}`;
   return { delta, percent, bars, elapsed, label: `${signed(delta)}${a.price ? ` (${signed(percent)}%)` : ""} · ${bars} bars · ${elapsed}` };
 }
 
 /** Kinds drawn from two anchor points. */
-export const TWO_POINT: ReadonlySet<Drawing["kind"]> = new Set(["trend", "rect", "ray", "fib", "position"] as const);
 
 export const FIB_RATIOS = [0, 0.236, 0.382, 0.5, 0.618, 0.786, 1];
 
@@ -210,7 +210,7 @@ export const POINT_COUNT: Partial<Record<Drawing["kind"], number>> = {
   corrective: 4, abcd: 4, xabcd: 5, headshoulders: 5, impulse: 6, threedrives: 6,
 };
 
-export const FIB_EXT_RATIOS = [0, 0.618, 1, 1.618, 2.618];
+const FIB_EXT_RATIOS = [0, 0.618, 1, 1.618, 2.618];
 
 export function fibExtLevels(a: number, b: number, c: number): { ratio: number; price: number }[] {
   return FIB_EXT_RATIOS.map((ratio) => ({ ratio, price: c + (b - a) * ratio }));
@@ -233,19 +233,19 @@ export function measuredMoveEnd(a: Pixel, b: Pixel, c: Pixel): Pixel {
   return { x: c.x + b.x - a.x, y: c.y + b.y - a.y };
 }
 
-export const GANN_RATIOS: [number, number][] = [[1, 8], [1, 4], [1, 3], [1, 2], [1, 1], [2, 1], [3, 1], [4, 1], [8, 1]];
+const GANN_RATIOS: [number, number][] = [[1, 8], [1, 4], [1, 3], [1, 2], [1, 1], [2, 1], [3, 1], [4, 1], [8, 1]];
 
 export function gannFanRays(a: Pixel, b: Pixel): { label: string; through: Pixel }[] {
   return GANN_RATIOS.map(([price, time]) => ({ label: `${price}x${time}`, through: { x: b.x, y: a.y + ((b.y - a.y) * price) / time } }));
 }
 
-export const FIB_FAN_RATIOS = [0.236, 0.382, 0.5, 0.618, 0.786];
+const FIB_FAN_RATIOS = [0.236, 0.382, 0.5, 0.618, 0.786];
 
 export function fibFanRays(a: Pixel, b: Pixel): { ratio: number; through: Pixel }[] {
   return FIB_FAN_RATIOS.map((ratio) => ({ ratio, through: { x: b.x, y: b.y + (a.y - b.y) * ratio } }));
 }
 
-export const FIB_TIME_STEPS = [0, 1, 2, 3, 5, 8, 13, 21, 34, 55, 89];
+const FIB_TIME_STEPS = [0, 1, 2, 3, 5, 8, 13, 21, 34, 55, 89];
 
 export function fibTimeZones(from: number, to: number): { step: number; index: number }[] {
   return FIB_TIME_STEPS.map((step) => ({ step, index: from + (to - from) * step }));
@@ -287,7 +287,7 @@ export const ICONS: { icon: DrawingIcon; label: string; glyph: string }[] = [
   { icon: "down", label: "Down triangle", glyph: "▼" },
 ];
 
-export const ICON_SIZE = 16;
+const ICON_SIZE = 16;
 
 export function iconBounds(p: Pixel, size = ICON_SIZE) {
   return { minX: p.x - size / 2, maxX: p.x + size / 2, minY: p.y - size / 2, maxY: p.y + size / 2 };
@@ -411,7 +411,7 @@ export function drawingSummary(d: Drawing): string {
 }
 
 export interface DrawingStyle { color: string; width: number; dashed: boolean }
-export interface StyleTemplate extends DrawingStyle { name: string }
+interface StyleTemplate extends DrawingStyle { name: string }
 export interface DrawingStyles { defaults: Partial<Record<Drawing["kind"], DrawingStyle>>; templates: StyleTemplate[] }
 export const MAX_TEMPLATES = 20;
 export const MAX_WIDTH = 8;

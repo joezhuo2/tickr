@@ -2,7 +2,7 @@
   import Icon from "../ui/Icon.svelte";
   import type { Scene } from "../lib/chart/paint/scene";
   import { DRAWING_COLORS, ICONS, INTERVAL_CLASSES, MAX_TEMPLATES, WIDTHS, clampWidth, saveTemplate, toggleVisible, visibleOn, type DrawingStyle } from "../lib/drawing/drawing";
-  import { drawingStyles, setDrawingStyles } from "../lib/drawing/drawingStyleStore.svelte";
+  import { drawingStyles, setDrawingStyles } from "../lib/drawing/drawingDefaults.svelte";
   import type { Drawing } from "../lib/types";
   import DrawingTree from "./DrawingTree.svelte";
 

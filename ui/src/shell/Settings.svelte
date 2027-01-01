@@ -22,7 +22,7 @@
   import { isZone } from "../lib/session";
   import { chartAlerts } from "../lib/alerts/chartAlertStore.svelte";
   import { toHhmm, toMinutes } from "../lib/alerts/quiet";
-  import { rr, setReward } from "../lib/drawing/rrStore.svelte";
+  import { rr, setReward } from "../lib/drawing/drawingDefaults.svelte";
   import { openIndicators } from "../lib/studies/indicatorStore.svelte";
   import type { Quiet } from "../lib/types";
   import type { ChartTimeZone, ConnectionsReport, ServiceStatus, AiConfig, AiTestResult, DataProvider, Dots, Keybinds, RefreshMode, Theme, TextSize, Palette } from "../lib/types";

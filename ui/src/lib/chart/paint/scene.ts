@@ -14,7 +14,7 @@ import type { TpoProfile } from "../tpo";
 import type { View } from "../viewport";
 
 export type Legend = { text: (at: number) => string; col: (at: number) => string; key?: string };
-export type PaneLegend = Legend & { row: number; top: number | null };
+type PaneLegend = Legend & { row: number; top: number | null };
 export type LegendHit = { key: string; x: number; y: number; w: number };
 
 export interface Compared {

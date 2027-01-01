@@ -6,7 +6,7 @@ export const MIN_TESTS = 20;
 export const GAP_RATE_HELP =
   "A gap is tested when price comes back into it. It held if a candle then closed at least the gap's own height back out the side price came from, and failed if one closed out the far side first. A coin flip is about 50%. Past gaps on this chart's symbol and interval, both directions together; the newest candle and undecided gaps are left out.";
 
-export interface GapVerdict { kind: ChartPatternKind; formed: number; at: number; held: boolean }
+interface GapVerdict { kind: ChartPatternKind; formed: number; at: number; held: boolean }
 export interface GapRate { label: string; held: number; tested: number }
 
 function judge(cs: readonly Candle[], from: number, near: number, far: number): { i: number; held: boolean } | null {

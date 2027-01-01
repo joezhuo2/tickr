@@ -9,9 +9,9 @@ export interface Trade {
   buy?: boolean;
 }
 
-export type TickCandle = Candle & { d: number };
-export type BarSize = { seconds: number } | { ticks: number };
-export type Venue = "coinbase" | "alpaca";
+type TickCandle = Candle & { d: number };
+type BarSize = { seconds: number } | { ticks: number };
+type Venue = "coinbase" | "alpaca";
 
 export const MAX_TRADES = 50_000;
 export const COINBASE_PAGE = 1000;

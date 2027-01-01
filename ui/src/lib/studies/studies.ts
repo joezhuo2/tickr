@@ -705,7 +705,7 @@ export function volumeDelta(candles: readonly Candle[], lower?: Series | null): 
   return candles.map((c, i) => lower?.[i] ?? signedVolume(c, candles[i - 1]));
 }
 
-export function cumulativeDelta(candles: readonly Candle[], lower?: Series | null): number[] {
+function cumulativeDelta(candles: readonly Candle[], lower?: Series | null): number[] {
   let sum = 0;
   return volumeDelta(candles, lower).map((d) => (sum += d));
 }
@@ -728,15 +728,15 @@ export function klinger(candles: readonly Candle[], fast = 34, slow = 55, signal
   return { value, signal: ema(value, signal) };
 }
 
-export function forceIndex(candles: readonly Candle[], length = 13): Series {
+function forceIndex(candles: readonly Candle[], length = 13): Series {
   return ema(candles.map((c, i) => (i ? (c.c - candles[i - 1].c) * c.v : null)), length);
 }
 
-export function easeOfMovement(candles: readonly Candle[], length = 14): Series {
+function easeOfMovement(candles: readonly Candle[], length = 14): Series {
   return average(candles.map((c, i) => (i && c.v ? (10000 * ((c.h + c.l - candles[i - 1].h - candles[i - 1].l) / 2) * (c.h - c.l)) / c.v : i ? 0 : null)), length);
 }
 
-export function volumeIndex(candles: readonly Candle[], sign: 1 | -1): number[] {
+function volumeIndex(candles: readonly Candle[], sign: 1 | -1): number[] {
   let value = 1000;
   return candles.map((c, i) => {
     const p = candles[i - 1];
@@ -745,7 +745,7 @@ export function volumeIndex(candles: readonly Candle[], sign: 1 | -1): number[] 
   });
 }
 
-export function priceVolumeTrend(candles: readonly Candle[]): number[] {
+function priceVolumeTrend(candles: readonly Candle[]): number[] {
   let sum = 0;
   return candles.map((c, i) => (sum += i && candles[i - 1].c ? (c.v * (c.c - candles[i - 1].c)) / candles[i - 1].c : 0));
 }
@@ -783,7 +783,7 @@ export function ppo(values: Series, fast = 12, slow = 26, signal = 9): { line: S
   return { line, signal: sig, hist: minus(line, sig) };
 }
 
-export function ultimate(candles: readonly Candle[], fast = 7, mid = 14, slow = 28): Series {
+function ultimate(candles: readonly Candle[], fast = 7, mid = 14, slow = 28): Series {
   const low = candles.map((c, i) => Math.min(c.l, candles[i - 1]?.c ?? c.l));
   const bp = candles.map((c, i) => c.c - low[i]);
   const tr = candles.map((c, i) => Math.max(c.h, candles[i - 1]?.c ?? c.h) - low[i]);
@@ -810,7 +810,7 @@ export function fisher(candles: readonly Candle[], length = 9): { value: Series;
   return { value, signal: lagged(value, 1) };
 }
 
-export function schaff(values: Series, length = 10, fast = 23, slow = 50): Series {
+function schaff(values: Series, length = 10, fast = 23, slow = 50): Series {
   const cycle = (s: Series): Series => {
     let prev: number | null = null;
     return s.map((x, i) => {
@@ -830,7 +830,7 @@ export function schaff(values: Series, length = 10, fast = 23, slow = 50): Serie
   return cycle(cycle(minus(ema(values, fast), ema(values, slow))));
 }
 
-export function waveTrend(candles: readonly Candle[], channel = 10, smooth = 21): { value: Series; signal: Series } {
+function waveTrend(candles: readonly Candle[], channel = 10, smooth = 21): { value: Series; signal: Series } {
   const ap = source(candles, 5);
   const esa = ema(ap, channel);
   const dev = ema(ap.map((x, i) => (esa[i] == null ? null : Math.abs(x - esa[i]!))), channel);
@@ -850,11 +850,11 @@ export function kst(values: Series, signal = 9): { value: Series; signal: Series
   return { value, signal: average(value, signal) };
 }
 
-export function detrended(values: Series, length = 20): Series {
+function detrended(values: Series, length = 20): Series {
   return minus(values, lagged(average(values, length), Math.floor(length / 2) + 1));
 }
 
-export function connorsRsi(values: readonly number[], rsiLength = 3, streakLength = 2, rank = 100): Series {
+function connorsRsi(values: readonly number[], rsiLength = 3, streakLength = 2, rank = 100): Series {
   let run = 0;
   const streak = values.map((x, i) => (run = !i || x === values[i - 1] ? 0 : x > values[i - 1] ? Math.max(1, run + 1) : Math.min(-1, run - 1)));
   const a = rsi([...values], rsiLength);
@@ -868,22 +868,22 @@ export function connorsRsi(values: readonly number[], rsiLength = 3, streakLengt
   });
 }
 
-export function elderRay(candles: readonly Candle[], length = 13): { plus: Series; minus: Series } {
+function elderRay(candles: readonly Candle[], length = 13): { plus: Series; minus: Series } {
   const e = ema(source(candles), length);
   return { plus: e.map((x, i) => (x == null ? null : candles[i].h - x)), minus: e.map((x, i) => (x == null ? null : candles[i].l - x)) };
 }
 
-export function balanceOfPower(candles: readonly Candle[], length = 14): Series {
+function balanceOfPower(candles: readonly Candle[], length = 14): Series {
   return average(candles.map((c) => (c.h === c.l ? 0 : (c.c - c.o) / (c.h - c.l))), length);
 }
 
-export function massIndex(candles: readonly Candle[], length = 9, sum = 25): Series {
+function massIndex(candles: readonly Candle[], length = 9, sum = 25): Series {
   const e1 = ema(candles.map((c) => c.h - c.l), length);
   const e2 = ema(e1, length);
   return total(e1.map((x, i) => (x == null || !e2[i] ? null : x / e2[i]!)), sum);
 }
 
-export function chande(values: Series, length = 9): Series {
+function chande(values: Series, length = 9): Series {
   const d = change(values, 1);
   return d.map((_, i) => {
     if (i < length) return null;
@@ -948,7 +948,7 @@ export function chandelier(candles: readonly Candle[], length = 22, multiplier =
   return { value, up };
 }
 
-export function atrStop(candles: readonly Candle[], length = 14, multiplier = 3): { value: Series; up: boolean[] } {
+function atrStop(candles: readonly Candle[], length = 14, multiplier = 3): { value: Series; up: boolean[] } {
   const range = atr(candles, length);
   const value: Series = [];
   const up: boolean[] = [];
@@ -1105,7 +1105,7 @@ export function computeStudy(study: SettingGroup, candles: readonly Candle[], p:
   }
 }
 
-export function onHigherTimeframe(candles: readonly Candle[], index: readonly number[], compute: (c: Candle[]) => Record<string, Series>, window = 300): Record<string, Series> {
+function onHigherTimeframe(candles: readonly Candle[], index: readonly number[], compute: (c: Candle[]) => Record<string, Series>, window = 300): Record<string, Series> {
   const out: Record<string, Series> = {};
   const done: Candle[] = [];
   let bar: Candle | null = null;

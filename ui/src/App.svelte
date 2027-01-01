@@ -46,7 +46,7 @@
   import { STUDIES } from "./lib/studies/studies";
   import { cleanSetup, pineFlags, type ChartSetup } from "./lib/chart/layouts";
   import Layouts from "./chart/Layouts.svelte";
-  import { hasAnalyzeLines, mergeAnalyze } from "./lib/studies/analyzeMerge";
+  import { hasAnalyzeLines, mergeAnalyze } from "./lib/studies/templates";
   import Indicators from "./chart/Indicators.svelte";
   import { indicatorsPanel, openIndicators } from "./lib/studies/indicatorStore.svelte";
   import { addCompare, compare, removeCompare } from "./lib/chart/compareStore.svelte";

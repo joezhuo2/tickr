@@ -1,9 +1,9 @@
-import { type Pixel, SHAPE_LABELS, arrowHead, brushWidth, calloutGeometry, channelLines, fibExtLevels, fibFanRays, fibLevels, fibTimeZones, gannFanRays, iconBounds, iconShape, markerPath, measuredMoveEnd, necklineEnds, pathBounds, patternRatios, pitchforkLines, pointLabel, positionLevels, positionPoints, positionR, rayEnd, rulerMeasurement, timeToIndex, visibleOn } from "../../drawing/drawing";
+import { type Pixel, SHAPE_LABELS, arrowHead, brushWidth, calloutGeometry, channelLines, fibExtLevels, fibFanRays, fibLevels, fibTimeZones, gannFanRays, iconBounds, iconShape, markerPath, measuredMoveEnd, necklineEnds, pathBounds, patternRatios, pitchforkLines, pointLabel, positionLevels, positionPoints, positionR, rayEnd, rulerMeasurement, signed, timeToIndex, visibleOn } from "../../drawing/drawing";
 import { SHAPE_KINDS, drawingShape } from "../../drawing/drawShapes";
 import { drawingFlag } from "../../drawing/drawGroupStore.svelte";
 import { num } from "../../format";
 import { rectBetween, replaceDrawings } from "../../drawing/drawSelect";
-import { rr } from "../../drawing/rrStore.svelte";
+import { rr } from "../../drawing/drawingDefaults.svelte";
 import { avwapPath, handles, positionRight, positionTargetY, screen, shapeView, stroked } from "../../drawing/drawingHit";
 import { axisTag } from "./canvas";
 import { drawProfile } from "./profile";
@@ -208,8 +208,7 @@ export function drawDrawings(scene: Scene, ctx: CanvasRenderingContext2D, v: (na
       }
       ctx.stroke();
       ctx.fillStyle = fill;
-      const sign = (n: number) => `${n >= 0 ? "+" : ""}${n.toFixed(2)}`;
-      const label = d.kind === "prange" ? `${sign(m.delta)} (${sign(m.percent)}%)` : `${m.bars} bars · ${m.elapsed}`;
+      const label = d.kind === "prange" ? `${signed(m.delta)} (${signed(m.percent)}%)` : `${m.bars} bars · ${m.elapsed}`;
       ctx.fillText(label, x0 + 3, d.kind === "prange" ? box.minY - 2 : Math.max(PAD.t + 14, (a.y + b.y) / 2 - 3));
     } else if (d.kind === "channel" || d.kind === "pitchfork") {
       const lines = d.kind === "channel" ? channelLines(a, b, c) : pitchforkLines(a, b, c, PAD.l, right);
