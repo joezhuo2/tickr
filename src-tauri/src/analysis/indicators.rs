@@ -41,20 +41,16 @@ pub fn bollinger(src: &[f64], n: usize, k: f64) -> (Vec<f64>, Vec<f64>, Vec<f64>
 }
 
 pub fn vwap(c: &[Candle], session: impl Fn(i64) -> i64) -> Vec<Option<f64>> {
-    let (mut pv, mut vol, mut cur) = (0.0, 0.0, None);
-    c.iter()
-        .map(|k| {
-            let s = session(k.t);
-            if cur != Some(s) {
-                cur = Some(s);
-                pv = 0.0;
-                vol = 0.0;
-            }
-            pv += (k.h + k.l + k.c) / 3.0 * k.v;
-            vol += k.v;
-            (vol > 0.0).then_some(pv / vol)
-        })
-        .collect()
+    vwap_sd(c, session).into_iter().map(|v| v.map(|(mean, _)| mean)).collect()
+}
+
+fn local_time(t: i64, gmt: i64) -> (i64, i64) {
+    let local = t + gmt;
+    (local.div_euclid(86_400), local.rem_euclid(86_400))
+}
+
+fn grow(r: Range, k: &Candle) -> Range {
+    Some(r.map_or((k.h, k.l), |(h, l)| (h.max(k.h), l.min(k.l))))
 }
 
 /// Opening range per day as (high, low): it grows through the first `window`
@@ -63,8 +59,7 @@ pub fn opening_range(c: &[Candle], gmt: i64, open: i64, close: i64, window: i64)
     let (mut day, mut range) = (None, None::<(f64, f64)>);
     c.iter()
         .map(|k| {
-            let local = k.t + gmt;
-            let (d, tod) = (local.div_euclid(86_400), local.rem_euclid(86_400));
+            let (d, tod) = local_time(k.t, gmt);
             if day != Some(d) {
                 day = Some(d);
                 range = None;
@@ -73,7 +68,7 @@ pub fn opening_range(c: &[Candle], gmt: i64, open: i64, close: i64, window: i64)
                 return None;
             }
             if tod < open + window {
-                range = Some(range.map_or((k.h, k.l), |(h, l)| (h.max(k.h), l.min(k.l))));
+                range = grow(range, k);
             }
             range
         })
@@ -83,12 +78,10 @@ pub fn opening_range(c: &[Candle], gmt: i64, open: i64, close: i64, window: i64)
 /// Per bar: the prior day's regular-session (high, low) and today's premarket
 /// (high, low) so far. `pre_open`, `open` and `close` are seconds past local midnight.
 pub fn key_levels(c: &[Candle], gmt: i64, pre_open: i64, open: i64, close: i64) -> Vec<(Range, Range)> {
-    let grow = |r: Range, k: &Candle| Some(r.map_or((k.h, k.l), |(h, l)| (h.max(k.h), l.min(k.l))));
     let (mut day, mut prior, mut regular, mut pre): (Option<i64>, Range, Range, Range) = (None, None, None, None);
     c.iter()
         .map(|k| {
-            let local = k.t + gmt;
-            let (d, tod) = (local.div_euclid(86_400), local.rem_euclid(86_400));
+            let (d, tod) = local_time(k.t, gmt);
             if day != Some(d) {
                 day = Some(d);
                 if regular.is_some() {
