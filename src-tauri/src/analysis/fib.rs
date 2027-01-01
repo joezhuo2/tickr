@@ -10,7 +10,7 @@
 use serde::Serialize;
 
 use super::indicators::{pivot_highs, pivot_lows};
-use crate::quote::Candle;
+use crate::feeds::quote::Candle;
 
 pub const PIVOT_BARS: usize = 5;
 pub const LOOKBACK: usize = 120;

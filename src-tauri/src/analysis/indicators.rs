@@ -8,7 +8,7 @@
 //! warm-up), so short charts still get a value. Callers flag those values as
 //! limited using each indicator's `needed` bar count.
 
-use crate::quote::Candle;
+use crate::feeds::quote::Candle;
 
 /// A (high, low) pair, once known.
 pub type Range = Option<(f64, f64)>;

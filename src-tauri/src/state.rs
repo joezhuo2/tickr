@@ -7,8 +7,8 @@ use std::sync::{Mutex, MutexGuard};
 use serde::Serialize;
 use tokio::sync::Notify;
 
-use crate::analyst::Analysts;
-use crate::quote::{Chart, Quote};
+use crate::company::analyst::Analysts;
+use crate::feeds::quote::{Chart, Quote};
 use crate::settings::{Geometry, Settings};
 
 /// Locks a mutex, recovering from poisoning.
@@ -42,28 +42,28 @@ pub struct Shared {
     pub http: reqwest::Client,
     /// Analyst consensus, with its own Yahoo session and cache.
     pub analysts: Analysts,
-    pub sec: crate::sec::Sec,
-    pub financials: crate::financials::Cache,
-    pub calendar: crate::calendar::Cache,
-    pub screener: crate::screener::Screener,
-    pub ivrank: crate::ivrank::Cache,
+    pub sec: crate::company::sec::Sec,
+    pub financials: crate::company::financials::Cache,
+    pub calendar: crate::company::calendar::Cache,
+    pub screener: crate::market::screener::Screener,
+    pub ivrank: crate::company::ivrank::Cache,
     pub quote: Mutex<QuoteState>,
     picks: std::sync::atomic::AtomicU64,
     applied_pick: std::sync::atomic::AtomicU64,
-    pub connections: Mutex<crate::connections::Connections>,
+    pub connections: Mutex<crate::feeds::connections::Connections>,
     /// Wakes the poller early (symbol changed).
     pub wake: Notify,
-    pub live: crate::live::Live,
-    pub provider: Mutex<crate::provider::Provider>,
+    pub live: crate::feeds::live::Live,
+    pub provider: Mutex<crate::feeds::provider::Provider>,
     pub provider_revision: std::sync::atomic::AtomicU64,
-    pub stream_status: Mutex<crate::stream::Status>,
+    pub stream_status: Mutex<crate::feeds::stream::Status>,
     /// Last successful price per armed alert; reset when paused or rearmed.
     pub alert_prices: Mutex<HashMap<u32, f64>>,
     /// Logo PNG for the current symbol: (symbol, bytes). None bytes = no logo.
     pub logo: Mutex<Option<(String, Option<Vec<u8>>)>>,
     pub paper: Mutex<crate::paper::PaperStore>,
     pub paper_path: PathBuf,
-    pub practice: Mutex<crate::practice::PracticeRuns>,
+    pub practice: Mutex<crate::paper::practice::PracticeRuns>,
     pub practice_path: PathBuf,
     /// Last known window geometry while it was not minimized.
     pub geometry: Mutex<Option<Geometry>>,
@@ -73,14 +73,14 @@ pub struct Shared {
     pub last_chart: Mutex<Option<Chart>>,
     pub history: Mutex<Option<Chart>>,
     pub bar_cache: Mutex<()>,
-    pub imports: crate::barimport::Memo,
+    pub imports: crate::bars::barimport::Memo,
     /// Why the saved hotkey is not registered, if it is not.
     pub hotkey_error: Mutex<Option<String>>,
     pub save_failed: std::sync::atomic::AtomicBool,
     /// Set when the last "Launch at login" toggle failed.
     pub autostart_error: Mutex<Option<String>>,
     /// Where the update check or install stands.
-    pub update_status: Mutex<crate::updater::Status>,
+    pub update_status: Mutex<crate::desktop::updater::Status>,
     /// The update found by the last check, installed from the tray menu.
     pub pending_update: Mutex<Option<tauri_plugin_updater::Update>>,
     pub watch_quotes: Mutex<Vec<Quote>>,
@@ -91,24 +91,24 @@ impl Shared {
     pub fn new(settings_path: PathBuf, settings: Settings) -> Self {
         let geometry = settings.geometry;
         let paper_path = crate::paper::paper_path(&settings_path);
-        let practice_path = crate::practice::practice_path(&settings_path);
+        let practice_path = crate::paper::practice::practice_path(&settings_path);
         Self {
             paper: Mutex::new(crate::paper::PaperStore::load(&paper_path)),
             paper_path,
-            practice: Mutex::new(crate::practice::PracticeRuns::load(&practice_path)),
+            practice: Mutex::new(crate::paper::practice::PracticeRuns::load(&practice_path)),
             practice_path,
-            provider: Mutex::new(crate::provider::Provider::load(&settings)),
+            provider: Mutex::new(crate::feeds::provider::Provider::load(&settings)),
             provider_revision: std::sync::atomic::AtomicU64::new(0),
-            stream_status: Mutex::new(crate::stream::Status::Off),
+            stream_status: Mutex::new(crate::feeds::stream::Status::Off),
             live: Default::default(),
             settings: Mutex::new(settings),
             settings_path,
-            http: crate::quote::client(),
+            http: crate::feeds::quote::client(),
             analysts: Analysts::new(),
             sec: Default::default(),
             financials: Default::default(),
             calendar: Default::default(),
-            screener: crate::screener::Screener::new(),
+            screener: crate::market::screener::Screener::new(),
             ivrank: Default::default(),
             quote: Mutex::new(QuoteState::default()),
             picks: Default::default(),

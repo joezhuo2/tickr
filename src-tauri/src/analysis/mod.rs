@@ -16,7 +16,7 @@ pub mod patterns;
 
 use serde::{Deserialize, Serialize};
 
-use crate::quote::{Candle, Chart};
+use crate::feeds::quote::{Candle, Chart};
 use fib::Swing;
 use patterns::Pattern;
 
@@ -350,7 +350,7 @@ pub fn reveal_until(chart: &Chart, until: i64) -> Chart {
 /// leaves no earlier session to read the prior-day levels from.
 pub fn single_day(chart: &Chart) -> Option<i64> {
     let intraday = chart.interval.ends_with('m') && !chart.interval.ends_with("mo");
-    let day = |k: &crate::quote::Candle| (k.t + chart.meta.gmtoffset).div_euclid(86_400);
+    let day = |k: &crate::feeds::quote::Candle| (k.t + chart.meta.gmtoffset).div_euclid(86_400);
     let (first, last) = (chart.candles.first()?, chart.candles.last()?);
     (intraday && day(first) == day(last)).then(|| day(first))
 }
@@ -390,7 +390,7 @@ pub fn analyze_with_config(chart: &Chart, config: &crate::settings::IndicatorCon
     let futures = chart.meta.symbol.to_ascii_uppercase().ends_with("=F");
     let vwap_session = |t: i64| match (intraday, futures) {
         (false, _) => 0,
-        (true, true) => (t + crate::alpaca::new_york_offset(t) + 6 * 3600).div_euclid(86_400),
+        (true, true) => (t + crate::feeds::alpaca::new_york_offset(t) + 6 * 3600).div_euclid(86_400),
         (true, false) => (t + gmt).div_euclid(86_400),
     };
     let vwap_s = indicators::vwap(c, vwap_session);
@@ -592,7 +592,7 @@ pub fn analyze_with_config(chart: &Chart, config: &crate::settings::IndicatorCon
     let early = if new_york && session_open == 34_200 { (57_600 - session_close).max(0) } else { 0 };
     let session_close = session_close + early;
     let by_session: Vec<Candle> = c.iter().map(|k| {
-        let clock = if new_york { crate::alpaca::new_york_offset(k.t) - gmt } else { 0 };
+        let clock = if new_york { crate::feeds::alpaca::new_york_offset(k.t) - gmt } else { 0 };
         let closed = chart.meta.periods.is_some_and(|p| k.t >= p.regular.end && k.t < p.regular.start + 57_600);
         Candle { t: k.t + clock + if closed { early } else { 0 }, ..*k }
     }).collect();
@@ -670,20 +670,20 @@ pub fn analyze_with_config(chart: &Chart, config: &crate::settings::IndicatorCon
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::quote::{parse_chart, Meta};
+    use crate::feeds::quote::{parse_chart, Meta};
 
     const DAY: &[u8] = include_bytes!("../../../fixtures/chart-1d-post.json");
     const MONTH: &[u8] = include_bytes!("../../../fixtures/chart-1mo.json");
 
     #[test]
     fn session_levels_follow_clock_changes_and_early_closes() {
-        let at = |s: &str| crate::barimport::parse_time(s).unwrap();
+        let at = |s: &str| crate::bars::barimport::parse_time(s).unwrap();
         let bar = |s: &str, h: f64| Candle { t: at(s), o: 10.0, h, l: 9.0, c: 10.0, v: 1.0 };
         let mut ch = chart([].into_iter());
         ch.interval = "60m".into();
         (ch.meta.gmtoffset, ch.meta.timezone) = (-18_000, "America/New_York".into());
-        let period = |a: &str, b: &str| crate::quote::Period { start: at(a), end: at(b) };
-        ch.meta.periods = Some(crate::quote::Periods {
+        let period = |a: &str, b: &str| crate::feeds::quote::Period { start: at(a), end: at(b) };
+        ch.meta.periods = Some(crate::feeds::quote::Periods {
             pre: period("2026-12-24 04:00:00-05:00", "2026-12-24 09:30:00-05:00"),
             regular: period("2026-12-24 09:30:00-05:00", "2026-12-24 13:00:00-05:00"),
             post: period("2026-12-24 13:00:00-05:00", "2026-12-24 20:00:00-05:00"),
@@ -702,7 +702,7 @@ mod tests {
 
     #[test]
     fn futures_vwap_resets_at_the_new_york_evening_open() {
-        let bar = |s: &str, p: f64| Candle { t: crate::barimport::parse_time(s).unwrap(), o: p, h: p, l: p, c: p, v: 1.0 };
+        let bar = |s: &str, p: f64| Candle { t: crate::bars::barimport::parse_time(s).unwrap(), o: p, h: p, l: p, c: p, v: 1.0 };
         let mut ch = chart([].into_iter());
         ch.interval = "60m".into();
         (ch.meta.gmtoffset, ch.meta.timezone) = (-18_000, "America/New_York".into());
@@ -829,8 +829,8 @@ mod tests {
     #[test]
     fn reveal_until_ignores_later_bars() {
         let mut full = chart((0..250).map(|i| 100.0 + 0.3 * i as f64 + wave(i)));
-        full.dividends = vec![crate::quote::Dividend { t: 10 * 86_400, amount: 0.5 }, crate::quote::Dividend { t: 200 * 86_400, amount: 0.5 }];
-        full.splits = vec![crate::quote::Split { t: 220 * 86_400, ratio: "2:1".into() }];
+        full.dividends = vec![crate::feeds::quote::Dividend { t: 10 * 86_400, amount: 0.5 }, crate::feeds::quote::Dividend { t: 200 * 86_400, amount: 0.5 }];
+        full.splits = vec![crate::feeds::quote::Split { t: 220 * 86_400, ratio: "2:1".into() }];
         let until = 150 * 86_400;
         let cut = reveal_until(&full, until);
         assert_eq!(cut.candles, full.candles[..=150].to_vec());

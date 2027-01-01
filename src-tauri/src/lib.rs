@@ -1,67 +1,17 @@
 //! tickr: a tray stock ticker with a chart window behind a global hotkey.
 
-pub mod alpaca;
-pub mod provider;
-pub mod stream;
 pub mod ai;
-pub mod analysis;
-pub mod barcache;
-pub mod barimport;
-pub mod broker;
 pub mod alerts;
-pub mod alert_center;
-pub mod alert_events;
-pub mod alert_tray;
-pub mod econ_alerts;
-pub mod notify;
-pub mod analyst;
-pub mod autostart;
-pub mod backup;
-pub mod calendar;
-pub mod chartwin;
+pub mod analysis;
+pub mod bars;
 pub mod commands;
-pub mod connections;
-pub mod crash;
-pub mod csvchart;
-pub mod depth;
-pub mod earnings;
-pub mod events;
-pub mod financials;
-pub mod fundamentals;
-pub mod grades;
-pub mod hotkey;
-pub mod ivrank;
-pub mod live;
-pub mod logo;
+pub mod company;
+pub mod desktop;
+pub mod feeds;
 pub mod market;
-pub mod marketcal;
-pub mod options;
-pub mod ownership;
-pub mod sec;
-pub mod news;
 pub mod paper;
-pub mod paper_journal;
-pub mod assist;
-pub mod poller;
-pub mod portfolio;
-pub mod practice;
-pub mod quote;
-pub mod quickquote;
-pub mod screener;
-pub mod sentiment;
 pub mod settings;
-pub mod sp500;
-pub mod stats;
 pub mod state;
-pub mod ticker;
-pub mod tray;
-pub mod trayicon;
-pub mod universe;
-pub mod updater;
-pub mod watchmeta;
-pub mod web;
-pub mod webfetch;
-pub mod window;
 
 use std::sync::Arc;
 
@@ -70,7 +20,13 @@ use tauri::{Manager, RunEvent, Wry};
 use tauri_plugin_autostart::MacosLauncher;
 use tauri_plugin_log::{RotationStrategy, Target, TargetKind, TimezoneStrategy};
 
-use crate::settings::Settings;
+use crate::ai::assist;
+use crate::alerts::{alert_center, alert_tray, notify};
+use crate::desktop::{autostart, chartwin, crash, hotkey, quickquote, ticker, tray, updater, web, window};
+use crate::feeds::{alpaca, connections, depth, live, poller, stream, webfetch};
+use crate::market::universe;
+use crate::paper::{broker, paper_journal};
+use crate::settings::{backup, portfolio, watchmeta, Settings};
 use crate::state::{lock, Shared};
 
 /// Rotating file in the app log dir, so bug reports have something to attach.
