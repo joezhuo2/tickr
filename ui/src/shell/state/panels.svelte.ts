@@ -33,6 +33,16 @@ export function createPanels(app: Workspace) {
   let chartView: ChartView | undefined = $state();
   let toolbar: Toolbar | undefined = $state();
 
+  function closeSettings() {
+    settingsOpen = false;
+    settingsJump = null;
+  }
+
+  function startTour() {
+    closeSettings();
+    tourOpen = true;
+  }
+
   function toggleStats() {
     view = view === "stats" ? "chart" : "stats";
     if (view === "stats" && app.info.financialsSym !== app.nav.symbol) app.info.loadFinancials();
@@ -124,6 +134,8 @@ export function createPanels(app: Workspace) {
     get zen() { return zen; },
     get settingsJump() { return settingsJump; },
     set settingsJump(next) { settingsJump = next; },
+    closeSettings,
+    startTour,
     setZen,
     openChangelog,
     open: openPanel,

@@ -24,7 +24,7 @@
 
 {#if app.panels.shortcutsOpen}<ShortcutSheet keybinds={app.settings.keybinds} onclose={() => (app.panels.shortcutsOpen = false)} />{/if}
 {#if app.panels.settingsOpen}
-  <Settings bind:custom={app.settings.custom} bind:theme={app.settings.theme} bind:textSize={app.settings.textSize} bind:palette={app.settings.palette} bind:refreshMode={app.settings.refreshMode} extended={app.settings.extended} shade={app.settings.shadeSessions} timeZone={app.settings.timeZone} onextended={app.settings.saveExtended} onshade={app.settings.saveShadeSessions} ontimezone={app.settings.saveTimeZone} bind:hotkey={app.settings.hotkey} bind:error={app.settings.hotkeyError} defaultHotkey={app.settings.defaultHotkey} bind:keybinds={app.settings.keybinds} bind:dots={app.settings.dots} jump={app.panels.settingsJump} ontour={() => { app.panels.settingsOpen = false; app.panels.settingsJump = null; app.panels.tourOpen = true; }} onclose={() => { app.panels.settingsOpen = false; app.panels.settingsJump = null; }} />
+  <Settings {app} />
 {/if}
 {#if changelog.open}
   <Changelog version={changelog.version} onclose={() => (changelog.open = false)} />
