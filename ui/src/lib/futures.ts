@@ -12,7 +12,7 @@ export interface Contract extends Spec {
 
 const c = (root: string, name: string, tick: number, point: number): Contract => ({ root, name, tick, point });
 
-export const CONTRACTS: readonly Contract[] = [
+const CONTRACTS: readonly Contract[] = [
   c("ES", "E-mini S&P 500", 0.25, 50),
   c("MES", "Micro E-mini S&P 500", 0.25, 5),
   c("NQ", "E-mini Nasdaq-100", 0.25, 20),
@@ -78,10 +78,7 @@ export function contractFor(symbol: string | null | undefined): Contract | null 
 const clean = (v: number) => Number(v.toFixed(10));
 
 export const tickValue = (s: Spec): number => clean(s.tick * s.point);
-export const ticksToPrice = (s: Spec, ticks: number): number => clean(ticks * s.tick);
-export const priceToTicks = (s: Spec, move: number): number => Math.round(clean(move / s.tick));
 export const roundToTick = (s: Spec, price: number): number => clean(Math.round(clean(price / s.tick)) * s.tick);
-export const contractPnl = (s: Spec, entry: number, exit: number, contracts: number, dir: 1 | -1 = 1): number => (exit - entry) * dir * s.point * contracts;
 
 export interface FuturesSetup {
   on: boolean | null;

@@ -22,7 +22,7 @@ export type RailId =
   | "practice"
   | "search";
 
-export type RailItem = { id: RailId; label: string; title: string; key: Action | null; icon: string };
+type RailItem = { id: RailId; label: string; title: string; key: Action | null; icon: string };
 
 export const RAIL_GROUPS: { label: string; items: RailItem[] }[] = [
   {

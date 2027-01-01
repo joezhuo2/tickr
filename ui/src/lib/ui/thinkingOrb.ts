@@ -28,9 +28,9 @@ export type OrbState = "searching" | "solving" | "listening" | "connecting" | "w
 export type OrbSize = 64 | 32 | 20;
 type Mode = "globe" | "rubik" | "wave" | "web" | "braid" | "ribbon" | "morph";
 type Opts = Record<string, number | undefined>;
-export interface Dot { x: number; y: number; z: number; r: number; white: number; a?: number }
+interface Dot { x: number; y: number; z: number; r: number; white: number; a?: number }
 export interface Line { x1: number; y1: number; x2: number; y2: number; white: number; a?: number; w: number }
-export interface OrbFrame { dots: Dot[]; lines: Line[] }
+interface OrbFrame { dots: Dot[]; lines: Line[] }
 type Frame = (size: number, t: number, o: Opts) => OrbFrame;
 type Vec = [number, number, number];
 
@@ -95,7 +95,7 @@ function inkColor(w: number, alpha: number, dark: boolean): string {
   return `rgba(${g},${g},${g},${alpha})`;
 }
 
-export function finalizeFrame(dots: Dot[], lines: Line[], rMin = 0.3): OrbFrame {
+function finalizeFrame(dots: Dot[], lines: Line[], rMin = 0.3): OrbFrame {
   const visible: Dot[] = [];
   for (const d of dots) {
     if ((d.a ?? 1) < 0.02) continue;

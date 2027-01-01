@@ -1,12 +1,10 @@
 <script lang="ts">
-  import { invoke } from "@tauri-apps/api/core";
   import { onMount, tick, untrack } from "svelte";
   import type { SearchHit } from "../lib/types";
-  import { econHits } from "../lib/market/econSeries";
   import { backdrop, dialog, fadeOut } from "../lib/ui/motion";
   import { modal } from "../lib/ui/modal";
   import { MAX_RECENT } from "../lib/chart/history";
-  import { SEARCH_TYPES, exchangesOf, hitLabel, searchView, type SearchType } from "../lib/search";
+  import { SEARCH_TYPES, exchangesOf, findSymbols, hitLabel, searchView, type SearchType } from "../lib/search";
   import { EXAMPLES, cleanCommandHistory, normalize, parse, recallKey, rememberCommand, runChain, searchable, type Command, type CommandRow } from "../lib/ui/command";
   import { chartLayouts } from "../lib/chart/layoutStore.svelte";
 
@@ -81,8 +79,7 @@
     timer = setTimeout(async () => {
       const mine = ++seq;
       try {
-        const extra = econHits(query);
-        const res = [...(await invoke<SearchHit[]>("search", { q: query }).catch((e) => { if (extra.length) return []; throw e; })), ...extra];
+        const res = await findSymbols(query);
         if (mine !== seq) return;
         found = res;
         searched = normalize(query);

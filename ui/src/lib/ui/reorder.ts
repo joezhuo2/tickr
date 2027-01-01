@@ -1,6 +1,6 @@
 import { tick } from "svelte";
 
-export interface ReorderOptions {
+interface ReorderOptions {
   enabled: boolean;
   onmove: (from: number, to: number) => void;
 }

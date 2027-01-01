@@ -34,8 +34,8 @@ export const PREF_OPTIONS = {
   pattern_min_bars: [10, 20, 30, 50],
 } as const;
 
-export const CLOCK_OPTIONS: ClockFormat[] = ["system", "12", "24"];
-export const DATE_ORDER_OPTIONS: DateOrder[] = ["system", "mdy", "dmy", "ymd"];
+const CLOCK_OPTIONS: ClockFormat[] = ["system", "12", "24"];
+const DATE_ORDER_OPTIONS: DateOrder[] = ["system", "mdy", "dmy", "ymd"];
 export const HOME_CURRENCIES = ["USD", "EUR", "GBP", "JPY", "CAD", "AUD", "CHF", "CNY", "HKD", "INR", "SGD", "SEK", "NOK", "DKK", "NZD", "KRW", "MXN", "BRL", "ZAR", "ILS"];
 
 export const STREAM_MS_OPTIONS = [100, 250, 500, 1000, 2000];

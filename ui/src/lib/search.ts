@@ -1,3 +1,5 @@
+import { invoke } from "@tauri-apps/api/core";
+import { econHits } from "./market/econSeries";
 import type { SearchHit } from "./types";
 
 export type SearchType = "all" | "stocks" | "etfs" | "crypto" | "currencies" | "futures" | "indices" | "funds";
@@ -96,4 +98,9 @@ export function hitTypeLabel(hit: SearchHit): string {
 
 export function hitLabel(hit: SearchHit): string {
   return [(hit.exchange ?? "").trim(), hitCurrency(hit), hitTypeLabel(hit)].filter(Boolean).join(" · ");
+}
+
+export async function findSymbols(query: string): Promise<SearchHit[]> {
+  const extra = econHits(query);
+  return [...(await invoke<SearchHit[]>("search", { q: query }).catch((e) => { if (extra.length) return []; throw e; })), ...extra];
 }

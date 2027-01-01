@@ -21,7 +21,7 @@ import { cleanStrategies, type SavedStrategy } from "../backtest/strategyLib";
 import { cleanHeatDefs, type SavedHeatmap } from "../market/customHeatmap";
 import { cleanMarkers, type MarkerMap } from "../studies/patternMarkers";
 
-export interface LocalBackup {
+interface LocalBackup {
   custom?: Custom;
   studies?: Record<string, boolean>;
   study_settings?: StudySettings;

@@ -127,9 +127,9 @@ export function parseScreen(reply: string): Parsed<ScreenRule[]> {
   });
 }
 
-export const ALERT_KINDS = ["price", "day_percent", "armed_percent", "trail_percent", "trail_amount", "earnings_days", "dividend_days", "market_open", "market_close", "rel_volume", "news"] as const satisfies readonly AlertKind[];
-export const MAX_AI_ALERTS = 5;
-export const MAX_CONDITION = 200;
+const ALERT_KINDS = ["price", "day_percent", "armed_percent", "trail_percent", "trail_amount", "earnings_days", "dividend_days", "market_open", "market_close", "rel_volume", "news"] as const satisfies readonly AlertKind[];
+const MAX_AI_ALERTS = 5;
+const MAX_CONDITION = 200;
 const LEVEL_MAX: Partial<Record<AlertKind, number>> = { day_percent: 100, armed_percent: 1000, trail_percent: 100, rel_volume: 1000 };
 
 export type AiAlert =
@@ -184,7 +184,7 @@ export function parseAlerts(reply: string): Parsed<AiAlert[]> {
   });
 }
 
-export const MAX_EXPR = 500;
+const MAX_EXPR = 500;
 export const STRATEGY_SIDES = ["long", "short", "both"] as const;
 
 export interface AiStrategy {
@@ -244,7 +244,7 @@ export function parseStrategy(reply: string): Parsed<AiStrategy> {
   });
 }
 
-export interface WhyHeadline {
+interface WhyHeadline {
   title: string;
   publisher: string;
   published: number;
@@ -260,7 +260,7 @@ export interface WhyResult {
 
 export const WHY_TTL = 300;
 export const WHY_MAX_HEADLINES = 15;
-export const MAX_SUMMARY = 1200;
+const MAX_SUMMARY = 1200;
 
 export const WHY_SYSTEM = `You explain why a stock is moving today using only the numbered headlines given. Reply with only JSON, no prose:
 {"summary":"<two or three plain-English sentences>","headlines":[<numbers of the headlines you relied on>]}

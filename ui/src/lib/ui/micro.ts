@@ -88,7 +88,7 @@ function tooltips() {
 
 type Probe = { closest?: (selector: string) => { control?: unknown } | null };
 
-export function themedSelect(t: unknown): HTMLSelectElement | null {
+function themedSelect(t: unknown): HTMLSelectElement | null {
   const s = t as HTMLSelectElement | null;
   return s?.tagName === "SELECT" && !s.multiple && s.size <= 1 ? s : null;
 }
