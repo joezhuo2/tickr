@@ -3,7 +3,8 @@
 //! The swing runs between the highest pivot high and the lowest pivot low
 //! (PIVOT_BARS on each side) in the last LOOKBACK bars. The newest PIVOT_BARS
 //! bars cannot be confirmed as pivots yet, so they are candidates too; that
-//! keeps a fresh breakout from being measured against an old extreme. Without
+//! keeps a fresh breakout from being measured against an old extreme. So are
+//! the chart's first PIVOT_BARS bars, which have no bars before them. Without
 //! any pivot, the window's absolute extremes are used and the swing is
 //! flagged as unconfirmed.
 
@@ -76,6 +77,7 @@ pub fn swing(c: &[Candle]) -> Option<Swing> {
         let mut v: Vec<usize> = piv.into_iter().filter(|&i| i >= start).collect();
         let found = !v.is_empty();
         if found {
+            v.extend(start..PIVOT_BARS.max(start));
             v.extend(fresh.clone());
         } else {
             v.extend(start..c.len());
@@ -92,7 +94,7 @@ pub fn swing(c: &[Candle]) -> Option<Swing> {
     let point = |i: usize, price: f64| Point { i, t: c[i].t, price };
     let up = lo < hi;
     let (from, to) = if up { (point(lo, c[lo].l), point(hi, c[hi].h)) } else { (point(hi, c[hi].h), point(lo, c[lo].l)) };
-    Some(Swing { from, to, up, confirmed: hi_ok && lo_ok, levels: levels(from.price, to.price) })
+    Some(Swing { from, to, up, confirmed: hi_ok && lo_ok && hi.max(lo) < fresh.start, levels: levels(from.price, to.price) })
 }
 
 /// Levels for a move from `a` to `b`, sorted by price.
@@ -174,5 +176,15 @@ mod tests {
         closes.extend([105.0, 115.0, 130.0]);
         let s = swing(&series(&closes)).unwrap();
         assert_eq!(s.to.price, 130.5);
+        assert!(!s.confirmed);
+    }
+
+    #[test]
+    fn the_opening_bars_can_hold_the_high() {
+        let mut closes = vec![150.0, 140.0, 130.0, 120.0, 110.0];
+        closes.extend((0..30).map(|i| match i { 8 => 90.0, 18 => 125.0, _ => 105.0 }));
+        let s = swing(&series(&closes)).unwrap();
+        assert_eq!((s.from.i, s.from.price, s.to.price), (0, 150.5, 89.5));
+        assert!(s.confirmed);
     }
 }

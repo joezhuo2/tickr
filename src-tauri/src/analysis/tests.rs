@@ -264,6 +264,52 @@ fn crosses_skip_identical_warmup() {
 }
 
 #[test]
+fn a_wild_cheap_stock_has_no_negative_target() {
+    let mut c = chart((0..60).map(|i| if i % 2 == 0 { 1.0 } else { 2.0 }));
+    for k in &mut c.candles {
+        (k.h, k.l) = (3.0, 0.5);
+    }
+    let t = analyze(&c).unwrap().targets;
+    assert!(t.downside.raw < 0.0);
+    assert_eq!(t.downside.price, 0.0);
+    c.candles[0].l = -0.5;
+    assert!(analyze(&c).unwrap().targets.downside.price < 0.0);
+}
+
+#[test]
+fn prior_day_levels_ignore_overnight_bars_of_the_day_before() {
+    let mut c = chart([1.0; 30].into_iter());
+    (c.interval, c.extended, c.overnight, c.meta.timezone, c.meta.gmtoffset) = ("5m".into(), true, true, "America/New_York".into(), -18_000);
+    let evening = crate::feeds::alpaca::parse_time("2026-01-06T02:00:00Z").unwrap();
+    for (i, k) in c.candles.iter_mut().enumerate() {
+        k.t = if i < 10 { evening + i as i64 * 300 } else { evening + 13 * 3600 + i as i64 * 300 };
+    }
+    let day = (evening + 13 * 3600 - 18_000).div_euclid(86_400);
+    assert_eq!(single_day(&c), Some(day));
+    c.overnight = false;
+    assert_eq!(single_day(&c), None);
+}
+
+#[test]
+fn london_sessions_follow_each_days_own_clock() {
+    let at = |s: &str| crate::feeds::alpaca::parse_time(s).unwrap();
+    let mut c = chart([1.0; 8].into_iter());
+    (c.interval, c.meta.timezone, c.meta.gmtoffset) = ("60m".into(), "Europe/London".into(), 3600);
+    let (open, close) = (at("2026-03-30T07:00:00Z"), at("2026-03-30T15:30:00Z"));
+    let period = |start, end| crate::feeds::quote::Period { start, end };
+    c.meta.periods = Some(crate::feeds::quote::Periods { pre: period(open, open), regular: period(open, close), post: period(close, close) });
+    let friday = at("2026-03-27T08:00:00Z");
+    for (i, k) in c.candles.iter_mut().enumerate() {
+        let high = if i == 0 { 9.0 } else { 2.0 };
+        *k = crate::feeds::quote::Candle { t: friday + i as i64 * 3600, o: 1.0, h: high, l: 1.0, c: 1.5, v: 1.0 };
+    }
+    c.candles.extend((0..30).map(|i| crate::feeds::quote::Candle { t: open + i * 3600, o: 1.0, h: 3.0, l: 1.0, c: 1.5, v: 1.0 }));
+    let a = analyze(&c).unwrap();
+    let or_high = a.series.opening_range.iter().find(|l| l.key == "or_high").unwrap();
+    assert_eq!(or_high.values[3], Some(9.0));
+}
+
+#[test]
 fn targets_snap_to_nearby_fib_levels() {
     let s = fib::Swing {
         from: fib::Point { i: 0, t: 0, price: 100.0 },

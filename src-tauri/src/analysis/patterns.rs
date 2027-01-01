@@ -360,10 +360,10 @@ pub fn detect(c: &[Candle], atr: &[f64]) -> Vec<Pattern> {
             let long = |s: &Shape, j: usize| s.body >= LONG_BODY_ATR * atr[j];
             let held = (i - 3..i).all(|j| Shape::of(&c[j]).body <= 0.5 * first.body && c[j].h <= c[i - 4].h && c[j].l >= c[i - 4].l);
             if held && long(&first, i - 4) && long(&cur, i) {
-                if first.bull() && cur.bull() && cur.c > first.c {
+                if first.bull() && cur.bull() && cur.c > first.c && c[i - 1].c < c[i - 3].c {
                     push(PatternKind::RisingThreeMethods, i - 4, i, trend, limited);
                 }
-                if first.bear() && cur.bear() && cur.c < first.c {
+                if first.bear() && cur.bear() && cur.c < first.c && c[i - 1].c > c[i - 3].c {
                     push(PatternKind::FallingThreeMethods, i - 4, i, trend, limited);
                 }
             }
@@ -432,7 +432,7 @@ pub fn detect(c: &[Candle], atr: &[f64]) -> Vec<Pattern> {
             if x.bull() && long_x && baby && c[i - 1].l > c[i - 2].h && cur.bear() && c[i].h < c[i - 1].l && cur.c < x.mid() {
                 push(PatternKind::BearishAbandonedBaby, i - 2, i, trend, limited);
             }
-            let engulf = y.body > x.body && y.top() >= x.top() && y.bottom() <= x.bottom();
+            let engulf = y.body > x.body && y.body >= 0.3 * atr[i - 1] && y.top() >= x.top() && y.bottom() <= x.bottom();
             if x.bear() && y.bull() && engulf && cur.bull() && cur.c > y.c {
                 push(PatternKind::ThreeOutsideUp, i - 2, i, trend, limited);
             }
@@ -464,10 +464,10 @@ pub fn detect(c: &[Candle], atr: &[f64]) -> Vec<Pattern> {
             let p = Shape::of(&c[i - 1]);
             let (trend, limited) = prior_trend(c, atr, i - 1);
             let long_p = p.body >= LONG_BODY_ATR * atr[i - 1];
-            if p.bear() && cur.bull() && cur.o <= p.c && cur.c >= p.o && cur.body > p.body {
+            if p.bear() && cur.bull() && cur.o <= p.c && cur.c >= p.o && cur.body > p.body && cur.body >= 0.3 * a {
                 push(PatternKind::BullishEngulfing, i - 1, i, trend, limited);
             }
-            if p.bull() && cur.bear() && cur.o >= p.c && cur.c <= p.o && cur.body > p.body {
+            if p.bull() && cur.bear() && cur.o >= p.c && cur.c <= p.o && cur.body > p.body && cur.body >= 0.3 * a {
                 push(PatternKind::BearishEngulfing, i - 1, i, trend, limited);
             }
             let inside = cur.top() <= p.top() && cur.bottom() >= p.bottom() && cur.body <= 0.6 * p.body;
@@ -640,6 +640,14 @@ mod tests {
             candle(96.8, 97.0, 93.0, 93.5),
         ]);
         assert!(has(&c, PatternKind::FallingThreeMethods));
+        let c = after_up(&[
+            candle(102.0, 105.2, 101.8, 105.0),
+            candle(103.0, 104.0, 102.5, 103.5),
+            candle(103.5, 104.3, 103.0, 104.0),
+            candle(104.0, 104.8, 103.5, 104.5),
+            candle(104.5, 107.0, 104.0, 106.8),
+        ]);
+        assert!(!has(&c, PatternKind::RisingThreeMethods));
     }
 
     #[test]
@@ -657,6 +665,8 @@ mod tests {
         assert!(has(&c, PatternKind::BullishEngulfing));
         let c = after_up(&[candle(102.0, 104.5, 101.5, 104.0), candle(104.5, 105.0, 100.5, 101.0)]);
         assert!(has(&c, PatternKind::BearishEngulfing));
+        let c = after_down(&[candle(96.0, 98.0, 94.0, 95.99), candle(95.98, 98.0, 94.0, 96.01)]);
+        assert!(!has(&c, PatternKind::BullishEngulfing));
     }
 
     #[test]
