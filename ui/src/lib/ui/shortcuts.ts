@@ -1,7 +1,7 @@
 import { groupActions, keyLabel, type Category } from "./keybinds";
 import type { Keybinds } from "../types";
 
-export interface ShortcutRow { label: string; keys: string }
+interface ShortcutRow { label: string; keys: string }
 
 const FIXED: { category: Category; label: string; keys: string }[] = [
   { category: "general", label: "Back / forward through symbols", keys: "Alt+Left / Alt+Right" },

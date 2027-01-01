@@ -1,10 +1,8 @@
 <script lang="ts">
-  import { invoke } from "@tauri-apps/api/core";
   import { tick } from "svelte";
   import type { SearchHit } from "../lib/types";
-  import { econHits } from "../lib/market/econSeries";
   import { expand } from "../lib/ui/motion";
-  import { SEARCH_TYPES, exchangesOf, hitLabel, searchView, type SearchType } from "../lib/search";
+  import { SEARCH_TYPES, exchangesOf, findSymbols, hitLabel, searchView, type SearchType } from "../lib/search";
   import { parseFormula } from "../lib/chart/combo";
 
   let { onpick, recent, current }: { onpick: (symbol: string) => Promise<string | null>; recent: string[]; current: string } = $props();
@@ -60,8 +58,7 @@
     timer = setTimeout(async () => {
       const mine = ++seq;
       try {
-        const extra = econHits(query);
-        const res = [...(await invoke<SearchHit[]>("search", { q: query }).catch((e) => { if (extra.length) return []; throw e; })), ...extra];
+        const res = await findSymbols(query);
         if (mine !== seq) return;
         found = res;
         foundFor = query;

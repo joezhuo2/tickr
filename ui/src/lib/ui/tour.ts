@@ -1,4 +1,4 @@
-export interface TourStep {
+interface TourStep {
   id: string;
   selector: string | null;
   title: string;

@@ -3,7 +3,7 @@ import { instrumentOf } from "./instrument";
 
 export type LinkSite = "yahoo" | "tradingview" | "sec";
 
-export interface SiteLink {
+interface SiteLink {
   site: LinkSite;
   label: string;
   url: string;

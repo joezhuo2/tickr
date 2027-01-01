@@ -1,4 +1,4 @@
-export interface WebTab {
+interface WebTab {
   id: number;
   url: string;
   title: string;

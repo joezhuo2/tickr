@@ -9,7 +9,7 @@ export interface Release {
   groups: { heading: string; items: string[] }[];
 }
 
-export interface Part {
+interface Part {
   kind: "text" | "bold" | "code";
   text: string;
 }

@@ -1,6 +1,6 @@
 // Converts a keydown into a global-shortcut accelerator such as "Ctrl+Alt+K".
 
-export interface KeyLike {
+interface KeyLike {
   code: string;
   ctrlKey: boolean;
   altKey: boolean;

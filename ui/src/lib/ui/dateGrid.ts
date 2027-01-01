@@ -1,6 +1,6 @@
 import { addDays, dayMs } from "../market/calendar";
 
-export type GridDay = { iso: string; day: number; inMonth: boolean; disabled: boolean };
+type GridDay = { iso: string; day: number; inMonth: boolean; disabled: boolean };
 
 const isoDay = (y: number, m: number, d: number) => new Date(Date.UTC(y, m, d)).toISOString().slice(0, 10);
 

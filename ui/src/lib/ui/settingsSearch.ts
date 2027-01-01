@@ -4,7 +4,7 @@ import { indicatorCatalog } from "../studies/indicatorCatalog";
 import { CHART_PATTERN_INFO, CHART_PATTERN_KINDS } from "../studies/patternInfo";
 import { AI_FEATURES } from "../types";
 
-export type SettingsTab = "display" | "hotkeys" | "chart" | "notifications" | "data" | "ai" | "backup" | "connections";
+type SettingsTab = "display" | "hotkeys" | "chart" | "notifications" | "data" | "ai" | "backup" | "connections";
 
 export interface SettingEntry {
   label: string;
