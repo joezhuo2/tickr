@@ -26,6 +26,7 @@ pub const MAX_LEVERAGE: f64 = 100.0;
 pub const DEFAULT_MAINTENANCE_PCT: f64 = 50.0;
 pub const CURRENCIES: [&str; 8] = ["USD", "CAD", "EUR", "GBP", "JPY", "AUD", "CHF", "HKD"];
 pub const STORE_VERSION: u32 = 2;
+pub const STALE: &str = "The simulated account changed in another window";
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "lowercase")]
@@ -162,6 +163,7 @@ pub struct PaperAccount {
     pub trades: Vec<ClosedTrade>,
     pub costs: Costs,
     pub next_id: u64,
+    pub rev: u64,
 }
 
 impl Default for PaperAccount {
@@ -249,6 +251,7 @@ impl PaperAccount {
             trades: Vec::new(),
             costs,
             next_id: 1,
+            rev: 0,
         }
     }
 
@@ -343,12 +346,13 @@ pub struct PaperStore {
     pub version: u32,
     pub active: u64,
     pub next_account: u64,
+    pub rev: u64,
     pub accounts: Vec<PaperAccount>,
 }
 
 impl Default for PaperStore {
     fn default() -> Self {
-        Self { version: STORE_VERSION, active: 1, next_account: 2, accounts: vec![PaperAccount::default()] }
+        Self { version: STORE_VERSION, active: 1, next_account: 2, rev: 0, accounts: vec![PaperAccount::default()] }
     }
 }
 
@@ -425,8 +429,31 @@ impl PaperStore {
         self.accounts.iter_mut().find(|a| a.id == id).ok_or_else(|| "That paper account no longer exists".to_string())
     }
 
+    fn touch(&mut self) -> u64 {
+        self.rev += 1;
+        self.rev
+    }
+
+    fn fresh_slot(&mut self, id: u64, rev: u64) -> Result<&mut PaperAccount, String> {
+        let slot = self.slot(id)?;
+        if slot.rev != rev {
+            return Err(STALE.into());
+        }
+        Ok(slot)
+    }
+
+    pub fn replaced_by(&self, mut store: Self) -> Self {
+        store.rev = self.accounts.iter().chain(&store.accounts).map(|a| a.rev).max().unwrap_or(0).max(self.rev).max(store.rev) + 1;
+        for a in &mut store.accounts {
+            a.rev = store.rev;
+        }
+        store
+    }
+
     pub fn save_account(&mut self, mut account: PaperAccount) -> Result<PaperAccount, String> {
-        let slot = self.slot(account.id)?;
+        let rev = self.touch();
+        let slot = self.fresh_slot(account.id, account.rev)?;
+        account.rev = rev;
         account.name = slot.name.clone();
         account.currency = slot.currency.clone();
         account.validate()?;
@@ -434,10 +461,10 @@ impl PaperStore {
         Ok(account)
     }
 
-    pub fn reset_active(&mut self, starting_cash: f64, costs: Option<Costs>) -> Result<PaperAccount, String> {
-        let active = self.active;
-        let slot = self.slot(active)?;
-        *slot = slot.blank(starting_cash, costs.unwrap_or(slot.costs));
+    pub fn reset(&mut self, id: u64, rev: u64, starting_cash: f64, costs: Option<Costs>) -> Result<PaperAccount, String> {
+        let next = self.touch();
+        let slot = self.fresh_slot(id, rev)?;
+        *slot = PaperAccount { rev: next, ..slot.blank(starting_cash, costs.unwrap_or(slot.costs)) };
         Ok(slot.clone())
     }
 
@@ -447,7 +474,8 @@ impl PaperStore {
         }
         let id = self.next_account.max(self.accounts.iter().map(|a| a.id).max().unwrap_or(0) + 1);
         self.next_account = id + 1;
-        self.accounts.push(PaperAccount { id, name: name.trim().to_string(), currency: currency.to_string(), leverage, ..PaperAccount::new(starting_cash, Costs::default()) });
+        let rev = self.touch();
+        self.accounts.push(PaperAccount { id, rev, name: name.trim().to_string(), currency: currency.to_string(), leverage, ..PaperAccount::new(starting_cash, Costs::default()) });
         self.active = id;
         Ok(())
     }
@@ -488,7 +516,7 @@ pub fn update<T>(shared: &Shared, edit: impl FnOnce(&mut PaperStore) -> Result<T
 
 pub fn replace(shared: &Shared, store: PaperStore) -> Result<(), String> {
     update(shared, |s| {
-        *s = store;
+        *s = s.replaced_by(store);
         Ok(())
     })
 }
@@ -553,6 +581,7 @@ mod tests {
             trades: vec![ClosedTrade { id: 3, symbol: "MSFT".into(), direction: Direction::Short, qty: 2, entry_price: 300.0, exit_price: 293.75, pnl: 12.5, costs: 0.0, opened: 1, closed: 2, currency: None, reason: Some("margin call".into()) }],
             costs: Costs { commission: 1.0, commission_bps: 0.5, slippage_bps: 2.0 },
             next_id: 6,
+            rev: 0,
         }
     }
 
@@ -748,11 +777,41 @@ mod tests {
         assert_eq!((saved.name.as_str(), saved.currency.as_str(), saved.cash, saved.leverage), ("Main", "USD", 1.0, 4.0));
         assert_eq!(s.accounts[1].currency, "JPY");
         assert_eq!(s.active, 2);
+        let other = s.accounts[1].rev;
         let mut ghost = s.accounts[0].clone();
         ghost.id = 77;
         assert!(s.save_account(ghost).is_err());
-        let reset = s.reset_active(5_000.0, None).unwrap();
+        let reset = s.reset(2, other, 5_000.0, None).unwrap();
         assert_eq!((reset.id, reset.name.as_str(), reset.currency.as_str(), reset.leverage, reset.cash), (2, "Other", "JPY", 10.0, 5_000.0));
         assert_eq!(s.accounts[0].cash, 1.0);
+    }
+
+    #[test]
+    fn an_outdated_account_cannot_undo_what_happened_since() {
+        let mut s = PaperStore::default();
+        let held_by_another_window = s.accounts[0].clone();
+        let mut traded = s.accounts[0].clone();
+        traded.cash = 50_000.0;
+        let traded = s.save_account(traded).unwrap();
+        assert_eq!(s.save_account(held_by_another_window.clone()), Err(STALE.to_string()));
+        assert_eq!(s.accounts[0].cash, 50_000.0);
+        assert!(s.reset(1, held_by_another_window.rev, 1_000.0, None).is_err());
+        let again = s.save_account(traded).unwrap();
+        let reset = s.reset(1, again.rev, 20_000.0, None).unwrap();
+        assert!(s.save_account(again).is_err());
+        assert_eq!(s.accounts[0], reset);
+
+        let mut backup = PaperStore::default();
+        backup.accounts[0].rev = reset.rev;
+        backup.accounts[0].cash = 7.0;
+        let mut imported = s.replaced_by(backup);
+        assert!(imported.save_account(reset).is_err());
+        assert_eq!(imported.accounts[0].cash, 7.0);
+
+        imported.create("Second", "USD", 1_000.0, 1.0).unwrap();
+        let second = imported.accounts[1].clone();
+        imported.delete(2).unwrap();
+        let mut restored = imported.replaced_by(PaperStore { accounts: vec![PaperAccount::default(), PaperAccount { id: 2, name: "Second".into(), ..PaperAccount::default() }], ..PaperStore::default() });
+        assert!(restored.save_account(second).is_err());
     }
 }

@@ -21,8 +21,8 @@ pub fn save_paper(shared: State<'_, Arc<Shared>>, account: PaperAccount) -> Resu
 }
 
 #[tauri::command]
-pub fn reset_paper(shared: State<'_, Arc<Shared>>, starting_cash: f64, costs: Option<PaperCosts>) -> Result<PaperAccount, String> {
-    crate::paper::update(&shared, |s| s.reset_active(starting_cash, costs))
+pub fn reset_paper(shared: State<'_, Arc<Shared>>, id: u64, rev: u64, starting_cash: f64, costs: Option<PaperCosts>) -> Result<PaperAccount, String> {
+    crate::paper::update(&shared, |s| s.reset(id, rev, starting_cash, costs))
 }
 
 fn store_practice(shared: &Shared, edit: impl FnOnce(&PracticeRuns) -> Result<PracticeRuns, String>) -> Result<Vec<PracticeRun>, String> {
@@ -60,7 +60,8 @@ mod tests {
         let mut account = PaperAccount::new(25_000.0, PaperCosts { commission: 1.0, commission_bps: 0.0, slippage_bps: 5.0 });
         account.cash = 24_000.0;
         let saved = store_paper(&shared, account.clone()).unwrap();
-        assert_eq!(saved, account);
+        assert_eq!(saved, PaperAccount { rev: saved.rev, ..account });
+        let account = saved;
         assert_eq!(crate::paper::PaperStore::load(&dir.path().join("paper.json")).accounts, vec![account.clone()]);
         let mut bad = account.clone();
         bad.cash = f64::NAN;
@@ -68,8 +69,8 @@ mod tests {
         assert_eq!(lock(&shared.paper).active_account(), &account);
         assert_eq!(crate::paper::PaperStore::load(&shared.paper_path).active_account(), &account);
         assert!(store_paper(&shared, PaperAccount::new(1.0, account.costs)).is_err());
-        let costs = lock(&shared.paper).active_account().costs;
-        let reset = crate::paper::update(&shared, |s| s.reset_active(50_000.0, None)).unwrap();
+        let costs = account.costs;
+        let reset = crate::paper::update(&shared, |s| s.reset(1, account.rev, 50_000.0, None)).unwrap();
         assert_eq!(reset.cash, 50_000.0);
         assert_eq!(reset.costs, costs);
         let reloaded = Shared::new(dir.path().join("settings.json"), Default::default());

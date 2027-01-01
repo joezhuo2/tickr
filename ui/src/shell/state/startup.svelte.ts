@@ -113,7 +113,7 @@ export function createStartup(app: Workspace) {
     app.analysis.presets = keep(app.analysis.presets, init.indicator_presets);
     app.settings.keybinds = keep(app.settings.keybinds, init.keybinds);
     app.settings.dots = keep(app.settings.dots, init.dots);
-    app.paper.write = app.paper.write.then(app.paper.load);
+    void app.paper.load();
   }
 
   function start() {

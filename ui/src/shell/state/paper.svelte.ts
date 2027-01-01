@@ -5,6 +5,7 @@ import { needsLive } from "../../lib/chart/csvSymbol";
 import type { PriceAction } from "../../lib/chart/priceMenu";
 import { fullTime } from "../../lib/format";
 import { localOffset, quoteTime } from "../../lib/freshness";
+import { accountSync, STALE } from "../../lib/paper/accountSync";
 import * as Paper from "../../lib/paper/paper";
 import { liveRate } from "../../lib/paper/paperFx";
 import * as Replay from "../../lib/paper/replay";
@@ -14,7 +15,6 @@ import type { Workspace } from "./workspace.svelte";
 export function createPaper(app: Workspace) {
   let paper = $state.raw<Paper.Account>(Paper.newAccount());
   let paperLoaded = $state(false);
-  let paperWrite = Promise.resolve();
   let paperError = $state<string | null>(null);
   let paperNotice = $state<string | null>(null);
   let paperPrefill = $state<{ side: Paper.Side; kind: Paper.OrderKind; price: number } | null>(null);
@@ -95,7 +95,7 @@ export function createPaper(app: Workspace) {
 
   async function loadPaper() {
     try {
-      paper = await invoke<Paper.Account>("get_paper");
+      await sync.reload();
       paperList = await invoke<Paper.AccountList>("paper_accounts");
       paperLoaded = true;
     } catch (e) {
@@ -103,24 +103,32 @@ export function createPaper(app: Workspace) {
     }
   }
 
-  function savePaper(next: Paper.Account) {
-    paper = next;
-    paperWrite = paperWrite
-      .then(() => invoke<Paper.Account>("save_paper", { account: next }))
-      .then(
-        () => {
-          if (!app.replay.state && paperError?.startsWith("Could not save")) paperError = null;
-        },
-        (e) => {
-          if (!app.replay.state) paperError = `Could not save the simulated account: ${e}`;
-        },
-      );
-  }
+  let ownEdit: Paper.Account | null = null;
+  const sync = accountSync({
+    load: () => invoke<Paper.Account>("get_paper"),
+    save: (account) => invoke<Paper.Account>("save_paper", { account }),
+    show: (account) => (paper = account),
+    saved: () => {
+      if (!app.replay.state && paperError?.startsWith("Could not save")) paperError = null;
+    },
+    failed: (error, account) => {
+      if (app.replay.state) return;
+      if (!error.includes(STALE)) {
+        paperError = `Could not save the simulated account: ${error}`;
+        return;
+      }
+      paperNotice = null;
+      if (account === ownEdit) paperError = `${STALE}. It is up to date now; try again.`;
+    },
+  });
 
   function setPaperAccount(next: Paper.Account) {
     if (app.replay.state) {
       if (paperBook) paperBook = Paper.updateBook(paperBook, next);
-    } else savePaper(next);
+    } else {
+      ownEdit = next;
+      sync.save(next);
+    }
   }
 
   function paperOrder(req: Paper.OrderRequest): boolean {
@@ -192,9 +200,10 @@ export function createPaper(app: Workspace) {
   async function paperAccountOp(command: string, args: Record<string, unknown>, notice: string) {
     paperError = null;
     try {
-      await paperWrite;
-      paperList = await invoke<Paper.AccountList>(command, args);
-      paper = await invoke<Paper.Account>("get_paper");
+      await sync.change(async () => {
+        paperList = await invoke<Paper.AccountList>(command, args);
+        return invoke<Paper.Account>("get_paper");
+      });
       paperNotice = notice;
     } catch (e) {
       paperError = `${e}`;
@@ -203,7 +212,7 @@ export function createPaper(app: Workspace) {
 
   async function paperReset(startingCash: number) {
     if (!paperAccount) return;
-    const costs = paperAccount.costs;
+    const { costs, id } = paperAccount;
     const r = Paper.reset(paperAccount, startingCash);
     if (!r.ok) {
       paperError = r.error;
@@ -216,10 +225,10 @@ export function createPaper(app: Workspace) {
       return;
     }
     try {
-      await paperWrite;
-      paper = await invoke<Paper.Account>("reset_paper", { startingCash, costs });
+      await sync.change((rev) => invoke<Paper.Account>("reset_paper", { id, rev, startingCash, costs }));
       paperNotice = "Simulated account reset";
     } catch (e) {
+      if (String(e).includes(STALE)) await loadPaper();
       paperError = `Could not reset the simulated account: ${e}`;
     }
   }
@@ -235,7 +244,7 @@ export function createPaper(app: Workspace) {
       if (t == null || rate == null) return;
       const r = Paper.processPrice(paper, q.symbol, q.price, t, { currency: q.currency, fx: rate });
       if (r.account === paper) return;
-      savePaper(r.account);
+      sync.save(r.account);
       if (!app.replay.state && r.events.length) paperNotice = paperEventText(r.events);
     });
   }
@@ -246,8 +255,6 @@ export function createPaper(app: Workspace) {
   }
 
   return {
-    get write() { return paperWrite; },
-    set write(next) { paperWrite = next; },
     get error() { return paperError; },
     set error(next) { paperError = next; },
     get notice() { return paperNotice; },

@@ -172,9 +172,10 @@ mod tests {
         std::fs::create_dir(dir.path().join("settings.json.tmp")).unwrap();
         assert!(store_import(&shared, &mut settings, next.clone(), Some(paper.clone())).is_err());
         assert_eq!(settings.symbol, "AAPL");
-        assert_eq!(crate::paper::PaperStore::load(&shared.paper_path), Default::default());
+        assert_eq!(crate::paper::PaperStore::load(&shared.paper_path).list(), crate::paper::PaperStore::default().list());
         std::fs::remove_dir(dir.path().join("settings.json.tmp")).unwrap();
         store_import(&shared, &mut settings, next, Some(paper.clone())).unwrap();
-        assert_eq!((settings.symbol.as_str(), &*lock(&shared.paper)), ("NVDA", &paper));
+        assert_eq!(settings.symbol, "NVDA");
+        assert_eq!(lock(&shared.paper).list(), paper.list());
     }
 }
