@@ -232,7 +232,7 @@ export function createKeys(app: Workspace) {
         if (!e.repeat) app.settings.saveExtended(!app.settings.extended);
         break;
       case "layouts":
-        if (!e.repeat) app.layout.layoutsView?.show();
+        if (!e.repeat) app.panels.toolbar?.showLayouts();
         break;
       case "chart_sync":
         if (!e.repeat && app.layout.current.split) app.layout.save({ sync_range: !app.layout.current.sync_range });
