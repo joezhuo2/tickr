@@ -1,5 +1,4 @@
-use std::collections::HashMap;
-use std::sync::{Arc, Mutex};
+use std::sync::Arc;
 
 use serde::Serialize;
 use tokio::sync::Semaphore;
@@ -7,7 +6,7 @@ use tokio::sync::Semaphore;
 use crate::analysis::indicators;
 use crate::company::analyst::Analysts;
 use crate::company::options::{self, Contract, Options};
-use crate::state::lock;
+use crate::company::timed_cache::TimedCache;
 
 const TTL: i64 = 30 * 60;
 const CONCURRENCY: usize = 3;
@@ -61,25 +60,23 @@ pub fn later_expiry(o: &Options, now: i64) -> Option<i64> {
 }
 
 pub struct Cache {
-    entries: Mutex<HashMap<String, (i64, Option<f64>)>>,
+    entries: TimedCache<String, Option<f64>, TTL>,
     limit: Arc<Semaphore>,
 }
 
 impl Default for Cache {
     fn default() -> Self {
-        Self { entries: Mutex::new(HashMap::new()), limit: Arc::new(Semaphore::new(CONCURRENCY)) }
+        Self { entries: TimedCache::default(), limit: Arc::new(Semaphore::new(CONCURRENCY)) }
     }
 }
 
 impl Cache {
     pub fn cached(&self, symbol: &str, now: i64) -> Option<Option<f64>> {
-        lock(&self.entries).get(symbol).filter(|(at, _)| (0..TTL).contains(&(now - at))).map(|(_, iv)| *iv)
+        self.entries.get(symbol, now)
     }
 
     fn store(&self, symbol: &str, now: i64, iv: Option<f64>) {
-        let mut entries = lock(&self.entries);
-        entries.retain(|_, (at, _)| (0..TTL).contains(&(now - *at)));
-        entries.insert(symbol.to_string(), (now, iv));
+        self.entries.prune_and_insert(symbol.to_string(), now, iv);
     }
 
     pub async fn iv(&self, analysts: &Analysts, symbol: &str, now: i64) -> Result<Option<f64>, String> {
@@ -192,7 +189,7 @@ mod tests {
         assert_eq!(c.cached("AAPL", 1000 + TTL), None);
         assert_eq!(c.cached("AAPL", 999), None);
         c.store("MSFT", 1000 + TTL, Some(0.2));
-        assert_eq!(lock(&c.entries).len(), 1);
+        assert_eq!(crate::state::lock(&c.entries.entries).len(), 1);
     }
 
     #[test]

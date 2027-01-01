@@ -2,6 +2,7 @@ use serde::Serialize;
 use serde_json::Value;
 
 use crate::company::analyst::Analysts;
+use crate::feeds::reply::{parse_known, raw, text};
 
 const MODULES: &str = "insiderTransactions,institutionOwnership,fundOwnership,majorHoldersBreakdown";
 const CAP: usize = 50;
@@ -41,14 +42,6 @@ pub struct Ownership {
     pub institutions: Vec<Holder>,
     pub funds: Vec<Holder>,
     pub breakdown: Option<Breakdown>,
-}
-
-fn raw(v: &Value) -> Option<f64> {
-    v["raw"].as_f64().filter(|x| x.is_finite())
-}
-
-fn text(v: &Value) -> Option<String> {
-    v.as_str().map(str::trim).filter(|s| !s.is_empty()).map(str::to_string)
 }
 
 fn insiders(v: &Value) -> Vec<Insider> {
@@ -92,14 +85,7 @@ fn holders(v: &Value) -> Vec<Holder> {
 }
 
 pub fn parse(body: &[u8], symbol: &str) -> Result<Option<Ownership>, String> {
-    let v: Value = serde_json::from_slice(body).map_err(|e| format!("bad response: {e}"))?;
-    let err = &v["quoteSummary"]["error"];
-    if err["code"].as_str() == Some("Not Found") {
-        return Ok(None);
-    }
-    if let Some(desc) = err["description"].as_str() {
-        return Err(desc.to_string());
-    }
+    let Some(v) = parse_known(body, "quoteSummary")? else { return Ok(None) };
     let r = &v["quoteSummary"]["result"][0];
     let b = &r["majorHoldersBreakdown"];
     let breakdown = Breakdown {

@@ -12,6 +12,7 @@ use serde::Serialize;
 use serde_json::Value;
 
 use crate::feeds::quote::{json_body, network, Cooldown, USER_AGENT};
+use crate::feeds::reply::{parse_known, raw};
 use crate::state::lock;
 
 /// Any Yahoo page sets the A3 cookie; this one answers fast (with a 404).
@@ -53,10 +54,6 @@ pub struct Consensus {
     pub ratings: Option<Ratings>,
 }
 
-fn raw(v: &Value) -> Option<f64> {
-    v["raw"].as_f64().filter(|x| x.is_finite())
-}
-
 fn count(v: &Value) -> u32 {
     v.as_u64().unwrap_or_default() as u32
 }
@@ -64,14 +61,7 @@ fn count(v: &Value) -> u32 {
 /// Parses a quoteSummary response. Ok(None) means Yahoo has no analyst
 /// coverage for the symbol (ETFs, indices, crypto, small caps).
 pub fn parse(body: &[u8], symbol: &str) -> Result<Option<Consensus>, String> {
-    let v: Value = serde_json::from_slice(body).map_err(|e| format!("bad response: {e}"))?;
-    let err = &v["quoteSummary"]["error"];
-    if err["code"].as_str() == Some("Not Found") {
-        return Ok(None);
-    }
-    if let Some(desc) = err["description"].as_str() {
-        return Err(desc.to_string());
-    }
+    let Some(v) = parse_known(body, "quoteSummary")? else { return Ok(None) };
     let r = &v["quoteSummary"]["result"][0];
     let fd = &r["financialData"];
     let ratings = r["recommendationTrend"]["trend"]

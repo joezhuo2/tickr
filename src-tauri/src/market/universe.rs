@@ -6,6 +6,7 @@ use serde_json::{json, Value};
 use tauri::State;
 
 use crate::company::analyst::Analysts;
+use crate::feeds::reply;
 use crate::market::sp500::{self, HeatQuote};
 use crate::state::Shared;
 
@@ -55,7 +56,7 @@ fn region_query(region: &str, offset: u32) -> Value {
 }
 
 fn region_page(body: &[u8]) -> Result<Value, String> {
-    let mut v: Value = serde_json::from_slice(body).map_err(|e| format!("bad response: {e}"))?;
+    let mut v = reply::parse(body)?;
     if let Some(d) = v["finance"]["error"]["description"].as_str() {
         return Err(d.to_string());
     }
@@ -84,7 +85,7 @@ fn change_over(points: &[(i64, f64)], days: i64) -> Option<f64> {
 }
 
 fn parse_spark(body: &[u8]) -> Result<HashMap<String, Perf>, String> {
-    let v: Value = serde_json::from_slice(body).map_err(|e| format!("bad response: {e}"))?;
+    let v = reply::parse(body)?;
     let results = v["spark"]["result"].as_array().ok_or("no spark data")?;
     Ok(results
         .iter()

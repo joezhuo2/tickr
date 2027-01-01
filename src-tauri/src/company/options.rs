@@ -2,6 +2,7 @@ use serde::Serialize;
 use serde_json::Value;
 
 use crate::company::analyst::Analysts;
+use crate::feeds::reply::{self, num};
 
 const URL: &str = "https://query1.finance.yahoo.com/v7/finance/options";
 
@@ -28,10 +29,6 @@ pub struct Options {
     pub expiry: Option<i64>,
     pub calls: Vec<Contract>,
     pub puts: Vec<Contract>,
-}
-
-fn num(v: &Value) -> Option<f64> {
-    v.as_f64().filter(|x| x.is_finite())
 }
 
 fn contracts(list: &Value, itm: impl Fn(f64) -> bool) -> Vec<Contract> {
@@ -62,7 +59,7 @@ fn contracts(list: &Value, itm: impl Fn(f64) -> bool) -> Vec<Contract> {
 }
 
 pub fn parse(body: &[u8]) -> Result<Options, String> {
-    let v: Value = serde_json::from_slice(body).map_err(|e| format!("bad response: {e}"))?;
+    let v = reply::parse(body)?;
     let r = &v["optionChain"]["result"][0];
     if r.is_null() {
         return Err("no options".into());

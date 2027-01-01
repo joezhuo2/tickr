@@ -167,7 +167,7 @@ impl Journal {
     }
 
     pub fn load(path: &Path) -> Result<Self, String> {
-        crate::settings::read_or_keep(path, |b| serde_json::from_slice::<Self>(b).map_err(|e| e.to_string()).and_then(|j| j.validate().map(|_| j)))
+        crate::settings::read_or_keep(path, |b| crate::settings::parse_checked(b, Self::validate))
             .map_err(|e| format!("Could not read the journal: {e}"))
     }
 

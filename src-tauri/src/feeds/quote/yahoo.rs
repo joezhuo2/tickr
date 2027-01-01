@@ -1,13 +1,10 @@
 use serde_json::Value;
 
+use crate::feeds::reply::{self, num};
 use super::{get, quote_from, resolve_interval, yahoo_delay, Candle, Chart, Dividend, Meta, Period, Periods, Quote, SearchHit, Split};
 
 pub(super) const CHART_URL: &str = "https://query1.finance.yahoo.com/v8/finance/chart";
 pub(crate) const SEARCH_URL: &str = "https://query1.finance.yahoo.com/v1/finance/search";
-
-fn f(v: &Value) -> Option<f64> {
-    v.as_f64().filter(|x| x.is_finite())
-}
 
 pub(super) fn s(v: &Value) -> String {
     v.as_str().unwrap_or_default().to_string()
@@ -19,14 +16,14 @@ fn period(v: &Value) -> Option<Period> {
 
 /// Parses a v8 chart response. Candles with any missing field are dropped.
 pub fn parse_chart(body: &[u8], range: &str, interval: &str) -> Result<Chart, String> {
-    let v: Value = serde_json::from_slice(body).map_err(|e| format!("bad response: {e}"))?;
+    let v = reply::parse(body)?;
     let chart = &v["chart"];
     if let Some(desc) = chart["error"]["description"].as_str() {
         return Err(desc.to_string());
     }
     let r = &chart["result"][0];
     let m = &r["meta"];
-    let price = f(&m["regularMarketPrice"]).ok_or("no price in response")?;
+    let price = num(&m["regularMarketPrice"]).ok_or("no price in response")?;
     let tp = &m["currentTradingPeriod"];
     let periods = period(&tp["regular"]).map(|regular| Periods {
         pre: period(&tp["pre"]).unwrap_or(Period { start: regular.start, end: regular.start }),
@@ -48,12 +45,12 @@ pub fn parse_chart(body: &[u8], range: &str, interval: &str) -> Result<Chart, St
             .to_string(),
         currency: s(&m["currency"]),
         price,
-        prev_close: f(&m["previousClose"]).or_else(|| f(&m["chartPreviousClose"])),
-        day_high: f(&m["regularMarketDayHigh"]),
-        day_low: f(&m["regularMarketDayLow"]),
-        high_52w: f(&m["fiftyTwoWeekHigh"]),
-        low_52w: f(&m["fiftyTwoWeekLow"]),
-        volume: f(&m["regularMarketVolume"]),
+        prev_close: num(&m["previousClose"]).or_else(|| num(&m["chartPreviousClose"])),
+        day_high: num(&m["regularMarketDayHigh"]),
+        day_low: num(&m["regularMarketDayLow"]),
+        high_52w: num(&m["fiftyTwoWeekHigh"]),
+        low_52w: num(&m["fiftyTwoWeekLow"]),
+        volume: num(&m["regularMarketVolume"]),
         market_time: m["regularMarketTime"].as_i64().unwrap_or_default(),
         gmtoffset: m["gmtoffset"].as_i64().unwrap_or_default(),
         timezone: s(&m["exchangeTimezoneName"]),
@@ -62,7 +59,7 @@ pub fn parse_chart(body: &[u8], range: &str, interval: &str) -> Result<Chart, St
 
     let ts = r["timestamp"].as_array().cloned().unwrap_or_default();
     let q = &r["indicators"]["quote"][0];
-    let col = |k: &str, i: usize| f(&q[k][i]);
+    let col = |k: &str, i: usize| num(&q[k][i]);
     let mut candles: Vec<Candle> = ts
         .iter()
         .enumerate()
@@ -81,7 +78,7 @@ pub fn parse_chart(body: &[u8], range: &str, interval: &str) -> Result<Chart, St
     let events = |kind: &str| r["events"][kind].as_object().map(|o| o.values().cloned().collect::<Vec<_>>()).unwrap_or_default();
     let mut dividends: Vec<Dividend> = events("dividends")
         .iter()
-        .filter_map(|d| Some(Dividend { t: d["date"].as_i64()?, amount: f(&d["amount"])? }))
+        .filter_map(|d| Some(Dividend { t: d["date"].as_i64()?, amount: num(&d["amount"])? }))
         .collect();
     dividends.sort_by_key(|d| d.t);
     let mut splits: Vec<Split> = events("splits")
@@ -116,7 +113,7 @@ pub(super) fn merge_live_bar(candles: &mut Vec<Candle>, interval: &str, gmtoffse
 }
 
 pub fn parse_search(body: &[u8]) -> Result<Vec<SearchHit>, String> {
-    let v: Value = serde_json::from_slice(body).map_err(|e| format!("bad response: {e}"))?;
+    let v = reply::parse(body)?;
     let hits = v["quotes"].as_array().cloned().unwrap_or_default();
     Ok(hits
         .iter()

@@ -1,7 +1,7 @@
 use serde::Serialize;
-use serde_json::Value;
 
 use crate::company::analyst::Analysts;
+use crate::feeds::reply::{parse_known, raw, text};
 
 const MODULES: &str = "summaryDetail,defaultKeyStatistics,financialData,assetProfile";
 
@@ -19,19 +19,8 @@ pub struct Fundamentals {
     pub error: Option<String>,
 }
 
-fn raw(v: &Value) -> Option<f64> {
-    v["raw"].as_f64().filter(|x| x.is_finite())
-}
-
 pub fn parse(body: &[u8], symbol: &str) -> Result<Fundamentals, String> {
-    let v: Value = serde_json::from_slice(body).map_err(|e| format!("bad response: {e}"))?;
-    let err = &v["quoteSummary"]["error"];
-    if err["code"].as_str() == Some("Not Found") {
-        return Ok(Fundamentals { symbol: symbol.to_string(), ..Fundamentals::default() });
-    }
-    if let Some(desc) = err["description"].as_str() {
-        return Err(desc.to_string());
-    }
+    let Some(v) = parse_known(body, "quoteSummary")? else { return Ok(Fundamentals { symbol: symbol.to_string(), ..Fundamentals::default() }) };
     let r = &v["quoteSummary"]["result"][0];
     let (sd, ks, fd) = (&r["summaryDetail"], &r["defaultKeyStatistics"], &r["financialData"]);
     Ok(Fundamentals {
@@ -43,7 +32,7 @@ pub fn parse(body: &[u8], symbol: &str) -> Result<Fundamentals, String> {
         revenue_growth: raw(&fd["revenueGrowth"]).map(|g| g * 100.0),
         profit_margin: raw(&fd["profitMargins"]).map(|m| m * 100.0),
         beta: raw(&sd["beta"]),
-        sector: r["assetProfile"]["sector"].as_str().map(str::trim).filter(|s| !s.is_empty()).map(str::to_string),
+        sector: text(&r["assetProfile"]["sector"]),
         error: None,
     })
 }

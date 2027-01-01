@@ -2,6 +2,7 @@ use serde::Serialize;
 use serde_json::Value;
 
 use crate::company::analyst::Analysts;
+use crate::feeds::reply::{self, num};
 
 pub const QUOTE_URL: &str = "https://query1.finance.yahoo.com/v7/finance/quote";
 const SCREENER_URL: &str = "https://query1.finance.yahoo.com/v1/finance/screener/predefined/saved";
@@ -58,10 +59,6 @@ pub struct Market {
     pub failed: Vec<&'static str>,
 }
 
-fn num(v: &Value) -> Option<f64> {
-    v.as_f64().filter(|x| x.is_finite())
-}
-
 fn mover(q: &Value, name: Option<&str>) -> Option<Mover> {
     let symbol = q["symbol"].as_str()?;
     let name = name.or(q["shortName"].as_str()).or(q["longName"].as_str()).unwrap_or(symbol);
@@ -78,12 +75,8 @@ fn mover(q: &Value, name: Option<&str>) -> Option<Mover> {
     })
 }
 
-fn json(body: &[u8]) -> Result<Value, String> {
-    serde_json::from_slice(body).map_err(|e| format!("bad response: {e}"))
-}
-
 pub fn parse_quotes(body: &[u8], names: &[(&str, &str)]) -> Result<Vec<Mover>, String> {
-    let v = json(body)?;
+    let v = reply::parse(body)?;
     let quotes = v["quoteResponse"]["result"].as_array().ok_or("no quotes")?;
     Ok(names
         .iter()
@@ -92,7 +85,7 @@ pub fn parse_quotes(body: &[u8], names: &[(&str, &str)]) -> Result<Vec<Mover>, S
 }
 
 pub fn parse_screener(body: &[u8]) -> Result<Vec<Mover>, String> {
-    let v = json(body)?;
+    let v = reply::parse(body)?;
     let quotes = v["finance"]["result"][0]["quotes"].as_array().ok_or("no movers")?;
     Ok(quotes.iter().filter_map(|q| mover(q, None)).collect())
 }

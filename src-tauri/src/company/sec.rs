@@ -6,6 +6,7 @@ use serde::Serialize;
 use serde_json::Value;
 use tokio::time::Instant;
 
+use crate::feeds::reply;
 use crate::state::lock;
 
 const TICKERS_URL: &str = "https://www.sec.gov/files/company_tickers.json";
@@ -35,7 +36,7 @@ pub fn valid_email(s: &str) -> bool {
 }
 
 pub fn parse_tickers(body: &[u8]) -> Result<HashMap<String, u64>, String> {
-    let v: Value = serde_json::from_slice(body).map_err(|e| format!("bad response: {e}"))?;
+    let v = reply::parse(body)?;
     let list = v.as_object().ok_or("bad response: not a ticker list")?;
     let mut out = HashMap::new();
     for e in list.values() {
@@ -51,7 +52,7 @@ fn col<'a>(recent: &'a Value, name: &str, i: usize) -> Option<&'a str> {
 }
 
 pub fn parse_filings(body: &[u8], cik: u64) -> Result<Vec<Filing>, String> {
-    let v: Value = serde_json::from_slice(body).map_err(|e| format!("bad response: {e}"))?;
+    let v = reply::parse(body)?;
     let recent = &v["filings"]["recent"];
     let forms = recent["form"].as_array().ok_or("bad response: no filings")?;
     Ok(forms

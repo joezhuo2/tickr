@@ -1,10 +1,10 @@
 
 use serde::Serialize;
-use serde_json::Value;
 
 use crate::company::analyst::Analysts;
 use crate::company::calendar::Cache;
 use crate::company::financials::Period;
+use crate::feeds::reply::{parse_known, raw};
 use crate::state::now_secs;
 
 const MODULES: &str = "earnings,calendarEvents";
@@ -64,19 +64,8 @@ impl Earnings {
     }
 }
 
-fn raw(v: &Value) -> Option<f64> {
-    v["raw"].as_f64().filter(|x| x.is_finite())
-}
-
 pub fn parse(body: &[u8], symbol: &str) -> Result<Option<Earnings>, String> {
-    let v: Value = serde_json::from_slice(body).map_err(|e| format!("bad response: {e}"))?;
-    let err = &v["quoteSummary"]["error"];
-    if err["code"].as_str() == Some("Not Found") {
-        return Ok(None);
-    }
-    if let Some(desc) = err["description"].as_str() {
-        return Err(desc.to_string());
-    }
+    let Some(v) = parse_known(body, "quoteSummary")? else { return Ok(None) };
     let r = &v["quoteSummary"]["result"][0];
     let revenues = r["earnings"]["financialsChart"]["quarterly"].as_array().map(|a| a.as_slice()).unwrap_or_default();
     let mut history: Vec<Report> = r["earnings"]["earningsChart"]["quarterly"]

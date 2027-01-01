@@ -129,7 +129,7 @@ impl PracticeRuns {
     }
 
     pub fn load(path: &Path) -> Self {
-        crate::settings::load_or_keep(path, |b| serde_json::from_slice::<Self>(b).map_err(|e| e.to_string()).and_then(|a| a.validate().map(|_| a)))
+        crate::settings::load_or_keep(path, |b| crate::settings::parse_checked(b, Self::validate))
     }
 
     pub fn save(&self, path: &Path) -> std::io::Result<()> {

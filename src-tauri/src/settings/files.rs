@@ -3,6 +3,7 @@ use std::path::{Path, PathBuf};
 use std::sync::Mutex;
 use std::time::Duration;
 
+use serde::{de::DeserializeOwned, Serialize};
 use serde_json::{json, Value};
 
 pub fn config_dir() -> PathBuf {
@@ -46,6 +47,19 @@ pub fn write_file(path: &Path, bytes: &[u8]) -> std::io::Result<()> {
     write().inspect_err(|_| {
         let _ = std::fs::remove_file(&tmp);
     })
+}
+
+pub fn write_cache<T: Serialize>(path: &Path, value: &T) -> std::io::Result<()> {
+    if let Some(dir) = path.parent() {
+        std::fs::create_dir_all(dir)?;
+    }
+    let tmp = path.with_extension("json.tmp");
+    std::fs::write(&tmp, serde_json::to_vec(value)?)?;
+    std::fs::rename(tmp, path)
+}
+
+pub fn parse_checked<T: DeserializeOwned>(bytes: &[u8], check: impl FnOnce(&T) -> Result<(), String>) -> Result<T, String> {
+    serde_json::from_slice::<T>(bytes).map_err(|e| e.to_string()).and_then(|v| check(&v).map(|_| v))
 }
 
 pub fn keep_broken(path: &Path, why: &str) {

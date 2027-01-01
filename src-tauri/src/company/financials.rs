@@ -1,11 +1,10 @@
-use std::collections::{BTreeMap, HashMap};
-use std::sync::Mutex;
+use std::collections::BTreeMap;
 
 use serde::Serialize;
-use serde_json::Value;
 
 use crate::company::analyst::Analysts;
-use crate::state::lock;
+use crate::company::timed_cache::TimedCache;
+use crate::feeds::reply::{parse_known, raw};
 
 const URL: &str = "https://query1.finance.yahoo.com/ws/fundamentals-timeseries/v1/finance/timeseries";
 const METRICS: &[&str] = &[
@@ -113,14 +112,7 @@ fn finish(periods: BTreeMap<String, Period>) -> Vec<Period> {
 }
 
 pub fn parse(body: &[u8], symbol: &str) -> Result<Option<Financials>, String> {
-    let v: Value = serde_json::from_slice(body).map_err(|e| format!("bad response: {e}"))?;
-    let err = &v["timeseries"]["error"];
-    if err["code"].as_str() == Some("Not Found") {
-        return Ok(None);
-    }
-    if let Some(desc) = err["description"].as_str() {
-        return Err(desc.to_string());
-    }
+    let Some(v) = parse_known(body, "timeseries")? else { return Ok(None) };
     let mut currency = None;
     let mut annual: BTreeMap<String, Period> = BTreeMap::new();
     let mut quarterly: BTreeMap<String, Period> = BTreeMap::new();
@@ -141,7 +133,7 @@ pub fn parse(body: &[u8], symbol: &str) -> Result<Option<Financials>, String> {
             if currency.is_none() {
                 currency = point["currencyCode"].as_str().filter(|c| !c.is_empty()).map(str::to_string);
             }
-            let value = point["reportedValue"]["raw"].as_f64().filter(|x| x.is_finite());
+            let value = raw(&point["reportedValue"]);
             let period = periods.entry(date.to_string()).or_insert_with(|| Period::new(date));
             if let Some(v) = value {
                 period.items.insert(metric.to_string(), v);
@@ -172,19 +164,16 @@ async fn fetch(analysts: &Analysts, symbol: &str, now: i64) -> Result<Option<Fin
 
 #[derive(Default)]
 pub struct Cache {
-    entries: Mutex<HashMap<String, (i64, Option<Financials>)>>,
+    entries: TimedCache<String, Option<Financials>, TTL>,
 }
 
 impl Cache {
     pub fn cached(&self, symbol: &str, now: i64) -> Option<Option<Financials>> {
-        lock(&self.entries)
-            .get(&symbol.trim().to_uppercase())
-            .filter(|(at, _)| (0..TTL).contains(&(now - at)))
-            .map(|(_, f)| f.clone())
+        self.entries.get(&symbol.trim().to_uppercase(), now)
     }
 
     fn store(&self, symbol: &str, now: i64, f: Option<Financials>) {
-        lock(&self.entries).insert(symbol.trim().to_uppercase(), (now, f));
+        self.entries.insert(symbol.trim().to_uppercase(), now, f);
     }
 }
 

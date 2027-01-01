@@ -10,6 +10,7 @@ use std::time::Duration;
 use serde::{Deserialize, Serialize};
 use serde_json::{json, Value};
 
+use crate::feeds::reply;
 use crate::market::news::Article;
 use crate::ai::sentiment::Sentiment;
 use crate::state::{lock, now_secs, Shared};
@@ -352,7 +353,7 @@ pub async fn chat(client: &reqwest::Client, cfg: &AiConfig, body: Value, timeout
 }
 
 pub fn reply_content(body: &[u8]) -> Result<String, String> {
-    let v: Value = serde_json::from_slice(body).map_err(|e| format!("bad response: {e}"))?;
+    let v = reply::parse(body)?;
     v["choices"][0]["message"]["content"].as_str().map(str::to_string).ok_or_else(|| "no message in response".into())
 }
 
@@ -422,13 +423,8 @@ impl SentimentCache {
     }
 
     pub fn save(&self, path: &Path) -> std::io::Result<()> {
-        if let Some(dir) = path.parent() {
-            std::fs::create_dir_all(dir)?;
-        }
         let entries: Vec<(&String, CachedSentiment)> = self.order.iter().map(|k| (k, self.map[k])).collect();
-        let tmp = path.with_extension("json.tmp");
-        std::fs::write(&tmp, serde_json::to_vec(&entries)?)?;
-        std::fs::rename(tmp, path)
+        crate::settings::write_cache(path, &entries)
     }
 }
 

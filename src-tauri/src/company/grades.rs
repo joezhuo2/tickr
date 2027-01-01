@@ -1,7 +1,7 @@
 use serde::Serialize;
-use serde_json::Value;
 
 use crate::company::analyst::Analysts;
+use crate::feeds::reply::{parse_known, text};
 
 const MODULES: &str = "upgradeDowngradeHistory";
 
@@ -15,19 +15,8 @@ pub struct RatingChange {
     pub target: Option<f64>,
 }
 
-fn grade(v: &Value) -> Option<String> {
-    v.as_str().map(str::trim).filter(|s| !s.is_empty()).map(str::to_string)
-}
-
 pub fn parse(body: &[u8]) -> Result<Vec<RatingChange>, String> {
-    let v: Value = serde_json::from_slice(body).map_err(|e| format!("bad response: {e}"))?;
-    let err = &v["quoteSummary"]["error"];
-    if err["code"].as_str() == Some("Not Found") {
-        return Ok(Vec::new());
-    }
-    if let Some(desc) = err["description"].as_str() {
-        return Err(desc.to_string());
-    }
+    let Some(v) = parse_known(body, "quoteSummary")? else { return Ok(Vec::new()) };
     let mut out: Vec<RatingChange> = v["quoteSummary"]["result"][0]["upgradeDowngradeHistory"]["history"]
         .as_array()
         .map(|a| a.as_slice())
@@ -37,10 +26,10 @@ pub fn parse(body: &[u8]) -> Result<Vec<RatingChange>, String> {
             let action = h["action"].as_str().filter(|a| matches!(*a, "init" | "up" | "down"))?;
             Some(RatingChange {
                 date: h["epochGradeDate"].as_i64()?,
-                firm: grade(&h["firm"])?,
+                firm: text(&h["firm"])?,
                 action: action.to_string(),
-                from: grade(&h["fromGrade"]),
-                to: grade(&h["toGrade"])?,
+                from: text(&h["fromGrade"]),
+                to: text(&h["toGrade"])?,
                 target: h["currentPriceTarget"].as_f64().filter(|t| *t > 0.0),
             })
         })

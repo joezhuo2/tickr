@@ -4,6 +4,7 @@ use serde::Serialize;
 use serde_json::Value;
 
 use crate::company::analyst::Analysts;
+use crate::feeds::reply;
 use crate::market::overview::QUOTE_URL;
 
 // shortcut: static constituent list, refresh when the index changes
@@ -45,7 +46,7 @@ pub(crate) fn rows(list: &'static str) -> Vec<Row> {
 }
 
 fn parse(body: &[u8], rows: &[Row]) -> Result<Vec<HeatQuote>, String> {
-    let v: Value = serde_json::from_slice(body).map_err(|e| format!("bad response: {e}"))?;
+    let v = reply::parse(body)?;
     let quotes = v["quoteResponse"]["result"].as_array().ok_or("no quotes")?;
     let finite = |v: &Value| v.as_f64().filter(|x| x.is_finite());
     Ok(rows

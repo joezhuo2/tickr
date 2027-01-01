@@ -14,6 +14,7 @@ use crate::analysis::Confidence;
 use crate::company::analyst::Analysts;
 use crate::feeds::quote::{get, SEARCH_URL};
 use crate::ai::sentiment::Sentiment;
+use crate::feeds::reply;
 use crate::state::{lock, now_secs};
 
 const CALENDAR_URL: &str = "https://query1.finance.yahoo.com/v1/finance/visualization";
@@ -187,7 +188,7 @@ pub fn calendar_query(start: &str, end: &str, offset: u32) -> Value {
 }
 
 pub fn parse_calendar(body: &[u8]) -> Result<Page, String> {
-    let v: Value = serde_json::from_slice(body).map_err(|e| format!("bad response: {e}"))?;
+    let v = reply::parse(body)?;
     if let Some(desc) = v["finance"]["error"]["description"].as_str() {
         return Err(desc.to_string());
     }
@@ -416,15 +417,6 @@ fn load_cache(path: &Path) -> AnalysisCache {
     std::fs::read(path).ok().and_then(|b| serde_json::from_slice(&b).ok()).unwrap_or_default()
 }
 
-fn save_cache(path: &Path, cache: &AnalysisCache) -> std::io::Result<()> {
-    if let Some(dir) = path.parent() {
-        std::fs::create_dir_all(dir)?;
-    }
-    let tmp = path.with_extension("json.tmp");
-    std::fs::write(&tmp, serde_json::to_vec(cache)?)?;
-    std::fs::rename(tmp, path)
-}
-
 fn lookup(cache: &AnalysisCache, key: &str, now: i64) -> Option<EventAnalysis> {
     cache.iter().find(|(k, a)| k == key && fresh(a.generated, now, ANALYSIS_TTL)).map(|(_, a)| a.clone())
 }
@@ -459,7 +451,7 @@ pub async fn analyze(client: &reqwest::Client, event: &MarketEvent, force: bool)
     let _guard = lock(&CACHE_FILE);
     let mut cache = load_cache(&path);
     store(&mut cache, key, a.clone(), now);
-    if let Err(e) = save_cache(&path, &cache) {
+    if let Err(e) = crate::settings::write_cache(&path, &cache) {
         log::warn!("save event analysis cache: {e}");
     }
     Ok(a)
@@ -570,7 +562,7 @@ mod tests {
         let p = dir.path().join("c/event-analysis.json");
         assert!(load_cache(&p).is_empty());
         let c = vec![("k".to_string(), analysis(NOW))];
-        save_cache(&p, &c).unwrap();
+        crate::settings::write_cache(&p, &c).unwrap();
         assert_eq!(load_cache(&p), c);
         let mut legacy = serde_json::to_value(&c).unwrap();
         legacy[0][1].as_object_mut().unwrap().remove("model");

@@ -2,6 +2,7 @@ use serde::Serialize;
 use serde_json::Value;
 
 use crate::company::analyst::Analysts;
+use crate::feeds::reply::parse_known;
 
 const MODULES: &str = "summaryDetail,defaultKeyStatistics,financialData";
 
@@ -136,14 +137,7 @@ fn text(v: &Value) -> Option<String> {
 }
 
 pub fn parse(body: &[u8]) -> Result<Vec<Section>, String> {
-    let v: Value = serde_json::from_slice(body).map_err(|e| format!("bad response: {e}"))?;
-    let err = &v["quoteSummary"]["error"];
-    if err["code"].as_str() == Some("Not Found") {
-        return Ok(Vec::new());
-    }
-    if let Some(desc) = err["description"].as_str() {
-        return Err(desc.to_string());
-    }
+    let Some(v) = parse_known(body, "quoteSummary")? else { return Ok(Vec::new()) };
     let r = &v["quoteSummary"]["result"][0];
     Ok(SECTIONS
         .iter()

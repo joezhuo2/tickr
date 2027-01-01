@@ -1,10 +1,10 @@
 //! Recent headlines for a symbol, from Yahoo's search endpoint.
 
 use serde::Serialize;
-use serde_json::Value;
 
 use crate::feeds::quote::{get, SEARCH_URL};
 use crate::ai::sentiment::{self, Sentiment};
+use crate::feeds::reply;
 
 /// How many headlines to ask for.
 pub const COUNT: &str = "20";
@@ -83,7 +83,7 @@ pub fn merge(lists: Vec<(String, Vec<Article>)>) -> Vec<FeedArticle> {
 
 /// Headlines with a title and an http(s) link, newest first.
 pub fn parse(body: &[u8]) -> Result<Vec<Article>, String> {
-    let v: Value = serde_json::from_slice(body).map_err(|e| format!("bad response: {e}"))?;
+    let v = reply::parse(body)?;
     let mut out: Vec<Article> = v["news"]
         .as_array()
         .map(|a| a.as_slice())

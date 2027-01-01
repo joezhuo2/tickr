@@ -3,6 +3,7 @@ use std::sync::Mutex;
 use serde::Serialize;
 use serde_json::Value;
 
+use crate::feeds::reply;
 use crate::market::events::parse_day;
 use crate::state::{lock, now_secs};
 
@@ -92,7 +93,7 @@ fn rows(v: &Value) -> &[Value] {
 }
 
 fn json(body: &[u8]) -> Result<Value, String> {
-    let v: Value = serde_json::from_slice(body).map_err(|e| format!("bad response: {e}"))?;
+    let v = reply::parse(body)?;
     if !v.is_object() {
         return Err("no calendar in response".into());
     }

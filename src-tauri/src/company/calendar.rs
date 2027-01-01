@@ -1,13 +1,13 @@
-use std::collections::HashMap;
-use std::sync::{Arc, Mutex};
+use std::sync::Arc;
 
 use serde::Serialize;
 use serde_json::Value;
 use tokio::sync::Semaphore;
 
 use crate::company::analyst::Analysts;
+use crate::company::timed_cache::TimedCache;
+use crate::feeds::reply::{parse_known, raw};
 use crate::market::events::{parse_day, ymd};
-use crate::state::lock;
 
 const MODULES: &str = "calendarEvents";
 const TTL: i64 = 6 * 3600;
@@ -47,47 +47,35 @@ fn day_of(v: &Value) -> Option<String> {
 }
 
 pub fn parse(body: &[u8], symbol: &str) -> Result<Dates, String> {
-    let v: Value = serde_json::from_slice(body).map_err(|e| format!("bad response: {e}"))?;
-    let err = &v["quoteSummary"]["error"];
-    if err["code"].as_str() == Some("Not Found") {
-        return Ok(Dates::empty(symbol));
-    }
-    if let Some(desc) = err["description"].as_str() {
-        return Err(desc.to_string());
-    }
+    let Some(v) = parse_known(body, "quoteSummary")? else { return Ok(Dates::empty(symbol)) };
     let cal = &v["quoteSummary"]["result"][0]["calendarEvents"];
     let e = &cal["earnings"];
     let earnings = e["earningsDate"].as_array().into_iter().flatten().filter_map(day_of).min().map(|date| EarningsDate {
         date,
         estimated: e["isEarningsDateEstimate"].as_bool().unwrap_or(false),
-        eps_estimate: e["earningsAverage"]["raw"].as_f64().filter(|x| x.is_finite()),
+        eps_estimate: raw(&e["earningsAverage"]),
     });
     Ok(Dates { earnings, ex_dividend: day_of(&cal["exDividendDate"]), ..Dates::empty(symbol) })
 }
 
 pub struct Cache {
-    entries: Mutex<HashMap<String, (i64, Dates)>>,
+    entries: TimedCache<String, Dates, TTL>,
     limit: Arc<Semaphore>,
 }
 
 impl Default for Cache {
     fn default() -> Self {
-        Self { entries: Mutex::new(HashMap::new()), limit: Arc::new(Semaphore::new(CONCURRENCY)) }
+        Self { entries: TimedCache::default(), limit: Arc::new(Semaphore::new(CONCURRENCY)) }
     }
 }
 
 impl Cache {
     pub fn cached(&self, symbol: &str, now: i64) -> Option<Dates> {
-        lock(&self.entries)
-            .get(&symbol.trim().to_uppercase())
-            .filter(|(at, _)| (0..TTL).contains(&(now - at)))
-            .map(|(_, d)| d.clone())
+        self.entries.get(&symbol.trim().to_uppercase(), now)
     }
 
     fn store(&self, now: i64, dates: &Dates) {
-        let mut entries = lock(&self.entries);
-        entries.retain(|_, (at, _)| (0..TTL).contains(&(now - *at)));
-        entries.insert(dates.symbol.clone(), (now, dates.clone()));
+        self.entries.prune_and_insert(dates.symbol.clone(), now, dates.clone());
     }
 
     pub fn seed(&self, symbol: &str, summary: &[u8], now: i64) {

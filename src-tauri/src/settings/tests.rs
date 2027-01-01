@@ -1,5 +1,3 @@
-use std::time::Duration;
-
 use super::*;
 
 #[test]
@@ -210,7 +208,7 @@ fn a_file_held_by_another_program_for_a_moment_is_still_read_and_saved() {
     let hold = || {
         let file = std::fs::OpenOptions::new().read(true).share_mode(0).open(&p).unwrap();
         std::thread::spawn(move || {
-            std::thread::sleep(Duration::from_millis(60));
+            std::thread::sleep(std::time::Duration::from_millis(60));
             drop(file);
         })
     };
