@@ -8,9 +8,9 @@ const DAY = 86_400;
 const HOUR = 3600;
 const RECENT = 1500;
 
-export type LevelState = "untouched" | "swept" | "broken";
-export interface LiquidityLevel { label: string; price: number; high: boolean; from: number; state: LevelState; at: number | null }
-export interface HtfGap { tf: "1h" | "1D"; bullish: boolean; lo: number; hi: number; t: number }
+type LevelState = "untouched" | "swept" | "broken";
+interface LiquidityLevel { label: string; price: number; high: boolean; from: number; state: LevelState; at: number | null }
+interface HtfGap { tf: "1h" | "1D"; bullish: boolean; lo: number; hi: number; t: number }
 export interface HtfHistory { hourly: readonly Candle[]; daily: readonly Candle[]; at: number }
 export interface HtfBars { hourly: Candle[]; daily: Candle[] }
 export interface Reason { text: string; vote: number }

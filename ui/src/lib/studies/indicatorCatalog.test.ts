@@ -1,11 +1,10 @@
 import { describe, expect, it } from "vitest";
-import { hasAnalyzeLines, mergeAnalyze } from "./analyzeMerge";
 import { INDICATOR_CATEGORIES, INDICATOR_FILTERS, bulkConfig, cleanIds, filterIndicators, flipId, indicatorCatalog } from "./indicatorCatalog";
 import { MTF_FRAMES, mtfDue, mtfKey, mtfPut, type MtfEntry } from "./mtf";
 import { patternOn } from "./indicators";
 import { STUDIES, type StudyId } from "./studies";
 import { cleanSettings, defaultSettings, studyInstances } from "./studySettings";
-import { applyTemplate, captureTemplate } from "./templates";
+import { applyTemplate, captureTemplate, hasAnalyzeLines, mergeAnalyze } from "./templates";
 import type { IndicatorConfig, IndicatorPreset } from "../types";
 
 const config = (): IndicatorConfig => ({

@@ -17,7 +17,7 @@ export interface FootFeed {
   error: string | null;
 }
 
-export interface FootOptions {
+interface FootOptions {
   get: (url: string) => Promise<unknown>;
   live?: (symbol: string, take: (trades: Trade[]) => void) => () => void;
   sleep?: (ms: number) => Promise<void>;

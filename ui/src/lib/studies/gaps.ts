@@ -1,10 +1,10 @@
 import { exchangeOffset, type Clock } from "../session";
 import type { Candle } from "../types";
 
-export const GAP_THRESHOLD = 1;
+const GAP_THRESHOLD = 1;
 
 export interface GapSide { count: number; filled: number; extent: number; fillMins: number | null; timed: number }
-export interface GapStats { threshold: number; days: number; from: number; up: GapSide; down: GapSide; intraday: boolean }
+interface GapStats { threshold: number; days: number; from: number; up: GapSide; down: GapSide; intraday: boolean }
 
 const dayKey = (t: number, clock: Clock) => Math.floor((t + exchangeOffset(t, clock)) / 86_400);
 

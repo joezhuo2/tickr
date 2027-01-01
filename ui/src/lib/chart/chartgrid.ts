@@ -1,6 +1,6 @@
 import type { ChartLayout, SplitOrientation } from "../types";
 
-export interface GridDef {
+interface GridDef {
   id: string;
   label: string;
   title: string;
@@ -56,7 +56,7 @@ export function orientationOf(id: string): SplitOrientation {
   return id === "stacked" ? "stacked" : "side";
 }
 
-export const EMPTY_PANE: ExtraPane = { symbol: "", range: "", interval: "auto" };
+const EMPTY_PANE: ExtraPane = { symbol: "", range: "", interval: "auto" };
 
 function cleanPane(v: unknown): ExtraPane {
   const o = (v && typeof v === "object" ? v : {}) as Record<string, unknown>;

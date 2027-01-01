@@ -1,8 +1,6 @@
 import { isIntraday } from "../session";
 import { RANGES, baseFor, isTradeInterval, type Candle } from "../types";
 
-export const MAX_CANDLES = 20_000;
-
 const DAY = 86_400;
 const STEP_LIMIT: Record<string, number> = { "1m": 7 * DAY, "5m": 55 * DAY, "15m": 55 * DAY, "30m": 55 * DAY, "60m": 700 * DAY };
 const NOMINAL_DAYS: Record<string, number> = { "1d": 1, "5d": 5, "1mo": 31, "6mo": 183, ytd: 366, "1y": 366, "5y": 1830 };

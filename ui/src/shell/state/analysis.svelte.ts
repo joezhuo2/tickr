@@ -2,7 +2,7 @@ import { invoke } from "@tauri-apps/api/core";
 import { untrack } from "svelte";
 import * as Scrollback from "../../lib/chart/scrollback";
 import { displayOffset } from "../../lib/session";
-import { hasAnalyzeLines, mergeAnalyze } from "../../lib/studies/analyzeMerge";
+import { hasAnalyzeLines, mergeAnalyze } from "../../lib/studies/templates";
 import { detectChartPatterns } from "../../lib/studies/chartPatterns";
 import { gapRatesFor } from "../../lib/studies/gapRates";
 import { chartPatternKinds, overlayVisibility, patternPicked, shouldAnalyze } from "../../lib/studies/indicators";

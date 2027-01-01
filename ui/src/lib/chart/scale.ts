@@ -100,7 +100,7 @@ export function shiftRange(lo: number, hi: number, scale: ChartScale, fraction: 
   return { lo: inverse(fraction, lo, hi, scale), hi: inverse(1 + fraction, lo, hi, scale) };
 }
 
-export interface Extreme { i: number; price: number }
+interface Extreme { i: number; price: number }
 
 export function visibleExtremes(candles: readonly { h: number; l: number; c: number }[], i0: number, i1: number, ohlc: boolean): { hi: Extreme; lo: Extreme } | null {
   let hi: Extreme | null = null;

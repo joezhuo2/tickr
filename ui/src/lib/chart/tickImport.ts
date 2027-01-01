@@ -4,7 +4,7 @@ const SIZE = ["size", "qty", "quantity", "volume", "v"];
 const BAR = ["open", "o", "high", "h", "low", "l", "close", "c"];
 const ISO = /^(\d{4})-(\d\d)-(\d\d)[ T](\d\d):(\d\d):(\d\d)(?:\.\d+)?(Z|[+-]\d\d:?\d\d)?$/i;
 
-export interface TickColumns {
+interface TickColumns {
   sep: string;
   t: number;
   p: number;

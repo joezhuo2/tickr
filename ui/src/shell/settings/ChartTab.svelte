@@ -1,7 +1,7 @@
 <script lang="ts">
   import { invoke } from "@tauri-apps/api/core";
   import { chartAlerts } from "../../lib/alerts/chartAlertStore.svelte";
-  import { rr, setReward } from "../../lib/drawing/rrStore.svelte";
+  import { rr, setReward } from "../../lib/drawing/drawingDefaults.svelte";
   import type { Dots } from "../../lib/types";
   import { PREF_OPTIONS, STREAM_MS_OPTIONS } from "../../lib/ui/prefs";
   import { prefs, setPref, stream } from "../../lib/ui/prefsStore.svelte";

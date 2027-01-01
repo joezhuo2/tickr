@@ -53,7 +53,7 @@ export function cleanSetup(v: unknown): ChartSetup | null {
   };
 }
 
-export function cleanName(name: string): string {
+function cleanName(name: string): string {
   return name.trim().replace(/\s+/g, " ").slice(0, MAX_NAME);
 }
 

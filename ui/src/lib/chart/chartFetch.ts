@@ -4,7 +4,7 @@ import { fetchEconChart, isEconSymbol } from "../market/econSeries";
 import { olderTradeBars, tradeChart } from "./tickFeed.svelte";
 import { isTradeInterval, type Candle, type Chart } from "../types";
 
-export interface ChartArgs {
+interface ChartArgs {
   range: string;
   interval: string;
   extended: boolean;

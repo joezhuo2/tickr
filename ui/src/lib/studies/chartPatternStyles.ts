@@ -1,4 +1,5 @@
 import { CHART_PATTERN_KINDS, isChartPatternKind } from "./patternInfo";
+import { allStyles, cleanStyles, withStyle } from "./patternStyleMap";
 
 export const LINE_STYLES = ["solid", "dashed", "dotted"] as const;
 export type LineStyle = (typeof LINE_STYLES)[number];
@@ -9,7 +10,7 @@ export type ChartStyleMap = Record<string, ChartPatternStyle>;
 export const DEFAULT_CHART_STYLE: ChartPatternStyle = { color: "", line: "dashed", width: 1, shade: false, fill: "" };
 
 const HEX = /^#[0-9a-f]{6}$/i;
-const sameStyle = (a: ChartPatternStyle, b: ChartPatternStyle) => a.color === b.color && a.line === b.line && a.width === b.width && a.shade === b.shade && a.fill === b.fill;
+const isDefault = (s: ChartPatternStyle) => s.color === DEFAULT_CHART_STYLE.color && s.line === DEFAULT_CHART_STYLE.line && s.width === DEFAULT_CHART_STYLE.width && s.shade === DEFAULT_CHART_STYLE.shade && s.fill === DEFAULT_CHART_STYLE.fill;
 
 function cleanStyle(raw: unknown): ChartPatternStyle | null {
   if (!raw || typeof raw !== "object") return null;
@@ -24,24 +25,13 @@ function cleanStyle(raw: unknown): ChartPatternStyle | null {
   };
 }
 
-export function cleanChartStyles(raw: unknown): ChartStyleMap {
-  const out: ChartStyleMap = {};
-  if (!raw || typeof raw !== "object" || Array.isArray(raw)) return out;
-  for (const [k, v] of Object.entries(raw)) {
-    const s = cleanStyle(v);
-    if (s && isChartPatternKind(k) && !sameStyle(s, DEFAULT_CHART_STYLE)) out[k] = s;
-  }
-  return out;
-}
+export const cleanChartStyles = (raw: unknown): ChartStyleMap => cleanStyles(raw, cleanStyle, isChartPatternKind, isDefault);
 
 export const chartStyle = (map: ChartStyleMap, kind: string): ChartPatternStyle => map[kind] ?? DEFAULT_CHART_STYLE;
 
-export function withChartStyle(map: ChartStyleMap, kind: string, style: ChartPatternStyle): ChartStyleMap {
-  const { [kind]: _, ...rest } = map;
-  return sameStyle(style, DEFAULT_CHART_STYLE) ? rest : { ...rest, [kind]: style };
-}
+export const withChartStyle = (map: ChartStyleMap, kind: string, style: ChartPatternStyle): ChartStyleMap => withStyle(map, kind, style, isDefault);
 
-export const allChartStyles = (style: ChartPatternStyle): ChartStyleMap => (sameStyle(style, DEFAULT_CHART_STYLE) ? {} : Object.fromEntries(CHART_PATTERN_KINDS.map((k) => [k, { ...style }])));
+export const allChartStyles = (style: ChartPatternStyle): ChartStyleMap => allStyles(CHART_PATTERN_KINDS, style, isDefault);
 
 export function lineDash(line: LineStyle, width: number): number[] {
   return line === "solid" ? [] : line === "dotted" ? [width, 2 * width + 1] : [5 * width, 3 * width];

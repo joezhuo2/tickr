@@ -20,7 +20,7 @@ export const AUTO_NOTES: Record<string, string> = {
   auto_avwap: "VWAP anchored at the last earnings report and at the 52-week high, when the loaded bars reach that far.",
 };
 
-export interface ConeStep { t: number; one: number; two: number | null }
+interface ConeStep { t: number; one: number; two: number | null }
 
 export function expectedMove(chains: readonly Options[], from: number, price: number): ConeStep[] {
   if (!(price > 0)) return [];
@@ -69,7 +69,7 @@ export function insiderMarks(insiders: readonly Insider[], times: number[]): Ins
   });
 }
 
-export interface AutoVwap { label: string; i: number; values: (number | null)[] }
+interface AutoVwap { label: string; i: number; values: (number | null)[] }
 
 export function autoVwaps(candles: readonly Candle[], reported: readonly number[]): AutoVwap[] {
   const n = candles.length;

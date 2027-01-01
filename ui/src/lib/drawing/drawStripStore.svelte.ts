@@ -1,7 +1,7 @@
 import { cleanFavorites, cleanLastUsed, groupOf } from "./drawGroups";
 import type { Tool } from "./drawTools";
 
-export const DRAW_FAVORITES_KEY = "tickr.drawFavorites";
+const DRAW_FAVORITES_KEY = "tickr.drawFavorites";
 const LAST_KEY = "tickr.drawLastUsed";
 
 function read(key: string): unknown {

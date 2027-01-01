@@ -30,7 +30,7 @@ export function setHidden(key: string, hidden: boolean) {
 
 export const isHidden = (key: string) => indicatorPrefs.hidden.includes(key);
 
-export const MARKERS_KEY = "tickr.patternMarkers";
+const MARKERS_KEY = "tickr.patternMarkers";
 
 function readMarkers(): MarkerMap {
   try { return cleanMarkers(JSON.parse(localStorage.getItem(MARKERS_KEY) ?? "{}")); } catch { return {}; }
@@ -43,7 +43,7 @@ export function setPatternMarkers(map: MarkerMap) {
   try { localStorage.setItem(MARKERS_KEY, JSON.stringify(patternMarkers.map)); } catch { /* storage unavailable */ }
 }
 
-export const CHART_STYLES_KEY = "tickr.chartPatternStyles";
+const CHART_STYLES_KEY = "tickr.chartPatternStyles";
 
 function readChartStyles(): ChartStyleMap {
   try { return cleanChartStyles(JSON.parse(localStorage.getItem(CHART_STYLES_KEY) ?? "{}")); } catch { return {}; }

@@ -14,7 +14,7 @@ interface Field { label: string; def: number; min: number; max: number; step: nu
 const len = (def: number, label = "Length"): Field => ({ label, def, min: 1, max: 500, step: 1 });
 const source: Field = { label: "Source", def: 0, min: 0, max: SOURCES.length - 1, step: 1, options: SOURCES };
 
-export const VWAP_ANCHORS = ["session", "week", "month", "quarter", "year"] as const;
+const VWAP_ANCHORS = ["session", "week", "month", "quarter", "year"] as const;
 const band = (n: number, def: number): Field => ({ label: `Band ${n}`, def, min: 0, max: 20, step: 0.1, hint: "Distance of this pair of bands from VWAP; 0 hides it", quiet: true });
 
 export const SETTING_FIELDS = {

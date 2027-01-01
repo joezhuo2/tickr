@@ -7,7 +7,7 @@ export type PriceAction =
   | { id: "order"; side: Side; kind: "limit" | "stop" }
   | { id: "copy" };
 
-export interface PriceItem { action: PriceAction; label: string }
+interface PriceItem { action: PriceAction; label: string }
 
 export function priceActions(price: number, last: number | null, text: string, trade = true): PriceItem[] {
   const items: PriceItem[] = [];

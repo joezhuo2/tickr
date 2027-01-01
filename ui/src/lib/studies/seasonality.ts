@@ -30,9 +30,9 @@ export function hourSeasonality(intraday: readonly Candle[], clock: Clock): Buck
   return bucketStats(24, samples);
 }
 
-export interface MonthStat { month: number; avg: number; positive: number; years: number }
+interface MonthStat { month: number; avg: number; positive: number; years: number }
 
-export const MONTH_NAMES = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
+const MONTH_NAMES = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
 
 export function seasonality(monthly: readonly Candle[], clock: Clock = { gmtoffset: 0 }, now = Date.now() / 1000): MonthStat[] | null {
   const key = (t: number) => { const d = localDate(t, clock); return d.getUTCFullYear() * 12 + d.getUTCMonth(); };

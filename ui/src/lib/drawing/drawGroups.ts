@@ -90,10 +90,10 @@ export function cleanLastUsed(v: unknown): Partial<Record<GroupId, Tool>> {
 
 export const MAX_GROUP_DEPTH = 8;
 
-export interface DrawGroup { id: number; name: string; parent: number | null; hidden?: boolean; locked?: boolean; collapsed?: boolean }
+interface DrawGroup { id: number; name: string; parent: number | null; hidden?: boolean; locked?: boolean; collapsed?: boolean }
 export interface GroupTree { groups: DrawGroup[]; of: Record<number, number> }
 export interface TreeItem { kind: "group" | "drawing"; id: number }
-export type TreeRow = { kind: "group"; g: DrawGroup; depth: number; count: number } | { kind: "drawing"; d: Drawing; depth: number };
+type TreeRow = { kind: "group"; g: DrawGroup; depth: number; count: number } | { kind: "drawing"; d: Drawing; depth: number };
 type Flag = "hidden" | "locked";
 
 const byId = (t: GroupTree, id: number | null | undefined) => (id == null ? undefined : t.groups.find((g) => g.id === id));
@@ -104,14 +104,14 @@ export function ancestors(t: GroupTree, gid: number | null): DrawGroup[] {
   return out;
 }
 
-export const containerOf = (t: GroupTree, item: TreeItem): number | null =>
+const containerOf = (t: GroupTree, item: TreeItem): number | null =>
   (item.kind === "group" ? byId(t, item.id)?.parent : byId(t, t.of[item.id])?.id) ?? null;
 
 export const groupFlag = (t: GroupTree, gid: number | null, flag: Flag) => ancestors(t, gid).some((g) => g[flag]);
 
 export const effectiveFlag = (t: GroupTree, d: Drawing, flag: Flag): boolean => !!d[flag] || groupFlag(t, containerOf(t, { kind: "drawing", id: d.id }), flag);
 
-export function subGroups(t: GroupTree, gid: number): number[] {
+function subGroups(t: GroupTree, gid: number): number[] {
   const out: number[] = [];
   const walk = (p: number) => {
     for (const g of t.groups) if (g.parent === p && g.id !== gid && !out.includes(g.id)) { out.push(g.id); walk(g.id); }

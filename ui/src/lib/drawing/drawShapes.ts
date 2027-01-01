@@ -11,12 +11,12 @@ export const SHAPE_KINDS: ReadonlySet<Drawing["kind"]> = new Set([
   "fibcircle", "fibarc", "fibchannel", "gannbox", "schiff", "modschiff", "trendangle", "infoline", "triangle", "arc", "curve", "barspattern", "pricelabel",
 ] as const);
 
-export const FIB_CIRCLE_RATIOS = [0.236, 0.382, 0.5, 0.618, 0.786, 1, 1.618];
-export const FIB_ARC_RATIOS = [0.382, 0.5, 0.618, 1];
-export const GANN_BOX_RATIOS = [0, 0.25, 0.382, 0.5, 0.618, 0.75, 1];
+const FIB_CIRCLE_RATIOS = [0.236, 0.382, 0.5, 0.618, 0.786, 1, 1.618];
+const FIB_ARC_RATIOS = [0.382, 0.5, 0.618, 1];
+const GANN_BOX_RATIOS = [0, 0.25, 0.382, 0.5, 0.618, 0.75, 1];
 export const BARS_PATTERN_MAX = 120;
 
-export function arcPath(c: Pixel, r: number, from: number, to: number, segments = 48): Pixel[] {
+function arcPath(c: Pixel, r: number, from: number, to: number, segments = 48): Pixel[] {
   return Array.from({ length: segments + 1 }, (_, i) => {
     const t = from + ((to - from) * i) / segments;
     return { x: c.x + r * Math.cos(t), y: c.y + r * Math.sin(t) };

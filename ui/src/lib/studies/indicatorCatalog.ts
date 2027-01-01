@@ -4,11 +4,11 @@ import { STUDIES } from "./studies";
 import type { IndicatorConfig, Overlays } from "../types";
 
 export const INDICATOR_CATEGORIES = ["Trend", "Momentum", "Volume", "Volatility", "Levels", "Patterns", "Candlesticks", "Chart patterns", "Fundamentals", "Scripts"] as const;
-export type IndicatorCategory = (typeof INDICATOR_CATEGORIES)[number];
+type IndicatorCategory = (typeof INDICATOR_CATEGORIES)[number];
 export type IndicatorFilter = IndicatorCategory | "All" | "Active" | "Inactive" | "Favorites";
 export const INDICATOR_FILTERS: readonly IndicatorFilter[] = ["All", "Active", "Inactive", "Favorites", ...INDICATOR_CATEGORIES];
 
-export const ANALYSIS_CATEGORIES: Partial<Record<keyof Overlays, IndicatorCategory>> = {
+const ANALYSIS_CATEGORIES: Partial<Record<keyof Overlays, IndicatorCategory>> = {
   bollinger: "Volatility", vwap: "Volume", opening_range: "Levels", levels: "Levels", volume_ma: "Volume", volume_profile: "Volume",
   fib: "Levels", targets: "Levels", patterns: "Patterns", chart_patterns: "Patterns",
 };

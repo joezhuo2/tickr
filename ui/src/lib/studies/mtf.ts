@@ -7,8 +7,8 @@ export const MTF_FRAMES = [
   { label: "1W", range: "5y", interval: "1wk", ttl: 6 * 3600 },
 ] as const;
 
-export type MtfFrame = (typeof MTF_FRAMES)[number];
-export type MtfRating = Pick<Analysis, "score" | "bias" | "confidence_label">;
+type MtfFrame = (typeof MTF_FRAMES)[number];
+type MtfRating = Pick<Analysis, "score" | "bias" | "confidence_label">;
 export interface MtfEntry { at: number; rating: MtfRating | null; error: string | null }
 
 const RETRY_SECS = 60;

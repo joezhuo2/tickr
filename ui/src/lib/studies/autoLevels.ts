@@ -2,10 +2,10 @@ import { pivots, type Point } from "./chartPatterns";
 import type { SrSort } from "./studySettings";
 import type { Candle } from "../types";
 
-export const SWING_SPAN = 3;
+const SWING_SPAN = 3;
 export const SR_HISTORY_SECS = 30 * 86_400;
 
-export interface SwingLevel { price: number; lo: number; hi: number; touches: number; last: number; resistance: boolean }
+interface SwingLevel { price: number; lo: number; hi: number; touches: number; last: number; resistance: boolean }
 export interface Trendline { a: Point; b: Point; high: boolean }
 export interface Divergence { a: number; b: number; bullish: boolean }
 

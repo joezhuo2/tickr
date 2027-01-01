@@ -1,10 +1,11 @@
 import { PATTERN_KINDS, isPatternKind } from "./patternInfo";
+import { allStyles, cleanStyles, withStyle } from "./patternStyleMap";
 
 export const MARKER_SHAPES = ["triangle", "arrow", "circle", "square", "diamond", "cross"] as const;
 export type MarkerShape = (typeof MARKER_SHAPES)[number];
 export const MARKER_SIZES = [0.5, 0.75, 1, 1.5, 2, 3] as const;
-export type MarkerSize = (typeof MARKER_SIZES)[number];
-export interface MarkerStyle { shape: MarkerShape; size: MarkerSize }
+type MarkerSize = (typeof MARKER_SIZES)[number];
+interface MarkerStyle { shape: MarkerShape; size: MarkerSize }
 export type MarkerMap = Record<string, MarkerStyle>;
 
 export const DEFAULT_MARKER: MarkerStyle = { shape: "triangle", size: 1 };
@@ -21,28 +22,17 @@ function cleanStyle(raw: unknown): MarkerStyle | null {
   return (MARKER_SHAPES as readonly unknown[]).includes(shape) && (MARKER_SIZES as readonly unknown[]).includes(size) ? { shape: shape as MarkerShape, size: size as MarkerSize } : null;
 }
 
-export function cleanMarkers(raw: unknown): MarkerMap {
-  const out: MarkerMap = {};
-  if (!raw || typeof raw !== "object" || Array.isArray(raw)) return out;
-  for (const [k, v] of Object.entries(raw)) {
-    const s = cleanStyle(v);
-    if (s && isPatternKind(k) && !isDefault(s)) out[k] = s;
-  }
-  return out;
-}
+export const cleanMarkers = (raw: unknown): MarkerMap => cleanStyles(raw, cleanStyle, isPatternKind, isDefault);
 
 export const markerStyle = (map: MarkerMap, kind: string): MarkerStyle => map[kind] ?? DEFAULT_MARKER;
 
-export function withMarker(map: MarkerMap, kind: string, style: MarkerStyle): MarkerMap {
-  const { [kind]: _, ...rest } = map;
-  return isDefault(style) ? rest : { ...rest, [kind]: style };
-}
+export const withMarker = (map: MarkerMap, kind: string, style: MarkerStyle): MarkerMap => withStyle(map, kind, style, isDefault);
 
-export const allMarkers = (style: MarkerStyle): MarkerMap => (isDefault(style) ? {} : Object.fromEntries(PATTERN_KINDS.map((k) => [k, { ...style }])));
+export const allMarkers = (style: MarkerStyle): MarkerMap => allStyles(PATTERN_KINDS, style, isDefault);
 
 export const markerHeight = (size: number) => HEIGHT * size;
 
-export interface MarkerGeometry { polys: [number, number][][]; stroke: boolean }
+interface MarkerGeometry { polys: [number, number][][]; stroke: boolean }
 
 export function markerGeometry(shape: MarkerShape, size: number, up: boolean, x: number, y: number): MarkerGeometry {
   const w = HALF * size;

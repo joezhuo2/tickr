@@ -8,7 +8,7 @@ export const INTRABAR_TFS = [
   { id: "60m", label: "1h", seconds: 3600 },
 ] as const;
 
-export type IntrabarTf = "auto" | (typeof INTRABAR_TFS)[number]["id"];
+type IntrabarTf = "auto" | (typeof INTRABAR_TFS)[number]["id"];
 export interface IntrabarSetting {
   on: boolean;
   tf: IntrabarTf;
@@ -18,9 +18,7 @@ export interface IntrabarData {
   bars: Candle[];
 }
 
-export const DEFAULT_INTRABAR: IntrabarSetting = { on: false, tf: "auto" };
-
-export function tfLabel(tf: string): string {
+function tfLabel(tf: string): string {
   return INTRABAR_TFS.find((t) => t.id === tf)?.label ?? tf;
 }
 
