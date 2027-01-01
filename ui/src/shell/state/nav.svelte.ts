@@ -9,6 +9,7 @@ import { LINK_EVENT } from "../../lib/chart/windowLink";
 import { isEconSymbol } from "../../lib/market/econSeries";
 import { baseFor, isCustom, type QuoteState, validInterval } from "../../lib/types";
 import { prefs } from "../../lib/ui/prefsStore.svelte";
+import { local } from "../../lib/ui/storage";
 import { storedView, storeView, type SymbolView } from "../../lib/watchlist/symbolMemory";
 import type { Workspace } from "./workspace.svelte";
 
@@ -92,7 +93,7 @@ export function createNav(app: Workspace) {
       symbol = both ? text : (app.quote.state.quote?.symbol ?? next.toUpperCase());
       if (record) history = visit(history, from, symbol);
       recent = pushRecent(recent, symbol);
-      const remembered = prefs.symbol_memory ? storedView(localStorage, symbol) : null;
+      const remembered = prefs.symbol_memory ? storedView(local, symbol) : null;
       if (remembered) restoreView(remembered);
       app.analysis.clear();
       app.info.logo = undefined;
@@ -160,7 +161,7 @@ export function createNav(app: Workspace) {
   }
 
   function rememberView() {
-    if (prefs.symbol_memory && symbol && !app.practice.exercise && !app.replay.state) storeView(localStorage, symbol, { interval, mode: app.settings.mode });
+    if (prefs.symbol_memory && symbol && !app.practice.exercise && !app.replay.state) storeView(local, symbol, { interval, mode: app.settings.mode });
   }
 
   function applyInterval(next: string) {

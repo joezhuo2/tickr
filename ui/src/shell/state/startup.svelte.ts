@@ -14,6 +14,7 @@ import { collectLocal } from "../../lib/ui/backupLocal";
 import { applyDisplay } from "../../lib/ui/display";
 import { importNote } from "../../lib/ui/importNote";
 import { stream } from "../../lib/ui/prefsStore.svelte";
+import { local } from "../../lib/ui/storage";
 import { shouldPoll } from "../../lib/watchlist/ticker";
 import { DEFAULT_WATCHLIST_COLUMNS, DEFAULT_WATCHLIST_SORT } from "../../lib/watchlist/watchlistSort";
 import type { Workspace } from "./workspace.svelte";
@@ -45,7 +46,7 @@ export function createStartup(app: Workspace) {
     app.settings.shadeSessions = init.chart_shade_sessions ?? true;
     app.settings.timeZone = init.chart_time_zone ?? "exchange";
     if (init.chart_layout) app.layout.current = app.win.persist ? init.chart_layout : { ...init.chart_layout, split: false };
-    app.layout.grid = app.win.persist ? loadGrid(localStorage, app.layout.current) : fromLayout(app.layout.current);
+    app.layout.grid = app.win.persist ? loadGrid(local, app.layout.current) : fromLayout(app.layout.current);
     app.settings.hotkey = init.hotkey;
     app.settings.defaultHotkey = init.default_hotkey;
     app.settings.hotkeyError = init.hotkey_error;
@@ -184,7 +185,10 @@ export function createStartup(app: Workspace) {
       else if (app.win.linked && m.symbol !== app.nav.symbol && !app.replay.state && !app.practice.exercise) void app.nav.switchSymbol(m.symbol);
     });
     const unTraySymbol = app.win.persist ? listen<string>("tray-symbol", (e) => { if (e.payload !== app.nav.symbol) void app.nav.open(e.payload); }) : undefined;
-    const saveLocal = () => { if (app.win.persist) invoke("set_backup_local", { local: collectLocal(localStorage) }).catch(console.warn); };
+    const saveLocal = async () => {
+      if (!app.win.persist) return;
+      try { await invoke("set_backup_local", { local: collectLocal(local) }); } catch (e) { console.warn(e); }
+    };
     const onHidden = () => { if (document.hidden) saveLocal(); };
     saveLocal();
     document.addEventListener("visibilitychange", onHidden);

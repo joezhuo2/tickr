@@ -10,6 +10,7 @@ import { pineScripts, setPineScripts } from "../../lib/pine/pineStore.svelte";
 import { STUDIES } from "../../lib/studies/studies";
 import { changeSettings, studies, studySettings, toggleStudy } from "../../lib/studies/studyStore.svelte";
 import { type ChartLayout, isCustom } from "../../lib/types";
+import { local } from "../../lib/ui/storage";
 import type { Workspace } from "./workspace.svelte";
 
 type Pane = "main" | number;
@@ -35,7 +36,7 @@ export function createLayout(app: Workspace) {
 
   function saveGrid(next: GridState) {
     grid = next;
-    if (app.win.persist) storeGrid(localStorage, next);
+    if (app.win.persist) storeGrid(local, next);
   }
 
   function chooseGrid(id: string) {

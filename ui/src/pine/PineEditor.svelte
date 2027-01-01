@@ -15,6 +15,7 @@
   import { completionAt, hintAt, type Hint, type Item } from "../lib/pine/pineComplete";
   import { FULL, mark, unsaved as failed } from "../lib/backtest/draft.svelte";
   import { diffLines, HISTORY_KEY, lineCount, loadHistory, relTime, removeVersion, setLabel, snapshot, writeVersions, type Version } from "../lib/pine/pineHistory";
+  import { local } from "../lib/ui/storage";
   import PineSettings from "./PineSettings.svelte";
 
   let { symbol = "", interval = "", chart = null, onclose }: { symbol?: string; interval?: string; chart?: Chart | null; onclose: () => void } = $props();
@@ -80,7 +81,7 @@
   const currentId = $derived(current?.id);
   $effect(() => {
     const id = currentId;
-    versions = id == null ? [] : (loadHistory(localStorage)[String(id)] ?? []);
+    versions = id == null ? [] : (loadHistory(local)[String(id)] ?? []);
     picked = null;
     removing = null;
     restoring = false;
@@ -275,7 +276,7 @@
 
   function commit(list: Version[]) {
     versions = list;
-    if (current) mark(HISTORY_KEY, writeVersions(localStorage, current.id, list));
+    if (current) mark(HISTORY_KEY, writeVersions(local, current.id, list));
   }
 
   function saveVersion() {

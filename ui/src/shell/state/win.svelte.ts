@@ -8,8 +8,11 @@ import type { Workspace } from "./workspace.svelte";
 
 export function createWin(app: Workspace) {
   // Injected before load, so the first frame already has real content.
-  const reloaded = sessionStorage.getItem("tickr-reload-state") !== null;
-  sessionStorage.removeItem("tickr-reload-state");
+  let reloaded = false;
+  try {
+    reloaded = sessionStorage.getItem("tickr-reload-state") !== null;
+    sessionStorage.removeItem("tickr-reload-state");
+  } catch { /* storage unavailable */ }
   const boot = reloaded ? null : (window.__TICKR_INIT__ ?? null);
   const chartSymbol = window.__TICKR_CHART__ ?? null;
   const persist = !chartSymbol;

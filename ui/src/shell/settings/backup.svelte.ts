@@ -3,6 +3,7 @@ import type { BackupSchedule, BackupScheduleStatus } from "../../lib/types";
 import { applyLocal, collectLocal, parseLocal, withLocal } from "../../lib/ui/backupLocal";
 import { saveBlob } from "../../lib/ui/download";
 import { importNote, keepImportNote, skippedNote } from "../../lib/ui/importNote";
+import { local } from "../../lib/ui/storage";
 
 export function createBackup() {
   let backupStatus = $state(importNote);
@@ -13,7 +14,7 @@ export function createBackup() {
     backupStatus = "";
     backupError = false;
     try {
-      const text = withLocal(await invoke<string>("export_settings"), localStorage);
+      const text = withLocal(await invoke<string>("export_settings"), local);
       saveBlob(new Blob([text], { type: "application/json" }), `tickr-backup-${new Date().toISOString().slice(0, 10)}.json`);
       backupStatus = "Exported";
     } catch (e) {
@@ -42,7 +43,7 @@ export function createBackup() {
     pendingImport = null;
     let undo: (() => void) | undefined;
     try {
-      undo = applyLocal(localStorage, parseLocal(text ?? ""));
+      undo = applyLocal(local, parseLocal(text ?? ""));
       keepImportNote(skippedNote(await invoke<string[] | null>("import_settings", { text })));
       sessionStorage.setItem("tickr-reload-state", "1");
       location.reload();
@@ -71,7 +72,7 @@ export function createBackup() {
 
   async function backupNow() {
     try {
-      await invoke("set_backup_local", { local: collectLocal(localStorage) }).catch(console.warn);
+      await invoke("set_backup_local", { local: collectLocal(local) }).catch(console.warn);
       schedule = await invoke<BackupScheduleStatus>("run_backup_now");
       scheduleError = "";
     } catch (e) {
