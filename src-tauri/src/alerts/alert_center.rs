@@ -246,6 +246,18 @@ pub fn sync(center: &mut AlertCenter, list: &mut Vec<PriceAlert>, groups: &[Grou
     changed
 }
 
+pub fn follow_renames(center: &mut AlertCenter, old: &[Group], new: &[Group]) {
+    if old.len() != new.len() {
+        return;
+    }
+    for (was, now) in old.iter().zip(new) {
+        let renamed = was.symbols == now.symbols && !new.iter().any(|g| g.name == was.name) && !old.iter().any(|g| g.name == now.name);
+        for g in center.groups.iter_mut().filter(|g| renamed && g.group == was.name) {
+            g.group.clone_from(&now.name);
+        }
+    }
+}
+
 fn finish(app: &AppHandle, shared: &Shared, changed: bool) {
     if !changed {
         return;
@@ -346,7 +358,7 @@ pub fn add_group_alert(app: AppHandle, shared: State<'_, Arc<Shared>>, group: St
             return Err(format!("This group has {size} symbols and each needs one of the {} alert slots. Delete some alerts first.", alerts::MAX_ALERTS));
         }
         let id = next_id(&settings.alert_center.groups, |g| g.id);
-        settings.alert_center.groups.push(GroupAlert { id, group, kind, direction, level, recurring, cooldown_mins, regular_only, enabled: true, children: BTreeMap::new() });
+        settings.alert_center.groups.push(GroupAlert { id, group, kind, direction, level, recurring: recurring && kind.can_recur(), cooldown_mins, regular_only, enabled: true, children: BTreeMap::new() });
     }
     sync_settings(&app, &shared);
     Ok(lock(&shared.settings).alert_center.groups.clone())
@@ -434,6 +446,20 @@ mod tests {
         let mut list = Vec::new();
         sync(&mut center, &mut list, &[group("Big", &refs)]);
         assert_eq!(list.len(), alerts::MAX_ALERTS);
+    }
+
+    #[test]
+    fn a_renamed_group_keeps_its_alerts() {
+        let old = [group("Tech", &["AAPL"]), group("Banks", &["JPM"])];
+        let new = [group("Big tech", &["AAPL"]), group("Banks", &["JPM"])];
+        let mut center = AlertCenter { groups: vec![template("Tech")], ..AlertCenter::default() };
+        let mut list = Vec::new();
+        sync(&mut center, &mut list, &old);
+        follow_renames(&mut center, &old, &new);
+        assert!(!sync(&mut center, &mut list, &new));
+        assert_eq!((center.groups[0].group.as_str(), list.len()), ("Big tech", 1));
+        follow_renames(&mut center, &new, &[group("Banks", &["JPM"]), group("Other", &["KO"])]);
+        assert_eq!(center.groups[0].group, "Big tech");
     }
 
     #[test]

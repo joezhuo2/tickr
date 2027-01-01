@@ -28,13 +28,14 @@ pub fn matches(key: &str, release: &str) -> bool {
     let words: Vec<&str> = lower.split(|c: char| !c.is_ascii_alphanumeric()).filter(|w| !w.is_empty()).collect();
     let compact = words.concat();
     let word = |w: &str| words.contains(&w);
+    let regional = ["fed", "cleveland", "dallas", "atlanta"].iter().any(|w| word(w));
     match key {
-        "CPI" => word("cpi"),
-        "PPI" => word("ppi"),
+        "CPI" => word("cpi") && !regional,
+        "PPI" => word("ppi") && !regional,
         "NFP" => compact.contains("nonfarmpayrolls"),
-        "FOMC" => (word("fomc") && !word("minutes")) || compact.contains("fedfunds") || compact.contains("fedinterestratedecision"),
-        "GDP" => word("gdp"),
-        "PCE" => word("pce"),
+        "FOMC" => (word("fomc") && !["minutes", "press", "conference", "member", "speaks", "speech"].iter().any(|w| word(w))) || compact.contains("fedfunds") || compact.contains("fedinterestratedecision"),
+        "GDP" => word("gdp") && !regional,
+        "PCE" => word("pce") && !regional,
         "RETAIL" => compact.contains("retailsales"),
         "JOBLESS" => compact.contains("jobless"),
         _ => false,
@@ -105,6 +106,9 @@ mod tests {
         assert!(matches("FOMC", "Fed Funds Tgt Rate"));
         assert!(matches("FOMC", "FOMC Rate Decision"));
         assert!(!matches("FOMC", "FOMC Minutes"));
+        assert!(!matches("FOMC", "FOMC Press Conference"));
+        assert!(!matches("CPI", "Cleveland Fed CPI"));
+        assert!(!matches("PCE", "Dallas Fed PCE"));
         assert!(matches("GDP", "GDP Advance"));
         assert!(matches("PCE", "Core PCE Price Index MM"));
         assert!(!matches("PCE", "Import Prices MM"));

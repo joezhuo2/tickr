@@ -9,6 +9,9 @@ use crate::state::{lock, now_secs, Shared};
 #[tauri::command]
 pub fn send_notification(app: AppHandle, shared: State<'_, Arc<Shared>>, title: String, body: String, symbol: Option<String>) -> Result<(), String> {
     let symbol = symbol.map(|s| s.trim().to_uppercase()).filter(|s| crate::alerts::validate(s, 1.0, crate::alerts::AlertKind::Price, crate::alerts::Direction::Above).is_ok());
+    if lock(&shared.settings).alert_mode.paused {
+        return Ok(());
+    }
     if let Some(s) = &symbol {
         crate::alerts::alert_tray::record(&app, &shared, s);
     }
@@ -138,7 +141,7 @@ mod tests {
         let dir = tempfile::tempdir().unwrap();
         let shared = Shared::new(dir.path().join("settings.json"), Default::default());
         edit_alerts(&shared, |alerts| {
-            alerts.push(PriceAlert { id: 1, symbol: "AAPL".into(), direction: Direction::Above, level: 100.0, enabled: true, triggered_at: None, kind: AlertKind::Price, reference: None, recurring: false, cooldown_mins: 15, regular_only: false, triggered_price: None, snooze_until: None, expires_at: None });
+            alerts.push(PriceAlert { id: 1, symbol: "AAPL".into(), direction: Direction::Above, level: 100.0, enabled: true, triggered_at: None, kind: AlertKind::Price, reference: None, recurring: false, cooldown_mins: 15, regular_only: false, triggered_price: None, snooze_until: None, expires_at: None, day_base: None });
             Ok(())
         }).unwrap();
         lock(&shared.alert_prices).insert(1, 99.0);
@@ -160,7 +163,7 @@ mod tests {
         std::fs::write(&blocker, "not a directory").unwrap();
         let shared = Shared::new(blocker.join("settings.json"), Default::default());
         assert!(edit_alerts(&shared, |alerts| {
-            alerts.push(PriceAlert { id: 1, symbol: "AAPL".into(), direction: Direction::Above, level: 100.0, enabled: true, triggered_at: None, kind: AlertKind::Price, reference: None, recurring: false, cooldown_mins: 15, regular_only: false, triggered_price: None, snooze_until: None, expires_at: None });
+            alerts.push(PriceAlert { id: 1, symbol: "AAPL".into(), direction: Direction::Above, level: 100.0, enabled: true, triggered_at: None, kind: AlertKind::Price, reference: None, recurring: false, cooldown_mins: 15, regular_only: false, triggered_price: None, snooze_until: None, expires_at: None, day_base: None });
             Ok(())
         }).is_err());
         assert!(lock(&shared.settings).alerts.is_empty());

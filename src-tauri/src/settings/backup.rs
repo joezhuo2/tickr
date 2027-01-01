@@ -316,6 +316,7 @@ mod tests {
             triggered_price: None,
             snooze_until: Some(5),
             expires_at: Some(9),
+            day_base: None,
         };
         let quiet = crate::alerts::notify::Quiet { dnd: true, digest: true, digest_time: 540, ..Default::default() };
         let s = Settings { alerts: vec![alert], quiet, ..sample() };

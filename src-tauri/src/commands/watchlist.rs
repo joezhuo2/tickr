@@ -69,7 +69,13 @@ pub fn set_watchlist(shared: State<'_, Arc<Shared>>, symbols: Vec<String>) -> Ve
 /// Replaces the watchlist groups (add, rename, delete and edit all send the full list).
 #[tauri::command]
 pub fn set_groups(shared: State<'_, Arc<Shared>>, groups: Vec<Group>) -> Vec<Group> {
-    shared.update_settings(|s| s.groups = clean_groups(groups, &s.watchlist)).groups
+    shared
+        .update_settings(|s| {
+            let next = clean_groups(groups, &s.watchlist);
+            crate::alerts::alert_center::follow_renames(&mut s.alert_center, &s.groups, &next);
+            s.groups = next;
+        })
+        .groups
 }
 
 #[tauri::command]
