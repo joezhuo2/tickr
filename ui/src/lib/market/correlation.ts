@@ -2,7 +2,7 @@ import type { Candle } from "../types";
 
 export const CORR_WINDOWS = [60, 120, 250] as const;
 export const CORR_MAX = 20;
-export const CORR_MIN_RETURNS = 20;
+const CORR_MIN_RETURNS = 20;
 
 export type Closes = Map<string, number>;
 

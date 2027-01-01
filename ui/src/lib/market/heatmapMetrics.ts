@@ -8,7 +8,7 @@ export const HEAT_INDEXES = [
   { id: "crypto", label: "Crypto" },
   { id: "etf", label: "ETFs" },
 ] as const;
-export type HeatIndex = (typeof HEAT_INDEXES)[number]["id"];
+type HeatIndex = (typeof HEAT_INDEXES)[number]["id"];
 export type HeatUniverse = HeatIndex | `custom:${string}`;
 
 export type HeatColorBy = "change" | "perf_1w" | "perf_1m" | "volume";

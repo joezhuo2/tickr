@@ -94,7 +94,7 @@ export function savedRuns(runs: readonly RunEntry[], weights: Weights, describe:
   return [`Saved runs on this symbol, best first (avoid repeating poor ones, build on good ones):`, "return%,profit_factor,sharpe,max_dd%,win%,trades,score,parameters", ...lines].join("\n");
 }
 
-export const OPTIMIZE_SYSTEM = `You tune the parameters of a trading strategy backtest. Each step you propose new parameter values, the app runs the backtest on them and shows you the results, and you repeat.
+const OPTIMIZE_SYSTEM = `You tune the parameters of a trading strategy backtest. Each step you propose new parameter values, the app runs the backtest on them and shows you the results, and you repeat.
 Reply with only JSON, no prose:
 {"values":{"<axis id>":<number>, ...},"reason":"<one or two sentences>","done":false}
 Rules:

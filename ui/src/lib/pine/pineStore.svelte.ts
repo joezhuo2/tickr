@@ -3,7 +3,7 @@ import { put } from "../backtest/draft.svelte";
 import { dropHistory } from "./pineHistory";
 import { addScript, cleanScripts, duplicateScript, migrateScripts, type PineScript } from "./pineScripts";
 
-export const SCRIPTS_KEY = "tickr.pineScripts";
+const SCRIPTS_KEY = "tickr.pineScripts";
 const OLD_KEY = "tickr.pineIndicator";
 
 function read(key: string): unknown {

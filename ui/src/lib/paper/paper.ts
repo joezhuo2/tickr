@@ -58,7 +58,7 @@ export interface Fill {
   reason?: string;
 }
 
-export interface ClosedTrade {
+interface ClosedTrade {
   id: number;
   symbol: string;
   direction: Direction;
@@ -114,7 +114,7 @@ export type Outcome = { ok: true; account: Account; fill?: Fill; order?: Order }
 
 export type BarEvent = { kind: "fill"; order: Order; fill: Fill } | { kind: "rejected"; order: Order; error: string } | { kind: "margin_call"; fills: Fill[] };
 
-export interface AccountInfo {
+interface AccountInfo {
   id: number;
   name: string;
   currency: string;
@@ -137,8 +137,7 @@ export interface Ctx {
 export const CURRENCIES = ["USD", "CAD", "EUR", "GBP", "JPY", "AUD", "CHF", "HKD"];
 export const LEVERAGES = [1, 2, 4, 5, 10, 20, 50, 100];
 export const DEFAULT_MAINTENANCE = 50;
-export const MARGIN_CALL = "margin call";
-export const MAX_ACCOUNTS = 20;
+const MARGIN_CALL = "margin call";
 export const MAX_NAME = 40;
 
 export const DEFAULT_STARTING_CASH = 100_000;
@@ -293,7 +292,7 @@ export function marginLevel(a: Account, marks: Record<string, number> = {}, rate
   return used > 0 ? equity(a, marks, rates) / used : null;
 }
 
-export function maintenanceMargin(a: Account, marks: Record<string, number> = {}, rates: Rates = {}): number {
+function maintenanceMargin(a: Account, marks: Record<string, number> = {}, rates: Rates = {}): number {
   return (usedMargin(a, marks, rates) * maintenanceOf(a)) / 100;
 }
 
@@ -447,7 +446,7 @@ export function marginCall(a: Account, marks: Record<string, number>, rates: Rat
   return { account, fills };
 }
 
-export function marketFillPrice(side: Side, reference: number, costs: Costs): number {
+function marketFillPrice(side: Side, reference: number, costs: Costs): number {
   return slipped(side, reference, costs.slippage_bps);
 }
 

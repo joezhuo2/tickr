@@ -66,8 +66,8 @@ const minuteOf = (x: Run, i: number) => {
   return p.h * 60 + p.mi;
 };
 
-export const market = (x: Run, i: number) => !intraday(x) || ((m) => m >= 570 && m < 960)(minuteOf(x, i));
-export const st = (name: string) => (x: Run) => (x.broker ? x.broker.state(name, x.bar) : name === "position_size" ? 0 : NaN);
+const market = (x: Run, i: number) => !intraday(x) || ((m) => m >= 570 && m < 960)(minuteOf(x, i));
+const st = (name: string) => (x: Run) => (x.broker ? x.broker.state(name, x.bar) : name === "position_size" ? 0 : NaN);
 
 export const BVARS = new Map<string, { ev: Ev; int?: boolean }>([
   ["time_close", { ev: (x) => (x.c[x.bar].t + x.tf.secs) * 1000, int: true }],

@@ -14,7 +14,7 @@ export const SECTOR_ETF: Record<string, string> = {
   "Communication Services": "XLC",
 };
 
-export const RS_PERIODS = [
+const RS_PERIODS = [
   { label: "1M", days: 30 },
   { label: "3M", days: 91 },
   { label: "6M", days: 182 },

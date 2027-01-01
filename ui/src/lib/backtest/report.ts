@@ -26,7 +26,7 @@ export interface Stat {
   tone: boolean;
 }
 
-export const REASON_LABELS: Record<Trade["reason"], string> = { signal: "Exit signal", stop: "Stop-loss", target: "Take-profit", end: "Open at end" };
+const REASON_LABELS: Record<Trade["reason"], string> = { signal: "Exit signal", stop: "Stop-loss", target: "Take-profit", end: "Open at end" };
 
 const MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
 
@@ -97,12 +97,12 @@ export function reportStats(report: Report, currency: string): Stat[] {
 
 const intraday = (interval: string) => (intervalSpec(interval)?.seconds ?? 86_400) < 86_400;
 
-export function formatTime(t: number, clock: Clock, withTime: boolean): string {
+function formatTime(t: number, clock: Clock, withTime: boolean): string {
   const iso = shifted(t, clock).toISOString();
   return withTime ? `${iso.slice(0, 10)} ${iso.slice(11, 16)}` : iso.slice(0, 10);
 }
 
-export function dateRange(report: Report, info: Pick<ReportInfo, "interval" | "clock">): string {
+function dateRange(report: Report, info: Pick<ReportInfo, "interval" | "clock">): string {
   const c = report.curve;
   if (!c.length) return "";
   const withTime = intraday(info.interval);

@@ -63,7 +63,7 @@ function pattern(v: number, fmt: string): string {
   return `${v < 0 ? "-" : ""}${m[1]}${whole}${f ? `.${f}` : ""}${m[4]}`;
 }
 
-export function tostr(v: Value | undefined, fmt?: string | null, mintick = 0.01): string {
+function tostr(v: Value | undefined, fmt?: string | null, mintick = 0.01): string {
   if (typeof v === "string") return v;
   if (typeof v === "boolean") return String(v);
   if (v instanceof PArr) return `[${v.v.map((y) => tostr(y, fmt, mintick)).join(", ")}]`;

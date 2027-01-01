@@ -13,10 +13,10 @@ const TABLE = new Map<string, { range: string; seconds: number }>([
   ["1mo", { range: "max", seconds: 2_592_000 }],
 ]);
 
-export const FLOOR = 60;
+const FLOOR = 60;
 export const CAP = 900;
 export const DELAY = 15;
-export const STAGGER = 30;
+const STAGGER = 30;
 export const CONCURRENCY = 2;
 
 export interface Group {
@@ -27,7 +27,7 @@ export interface Group {
   range: string;
 }
 
-export function alertBase(interval: string): string | null {
+function alertBase(interval: string): string | null {
   const base = isCustom(interval) ? intervalSpec(interval)!.bases[0] : interval;
   return TABLE.has(base) ? base : null;
 }

@@ -10,8 +10,8 @@ import { STUDIES, atr, computeStudy, ema, historicalVolatility, hma, wma } from 
 import { SETTING_FIELDS, SETTING_LABELS, type SettingGroup } from "../studies/studySettings";
 import type { Candle, ScreenFundamentals, ScreenOp, ScreenRule } from "../types";
 
-export type FieldType = "number" | "percent" | "boolean" | "enum";
-export type FieldValue = number | string | boolean | string[] | null | undefined;
+type FieldType = "number" | "percent" | "boolean" | "enum";
+type FieldValue = number | string | boolean | string[] | null | undefined;
 export type Item = MarketRow & Partial<Omit<ScreenFundamentals, "symbol" | "error">> & { daily?: readonly Candle[] };
 
 export interface ScreenField {
@@ -514,7 +514,7 @@ export function ruleOk(raw: ScreenRule): boolean {
   return rule.op === "above" || rule.op === "below" || rule.op === "between";
 }
 
-export function ruleMatches(r: Item, raw: ScreenRule): boolean {
+function ruleMatches(r: Item, raw: ScreenRule): boolean {
   if (!ruleOk(raw)) return false;
   const rule = migrateRule(raw);
   const f = byId.get(rule.kind)!;
@@ -583,16 +583,5 @@ export function sortByField<T extends Item>(items: readonly T[], key: string | n
     return typeof v === "string" || finite(v) ? v : null;
   };
   return sortBy(items, read, dir);
-}
-
-export function ruleText(rule: ScreenRule): string {
-  const r = migrateRule(rule);
-  const f = byId.get(r.kind);
-  const label = f?.label ?? r.kind;
-  const op = uiOpOf(r, f);
-  if (op === "true" || op === "false") return `${label} ${UI_OP_LABEL[op]}`;
-  if (op === "between") return `${label} between ${r.value} and ${r.value2}`;
-  if (op === "is" || op === "any") return `${label} ${UI_OP_LABEL[op]} ${(r.values ?? []).join(", ")}`;
-  return `${label} ${UI_OP_LABEL[op]} ${r.value}`;
 }
 

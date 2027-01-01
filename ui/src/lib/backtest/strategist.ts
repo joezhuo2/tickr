@@ -3,8 +3,8 @@ import { parameters, sizingError, withParam, type Param, type PositionSizing } f
 
 export const MAX_USER = 6_000;
 export const MAX_MESSAGE = 1_000;
-export const MAX_MESSAGES = 20;
-export const SIZING_MODES = ["percent", "cash", "qty"] as const;
+const MAX_MESSAGES = 20;
+const SIZING_MODES = ["percent", "cash", "qty"] as const;
 
 export interface StrategyCard extends AiStrategy {
   name: string;

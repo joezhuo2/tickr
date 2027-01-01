@@ -1,12 +1,12 @@
 import type { Account, Direction } from "./paper";
 
-export interface JournalSnapshot {
+interface JournalSnapshot {
   file: string;
   at: number;
   label: "entry" | "manual";
 }
 
-export interface JournalEntry {
+interface JournalEntry {
   key: string;
   note: string;
   tags: string[];

@@ -77,11 +77,11 @@ export function addedAlert<T extends { id: number }>(before: T[], after: T[]): T
   return after.find((a) => !known.has(a.id));
 }
 
-export const EVENT_KINDS: AlertKind[] = ["earnings_days", "dividend_days", "market_open", "market_close", "rel_volume", "news", "econ_release"];
+const EVENT_KINDS: AlertKind[] = ["earnings_days", "dividend_days", "market_open", "market_close", "rel_volume", "news", "econ_release"];
 
 export const isEventKind = (kind: AlertKind): boolean => EVENT_KINDS.includes(kind);
 export const usesLevel = (kind: AlertKind): boolean => kind !== "market_open" && kind !== "market_close" && kind !== "news";
-export const usesDays = (kind: AlertKind): boolean => kind === "earnings_days" || kind === "dividend_days";
+const usesDays = (kind: AlertKind): boolean => kind === "earnings_days" || kind === "dividend_days";
 
 export function levelNoun(kind: AlertKind): string {
   if (kind === "price") return "Price";

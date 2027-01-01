@@ -452,7 +452,7 @@ export const OPS: Record<string, (a: number, b: number) => number> = {
 export type Operand = { kind: Field | Indicator | Derived | FnName | "value"; n: number };
 export type Condition = ">" | "<" | ">=" | "<=" | "crosses_above" | "crosses_below";
 
-export function operandText(o: Operand): string {
+function operandText(o: Operand): string {
   if (o.kind === "value") return String(o.n);
   return (INDICATORS as string[]).includes(o.kind) || fnSpec(o.kind) ? `${o.kind}(${o.n})` : o.kind;
 }

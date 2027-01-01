@@ -15,7 +15,7 @@ export function splitCandles<T>(candles: readonly T[], pct = DEFAULT_SPLIT): { a
   return { at, is: candles.slice(0, at), oos: candles.slice(at) };
 }
 
-export function fromBar(r: Report, candles: readonly Candle[], start: number): Report {
+function fromBar(r: Report, candles: readonly Candle[], start: number): Report {
   if (start <= 0) return r;
   const t0 = candles[start].t;
   const i = r.curve.findIndex((p) => p.t >= t0);
@@ -42,7 +42,7 @@ export function annualized(r: Report): number | null {
   return span > 0 && g > 0 ? (g ** (YEAR_SECONDS / span) - 1) * 100 : null;
 }
 
-export function ratio(oos: number | null, is: number | null): number | null {
+function ratio(oos: number | null, is: number | null): number | null {
   return oos != null && is != null && Number.isFinite(oos) && Number.isFinite(is) && is > 0 ? oos / is : null;
 }
 
@@ -83,7 +83,7 @@ export interface Sweep {
   points: readonly number[][];
 }
 
-export interface Fold extends Window {
+interface Fold extends Window {
   values: number[] | null;
   is_report: Report;
   oos_report: Report;

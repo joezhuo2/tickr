@@ -1,6 +1,6 @@
 import { fail } from "./pineBase";
 
-export type Lit = number | boolean | string;
+type Lit = number | boolean | string;
 export type Call = { k: "call"; name: string; args: Node[]; named: Record<string, Node>; line: number; recv?: Node; targ?: string };
 export type Node =
   | { k: "lit"; v: Lit; int: boolean; line: number; pos: number; len: number }
@@ -18,7 +18,7 @@ export type Node =
   | { k: "forin"; i: string | null; v: string; arr: Node; body: Stmt[]; line: number }
   | { k: "while"; cond: Node; body: Stmt[]; line: number };
 export type FnParam = { name: string; def: Node | null; type: string | null };
-export type Field = { name: string; type: string; def: Node | null; line: number };
+type Field = { name: string; type: string; def: Node | null; line: number };
 export type Stmt =
   | { k: "decl"; names: string[]; tuple: boolean; init: Node; persist: boolean; type: string | null; line: number }
   | { k: "set"; name: string; op: string; value: Node; line: number; obj?: Node }

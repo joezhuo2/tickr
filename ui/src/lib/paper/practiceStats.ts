@@ -1,7 +1,7 @@
 import { mean } from "../backtest/metrics";
 import { atrPct, evaluate, type Decision, type SavedRun } from "./practice";
 
-export type Outcome = "win" | "loss" | "even";
+type Outcome = "win" | "loss" | "even";
 
 export interface TradeRow {
   id: number;

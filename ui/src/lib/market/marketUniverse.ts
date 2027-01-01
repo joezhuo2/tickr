@@ -1,6 +1,6 @@
 import type { ScreenRow } from "../types";
 
-export const REGIONS = [
+const REGIONS = [
   ["ca", "Canada"],
   ["gb", "United Kingdom"],
   ["de", "Germany"],
@@ -21,7 +21,7 @@ export const REGIONS = [
   ["mx", "Mexico"],
 ] as const;
 
-export const US_UNIVERSES = [
+const US_UNIVERSES = [
   { id: "us_all", label: "Whole US market", exchange: "" },
   { id: "us_nasdaq", label: "Nasdaq listed", exchange: "NASDAQ" },
   { id: "us_nyse", label: "NYSE listed", exchange: "NYSE" },
@@ -35,8 +35,8 @@ export const MARKET_UNIVERSES = [
 
 export type MarketUniverse = (typeof US_UNIVERSES)[number]["id"] | `region_${(typeof REGIONS)[number][0]}`;
 
-export const REGION_PAGE = 250;
-export const REGION_MAX = 2000;
+const REGION_PAGE = 250;
+const REGION_MAX = 2000;
 
 export interface MarketRow extends ScreenRow {
   name?: string | null;
@@ -78,7 +78,7 @@ export function nasdaqUrl(id: MarketUniverse): string | null {
   return `https://api.nasdaq.com/api/screener/stocks?tableonly=true&download=true${u.exchange ? `&exchange=${u.exchange}` : ""}`;
 }
 
-export const regionOf = (id: MarketUniverse): string | null => (id.startsWith("region_") ? id.slice(7) : null);
+const regionOf = (id: MarketUniverse): string | null => (id.startsWith("region_") ? id.slice(7) : null);
 
 export function blankRow(symbol: string): ScreenRow {
   return {

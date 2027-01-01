@@ -2,7 +2,7 @@ import { fredUrl, parseFredCsv, type FredTable } from "./econSeries";
 import { fetchPublic } from "../webFetch";
 import { splitCsvLine } from "../watchlist/watchMeta";
 
-export interface CurvePoint {
+interface CurvePoint {
   label: string;
   years: number;
   now: number | null;
@@ -73,7 +73,7 @@ export function toSeries(tables: FredTable[]): Series {
   return out;
 }
 
-export function valueAt(pts: [number, number][] | undefined, t: number): number | null {
+function valueAt(pts: [number, number][] | undefined, t: number): number | null {
   if (!pts) return null;
   let v: number | null = null;
   for (const [pt, pv] of pts) {

@@ -14,7 +14,7 @@ export const UNIVERSES = [
   { id: "forex", label: "Forex" },
 ] as const;
 export type Universe = (typeof UNIVERSES)[number]["id"];
-export type ScreenUniverse = Universe | MarketUniverse;
+type ScreenUniverse = Universe | MarketUniverse;
 
 export const TIMEFRAMES = [
   { id: "1d", label: "Daily", bars: "daily bars" },

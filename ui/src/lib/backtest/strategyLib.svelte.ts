@@ -1,7 +1,7 @@
 import { put } from "./draft.svelte";
 import { addStrategy, cleanStrategies, removeStrategy, updateStrategy, type SavedStrategy } from "./strategyLib";
 
-export const STRATEGIES_KEY = "tickr.strategies";
+const STRATEGIES_KEY = "tickr.strategies";
 
 function read(): unknown {
   try { return JSON.parse(localStorage.getItem(STRATEGIES_KEY) ?? "null"); } catch { return null; }

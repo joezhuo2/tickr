@@ -6,9 +6,9 @@ export const CONTEXT = 60;
 export const AFTER = 50;
 export const KEEP_BEFORE = 300;
 export const HORIZON = 120;
-export const ATR_PERIOD = 14;
-export const VOLATILE_SHARE = 1 / 3;
-export const VOLATILE_FRACTION = 0.25;
+const ATR_PERIOD = 14;
+const VOLATILE_SHARE = 1 / 3;
+const VOLATILE_FRACTION = 0.25;
 export const MAX_TRIES = 5;
 export const PERIOD_RANGE = "period";
 const DAY = 86_400;
@@ -150,7 +150,7 @@ export interface Trade {
   cancelled: boolean;
 }
 
-export type Status = "skipped" | "pending" | "open" | "closed" | "unfilled";
+type Status = "skipped" | "pending" | "open" | "closed" | "unfilled";
 
 export interface Result {
   decision: Decision;
@@ -173,7 +173,7 @@ export interface Exercise {
   ended: boolean;
 }
 
-export function directionOf(decision: Decision): Direction | null {
+function directionOf(decision: Decision): Direction | null {
   return decision === "long" || decision === "short" ? decision : null;
 }
 
@@ -181,11 +181,11 @@ export function decide(decision: Decision, cursor: number): Trade {
   return { decision, decided: cursor, exit: null, cancelled: false };
 }
 
-export function entryIndex(t: Trade): number {
+function entryIndex(t: Trade): number {
   return t.decided + 1;
 }
 
-export function fillPrice(t: Trade, bars: readonly Bar[]): number | null {
+function fillPrice(t: Trade, bars: readonly Bar[]): number | null {
   const direction = directionOf(t.decision);
   const i = entryIndex(t);
   if (!direction || t.decided < 0 || i >= bars.length) return null;

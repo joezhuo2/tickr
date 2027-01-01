@@ -8,11 +8,11 @@ export type Ev = (x: Run) => Value;
 export type C = { ev: Ev; int: boolean; n: number; t?: string };
 export type Sym = { slot: number; g: boolean; int: boolean; t?: string };
 export type Fn = { params: FnParam[]; d: FDef; body: Ev; n: number; int: boolean; t?: string; m: boolean; reads: Set<number>; secs: Set<number>; defs: (Ev | null)[]; done: boolean };
-export type Track = { reads: Set<number>; writes: Set<number>; secs: Set<number> };
+type Track = { reads: Set<number>; writes: Set<number>; secs: Set<number> };
 export type Top = Track & { ev: Ev };
 export type Input = PineInput & { name: string | null; lit: Node | null; call: string; top: boolean; titleArg: string; vals?: Map<string, Value> };
 export type SecSpec = { line: number; sym: Ev; tf: Ev; gaps: Ev | null; la: Ev | null; lower: boolean };
-export type MarkSpec = { kind: "shape" | "char" | "arrow" };
+type MarkSpec = { kind: "shape" | "char" | "arrow" };
 export interface Prog { globals: Map<string, number>; v6: boolean; kind: PineKind; decl: Record<string, Ev>; tops: Top[]; g: FDef; inputs: Input[]; inputSlots: [number, number][]; secs: SecSpec[]; plots: number; lines: number; marks: MarkSpec[]; fills: number; bg: boolean; bars: boolean; alerts: number; size: number; profile: boolean }
 
 export interface Ctx {

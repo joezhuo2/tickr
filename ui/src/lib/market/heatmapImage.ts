@@ -4,7 +4,7 @@ const HEAD = 52;
 const FOOT = 36;
 const PAD = 12;
 
-export function heatmapPng(map: HTMLElement, title: string, subtitle: string, legend: { color: string; label: string }[]): Promise<Blob> {
+function heatmapPng(map: HTMLElement, title: string, subtitle: string, legend: { color: string; label: string }[]): Promise<Blob> {
   const box = map.getBoundingClientRect();
   const dpr = window.devicePixelRatio || 1;
   const w = box.width + PAD * 2;

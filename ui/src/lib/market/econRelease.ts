@@ -9,7 +9,7 @@ export const RELEASES: { key: string; name: string }[] = [
   { key: "JOBLESS", name: "Jobless claims" },
 ];
 
-export const MAX_LEAD_MINS = 1440;
+const MAX_LEAD_MINS = 1440;
 
 export function releaseName(key: string): string {
   return RELEASES.find((r) => r.key === key)?.name ?? key;

@@ -1,6 +1,6 @@
 import { patchStrategy, strategies } from "./strategyLib.svelte";
 
-export const research = $state<{ id: number | null }>({ id: null });
+const research = $state<{ id: number | null }>({ id: null });
 
 export function trackStrategy(id: number | null) {
   research.id = id;

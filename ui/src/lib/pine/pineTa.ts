@@ -4,14 +4,14 @@ import { tradeDay } from "./pineTime";
 
 export type Builtin = { p: string; n?: number | ((e: Call) => number); int?: boolean; st?: () => any; f: (a: Args, x: Run, s: any, e: Call) => Value; src?: [number, string] };
 
-export function nv(v: Value | undefined, e: Call): number {
+function nv(v: Value | undefined, e: Call): number {
   if (typeof v === "number") return v;
   if (typeof v === "boolean") return v ? 1 : 0;
   if (v === undefined) return NaN;
   return fail(e.line, `${e.name} needs a number but found a ${typeof v === "string" ? "string" : "value of another type"}`);
 }
 
-export function len(v: Value | undefined, e: Call, name = "length"): number {
+function len(v: Value | undefined, e: Call, name = "length"): number {
   const n = nv(v, e);
   if (n !== n) return NaN;
   if (!Number.isInteger(n) || n < 1) fail(e.line, `the ${name} of ${e.name} must be a whole number of at least 1`);
@@ -21,14 +21,14 @@ export function len(v: Value | undefined, e: Call, name = "length"): number {
 const dayKey = (x: Run, i: number) => tradeDay(x.c[i].t * 1000, x.market);
 export const newDay = (x: Run, i = x.bar) => i === 0 || dayKey(x, i) !== dayKey(x, i - 1);
 
-export function trueRange(x: Run, i: number, handle: boolean): number {
+function trueRange(x: Run, i: number, handle: boolean): number {
   const k = x.c[i];
   if (i === 0) return handle ? k.h - k.l : NaN;
   const pc = x.c[i - 1].c;
   return Math.max(k.h - k.l, Math.abs(k.h - pc), Math.abs(k.l - pc));
 }
 
-export class Sum {
+class Sum {
   b = new Buf<number>();
   s = 0;
   t = 0;
@@ -65,7 +65,7 @@ export class Sum {
   }
 }
 
-export class Ema {
+class Ema {
   bar = -1;
   p = NaN;
   c = NaN;
@@ -94,7 +94,7 @@ export class Ema {
   }
 }
 
-export class Ext {
+class Ext {
   bar = -1;
   k = -1;
   x = NaN;
@@ -155,7 +155,7 @@ export class Ext {
   }
 }
 
-export class Mom {
+class Mom {
   b = new Buf<number>();
   K = NaN;
   s = 0;
@@ -240,7 +240,7 @@ export class Mom {
   }
 }
 
-export class Snap<T> {
+class Snap<T> {
   bar = -1;
   c: T;
   t: T;
@@ -292,7 +292,7 @@ const nz = (v: number) => (v === v ? v : 0);
 const NA3 = () => [NaN, NaN, NaN];
 const sorted = (w: number[]) => w.slice().sort((a, b) => a - b);
 
-export function percentile(w: number[], p: number, linear: boolean): number {
+function percentile(w: number[], p: number, linear: boolean): number {
   const s = sorted(w);
   if (linear) {
     const r = Math.min(Math.max((p / 100) * (s.length - 1), 0), s.length - 1);

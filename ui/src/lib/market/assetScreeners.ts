@@ -12,7 +12,7 @@ export const SCREEN_KINDS: { id: ScreenKind; label: string }[] = [
   { id: "dex", label: "DEX" },
 ];
 
-export type Cell = string | number | null;
+type Cell = string | number | null;
 
 export interface AssetRow {
   id: string;
@@ -22,7 +22,7 @@ export interface AssetRow {
   source?: string;
 }
 
-export type Fmt = "text" | "price" | "pct" | "num" | "vol" | "date" | "years" | "age";
+type Fmt = "text" | "price" | "pct" | "num" | "vol" | "date" | "years" | "age";
 
 export interface Col {
   key: string;
@@ -31,12 +31,12 @@ export interface Col {
   signed?: boolean;
 }
 
-export interface Choice {
+interface Choice {
   value: string;
   label: string;
 }
 
-export interface Select {
+interface Select {
   key: string;
   label: string;
   options: Choice[];
@@ -44,7 +44,7 @@ export interface Select {
   test?: (row: AssetRow, value: string) => boolean;
 }
 
-export interface Range {
+interface Range {
   key: string;
   label: string;
   unit?: string;
@@ -68,7 +68,7 @@ export interface Spec {
 
 const all = (label: string): Choice => ({ value: "", label });
 
-export const NETWORKS: Choice[] = [
+const NETWORKS: Choice[] = [
   { value: "eth", label: "Ethereum" },
   { value: "solana", label: "Solana" },
   { value: "base", label: "Base" },
@@ -79,7 +79,7 @@ export const NETWORKS: Choice[] = [
   { value: "optimism", label: "Optimism" },
 ];
 
-export const ISSUERS = ["iShares", "Vanguard", "SPDR", "Invesco", "Schwab", "First Trust", "ProShares", "Direxion", "Global X", "WisdomTree", "VanEck", "JPMorgan", "Fidelity", "ARK", "Franklin", "Goldman Sachs", "Pacer", "Dimensional", "Avantis", "Xtrackers", "Amplify", "Janus Henderson", "PIMCO", "GraniteShares", "Defiance", "Roundhill", "YieldMax", "Simplify", "Capital Group", "T. Rowe Price", "Nuveen", "Grayscale", "Bitwise", "Innovator", "FlexShares", "Sprott", "KraneShares", "BlackRock", "Columbia", "Principal"];
+const ISSUERS = ["iShares", "Vanguard", "SPDR", "Invesco", "Schwab", "First Trust", "ProShares", "Direxion", "Global X", "WisdomTree", "VanEck", "JPMorgan", "Fidelity", "ARK", "Franklin", "Goldman Sachs", "Pacer", "Dimensional", "Avantis", "Xtrackers", "Amplify", "Janus Henderson", "PIMCO", "GraniteShares", "Defiance", "Roundhill", "YieldMax", "Simplify", "Capital Group", "T. Rowe Price", "Nuveen", "Grayscale", "Bitwise", "Innovator", "FlexShares", "Sprott", "KraneShares", "BlackRock", "Columbia", "Principal"];
 
 export const SPECS: Record<AssetKind, Spec> = {
   etf: {

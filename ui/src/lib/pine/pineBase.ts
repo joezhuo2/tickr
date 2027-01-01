@@ -152,11 +152,11 @@ export interface FDef { slots: number; sites: number; persist: number[]; hist: n
 export interface Frame { d: FDef; key: string; v: Value[]; h: (Buf | undefined)[]; s: any[]; bar: number; pass: number; snap: Value[] | null }
 export const frame = (d: FDef, key: string): Frame => ({ d, key, v: [], h: [], s: [], bar: -1, pass: -1, snap: null });
 
-export type PlotRec = { title: string; style: string; linewidth: number; histbase: number; offset: number; display: number; vals: (number | null)[]; cols: (string | null)[]; init: boolean };
-export type LineRec = { price: number; color: string | null; title: string; style: string; display: number; init: boolean };
-export type MarkRec = { title: string; kind: "shape" | "char" | "arrow"; shape: string; location: string; text: string; size: string; offset: number; display: number; points: { i: number; price: number | null; color: string | null; up?: boolean }[]; init: boolean };
-export type FillRec = { a: Ref | null; b: Ref | null; display: number; cols: (string | null)[]; init: boolean };
-export type AlertRec = { title: string; message: string; prev: boolean; last: boolean };
+type PlotRec = { title: string; style: string; linewidth: number; histbase: number; offset: number; display: number; vals: (number | null)[]; cols: (string | null)[]; init: boolean };
+type LineRec = { price: number; color: string | null; title: string; style: string; display: number; init: boolean };
+type MarkRec = { title: string; kind: "shape" | "char" | "arrow"; shape: string; location: string; text: string; size: string; offset: number; display: number; points: { i: number; price: number | null; color: string | null; up?: boolean }[]; init: boolean };
+type FillRec = { a: Ref | null; b: Ref | null; display: number; cols: (string | null)[]; init: boolean };
+type AlertRec = { title: string; message: string; prev: boolean; last: boolean };
 export interface Out { plots: PlotRec[]; lines: LineRec[]; marks: MarkRec[]; fills: FillRec[]; bg: (string | null)[] | null; bars: (string | null)[] | null; draws: Draw[]; tables: Table[]; max: Record<Draw["kind"], number>; alerts: AlertRec[]; fired: string[] }
 
 export interface Group { idx: Int32Array; first: Uint8Array; last: Uint8Array; lastOf: number[]; firstOf: number[] }

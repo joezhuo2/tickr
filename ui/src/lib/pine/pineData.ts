@@ -20,7 +20,7 @@ export function pineLibraries(list: readonly PineScript[] = pineScripts.list): R
   return out;
 }
 
-export function intervalOf(timeframe: string): string | null {
+function intervalOf(timeframe: string): string | null {
   const m = /^(\d+)([DWM]?)$/.exec(timeframe);
   if (!m) return null;
   const n = +m[1];

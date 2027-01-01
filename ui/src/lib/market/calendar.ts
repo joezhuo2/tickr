@@ -156,7 +156,7 @@ export function groupByDay<T extends { at: number }>(items: T[], offsetFor: (t: 
   return out;
 }
 
-export type WatchKind = "earnings" | "dividend";
+type WatchKind = "earnings" | "dividend";
 export type WatchKindFilter = "all" | WatchKind;
 
 export interface WatchEntry {

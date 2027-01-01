@@ -11,7 +11,7 @@ const CURVE_POINTS = 300;
 export type RunParams = Record<string, number | string | boolean>;
 export const RUN_METRICS = ["total_return", "profit_factor", "sharpe", "max_drawdown", "win_rate", "count"] as const;
 export type RunMetric = (typeof RUN_METRICS)[number];
-export type RunMetrics = Record<RunMetric, number | null>;
+type RunMetrics = Record<RunMetric, number | null>;
 
 export interface RunEntry {
   id: number;

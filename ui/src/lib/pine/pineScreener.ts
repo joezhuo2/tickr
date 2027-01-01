@@ -48,7 +48,7 @@ export interface PineSettings {
   filters: PineFilter[];
 }
 
-export const DEFAULT_SETTINGS: PineSettings = { script: null, list: "watchlist", interval: "1d", filters: [] };
+const DEFAULT_SETTINGS: PineSettings = { script: null, list: "watchlist", interval: "1d", filters: [] };
 
 export const PLOT_OPS: FilterOp[] = ["above", "below", "equals", "crossAbove", "crossBelow"];
 export const ALERT_OPS: FilterOp[] = ["true", "false"];
@@ -66,7 +66,7 @@ export function scannable(src: string): boolean {
   return pineKind(src) === "indicator" && !/^\s*library\s*\(/m.test(src);
 }
 
-export function scannableSymbol(symbol: string): boolean {
+function scannableSymbol(symbol: string): boolean {
   return !isCsvSymbol(symbol) && !isCombo(symbol);
 }
 
