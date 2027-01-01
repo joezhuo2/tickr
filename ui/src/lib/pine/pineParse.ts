@@ -275,14 +275,14 @@ export function parse(src: string): Stmt[] {
     p++;
   }
 
-  function arrowAfter(i: number): boolean {
+  function groupThen(from: number, op: string): boolean {
     let d = 0;
-    for (let j = i; j < toks.length; j++) {
+    for (let j = from; j < toks.length; j++) {
       const t = toks[j];
       if (t.t === "nl" || t.t === "end") return false;
       if (t.t !== "op") continue;
       if (t.v === "(" || t.v === "[") d++;
-      if ((t.v === ")" || t.v === "]") && --d === 0) return toks[j + 1].t === "op" && toks[j + 1].v === "=>";
+      if ((t.v === ")" || t.v === "]") && --d === 0) return toks[j + 1].t === "op" && toks[j + 1].v === op;
     }
     return false;
   }
@@ -314,40 +314,42 @@ export function parse(src: string): Stmt[] {
     return { k: "fn", name: id, params, body: opens() ? body() : statement(), line, method };
   }
 
-  function typeDecl(): Stmt {
-    const line = toks[p++].line;
-    const id = name();
-    utypes.add(id);
+  function fieldList<T>(read: (line: number) => T): T[] {
     if (!opens()) fail(toks[p].line, `expected an indented list of fields but found ${show(toks[p])}`);
     p += 2;
-    const fields: Field[] = [];
+    const fields: T[] = [];
     while (toks[p].t !== "de") {
       if (toks[p].t === "nl") {
         p++;
         continue;
       }
-      const at = toks[p].line;
+      fields.push(read(toks[p].line));
+      end();
+    }
+    p++;
+    return fields;
+  }
+
+  function typeDecl(): Stmt {
+    const line = toks[p++].line;
+    const id = name();
+    utypes.add(id);
+    const fields = fieldList((at): Field => {
       eat("varip", "id");
       if (toks[p].t !== "id") fail(at, `expected a field type but found ${show(toks[p])}`);
       const type = typeName(at);
       const nm = name();
-      fields.push({ name: nm, type, def: eat("=") ? expr() : null, line: at });
-      end();
-    }
-    p++;
+      return { name: nm, type, def: eat("=") ? expr() : null, line: at };
+    });
     return { k: "type", name: id, fields, line };
   }
 
-  function tupleDecl(): boolean {
-    let d = 0;
-    for (let j = p; j < toks.length; j++) {
-      const t = toks[j];
-      if (t.t === "nl" || t.t === "end") return false;
-      if (t.t !== "op") continue;
-      if (t.v === "[" || t.v === "(") d++;
-      if ((t.v === "]" || t.v === ")") && --d === 0) return toks[j + 1].t === "op" && toks[j + 1].v === "=";
-    }
-    return false;
+  function enumDecl(): Stmt {
+    const line = toks[p++].line;
+    const id = name();
+    utypes.add(id);
+    const fields = fieldList((at) => ({ name: name(), title: eat("=") ? expr() : null, line: at }));
+    return { k: "enum", name: id, fields, line };
   }
 
   function isType(): boolean {
@@ -355,26 +357,6 @@ export function parse(src: string): Stmt[] {
     const n = toks[p + 1];
     if (t.t !== "id" || !(TYPE_WORDS.has(t.v) || utypes.has(t.v) || (t.v.includes(".") && n.t === "id" && !KEYWORDS.has(n.v)))) return false;
     return n.t === "id" || (n.t === "op" && (n.v === "<" || (n.v === "[" && toks[p + 2].v === "]")));
-  }
-
-  function enumDecl(): Stmt {
-    const line = toks[p++].line;
-    const id = name();
-    utypes.add(id);
-    if (!opens()) fail(toks[p].line, `expected an indented list of fields but found ${show(toks[p])}`);
-    p += 2;
-    const fields: { name: string; title: Node | null; line: number }[] = [];
-    while (toks[p].t !== "de") {
-      if (toks[p].t === "nl") {
-        p++;
-        continue;
-      }
-      const at = toks[p].line;
-      fields.push({ name: name(), title: eat("=") ? expr() : null, line: at });
-      end();
-    }
-    p++;
-    return { k: "enum", name: id, fields, line };
   }
 
   function importDecl(): Stmt {
@@ -429,9 +411,9 @@ export function parse(src: string): Stmt[] {
       if (first.v === "enum" && next.t === "id") return [enumDecl()];
       if (first.v === "import") return [importDecl()];
       if (first.v === "export") fail(line, "expected a declaration after 'export'");
-      if (next.t === "op" && next.v === "(" && arrowAfter(p + 1)) return [fn()];
+      if (next.t === "op" && next.v === "(" && groupThen(p + 1, "=>")) return [fn()];
     }
-    if (is("[") && tupleDecl()) {
+    if (is("[") && groupThen(p, "=")) {
       p++;
       const names: string[] = [];
       do names.push(name());

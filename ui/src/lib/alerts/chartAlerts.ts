@@ -85,11 +85,15 @@ export function lineValue(line: Pick<LineSpec, "a" | "b">, times: number[], i: n
   return line.a.price + ((line.b.price - line.a.price) * (i - ia)) / (ib - ia);
 }
 
+function timeline(candles: readonly Candle[], interval: string, clock: Clock): number[] {
+  const past = candles.map((c) => c.t);
+  return [...past, ...futureTimes(past, interval, clock, MAX_FUTURE)];
+}
+
 export function lineBroken(line: LineSpec, candles: readonly Candle[], interval = "", clock: Clock = { gmtoffset: 0 }): boolean {
   const n = candles.length;
   if (n < 2) return false;
-  const past = candles.map((c) => c.t);
-  const times = [...past, ...futureTimes(past, interval, clock, MAX_FUTURE)];
+  const times = timeline(candles, interval, clock);
   const prev = lineValue(line, times, n - 2);
   const now = lineValue(line, times, n - 1);
   if (prev == null || now == null) return false;
@@ -112,8 +116,7 @@ export function zoneBounds(zone: Pick<ZoneSpec, "kind" | "points">, times: numbe
 export function zoneCrossed(zone: ZoneSpec, candles: readonly Candle[], interval = "", clock: Clock = { gmtoffset: 0 }): boolean {
   const n = candles.length;
   if (n < 2) return false;
-  const past = candles.map((c) => c.t);
-  const times = [...past, ...futureTimes(past, interval, clock, MAX_FUTURE)];
+  const times = timeline(candles, interval, clock);
   const prev = zoneBounds(zone, times, n - 2);
   const now = zoneBounds(zone, times, n - 1);
   if (!prev || !now) return false;

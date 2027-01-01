@@ -136,7 +136,13 @@ const stat = (f: (v: number[]) => number) => (a: Args, _x: Run, _s: unknown, e: 
   const v = nums(arr(a[0], e));
   return v.length ? f(v) : NaN;
 };
-const mean = (v: number[]) => v.reduce((s, y) => s + y, 0) / v.length;
+export function medianOf(w: number[]): number {
+  const s = w.slice().sort((p, q) => p - q);
+  const h = s.length >> 1;
+  return s.length % 2 ? s[h] : (s[h - 1] + s[h]) / 2;
+}
+
+export const mean = (v: number[]) => v.reduce((s, y) => s + y, 0) / v.length;
 const variance = (v: number[], biased: boolean) => {
   const m = mean(v);
   return v.reduce((s, y) => s + (y - m) ** 2, 0) / (biased ? v.length : v.length - 1);
@@ -340,14 +346,7 @@ export const LIB: Record<string, Builtin> = {
   "array.avg": { p: "id", f: stat(mean) },
   "array.min": { p: "id ?nth", f: (a, _x, _s, e) => ((v) => v[a[1] === undefined ? 0 : num(a[1], e.line)] ?? NaN)(nums(arr(a[0], e)).sort((p, q) => p - q)) },
   "array.max": { p: "id ?nth", f: (a, _x, _s, e) => ((v) => v[a[1] === undefined ? 0 : num(a[1], e.line)] ?? NaN)(nums(arr(a[0], e)).sort((p, q) => q - p)) },
-  "array.median": {
-    p: "id",
-    f: stat((w) => {
-      const s = w.slice().sort((p, q) => p - q);
-      const h = s.length >> 1;
-      return s.length % 2 ? s[h] : (s[h - 1] + s[h]) / 2;
-    }),
-  },
+  "array.median": { p: "id", f: stat(medianOf) },
   "array.mode": { p: "id", f: stat(modeOf) },
   "array.range": { p: "id", f: stat((v) => Math.max(...v) - Math.min(...v)) },
   "array.stdev": { p: "id ?biased", f: (a, x, s, e) => stat((v) => Math.sqrt(variance(v, a[1] !== false)))(a, x, s, e) },

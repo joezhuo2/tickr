@@ -24,7 +24,7 @@
     type ScreenOptions,
     type Universe,
   } from "../lib/market/screenExtras";
-  import { MAX_NAME, MAX_RULES, fieldOf, migrateRule, needsFundamentals, sameRules } from "../lib/market/screener";
+  import { MAX_NAME, MAX_RULES, fieldOf, migrateRule, needsFundamentals, sameRules, type SortDir } from "../lib/market/screener";
   import {
     MAX_COLUMNS,
     STAGE2_CAP,
@@ -45,7 +45,6 @@
     uiOps,
     type Item,
     type ScreenField,
-    type SortDir,
     type UiOp,
   } from "../lib/market/screenFields";
   import type { Candle, SavedScreen, ScreenFundamentals, ScreenRow, ScreenRule } from "../lib/types";

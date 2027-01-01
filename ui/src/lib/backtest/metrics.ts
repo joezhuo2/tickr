@@ -1,4 +1,4 @@
-import type { CurvePoint, Report } from "./backtest";
+import { returnRatio, type CurvePoint, type Report } from "./backtest";
 
 const YEAR_SECONDS = 365.25 * 86_400;
 const MIN_CAGR_SECONDS = 90 * 86_400;
@@ -22,17 +22,9 @@ export interface MoreMetrics {
   recovery: number | null;
 }
 
-const mean = (xs: readonly number[]): number | null => (xs.length ? xs.reduce((a, b) => a + b, 0) / xs.length : null);
+export const mean = (xs: readonly number[]): number | null => (xs.length ? xs.reduce((a, b) => a + b, 0) / xs.length : null);
 
-export function sortino(curve: readonly CurvePoint[]): number | null {
-  const n = curve.length - 1;
-  const span = n > 0 ? curve[n].t - curve[0].t : 0;
-  if (n < 2 || span <= 0 || curve.some((p) => p.equity <= 0)) return null;
-  const r = curve.slice(1).map((p, i) => p.equity / curve[i].equity - 1);
-  const avg = r.reduce((a, b) => a + b, 0) / n;
-  const down = Math.sqrt(r.reduce((a, b) => a + Math.min(b, 0) ** 2, 0) / n);
-  return down > 1e-12 ? (avg / down) * Math.sqrt((n / span) * YEAR_SECONDS) : null;
-}
+export const sortino = (curve: readonly CurvePoint[]) => returnRatio(curve, (r) => Math.sqrt(r.reduce((a, b) => a + Math.min(b, 0) ** 2, 0) / r.length));
 
 function bar(curve: readonly CurvePoint[], t: number): number {
   let lo = 0;

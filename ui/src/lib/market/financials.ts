@@ -155,21 +155,17 @@ export function hasData(periods: FinancialPeriod[]): boolean {
   return tableRows(periods).length > 0;
 }
 
-function domain(series: (number | null)[][]): { lo: number; hi: number } {
+function plotScale(series: (number | null)[][], height: number, pad: number): { n: number; y: (v: number) => number } {
+  const n = Math.max(0, ...series.map((s) => s.length));
   const all = series.flat().filter((v): v is number => v != null && Number.isFinite(v));
   const lo = Math.min(0, ...all);
-  const hi = Math.max(0, ...all);
-  return hi > lo ? { lo, hi } : { lo, hi: lo + 1 };
-}
-
-function scaleY(lo: number, hi: number, height: number, pad: number): (v: number) => number {
-  return (v) => pad + ((hi - v) / (hi - lo)) * (height - 2 * pad);
+  const top = Math.max(0, ...all);
+  const hi = top > lo ? top : lo + 1;
+  return { n, y: (v) => pad + ((hi - v) / (hi - lo)) * (height - 2 * pad) };
 }
 
 export function barLayout(series: (number | null)[][], width: number, height: number, gap = 0.3, pad = 3): { bars: Bar[]; baseline: number } {
-  const n = Math.max(0, ...series.map((s) => s.length));
-  const { lo, hi } = domain(series);
-  const y = scaleY(lo, hi, height, pad);
+  const { n, y } = plotScale(series, height, pad);
   const baseline = y(0);
   const bars: Bar[] = [];
   if (n === 0) return { bars, baseline };
@@ -188,9 +184,7 @@ export function barLayout(series: (number | null)[][], width: number, height: nu
 }
 
 export function lineLayout(series: (number | null)[][], width: number, height: number, pad = 4): { paths: string[]; baseline: number } {
-  const n = Math.max(0, ...series.map((s) => s.length));
-  const { lo, hi } = domain(series);
-  const y = scaleY(lo, hi, height, pad);
+  const { n, y } = plotScale(series, height, pad);
   const slot = n > 0 ? width / n : 0;
   const paths = series.map((values) => {
     let d = "";

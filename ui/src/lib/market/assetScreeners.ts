@@ -1,4 +1,5 @@
 import { fetchJson } from "../webFetch";
+import { sortBy } from "./screener";
 
 export type AssetKind = "etf" | "bond" | "cex" | "dex";
 export type ScreenKind = "stocks" | AssetKind;
@@ -392,14 +393,7 @@ export function filterRows(kind: AssetKind, rows: AssetRow[], f: AssetFilter): A
 
 export function sortRows(rows: AssetRow[], key: string | null, dir: "asc" | "desc"): AssetRow[] {
   if (!key) return rows;
-  const sign = dir === "asc" ? 1 : -1;
-  const known = (v: Cell) => v != null && v !== "";
-  return [...rows].sort((a, b) => {
-    const [x, y] = [a.v[key], b.v[key]];
-    if (!known(x) || !known(y)) return known(x) === known(y) ? 0 : known(x) ? -1 : 1;
-    if (typeof x === "number" && typeof y === "number") return sign * (x - y);
-    return sign * String(x).localeCompare(String(y));
-  });
+  return sortBy(rows, (r) => (r.v[key] === "" ? null : r.v[key]), dir);
 }
 
 const TTL = 60_000;

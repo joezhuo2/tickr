@@ -1,9 +1,10 @@
+import { mean } from "../backtest/metrics";
 import { digitsFor, num, signed } from "../format";
 import { priceDigits } from "../instrument";
 import type { MarketRow } from "./marketUniverse";
 import { CHART_PATTERN_INFO, CHART_PATTERN_KINDS, PATTERN_INFO, PATTERN_KINDS } from "../studies/patternInfo";
 import { recentChartPatterns } from "./screenExtras";
-import { DEFAULT_COLUMNS, FIELDS, MAX_VALUES, SECTORS, migrateRule, type Choice, type FieldDef } from "./screener";
+import { DEFAULT_COLUMNS, FIELDS, MAX_VALUES, SECTORS, migrateRule, sortBy, type Choice, type FieldDef, type SortDir } from "./screener";
 import { sma } from "../options/strategy";
 import { STUDIES, atr, computeStudy, ema, historicalVolatility, hma, wma } from "../studies/studies";
 import { SETTING_FIELDS, SETTING_LABELS, type SettingGroup } from "../studies/studySettings";
@@ -47,10 +48,6 @@ const closes = (b: readonly Candle[]) => once(b, "c", () => b.map((c) => c.c));
 const lastAt = (b: readonly Candle[], s: readonly (number | null)[], back = 0) => fin(s[b.length - 1 - back]);
 const close = (b: readonly Candle[], back = 0) => fin(b[b.length - 1 - back]?.c);
 const onBars = (f: (b: readonly Candle[]) => FieldValue) => (r: Item): FieldValue => (r.daily?.length ? f(r.daily) : null);
-
-function mean(values: number[]): number | null {
-  return values.length ? values.reduce((a, b) => a + b, 0) / values.length : null;
-}
 
 function baseBack(b: readonly Candle[], days: number): number | null {
   const last = b[b.length - 1];
@@ -576,8 +573,6 @@ export function enumOptions(f: ScreenField, items: readonly Item[], limit = 300)
   return [...seen].sort().slice(0, limit).map((v) => ({ value: v, label: v }));
 }
 
-export type SortDir = "asc" | "desc";
-
 export function sortByField<T extends Item>(items: readonly T[], key: string | null, dir: SortDir): T[] {
   if (!key) return [...items];
   const f = byId.get(key);
@@ -587,13 +582,7 @@ export function sortByField<T extends Item>(items: readonly T[], key: string | n
     if (Array.isArray(v)) return v.length ? v.join(", ") : null;
     return typeof v === "string" || finite(v) ? v : null;
   };
-  const sign = dir === "asc" ? 1 : -1;
-  return [...items].sort((a, b) => {
-    const [x, y] = [read(a), read(b)];
-    if (x == null || y == null) return x == null && y == null ? 0 : x == null ? 1 : -1;
-    if (typeof x === "string" || typeof y === "string") return sign * String(x).localeCompare(String(y));
-    return sign * (x - y);
-  });
+  return sortBy(items, read, dir);
 }
 
 export function ruleText(rule: ScreenRule): string {

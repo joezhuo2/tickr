@@ -199,21 +199,25 @@ export function screenRows<T extends ScreenItem>(rows: T[], rules: ScreenRule[])
 
 export type SortDir = "asc" | "desc";
 
+export function sortBy<T>(items: readonly T[], read: (item: T) => number | string | null, dir: SortDir): T[] {
+  const sign = dir === "asc" ? 1 : -1;
+  return [...items].sort((a, b) => {
+    const [x, y] = [read(a), read(b)];
+    if (x == null || y == null) return x == null && y == null ? 0 : x == null ? 1 : -1;
+    if (typeof x === "string" || typeof y === "string") return sign * String(x).localeCompare(String(y));
+    return sign * (x - y);
+  });
+}
+
 export function sortItems<T extends ScreenItem>(items: T[], key: string | null, dir: SortDir): T[] {
   if (!key) return items;
   const def = fieldOf(key);
   const read = (r: T) => {
     const v = key === "symbol" ? r.symbol : def?.get(r);
-    return Array.isArray(v) ? (v.length ? v.join(", ") : null) : v;
+    if (Array.isArray(v)) return v.length ? v.join(", ") : null;
+    return typeof v === "string" || finite(v) ? v : null;
   };
-  const sign = dir === "asc" ? 1 : -1;
-  const known = (v: unknown): v is number | string => typeof v === "string" || finite(v);
-  return [...items].sort((a, b) => {
-    const [x, y] = [read(a), read(b)];
-    if (!known(x) || !known(y)) return known(x) === known(y) ? 0 : known(x) ? -1 : 1;
-    if (typeof x === "string" || typeof y === "string") return sign * String(x).localeCompare(String(y));
-    return sign * (x - y);
-  });
+  return sortBy(items, read, dir);
 }
 
 export function canSave(name: string, rules: ScreenRule[]): boolean {

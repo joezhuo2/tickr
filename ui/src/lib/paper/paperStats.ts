@@ -1,4 +1,5 @@
 import { profitFactor, sharpe, type CurvePoint } from "../backtest/backtest";
+import { mean } from "../backtest/metrics";
 import type { Account } from "./paper";
 
 export interface AccountStats {
@@ -11,8 +12,6 @@ export interface AccountStats {
   avg_loss: number | null;
   sharpe: number | null;
 }
-
-const mean = (v: number[]) => (v.length ? v.reduce((a, b) => a + b, 0) / v.length : null);
 
 export function accountStats(a: Account): AccountStats {
   const pnl = a.trades.map((t) => t.pnl);
