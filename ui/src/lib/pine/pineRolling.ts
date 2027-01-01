@@ -276,7 +276,7 @@ export function win(b: Buf<number>, n: number): number[] | null {
 }
 
 export const nz = (v: number) => (v === v ? v : 0);
-export const NA3 = () => [NaN, NaN, NaN];
+const NA3 = () => [NaN, NaN, NaN];
 export const sorted = (w: number[]) => w.slice().sort((a, b) => a - b);
 
 export function percentile(w: number[], p: number, linear: boolean): number {

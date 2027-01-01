@@ -57,7 +57,7 @@ Entry HTML to mount point:
 
 ## 3. Main window (`ui/index.html` -> `ui/src/App.svelte`)
 
-All layout markup is in `App.svelte` (`{#if ready}` block near the end of the file); most regions are child components.
+`App.svelte` holds the frame; the parts around the chart are in `ui/src/shell/`, and what they know and do is in `ui/src/shell/state/`.
 
 ```
 +------+-----------------------------------------------+-----------+--------+
@@ -78,42 +78,42 @@ All layout markup is in `App.svelte` (`{#if ready}` block near the end of the fi
 | Left perf row | 1W/1M/YTD style performance strip | `ui/src/symbol/PerfStrip.svelte` | `PerfStrip` |
 | Left links | Yahoo, TV and SEC links, opened as web tabs | `ui/src/shell/ExternalLinks.svelte` | `ExternalLinks`, `openWeb` |
 | Left resize grip | Draggable divider | `ui/src/App.svelte` | `.left-grip`, `setLeftWidth` |
-| Left rail (chart tools) | Overview toggle, compare, extended hours, overnight, then drawing tools + export | `ui/src/App.svelte` | `.rail-left` markup; `chartView.railTools()` |
+| Left rail (chart tools) | Overview toggle, compare, extended hours, overnight, then drawing tools + export | `ui/src/shell/ToolRail.svelte` | `.rail-left` markup; `chartView.railTools()` |
 | Left rail drawing tools | Drawing tool buttons | `ui/src/chart/DrawingStrip.svelte` | `DrawingStrip` (docked), tool list `ui/src/lib/drawing/drawTools.ts` |
 | Left rail export | Copy image, save, CSV | `ui/src/chart/Chart.svelte` | `exportButtons` snippet, `toolRail` snippet |
-| Toolbar nav | Back/forward, loading spinner | `ui/src/App.svelte` | `.toolbar .nav` |
+| Toolbar nav | Back/forward, loading spinner | `ui/src/shell/Toolbar.svelte` | `.toolbar .nav` |
 | Toolbar web tabs | "Chart" dropdown: chart, open web pages, sites for the symbol | `ui/src/shell/WebTabs.svelte` | `WebTabs`, state in `ui/src/lib/ui/webTabs.svelte.ts` |
-| Web page | Page that covers the chart, with back, forward, reload, open in browser, close | `ui/src/shell/WebPane.svelte` + `src-tauri/src/web.rs` | `WebPane`; the page itself is a native child window, hidden while a menu or dialog covers it |
+| Web page | Page that covers the chart, with back, forward, reload, open in browser, close | `ui/src/shell/WebPane.svelte` + `src-tauri/src/desktop/web.rs` | `WebPane`; the page itself is a native child window, hidden while a menu or dialog covers it |
 | Toolbar interval | Candle interval picker | `ui/src/chart/IntervalPicker.svelte` | `IntervalPicker` |
-| Toolbar type/scale | Chart type and price scale segs | `ui/src/App.svelte` | `barItem` snippet (`"type"`, `"scale"`) |
-| Toolbar layout | Single/side/stacked icons, grid, sync, new window, link symbol | `ui/src/App.svelte` + `ui/src/chart/Layouts.svelte` | `barItem` snippet (`"layout"`), `Layouts` |
-| Toolbar overflow | "..." more menu when bar is narrow | `ui/src/App.svelte` | `BAR_ITEMS`, `.more`, `.more-menu` |
-| Chart canvas | Candles, indicators, legend, crosshair, drawings | `ui/src/chart/Chart.svelte` | `draw`, `drawHover` (crosshair, legend and pattern labels on the top canvas), `drawOverlays`, `drawStudies`, `drawPanes`, `drawDrawings` (canvas) |
-| Chart legend hover | Eye/settings/remove buttons on an indicator label | `ui/src/chart/Chart.svelte` | `.legend-tools`, `legendEdit`, `legendRemove` |
-| Chart pane buttons | Move up/down, maximize per sub-pane | `ui/src/chart/Chart.svelte` | `.pane-tools` |
-| Chart drawing style bar | Color, width, dash, lock, templates | `ui/src/chart/Chart.svelte` | `.drawing-bar`, `.drawing-style` |
-| Chart hover tooltip | OHLC, news/earnings/grade/pattern notes | `ui/src/chart/Chart.svelte` | `.tip` |
-| Chart axis + button | "+" at price axis, price menu (alert/level/order/copy) | `ui/src/chart/Chart.svelte` + `ui/src/lib/chart/priceMenu.ts` | `.axis-plus`, `.price-menu`, `priceActions` |
-| Chart overlays | Jump-to-latest, countdown, stale/older notes, note pop | `ui/src/chart/Chart.svelte` | `.jump-latest`, `.countdown`, `.stale-note`, `.older-note`, `.note-pop` |
+| Toolbar type/scale | Chart type and price scale segs | `ui/src/shell/Toolbar.svelte` | `barItem` snippet (`"type"`, `"scale"`) |
+| Toolbar layout | Single/side/stacked icons, grid, sync, new window, link symbol | `ui/src/shell/Toolbar.svelte` + `ui/src/chart/Layouts.svelte` | `barItem` snippet (`"layout"`), `Layouts` |
+| Toolbar overflow | "..." more menu when bar is narrow | `ui/src/shell/Toolbar.svelte` | `BAR_ITEMS`, `.more`, `.more-menu` |
+| Chart canvas | Candles, indicators, legend, crosshair, drawings | `ui/src/chart/Chart.svelte`, painters in `ui/src/lib/chart/paint/` | `draw`, `drawHover` (crosshair, legend and pattern labels on the top canvas), `drawOverlays`, `drawStudies`, `drawPanes`, `drawDrawings` (canvas) |
+| Chart legend hover | Eye/settings/remove buttons on an indicator label | `ui/src/chart/PaneControls.svelte` | `.legend-tools`, `legendEdit`, `legendRemove` |
+| Chart pane buttons | Move up/down, maximize per sub-pane | `ui/src/chart/PaneControls.svelte` | `.pane-tools` |
+| Chart drawing style bar | Color, width, dash, lock, templates | `ui/src/chart/DrawingBar.svelte` | `.drawing-bar`, `.drawing-style` |
+| Chart hover tooltip | OHLC, news/earnings/grade/pattern notes | `ui/src/chart/ChartTip.svelte` | `.tip` |
+| Chart axis + button | "+" at price axis, price menu (alert/level/order/copy) | `ui/src/chart/PriceMenu.svelte` + `ui/src/lib/chart/priceMenu.ts` | `.axis-plus`, `.price-menu`, `priceActions` |
+| Chart overlays | Jump-to-latest, countdown, stale/older notes, note pop | `ui/src/chart/Chart.svelte`, `ui/src/chart/NoteEditor.svelte` | `.jump-latest`, `.countdown`, `.stale-note`, `.older-note`, `.note-pop` |
 | Footprint note | Where trades start, loading, why it is unavailable | `ui/src/chart/Chart.svelte` + `ui/src/lib/chart/footprint.ts` | `.foot-note`, `drawFootprint` (canvas) |
-| Draw on liquidity readout | Direction, reasons, nearest untouched levels | `ui/src/chart/Chart.svelte` + `ui/src/lib/studies/liquidity.ts` | `.liq-draw`, `liquidity`, `drawAuto` |
+| Draw on liquidity readout | Direction, reasons, nearest untouched levels | `ui/src/chart/LiquidityNote.svelte` + `ui/src/lib/studies/liquidity.ts` | `.liq-draw`, `liquidity`, `drawAuto` |
 | Chart compare box | Compare symbols input | `ui/src/chart/Chart.svelte` | `.compare-box` |
 | Chart go-to-date | Date jump input | `ui/src/chart/Chart.svelte` | `.goto` |
 | Second/extra chart panes | Split chart | `ui/src/chart/ExtraChart.svelte` | `ExtraChart` |
-| Chart loading/error | Skeleton, error + Retry | `ui/src/chart/ChartSkeleton.svelte`, `ui/src/App.svelte` | `ChartSkeleton`, `.msg .retry` |
-| Chart foot | Range tabs (1D, 5D, ...), go-to-date button | `ui/src/App.svelte` | `.ranges`, `RANGES`, `.foot-btn` |
+| Chart loading/error | Skeleton, error + Retry | `ui/src/chart/ChartSkeleton.svelte`, `ui/src/shell/ChartGrid.svelte` | `ChartSkeleton`, `.msg .retry` |
+| Chart foot | Range tabs (1D, 5D, ...), go-to-date button | `ui/src/shell/Toolbar.svelte` | `.ranges`, `RANGES`, `.foot-btn` |
 | Replay bar (below chart) | Play/step/speed | `ui/src/chart/ReplayBar.svelte` | `ReplayBar` |
 | Practice / paper (below chart) | Practice quiz, paper trading | `ui/src/paper/Practice.svelte`, `ui/src/paper/Paper.svelte` | `PracticeView`, `PaperView` |
 | Strategy dashboard (below chart) | Backtest dashboard | `ui/src/options/Strategy.svelte` | `StrategyDashboard` |
-| Watchlist side rail | Header "Watchlist" + hide button, list | `ui/src/App.svelte` -> `ui/src/watchlist/Watchlist.svelte` | `.watch-rail`, `Watchlist` |
-| Panel rail (far right) | Icon buttons grouped Symbol / Market / Tools | `ui/src/shell/PanelRail.svelte` | `PanelRail`; items in `ui/src/lib/ui/rail.ts` `RAIL_GROUPS`; click handlers `RAIL_PICK` in `App.svelte` |
+| Watchlist side rail | Header "Watchlist" + hide button, list | `ui/src/shell/WatchRail.svelte` -> `ui/src/watchlist/Watchlist.svelte` | `.watch-rail`, `Watchlist` |
+| Panel rail (far right) | Icon buttons grouped Symbol / Market / Tools | `ui/src/shell/PanelRail.svelte` | `PanelRail`; items in `ui/src/lib/ui/rail.ts` `RAIL_GROUPS`; click handlers `RAIL_PICK` in `ui/src/shell/state/rail.svelte.ts` |
 | Footer | Gear, changelog, bell, credit, error, refresh, data-source status | `ui/src/shell/Footer.svelte` | `Footer` |
 | Undo toast | Timed undo bar | `ui/src/ui/UndoFuse.svelte` | `UndoFuse` |
 | What's new card | Post-update card | `ui/src/shell/WhatsNew.svelte` | `WhatsNew` |
 
 ### 3a. Full-pane views (swap into the chart area via `view`, panel rail picks them)
 
-Rendered in the `panel` snippet of `App.svelte`.
+Rendered by `ui/src/shell/ViewPanel.svelte`.
 
 | View (rail item) | File | Component | Sub-tabs/parts |
 |---|---|---|---|
@@ -123,7 +123,7 @@ Rendered in the `panel` snippet of `App.svelte`.
 | Stats and financials | `ui/src/symbol/Stats.svelte`, `symbol/PriceStats.svelte`, `symbol/Peers.svelte`, `symbol/Financials.svelte` | `StatsView`, `PriceStats`, `Peers`, `FinancialsView` | |
 | Ownership | `ui/src/symbol/Ownership.svelte` | `OwnershipView` | |
 | Options | `ui/src/options/Options.svelte` | `OptionsView` | tabs: chain, `options/OptionsAnalytics.svelte`, `options/Strategy.svelte`, `options/OptionsCompare.svelte`, `options/OptionsProfile.svelte` |
-| Order book | `ui/src/chart/OrderBook.svelte` | `OrderBook` | Group select, asks, spread, bids; not-crypto, loading, empty and failed looks; `ui/src/lib/chart/depth.ts`, feed in `src-tauri/src/depth.rs` |
+| Order book | `ui/src/chart/OrderBook.svelte` | `OrderBook` | Group select, asks, spread, bids; not-crypto, loading, empty and failed looks; `ui/src/lib/chart/depth.ts`, feed in `src-tauri/src/feeds/depth.rs` |
 | News | `ui/src/market/News.svelte` | `News` | Headlines / live wire (`market/NewsFlow.svelte`) |
 | Market | `ui/src/market/Market.svelte` | `MarketView` | Overview/Heatmap, `market/Correlation.svelte`, `market/Macro.svelte`, `market/MarketBreadth.svelte`, `market/YieldCurves.svelte` |
 | Events | `ui/src/market/Events.svelte` | `EventsView` | Economic, `market/WatchCalendar.svelte`, `market/MarketCalendar.svelte`, `market/IpoCalendar.svelte` |
@@ -146,7 +146,7 @@ Rendered in the `panel` snippet of `App.svelte`.
 
 ---
 
-## 4. Modals and overlays (opened from `App.svelte`, rendered after the footer)
+## 4. Modals and overlays (rendered by `ui/src/shell/Overlays.svelte` after the footer)
 
 ```
 +-- backdrop -------------------------+
@@ -159,7 +159,7 @@ Rendered in the `panel` snippet of `App.svelte`.
 
 | Overlay | File | Component | Regions (where to look) |
 |---|---|---|---|
-| Settings | `ui/src/shell/Settings.svelte` | `Settings` | Header (title, search, close); left `.nav` tablist from `TABS`; body is one `{#if tab === "..."}` block per tab: display, hotkeys, chart, notifications, data (Market data), ai, backup, connections |
+| Settings | `ui/src/shell/Settings.svelte` | `Settings` | Header (title, search, close); left `.nav` tablist from `TABS`; body is one component per tab in `ui/src/shell/settings/`: display, hotkeys, chart, notifications, data (Market data), ai, backup, connections |
 | Color picker (in Settings) | `ui/src/ui/ColorPicker.svelte` | `ColorPicker` | |
 | Settings search | `ui/src/lib/ui/settingsSearch.ts` | | index of fields |
 | Alerts | `ui/src/alerts/AlertsOverlay.svelte` | `AlertsOverlay` | Tabs: alerts, history, delivery |
@@ -185,9 +185,9 @@ Not a webview: built in Rust.
 
 | Part | File | Function |
 |---|---|---|
-| Tray icon, tooltip, title text | `src-tauri/src/tray.rs`, `src-tauri/src/trayicon.rs` | `build`, `update`, `tooltip`, `title` |
-| Menu items (Open, Switch symbol, rotate, top mover, floating ticker, extended hours, percent, always on top, start hidden, launch at login, updates, Quit) | `src-tauri/src/tray.rs` | `menu`, `on_menu` |
-| Alert items (Pause all alerts, Do not disturb submenu) | `src-tauri/src/alert_tray.rs` | `append_menu` |
+| Tray icon, tooltip, title text | `src-tauri/src/desktop/tray.rs`, `src-tauri/src/desktop/trayicon.rs` | `build`, `update`, `tooltip`, `title` |
+| Menu items (Open, Switch symbol, rotate, top mover, floating ticker, extended hours, percent, always on top, start hidden, launch at login, updates, Quit) | `src-tauri/src/desktop/tray.rs` | `menu`, `on_menu` |
+| Alert items (Pause all alerts, Do not disturb submenu) | `src-tauri/src/alerts/alert_tray.rs` | `append_menu` |
 
 ---
 
@@ -204,14 +204,14 @@ Not a webview: built in Rust.
 | Spinner/visual atoms | `ui/src/ui/ThinkingOrb.svelte`, `ui/src/ui/AnimatedNumber.svelte`, `ui/src/watchlist/Sparkline.svelte`, `ui/src/ui/FoldSection.svelte`, `ui/src/chart/ChartSkeleton.svelte` |
 | Types for payloads | `ui/src/lib/types.ts` |
 | Number/price formatting | `ui/src/lib/format.ts` |
-| State stores (`*.svelte.ts` in `ui/src/lib/`) | `layoutStore`, `indicatorStore`, `studyStore`, `drawStripStore`, `drawingStyleStore`, `drawGroupStore`, `pineStore`, `paneStore`, `compareStore`, `fxStore`, `heatmapStore`, `breadthStore`, `watchMetaStore`, `prefsStore`, `chartAlertStore`, `strategyLib`, `workflow`, `peek`, `whatsNew`, `tickFeed`, `alertMode`, `quoteHotkey`, `typeStore`, `rrStore`, `runLog` |
-| Most window state | Local `$state` in `ui/src/App.svelte` (view, symbol, range, interval, open flags for each modal) |
+| State stores (`*.svelte.ts` in `ui/src/lib/`) | `layoutStore`, `indicatorStore`, `studyStore`, `drawStripStore`, `drawingDefaults`, `drawGroupStore`, `pineStore`, `paneStore`, `compareStore`, `fxStore`, `heatmapStore`, `breadthStore`, `watchMetaStore`, `prefsStore`, `chartAlertStore`, `strategyLib`, `workflow`, `peek`, `whatsNew`, `tickFeed`, `alertMode`, `quoteHotkey`, `typeStore`, `rrStore`, `runLog` |
+| Most window state | `ui/src/shell/state/`, one file per job, joined in `workspace.svelte.ts` (view, symbol, range, interval, open flags for each modal) |
 | Keybind definitions and labels | `ui/src/lib/ui/keybinds.ts` (`ACTIONS`, `CATEGORIES`, `keyLabel`) |
-| Keybind dispatch, app level | `ui/src/App.svelte` (`onKey`, `railKey` from `ui/src/lib/ui/rail.ts`) |
+| Keybind dispatch, app level | `ui/src/shell/state/keys.ts` (`onKey`, `railKey` from `ui/src/lib/ui/rail.ts`) |
 | Keybind dispatch, chart level | `ui/src/chart/Chart.svelte` (`onKey`, `hotkey`) |
-| Keybind editor UI | `ui/src/shell/Settings.svelte` (tab `hotkeys`) |
-| Global OS hotkeys (show/hide, quick quote) | `src-tauri/src/hotkey.rs`, `src-tauri/src/quickquote.rs` |
-| Context menus | Chart price menu: `ui/src/chart/Chart.svelte` (`openPriceMenu`, `.price-menu`) + `ui/src/lib/chart/priceMenu.ts`; watchlist row menu: `ui/src/watchlist/WatchRowMenu.svelte`; custom selects: `ui/src/lib/ui/micro.ts` |
+| Keybind editor UI | `ui/src/shell/settings/HotkeysTab.svelte` |
+| Global OS hotkeys (show/hide, quick quote) | `src-tauri/src/desktop/hotkey.rs`, `src-tauri/src/desktop/quickquote.rs` |
+| Context menus | Chart price menu: `ui/src/chart/PriceMenu.svelte` (`openPriceMenu`, `.price-menu`) + `ui/src/lib/chart/priceMenu.ts`; watchlist row menu: `ui/src/watchlist/WatchRowMenu.svelte`; custom selects: `ui/src/lib/ui/micro.ts` |
 | Rail items / order | `ui/src/lib/ui/rail.ts` (`RAIL_GROUPS`, `RailId`) |
 | Error reporting to Rust | `ui/src/main.ts` (`report_ui_error`) |
 | Dev preview mock backend | `ui/preview-mock.ts` |
@@ -220,8 +220,8 @@ Not a webview: built in Rust.
 
 | Behaviour | File |
 |---|---|
-| Main window creation, size (1100x680 default), position restore, theme background, chart-window open | `src-tauri/src/window.rs`, `src-tauri/src/chartwin.rs` |
-| Quick quote window size (340x230), show/hide, hotkey | `src-tauri/src/quickquote.rs` |
-| Floating ticker window width/height, geometry persistence, row payload | `src-tauri/src/ticker.rs` |
-| Tray tooltip/title text and rotation | `src-tauri/src/tray.rs` |
+| Main window creation, size (1100x680 default), position restore, theme background, chart-window open | `src-tauri/src/desktop/window.rs`, `src-tauri/src/desktop/chartwin.rs` |
+| Quick quote window size (340x230), show/hide, hotkey | `src-tauri/src/desktop/quickquote.rs` |
+| Floating ticker window width/height, geometry persistence, row payload | `src-tauri/src/desktop/ticker.rs` |
+| Tray tooltip/title text and rotation | `src-tauri/src/desktop/tray.rs` |
 | Window config, version, CSP | `src-tauri/tauri.conf.json` |

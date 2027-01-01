@@ -28,11 +28,11 @@ export function fromY(fraction: number, lo: number, hi: number, scale: ChartScal
   return inverse(invert ? fraction : 1 - fraction, lo, hi, scale);
 }
 
-export function percent(price: number, base: number): number {
+function percent(price: number, base: number): number {
   return (price - base) / Math.abs(base) * 100;
 }
 
-export function indexed(price: number, base: number): number {
+function indexed(price: number, base: number): number {
   return price / base * 100;
 }
 

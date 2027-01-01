@@ -1,4 +1,4 @@
-// Mirrors the Rust types in src-tauri/src/quote.rs, analyst.rs, news.rs and state.rs.
+// Mirrors the Rust types in src-tauri/src (feeds/quote, company/analyst.rs, market/news.rs, state.rs).
 
 import type { MoreTool } from "./drawing/drawTools";
 
@@ -299,7 +299,7 @@ export interface Group {
   symbols: string[];
 }
 
-/** In-window shortcuts from settings.rs: one key each, "" when unbound. */
+/** In-window shortcuts from settings/keybinds.rs: one key each, "" when unbound. */
 export type MoreToolAction = `draw_${MoreTool}` | "draw_eraser";
 
 export interface Keybinds extends Record<MoreToolAction, string> {
@@ -476,10 +476,10 @@ export const AI_FEATURES: { id: AiFeature; label: string }[] = [
   { id: "audit", label: "Audit model" },
 ];
 
-/** Tone of a headline, from sentiment.rs. */
+/** Tone of a headline, from ai/sentiment.rs. */
 export type Sentiment = "positive" | "negative" | "neutral";
 
-/** A headline from news.rs. */
+/** A headline from market/news.rs. */
 export interface Article {
   title: string;
   publisher: string;
@@ -754,7 +754,7 @@ export interface Overlays {
 
 declare global {
   interface Window {
-    /** Injected by the backend before the page loads (window.rs). */
+    /** Injected by the backend before the page loads (desktop/window.rs). */
     __TICKR_INIT__?: Init | null;
     __TICKR_CHART__?: string;
     __TICKR_CHART_VIEW__?: { range: string; interval: string };

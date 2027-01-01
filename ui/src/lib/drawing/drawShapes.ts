@@ -3,7 +3,7 @@ import { FIB_RATIOS, channelLines, hitPolyline, inBounds, indexToTime, pitchfork
 import type { Candle, Drawing, DrawingPoint } from "../types";
 
 export interface Bounds { minX: number; maxX: number; minY: number; maxY: number }
-export interface Label { x: number; y: number; text: string }
+interface Label { x: number; y: number; text: string }
 export interface Shape { lines: Pixel[][]; fills: Pixel[][]; labels: Label[]; boxes: Bounds[] }
 export interface ShapeView { left: number; right: number; times: number[]; measure: (text: string) => number }
 

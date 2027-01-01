@@ -10,7 +10,7 @@ import { RANGES, intervalLabel, parseInterval, type AlertKind, type ChartMode, t
 
 export type Panel = "news" | "options" | "ownership" | "earnings" | "analysts" | "stats" | "market" | "events" | "watchlist" | "technicals" | "paper" | "backtest" | "dashboard" | "screener" | "alerts" | "portfolio" | "order_book";
 type AppAction = "second_chart" | "layouts" | "new_window" | "refresh" | "toggle_overview" | "analyze" | "practice" | "tour" | "zen" | "save_image" | "indicators" | "export_ics" | "shortcuts" | "why_moving" | "whats_new" | "changelog";
-export type Toggle = { type: "overlay"; key: keyof Overlays } | { type: "study"; id: StudyId };
+type Toggle = { type: "overlay"; key: keyof Overlays } | { type: "study"; id: StudyId };
 
 export type Command =
   | { kind: "open"; symbol: string; range?: string; interval?: string }

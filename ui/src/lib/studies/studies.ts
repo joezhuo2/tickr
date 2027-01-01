@@ -710,7 +710,7 @@ function cumulativeDelta(candles: readonly Candle[], lower?: Series | null): num
   return volumeDelta(candles, lower).map((d) => (sum += d));
 }
 
-export function klinger(candles: readonly Candle[], fast = 34, slow = 55, signal = 13): { value: Series; signal: Series } {
+function klinger(candles: readonly Candle[], fast = 34, slow = 55, signal = 13): { value: Series; signal: Series } {
   let trend = 0;
   let cm = 0;
   let prevDm = 0;
@@ -775,7 +775,7 @@ export function squeeze(candles: readonly Candle[], length = 20, bb = 2, kc = 1.
   return { value: regressionEnd(detrended, length), on: tight.map((t) => (t ? 0 : null)), off: tight.map((t) => (t === false ? 0 : null)) };
 }
 
-export function ppo(values: Series, fast = 12, slow = 26, signal = 9): { line: Series; signal: Series; hist: Series } {
+function ppo(values: Series, fast = 12, slow = 26, signal = 9): { line: Series; signal: Series; hist: Series } {
   const f = ema(values, fast);
   const s = ema(values, slow);
   const line = f.map((x, i) => (x == null || !s[i] ? null : ((x - s[i]!) / s[i]!) * 100));
@@ -796,7 +796,7 @@ function ultimate(candles: readonly Candle[], fast = 7, mid = 14, slow = 28): Se
   return x.map((v, i) => (v == null || y[i] == null || z[i] == null ? null : (100 * (4 * v + 2 * y[i]! + z[i]!)) / 7));
 }
 
-export function fisher(candles: readonly Candle[], length = 9): { value: Series; signal: Series } {
+function fisher(candles: readonly Candle[], length = 9): { value: Series; signal: Series } {
   let v = 0;
   let f = 0;
   const ranges = extremes(candles, length);
@@ -838,13 +838,13 @@ function waveTrend(candles: readonly Candle[], channel = 10, smooth = 21): { val
   return { value, signal: average(value, 4) };
 }
 
-export function coppock(values: Series, length = 10, long = 14, short = 11): Series {
+function coppock(values: Series, length = 10, long = 14, short = 11): Series {
   const a = percentChange(values, long);
   const b = percentChange(values, short);
   return weighted(a.map((x, i) => (x == null || b[i] == null ? null : x + b[i]!)), length);
 }
 
-export function kst(values: Series, signal = 9): { value: Series; signal: Series } {
+function kst(values: Series, signal = 9): { value: Series; signal: Series } {
   const parts = ([[10, 10], [15, 10], [20, 10], [30, 15]] as const).map(([r, n]) => average(percentChange(values, r), n));
   const value = values.map((_, i) => (parts.some((s) => s[i] == null) ? null : parts.reduce((sum, s, k) => sum + (k + 1) * s[i]!, 0)));
   return { value, signal: average(value, signal) };
@@ -899,7 +899,7 @@ function chande(values: Series, length = 9): Series {
   });
 }
 
-export function mcginley(values: Series, length = 14): Series {
+function mcginley(values: Series, length = 14): Series {
   let prev: number | null = null;
   return values.map((x) => {
     if (x == null) return prev;
@@ -907,7 +907,7 @@ export function mcginley(values: Series, length = 14): Series {
   });
 }
 
-export function alma(values: Series, length = 9, offset = 0.85, sigma = 6): Series {
+function alma(values: Series, length = 9, offset = 0.85, sigma = 6): Series {
   const m = offset * (length - 1);
   const s = length / sigma;
   const w = Array.from({ length }, (_, k) => Math.exp(-((k - m) ** 2) / (2 * s * s)));

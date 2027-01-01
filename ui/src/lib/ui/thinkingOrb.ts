@@ -29,7 +29,7 @@ export type OrbSize = 64 | 32 | 20;
 type Mode = "globe" | "rubik" | "wave" | "web" | "braid" | "ribbon" | "morph";
 type Opts = Record<string, number | undefined>;
 interface Dot { x: number; y: number; z: number; r: number; white: number; a?: number }
-export interface Line { x1: number; y1: number; x2: number; y2: number; white: number; a?: number; w: number }
+interface Line { x1: number; y1: number; x2: number; y2: number; white: number; a?: number; w: number }
 interface OrbFrame { dots: Dot[]; lines: Line[] }
 type Frame = (size: number, t: number, o: Opts) => OrbFrame;
 type Vec = [number, number, number];

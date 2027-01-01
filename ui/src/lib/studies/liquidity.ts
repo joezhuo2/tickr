@@ -13,7 +13,7 @@ interface LiquidityLevel { label: string; price: number; high: boolean; from: nu
 interface HtfGap { tf: "1h" | "1D"; bullish: boolean; lo: number; hi: number; t: number }
 export interface HtfHistory { hourly: readonly Candle[]; daily: readonly Candle[]; at: number }
 export interface HtfBars { hourly: Candle[]; daily: Candle[] }
-export interface Reason { text: string; vote: number }
+interface Reason { text: string; vote: number }
 export interface LiquidityDraw { direction: "up" | "down" | "mixed"; reasons: Reason[]; above: LiquidityLevel[]; below: LiquidityLevel[]; target: LiquidityLevel | null }
 
 const dayOf = (t: number, clock: Clock) => Math.floor((t + exchangeOffset(t, clock)) / DAY);

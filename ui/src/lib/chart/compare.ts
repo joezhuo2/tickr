@@ -2,7 +2,7 @@ import { mergeOlder } from "./scrollback";
 import { isIntraday } from "../session";
 import type { Candle } from "../types";
 
-export const MAX_COMPARE = 8;
+const MAX_COMPARE = 8;
 export const COMPARE_COLORS = ["--ma-1", "--ma-2", "--accent", "--rsi"] as const;
 
 export function cleanCompare(v: unknown): string[] {

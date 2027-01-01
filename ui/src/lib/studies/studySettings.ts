@@ -7,7 +7,7 @@ export type PivotType = (typeof PIVOT_TYPES)[number];
 export const SR_SORTS = { touches: "Most retests", recent: "Most recent", closest: "Closest to price", sides: "Closest above and below" } as const;
 export type SrSort = keyof typeof SR_SORTS;
 
-export const SOURCES = ["close", "open", "high", "low", "hl2", "hlc3", "ohlc4"] as const;
+const SOURCES = ["close", "open", "high", "low", "hl2", "hlc3", "ohlc4"] as const;
 
 interface Field { label: string; def: number; min: number; max: number; step: number; options?: readonly string[]; hint?: string; quiet?: boolean }
 

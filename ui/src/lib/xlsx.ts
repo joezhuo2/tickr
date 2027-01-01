@@ -1,4 +1,4 @@
-export type Fmt = "bold" | "int" | "num" | "pct" | "price" | "date" | "time";
+type Fmt = "bold" | "int" | "num" | "pct" | "price" | "date" | "time";
 export type Cell = string | number | boolean | Date | null | undefined | { v: string | number | boolean | Date | null; f: Fmt };
 export interface Sheet {
   name: string;
@@ -97,7 +97,7 @@ export function crc32(bytes: Uint8Array): number {
   return (crc ^ 0xffffffff) >>> 0;
 }
 
-export function zip(files: readonly { name: string; data: Uint8Array }[], now: Date = new Date()): Uint8Array<ArrayBuffer> {
+function zip(files: readonly { name: string; data: Uint8Array }[], now: Date = new Date()): Uint8Array<ArrayBuffer> {
   const enc = new TextEncoder();
   const year = Math.max(1980, now.getFullYear());
   const dosTime = (now.getHours() << 11) | (now.getMinutes() << 5) | (now.getSeconds() >> 1);
