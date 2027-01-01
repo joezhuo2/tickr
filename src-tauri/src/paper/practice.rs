@@ -89,11 +89,11 @@ impl PracticeRun {
         if !self.return_pct.is_finite() || self.market_pct.is_some_and(|v| !v.is_finite()) {
             return Err("Invalid practice result".into());
         }
-        if self.note.chars().count() > MAX_NOTE || self.note.chars().any(|c| c.is_control() && c != '\n') {
+        if self.note.chars().count() > MAX_NOTE || self.note.chars().any(|c| c.is_control() && !matches!(c, '\n' | '\t')) {
             return Err("Invalid practice note".into());
         }
         if self.tags.len() > MAX_TAGS || self.tags.iter().any(|t| t.trim().is_empty() || !short(t, MAX_TAG_LEN)) {
-            return Err("Invalid practice tags".into());
+            return Err(format!("Use at most {MAX_TAGS} tags of up to {MAX_TAG_LEN} characters each"));
         }
         validate_drawing_list(&self.drawings)
     }
@@ -204,6 +204,7 @@ mod tests {
             |r| r.tags = vec!["t".into(); MAX_TAGS + 1],
             |r| r.tags = vec!["x".repeat(MAX_TAG_LEN + 1)],
         ];
+        assert!(PracticeRuns::default().upsert(PracticeRun { note: "a\tb\nc".into(), ..sample() }).is_ok());
         for edit in invalid {
             let mut r = sample();
             edit(&mut r);

@@ -84,7 +84,7 @@
     onsave: () => void;
     onopen: (run: SavedRun) => void;
     ondelete: (id: number) => void;
-    onannotate: (id: number, note: string, tags: string[]) => void;
+    onannotate: (id: number, note: string, tags: string[]) => Promise<boolean>;
   } = $props();
 
   let csvInput = $state<HTMLInputElement>();
@@ -113,9 +113,9 @@
     tagDraft = row.tags.join(", ");
   }
 
-  function commit(id: number) {
-    onannotate(id, noteDraft.trim(), parseTags(tagDraft));
-    editing = null;
+  async function commit(id: number) {
+    const saved = await onannotate(id, noteDraft.trim(), parseTags(tagDraft));
+    if (saved && editing === id) editing = null;
   }
 
   const LABELS: Record<Decision, string> = { long: "Long", short: "Short", skip: "Skip" };
