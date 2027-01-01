@@ -49,7 +49,7 @@
     const l = findNamed(chartLayouts.list, as);
     if (!l) return `No layout named ${as}`;
     busy = true;
-    const error = await onapply(l);
+    const error = await onapply(l).catch((e) => `${l.name} did not load. Try again. (${e})`);
     busy = false;
     note = error ?? `Loaded ${l.name}`;
     return error;

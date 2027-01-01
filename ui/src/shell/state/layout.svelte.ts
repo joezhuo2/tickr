@@ -67,7 +67,8 @@ export function createLayout(app: Workspace) {
     })!;
   }
 
-  async function applySetup(s: ChartSetup): Promise<string | null> {
+  async function applySetup(setup: ChartSetup): Promise<string | null> {
+    const s = $state.snapshot(setup);
     if (app.practice.exercise) return "Exit practice first";
     if (s.symbol !== app.nav.symbol) {
       const error = await app.nav.pick(s.symbol);
@@ -78,10 +79,10 @@ export function createLayout(app: Workspace) {
     if (s.mode !== app.settings.mode) app.settings.setMode(s.mode);
     app.panels.view = "chart";
     for (const st of STUDIES) if (studies[st.id] !== (s.studies[st.id] === true)) toggleStudy(st.id, s.studies[st.id] === true);
-    changeSettings((x) => Object.assign(x, structuredClone(s.study_settings)));
-    setPanes(structuredClone(s.panes));
+    changeSettings((x) => Object.assign(x, s.study_settings));
+    setPanes(s.panes);
     setPineScripts(pineFlags(pineScripts.list, s.pine_on));
-    saveGrid(structuredClone(s.grid));
+    saveGrid(s.grid);
     saveLayout({ split: s.split, sync_range: s.sync_range, orientation: orientationOf(s.grid.grid) });
     return null;
   }
