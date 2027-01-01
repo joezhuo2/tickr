@@ -10,8 +10,7 @@ use crate::state::{lock, now_secs, Shared};
 
 #[tauri::command]
 pub async fn get_watch_calendar(shared: State<'_, Arc<Shared>>, force: Option<bool>) -> Result<Vec<crate::company::calendar::Dates>, String> {
-    let mut symbols = clean_symbols(lock(&shared.settings).watchlist.clone());
-    symbols.truncate(crate::company::calendar::MAX_SYMBOLS);
+    let symbols = clean_symbols(lock(&shared.settings).watchlist.clone());
     let (now, force) = (now_secs(), force.unwrap_or(false));
     let shared: Arc<Shared> = shared.inner().clone();
     let tasks: Vec<_> = symbols

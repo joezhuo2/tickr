@@ -58,20 +58,59 @@ fn the_live_day_joins_its_week_and_month() {
     let bar = |t: i64, h: f64, l: f64, c: f64, v: f64| Candle { t, o: 1.0, h, l, c, v };
     let (week, live) = (bar(1_797_829_200, 345.83, 336.0, 345.67, 109.0), bar(1_798_135_201, 345.83, 342.6, 345.67, 13.0));
     let mut done = vec![bar(1_797_224_400, 340.0, 323.0, 337.0, 350.0), week, live];
-    merge_live_bar(&mut done, "1wk", -18_000);
+    merge_live_bar(&mut done, "1wk", -18_000, None);
     assert_eq!(done[1..], [week]);
     let mut open = vec![bar(1_797_811_200, 50.0, 44.0, 49.0, 150.0), bar(1_798_380_134, 51.0, 48.0, 49.5, 12.0)];
-    merge_live_bar(&mut open, "1wk", 0);
+    merge_live_bar(&mut open, "1wk", 0, None);
     assert_eq!(open, [bar(1_797_811_200, 51.0, 44.0, 49.5, 162.0)]);
     let mut month = vec![bar(1_793_505_600, 2.0, 1.0, 2.0, 1.0), bar(1_795_000_000, 3.0, 1.0, 2.5, 1.0)];
-    merge_live_bar(&mut month, "1mo", -18_000);
+    merge_live_bar(&mut month, "1mo", -18_000, None);
     assert_eq!((month.len(), month[0].c), (1, 2.5));
     let mut next = vec![week, bar(1_798_434_000, 1.0, 1.0, 1.0, 1.0)];
-    merge_live_bar(&mut next, "1wk", -18_000);
+    merge_live_bar(&mut next, "1wk", -18_000, None);
     assert_eq!(next.len(), 2);
     let mut daily = vec![week, live];
-    merge_live_bar(&mut daily, "1d", -18_000);
+    merge_live_bar(&mut daily, "1d", -18_000, None);
     assert_eq!(daily.len(), 2);
+}
+
+#[test]
+fn the_last_trade_is_not_an_extra_intraday_bar() {
+    let bar = |t: i64, c: f64, v: f64| Candle { t, o: c, h: c, l: c, c, v };
+    let open = 1_798_727_400;
+    let close = open + 6 * 3600 + 1800;
+    let after = |list: &[Candle], interval: &str| { let mut list = list.to_vec(); merge_live_bar(&mut list, interval, -18_000, Some(close)); list };
+    let five = after(&[bar(open, 10.0, 5.0), bar(open + 300, 11.0, 5.0), bar(open + 427, 12.0, 0.0)], "5m");
+    assert_eq!((five.len(), five[1].c, five[1].h, five[1].l, five[1].v), (2, 12.0, 12.0, 11.0, 5.0));
+    let next = after(&[bar(open, 10.0, 5.0), bar(open + 310, 12.0, 0.0)], "5m");
+    assert_eq!(next.iter().map(|b| b.t).collect::<Vec<_>>(), [open, open + 300]);
+    assert_eq!(after(&[bar(close - 300, 10.0, 5.0), bar(close, 12.0, 0.0)], "5m").len(), 1);
+    assert_eq!(after(&[bar(close - 1800, 10.0, 5.0), bar(close, 12.0, 0.0)], "60m").len(), 1);
+    assert_eq!(after(&[bar(open - 1800, 10.0, 5.0), bar(open, 12.0, 5.0)], "60m").len(), 2);
+    assert_eq!(after(&[bar(open, 10.0, 5.0), bar(open + 300, 10.0, 0.0)], "5m").len(), 2);
+}
+
+#[test]
+fn the_last_session_keeps_its_own_clock() {
+    let bar = |t| Candle { t, o: 1.0, h: 1.0, l: 1.0, c: 1.0, v: 1.0 };
+    let at = |s: &str| crate::feeds::alpaca::parse_time(s).unwrap();
+    let session = |day: &str, pre: &str, open: &str, close: &str, post: &str| {
+        let t = |clock: &str| at(&format!("{day}T{clock}:00Z"));
+        Periods { pre: Period { start: t(pre), end: t(open) }, regular: Period { start: t(open), end: t(close) }, post: Period { start: t(close), end: t(post) } }
+    };
+    for (monday, friday, first, last) in [
+        (session("2026-03-09", "08:00", "13:30", "20:00", "23:59"), session("2026-03-06", "09:00", "14:30", "21:00", "23:59"), "2026-03-06T09:00:00Z", "2026-03-06T23:55:00Z"),
+        (session("2026-11-02", "09:00", "14:30", "21:00", "23:59"), session("2026-10-30", "08:00", "13:30", "20:00", "23:59"), "2026-10-30T08:00:00Z", "2026-10-30T23:55:00Z"),
+    ] {
+        let mut c = day();
+        c.candles.clear();
+        c.meta.timezone = "America/New_York".into();
+        c.meta.periods = Some(monday);
+        fill_last_session(&mut c, vec![bar(at(first) - 86_400), bar(at(first)), bar(at(last))]);
+        assert_eq!(c.candles.len(), 2);
+        assert_eq!(c.meta.periods.unwrap().regular, friday.regular);
+        assert_eq!(c.meta.periods.unwrap().pre, friday.pre);
+    }
 }
 
 #[test]
@@ -144,6 +183,9 @@ fn yahoo_delay_only_when_published() {
     assert_eq!(yahoo_delay("SAP.DE", "XETRA"), Some(900));
     assert_eq!(yahoo_delay("SHOP.TO", "Toronto"), Some(0));
     assert_eq!(yahoo_delay("IBM", "NYSE"), None);
+    assert_eq!(yahoo_delay("ES=F", "CME"), Some(600));
+    assert_eq!(yahoo_delay("CL=F", "NY Mercantile"), Some(1800));
+    assert_eq!(yahoo_delay("ZZ=F", "Other"), None);
     assert_eq!(yahoo_delay("ZZZ.QQ", "Unknown"), None);
     assert_eq!(yahoo_delay("^IXIC", "Nasdaq GIDS"), None);
     assert_eq!(yahoo_delay("EURUSD=X", "CCY"), Some(0));
@@ -182,7 +224,7 @@ fn date_range_query() {
     for i in PERIOD_INTERVALS { assert!(period_query(i, 1, 2).is_ok()); }
     assert!(period_query("5m", 100, 200).is_err());
     assert!(period_query("1d", 200, 200).is_err());
-    assert!(period_query("1d", 0, 200).is_err());
+    assert_eq!(period_query("1mo", -2_208_988_800, 200).unwrap()[0].1, "-2208988800");
     assert!(resolve_interval(PERIOD_RANGE, "1d", false).is_none());
 }
 

@@ -364,11 +364,19 @@ export function toRow(r: Report, values: number[]): SweepRow {
   return { values, total_return: r.total_return, profit_factor: r.profit_factor, sharpe: r.sharpe, max_drawdown: r.max_drawdown, win_rate: r.win_rate, count: r.count };
 }
 
+const EARLIEST = -2_208_988_800;
+
 export function dateWindow(from: string, to: string, gmtoffset: number): { start: number; end: number } {
   const day = (s: string) => Date.parse(`${s}T00:00:00Z`) / 1000 - gmtoffset;
-  const start = from ? day(from) : 0;
+  const start = from ? day(from) : EARLIEST;
   const end = to ? day(to) + 86_400 : 4_102_444_800;
-  return { start: Number.isFinite(start) ? start : 0, end: Number.isFinite(end) ? end : 4_102_444_800 };
+  return { start: Number.isFinite(start) ? start : EARLIEST, end: Number.isFinite(end) ? end : 4_102_444_800 };
+}
+
+export function partialHistory(bars: readonly Candle[], start: number, end: number, failed: string | null): string | null {
+  const slack = 4 * 86_400;
+  if (!failed || (bars.length > 0 && bars[0].t <= start + slack && bars[bars.length - 1].t >= end - slack)) return null;
+  return `Only part of this period could be loaded: ${failed}`;
 }
 
 export function mergeBars(fetched: readonly Candle[], chart: readonly Candle[], start: number, end: number): Candle[] {

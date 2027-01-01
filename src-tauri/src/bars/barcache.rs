@@ -5,6 +5,7 @@ use crate::feeds::quote::Candle;
 pub const MAX_BARS: usize = 20_000;
 pub const MAX_SERIES: usize = 40;
 const SPLIT_TOLERANCE: f64 = 0.005;
+const SPLIT_JUMP: f64 = 1.4;
 const SETTLE_SECS: i64 = 1800;
 
 type Row = (i64, f64, f64, f64, f64, f64);
@@ -33,7 +34,14 @@ pub fn split_changed(cached: &[Candle], fresh: &[Candle]) -> bool {
             if (f.c - settled[i].c).abs() > SPLIT_TOLERANCE * settled[i].c.abs() { off += 1; }
         }
     }
-    off * 2 > overlap
+    off * 2 > overlap || (overlap == 0 && jumps(cached, fresh))
+}
+
+fn jumps(cached: &[Candle], fresh: &[Candle]) -> bool {
+    let (Some(first), Some(last)) = (fresh.first(), fresh.last()) else { return false };
+    let before = cached[..cached.partition_point(|c| c.t < first.t)].last().map(|c| (c.c, first.o));
+    let after = cached.get(cached.partition_point(|c| c.t <= last.t)).map(|c| (last.c, c.o));
+    [before, after].into_iter().flatten().any(|(a, b)| a.max(b) > SPLIT_JUMP * a.min(b))
 }
 
 pub fn merge(cached: &[Candle], fresh: &[Candle]) -> Vec<Candle> {
@@ -100,9 +108,11 @@ fn closed_bar_changed(cached: &[Candle], merged: &[Candle], interval: &str, now:
 
 pub fn record(dir: &Path, key: &str, interval: &str, fresh: &[Candle], now: i64) {
     if fresh.is_empty() { return; }
-    let cached = load(dir, key);
+    let mut cached = load(dir, key);
+    let stored = cached.len();
+    cached.retain(|c| c.t.rem_euclid(60) == 0);
     let merged = merge(&cached, fresh);
-    if merged.len() == cached.len() && merged.first() == cached.first() && !closed_bar_changed(&cached, &merged, interval, now) { return; }
+    if merged.len() == stored && merged.first() == cached.first() && !closed_bar_changed(&cached, &merged, interval, now) { return; }
     if let Err(e) = save(dir, key, &merged) { log::warn!("bar cache {key}: {e}"); }
 }
 
@@ -115,9 +125,9 @@ mod tests {
 
     #[test]
     fn merge_dedupes_newest_wins_and_sorts() {
-        let merged = merge(&[k(10, 1.0), k(20, 2.0), k(30, 3.0)], &[k(40, 4.0), k(30, 3.01), k(5, 0.5)]);
+        let merged = merge(&[k(10, 1.0), k(20, 1.1), k(30, 1.2)], &[k(40, 1.3), k(30, 1.21), k(5, 0.9)]);
         assert_eq!(merged.iter().map(|c| c.t).collect::<Vec<_>>(), [5, 10, 20, 30, 40]);
-        assert_eq!(merged[3].c, 3.01);
+        assert_eq!(merged[3].c, 1.21);
         assert_eq!(merge(&[], &[k(2, 1.0), k(1, 1.0)]).iter().map(|c| c.t).collect::<Vec<_>>(), [1, 2]);
     }
 
@@ -137,9 +147,18 @@ mod tests {
         assert!(split_changed(&cached, &fresh));
         assert_eq!(merge(&cached, &fresh).iter().map(|c| c.t).collect::<Vec<_>>(), [20, 30, 40, 50]);
         assert!(!split_changed(&cached, &[k(30, 104.2), k(40, 90.0), k(50, 1.0)]));
-        assert!(!split_changed(&cached, &[k(40, 50.0)]));
+        assert!(!split_changed(&cached, &[k(40, 90.0)]));
         assert!(!split_changed(&[], &fresh));
-        assert!(!split_changed(&cached, &[k(60, 1.0)]));
+        assert!(!split_changed(&cached, &[k(60, 80.0)]));
+    }
+
+    #[test]
+    fn a_split_while_the_app_was_closed_restarts_the_series() {
+        let cached = [k(60, 100.0), k(120, 102.0)];
+        assert_eq!(merge(&cached, &[k(600, 51.0), k(660, 52.0)]).len(), 2);
+        assert_eq!(merge(&cached, &[k(600, 1020.0)]).len(), 1);
+        assert_eq!(merge(&[k(600, 102.0), k(660, 102.0)], &[k(60, 50.0), k(120, 51.0)]).len(), 2);
+        assert_eq!(merge(&cached, &[k(600, 90.0)]).len(), 3);
     }
 
     #[test]
@@ -181,8 +200,8 @@ mod tests {
         assert_eq!(load(dir, key), [k(300, 1.0), k(600, 3.0)]);
         std::fs::remove_file(path(dir, key)).unwrap();
         write(dir, key, &[k(300, 1.0), k(600, 2.0)]).unwrap();
-        record(dir, key, "5m", &[k(600, 3.0), k(900, 4.0)], 910);
-        assert_eq!(load(dir, key), [k(300, 1.0), k(600, 3.0), k(900, 4.0)]);
+        record(dir, key, "5m", &[k(600, 1.2), k(900, 1.3)], 910);
+        assert_eq!(load(dir, key), [k(300, 1.0), k(600, 1.2), k(900, 1.3)]);
     }
 
     #[test]
@@ -192,9 +211,9 @@ mod tests {
         std::fs::create_dir_all(&dir).unwrap();
         std::fs::write(dir.join("yahoo_AAPL_5m.json"), b"{not json").unwrap();
         assert!(load(&dir, "yahoo_AAPL_5m").is_empty());
-        record(&dir, "yahoo_AAPL_5m", "5m", &[k(1, 1.0), k(2, 2.0)], 2);
-        record(&dir, "yahoo_AAPL_5m", "5m", &[k(3, 3.0)], 3);
-        assert_eq!(load(&dir, "yahoo_AAPL_5m"), [k(1, 1.0), k(2, 2.0), k(3, 3.0)]);
+        record(&dir, "yahoo_AAPL_5m", "5m", &[k(60, 1.0), k(120, 1.1)], 120);
+        record(&dir, "yahoo_AAPL_5m", "5m", &[k(180, 1.2)], 180);
+        assert_eq!(load(&dir, "yahoo_AAPL_5m"), [k(60, 1.0), k(120, 1.1), k(180, 1.2)]);
         std::fs::write(dir.join("yahoo_AAPL_5m.json"), b"[[2,1,1,1,1,1],[1,1,1,1,1,1]]").unwrap();
         assert!(load(&dir, "yahoo_AAPL_5m").is_empty());
     }

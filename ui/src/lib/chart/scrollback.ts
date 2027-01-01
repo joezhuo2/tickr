@@ -21,9 +21,9 @@ export function rangeFor(range: string, interval: string): string {
 }
 
 export function olderWindow(interval: string, first: number, last: number): { start: number; end: number } | null {
-  if (!(first > 1)) return null;
+  if (!Number.isFinite(first)) return null;
   const span = Math.min(Math.max(last - first, 5 * DAY), STEP_LIMIT[interval] ?? 20 * 365 * DAY);
-  return { start: Math.max(1, Math.floor(first - span)), end: first };
+  return { start: Math.floor(first - span), end: first };
 }
 
 export function mergeOlder(older: readonly Candle[], candles: Candle[]): Candle[] {

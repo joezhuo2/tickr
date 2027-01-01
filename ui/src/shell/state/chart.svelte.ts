@@ -15,7 +15,7 @@ import { clockFor } from "../../lib/options/strategy";
 import { displayOffset, isIntraday } from "../../lib/session";
 import { shouldAnalyze } from "../../lib/studies/indicators";
 import { studies, studySettings } from "../../lib/studies/studyStore.svelte";
-import { baseFor, type Candle, type Chart, intervalLabel, isTradeInterval, type QuoteState, RANGES } from "../../lib/types";
+import { type Bars, baseFor, type Candle, type Chart, intervalLabel, isTradeInterval, type QuoteState, RANGES } from "../../lib/types";
 import { prefs } from "../../lib/ui/prefsStore.svelte";
 import { chartDue } from "../../lib/watchlist/ticker";
 import type { Workspace } from "./workspace.svelte";
@@ -178,7 +178,7 @@ export function createChart(app: Workspace) {
     const base = cache.get(cacheKey())?.chart ?? mainChart;
     if (!base) return null;
     const extended = (base.extended ?? false) && !/(d|wk|mo)$/.test(app.nav.interval);
-    return loadIntrabar((tf, start, end) => invoke<Candle[]>("get_bars", { symbol: sym, interval: tf, start, end, extended }), candles, app.nav.interval, setting);
+    return loadIntrabar((tf, start, end) => invoke<Bars>("get_bars", { symbol: sym, interval: tf, start, end, extended }).then((b) => b.bars), candles, app.nav.interval, setting);
   }
 
   const alertsNeedChart = () => app.settings.refreshMode !== "low_power" && chartAlerts.list.some((a) => a.enabled && a.symbol === app.nav.symbol && a.interval === app.nav.interval && !(chartAlerts.background && inBackground(a)));

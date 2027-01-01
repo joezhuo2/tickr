@@ -130,7 +130,13 @@ fn apply_bars(chart: &mut Chart, result: Result<Vec<Candle>, String>, feed: Feed
     match result {
         Ok(candles) if !candles.is_empty() => {
             chart.last_bar_time = candles.last().map(|c| c.t);
-            chart.candles = candles;
+            let first = candles[0].t;
+            if matches!(chart.interval.as_str(), "1d" | "1wk" | "1mo") {
+                chart.candles.retain(|c| c.t + 43_200 < first);
+                chart.candles.extend(candles);
+            } else {
+                chart.candles = candles;
+            }
             chart.source = feed.source().into();
             chart.delay_secs = Some(0);
         },
@@ -142,6 +148,16 @@ fn apply_bars(chart: &mut Chart, result: Result<Vec<Candle>, String>, feed: Feed
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn alpaca_keeps_the_years_it_does_not_have() {
+        let bar = |t: i64, c: f64| Candle { t, o: c, h: c, l: c, c, v: 1.0 };
+        let mut chart = quote::parse_chart(include_bytes!("../../../fixtures/chart-1d-post.json"), "max", "1mo").unwrap();
+        chart.candles = vec![bar(0, 1.0), bar(2_592_000, 2.0), bar(5_184_000, 3.0)];
+        apply_bars(&mut chart, Ok(vec![bar(5_187_600, 30.0), bar(7_776_000, 40.0)]), Feed::Sip);
+        assert_eq!(chart.candles.iter().map(|c| c.c).collect::<Vec<_>>(), [1.0, 2.0, 30.0, 40.0]);
+        assert_eq!(chart.last_bar_time, Some(7_776_000));
+    }
+
     #[test]
     fn chart_fallback_source() {
         let original = quote::parse_chart(include_bytes!("../../../fixtures/chart-1d-post.json"), "1d", "5m").unwrap();

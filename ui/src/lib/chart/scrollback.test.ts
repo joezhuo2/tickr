@@ -25,8 +25,9 @@ describe("scroll-back history", () => {
     expect(olderWindow("1d", first, first + 30 * DAY)).toEqual({ start: 70 * DAY, end: first });
     expect(olderWindow("1m", first, first + 30 * DAY)).toEqual({ start: 93 * DAY, end: first });
     expect(olderWindow("5m", first, first + DAY)).toEqual({ start: 95 * DAY, end: first });
-    expect(olderWindow("1d", 3 * DAY, 400 * DAY)).toEqual({ start: 1, end: 3 * DAY });
-    expect(olderWindow("1d", 0, 10)).toBeNull();
+    expect(olderWindow("1d", 3 * DAY, 400 * DAY)).toEqual({ start: -394 * DAY, end: 3 * DAY });
+    expect(olderWindow("1d", -10 * DAY, 0)).toEqual({ start: -20 * DAY, end: -10 * DAY });
+    expect(olderWindow("1d", Number.NaN, 10)).toBeNull();
   });
 
   it("prepends only candles older than the first one loaded", () => {

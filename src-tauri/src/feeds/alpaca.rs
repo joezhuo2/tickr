@@ -124,15 +124,34 @@ pub fn parse_bars(v: &Value) -> Result<Vec<Candle>, String> {
     }).collect()
 }
 
-pub fn new_york_offset(t: i64) -> i64 {
+fn first_sunday(t: i64, month: i64) -> i64 {
     let y = 1970 + t.div_euclid(86400) * 400 / 146097;
-    let first_sunday = |month: i64| {
-        let day = days_before_year(y) - days_before_year(1970) + (1..month).map(|k| month_days(y, k)).sum::<i64>();
-        day + (7 - (day + 4).rem_euclid(7)) % 7
-    };
-    let start = (first_sunday(3) + 7) * 86400 + 7 * 3600;
-    let end = first_sunday(11) * 86400 + 6 * 3600;
+    let day = days_before_year(y) - days_before_year(1970) + (1..month).map(|k| month_days(y, k)).sum::<i64>();
+    day + (7 - (day + 4).rem_euclid(7)) % 7
+}
+
+pub fn new_york_offset(t: i64) -> i64 {
+    let start = (first_sunday(t, 3) + 7) * 86400 + 7 * 3600;
+    let end = first_sunday(t, 11) * 86400 + 6 * 3600;
     if (start..end).contains(&t) { -14400 } else { -18000 }
+}
+
+pub fn zone_offset(timezone: &str, t: i64) -> Option<i64> {
+    let winter = match timezone {
+        "America/New_York" | "America/Toronto" => return Some(new_york_offset(t)),
+        "Europe/London" | "Europe/Dublin" | "Europe/Lisbon" => 0,
+        "Europe/Athens" | "Europe/Helsinki" | "Europe/Bucharest" | "Europe/Sofia" | "Europe/Riga" | "Europe/Tallinn" | "Europe/Vilnius" | "Europe/Kiev" | "Europe/Kyiv" => 7200,
+        "Europe/Istanbul" | "Europe/Moscow" | "Europe/Minsk" => return None,
+        z if z.starts_with("Europe/") => 3600,
+        _ => return None,
+    };
+    let summer = (first_sunday(t, 4) - 7) * 86400 + 3600..(first_sunday(t, 11) - 7) * 86400 + 3600;
+    Some(winter + if summer.contains(&t) { 3600 } else { 0 })
+}
+
+pub fn regular_hour(t: i64) -> i64 {
+    let hour = t - t.rem_euclid(3600);
+    if regular_bar(hour, None) { hour } else { hour + 1800 }
 }
 
 pub fn regular_bar(t: i64, periods: Option<Periods>) -> bool {
@@ -176,14 +195,24 @@ async fn fetch_bars(client: &reqwest::Client, keys: &AlpacaCreds, feed: &str, sy
 pub async fn bars(client: &reqwest::Client, keys: &AlpacaCreds, feed: Feed, chart: &Chart) -> Result<Vec<Candle>, String> {
     let start = format_time(chart.candles.first().ok_or("No Yahoo candles")?.t);
     let (prepost, periods, intraday) = (chart.extended, chart.meta.periods, chart.interval.ends_with('m'));
-    fetch_bars(client, keys, feed.name(), &chart.meta.symbol, timeframe(&chart.interval)?, &[("start", start.as_str())], move |t| !intraday || prepost || regular_bar(t, periods)).await
+    let bars = fetch_bars(client, keys, feed.name(), &chart.meta.symbol, source_timeframe(&chart.interval, prepost)?, &[("start", start.as_str())], move |t| !intraday || prepost || regular_bar(t, periods)).await?;
+    Ok(whole_hours(bars, &chart.interval, prepost))
+}
+
+fn source_timeframe(interval: &str, prepost: bool) -> Result<&'static str, String> {
+    timeframe(if interval == "60m" && !prepost { "30m" } else { interval })
+}
+
+fn whole_hours(bars: Vec<Candle>, interval: &str, prepost: bool) -> Vec<Candle> {
+    if interval == "60m" && !prepost { crate::bars::barimport::fold(&bars, regular_hour) } else { bars }
 }
 
 pub async fn older_bars(client: &reqwest::Client, keys: &AlpacaCreds, feed: Feed, symbol: &str, interval: &str, prepost: bool, (start, end): (i64, i64)) -> Result<Vec<Candle>, String> {
-    if start <= 0 || end <= start { return Err("bad date range".into()); }
+    if end <= start { return Err("bad date range".into()); }
     let (from, to) = (format_time(start), format_time(end - 1));
     let intraday = interval.ends_with('m');
-    let mut candles = fetch_bars(client, keys, feed.name(), symbol, timeframe(interval)?, &[("start", from.as_str()), ("end", to.as_str())], move |t| !intraday || prepost || regular_bar(t, None)).await?;
+    let bars = fetch_bars(client, keys, feed.name(), symbol, source_timeframe(interval, prepost)?, &[("start", from.as_str()), ("end", to.as_str())], move |t| !intraday || prepost || regular_bar(t, None)).await?;
+    let mut candles = whole_hours(bars, interval, prepost);
     candles.retain(|c| c.t >= start && c.t < end);
     Ok(candles)
 }
@@ -257,6 +286,27 @@ pub async fn get_trades(shared: tauri::State<'_, Arc<Shared>>, symbol: String, s
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn regular_hours_keep_the_first_half_hour() {
+        let bar = |time: &str, v: f64| Candle { t: parse_time(time).unwrap(), o: 1.0, h: 1.0, l: 1.0, c: 1.0, v };
+        let half = vec![bar("2026-01-05T14:30:00Z", 1.0), bar("2026-01-05T15:30:00Z", 2.0), bar("2026-01-05T16:00:00Z", 3.0), bar("2026-01-05T16:30:00Z", 4.0)];
+        let hours = whole_hours(half.clone(), "60m", false);
+        assert_eq!(hours.iter().map(|b| (format_time(b.t), b.v)).collect::<Vec<_>>(), [("2026-01-05T14:30:00Z".into(), 1.0), ("2026-01-05T15:00:00Z".into(), 2.0), ("2026-01-05T16:00:00Z".into(), 7.0)]);
+        assert_eq!(whole_hours(half.clone(), "60m", true), half);
+        assert_eq!((source_timeframe("60m", false).unwrap(), source_timeframe("60m", true).unwrap(), source_timeframe("5m", false).unwrap()), ("30Min", "1Hour", "5Min"));
+    }
+
+    #[test]
+    fn europe_changes_its_clocks_at_one_utc() {
+        let at = |zone: &str, time: &str| zone_offset(zone, parse_time(time).unwrap());
+        assert_eq!(at("Europe/London", "2026-03-29T00:59:59Z"), Some(0));
+        assert_eq!(at("Europe/London", "2026-03-29T01:00:00Z"), Some(3600));
+        assert_eq!(at("Europe/Berlin", "2026-10-25T00:59:59Z"), Some(7200));
+        assert_eq!(at("Europe/Berlin", "2026-10-25T01:00:00Z"), Some(3600));
+        assert_eq!(at("America/New_York", "2026-07-01T00:00:00Z"), Some(-14400));
+        assert_eq!(at("Asia/Tokyo", "2026-07-01T00:00:00Z"), None);
+    }
     fn chart() -> Chart { crate::feeds::quote::parse_chart(include_bytes!("../../../fixtures/chart-1d-post.json"), "1d", "5m").unwrap() }
     const SNAPSHOT: &str = r#"{"latestTrade":{"p":340,"t":"2026-01-02T21:30:00.123456789Z"},"dailyBar":{"o":330,"h":345,"l":325,"c":339,"v":10},"prevDailyBar":{"c":320}}"#;
 

@@ -74,7 +74,7 @@ pub fn parse_chart(body: &[u8], range: &str, interval: &str) -> Result<Chart, St
             })
         })
         .collect();
-    merge_live_bar(&mut candles, interval, meta.gmtoffset);
+    merge_live_bar(&mut candles, interval, meta.gmtoffset, periods.map(|p| p.regular.end));
     let events = |kind: &str| r["events"][kind].as_object().map(|o| o.values().cloned().collect::<Vec<_>>()).unwrap_or_default();
     let mut dividends: Vec<Dividend> = events("dividends")
         .iter()
@@ -91,7 +91,7 @@ pub fn parse_chart(body: &[u8], range: &str, interval: &str) -> Result<Chart, St
     Ok(Chart { source: "yahoo".into(), meta, range: range.into(), interval: interval.into(), extended: false, candles, dividends, splits, last_bar_time, delay_secs, overnight: false, overnight_note: None })
 }
 
-pub(super) fn merge_live_bar(candles: &mut Vec<Candle>, interval: &str, gmtoffset: i64) {
+pub(super) fn merge_live_bar(candles: &mut Vec<Candle>, interval: &str, gmtoffset: i64, close: Option<i64>) {
     let period = |t: i64| {
         let day = (t + gmtoffset).div_euclid(86_400);
         match interval {
@@ -101,6 +101,20 @@ pub(super) fn merge_live_bar(candles: &mut Vec<Candle>, interval: &str, gmtoffse
         }
     };
     let [.., bar, live] = candles.as_mut_slice() else { return };
+    if let Some(secs) = crate::bars::barimport::chart_secs(interval).filter(|_| interval.ends_with('m')) {
+        let (ahead, flat) = (live.t - bar.t, live.h == live.l && live.v == 0.0);
+        let extra = ahead % secs != 0 || (ahead <= secs && close == Some(live.t));
+        if !flat || !extra {
+            return;
+        }
+        if ahead > secs {
+            live.t -= ahead % secs;
+            return;
+        }
+        (bar.h, bar.l, bar.c) = (bar.h.max(live.h), bar.l.min(live.l), live.c);
+        candles.pop();
+        return;
+    }
     // The bar can start an hour off local midnight when the clocks changed since.
     if period(live.t).is_none() || period(bar.t + 7_200) != period(live.t) {
         return;
@@ -162,6 +176,8 @@ pub fn fill_last_session(chart: &mut Chart, mut candles: Vec<Candle>) {
     let Some(last) = candles.last().map(|c| c.t) else { return };
     if let Some(p) = chart.meta.periods {
         let back = ((p.pre.start - last).max(0) + 86_399) / 86_400 * 86_400;
+        let offset = |t: i64| crate::feeds::alpaca::zone_offset(&chart.meta.timezone, t).unwrap_or_default();
+        let back = back - offset(p.regular.start) + offset(p.regular.start - back);
         let earlier = |p: Period| Period { start: p.start - back, end: p.end - back };
         let day = Periods { pre: earlier(p.pre), regular: earlier(p.regular), post: earlier(p.post) };
         candles.retain(|c| c.t >= day.pre.start);
@@ -172,11 +188,11 @@ pub fn fill_last_session(chart: &mut Chart, mut candles: Vec<Candle>) {
 }
 
 pub const PERIOD_RANGE: &str = "period";
-pub const PERIOD_INTERVALS: [&str; 3] = ["60m", "1d", "1wk"];
+pub const PERIOD_INTERVALS: [&str; 4] = ["60m", "1d", "1wk", "1mo"];
 
 pub fn period_query(interval: &str, start: i64, end: i64) -> Result<[(&'static str, String); 5], String> {
     let interval = PERIOD_INTERVALS.iter().find(|&&i| i == interval).ok_or("unsupported interval for a date range")?;
-    if start <= 0 || end <= start {
+    if end <= start {
         return Err("bad date range".into());
     }
     Ok([
@@ -213,7 +229,7 @@ pub const OLDER_INTERVALS: [&str; 8] = ["1m", "5m", "15m", "30m", "60m", "1d", "
 
 pub async fn fetch_older(client: &reqwest::Client, symbol: &str, interval: &str, start: i64, end: i64, extended: bool) -> Result<Chart, String> {
     let interval = *OLDER_INTERVALS.iter().find(|&&i| i == interval).ok_or("unsupported interval")?;
-    if start <= 0 || end <= start {
+    if end <= start {
         return Err("bad date range".into());
     }
     let url = chart_url(symbol);
