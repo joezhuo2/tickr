@@ -1,6 +1,7 @@
 import { describe, EnumV, fail, isNa, num, PArr, PMap, PMat, text, truthy, type Args, type LogRec, type Run, type Value } from "./pineBase";
 import type { Call } from "./pineParse";
-import { modeOf, type Builtin } from "./pineTa";
+import { modeOf } from "./pineRolling";
+import type { Builtin } from "./pineTa";
 import { formatTime, isoWeek, parseDate, parts, toUtc } from "./pineTime";
 
 export const COLORS: Record<string, string> = { aqua: "#00BCD4", black: "#363A45", blue: "#2962FF", fuchsia: "#E040FB", gray: "#787B86", green: "#4CAF50", lime: "#00E676", maroon: "#880E4F", navy: "#311B92", olive: "#808000", orange: "#FF9800", purple: "#9C27B0", red: "#F23645", silver: "#B2B5BE", teal: "#089981", white: "#FFFFFF", yellow: "#FDD835" };

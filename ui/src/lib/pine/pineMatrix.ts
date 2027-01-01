@@ -1,7 +1,8 @@
 import { describe, fail, isNa, num, PArr, PMap, PMat, type Args, type Value } from "./pineBase";
 import { mean, medianOf } from "./pineLib";
 import type { Call } from "./pineParse";
-import { modeOf, type Builtin } from "./pineTa";
+import { modeOf } from "./pineRolling";
+import type { Builtin } from "./pineTa";
 
 export function targs(t: string): string[] {
   const inner = t.slice(t.indexOf("<") + 1, -1);
