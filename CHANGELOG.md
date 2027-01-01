@@ -10,10 +10,9 @@ All notable changes to tickr are listed here. The format follows
 
 ### Changed
 
-- **Scheduled backups** now carry the computer's name, such as
-  `tickr-auto-MY-PC-2027-01-01-090000.json`, so two computers can share a
-  folder. Older scheduled backups are left in place and are no longer deleted
-  for you.
+- **Scheduled backups:** file names now carry the computer's name, so two
+  computers can share a folder. Older scheduled backups are left in place and
+  are no longer deleted for you.
 
 ### Fixed
 
