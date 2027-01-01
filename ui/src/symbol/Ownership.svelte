@@ -95,7 +95,7 @@
 
 {#snippet holders(list: Holder[])}
   {#if list.length}
-    <div class="scroll"><table>
+    <div class="scroll holders"><table>
       <thead><tr><th>Holder</th><th>Shares</th><th>% held</th><th>Value</th><th>Change</th><th>Reported</th></tr></thead>
       <tbody>
         {#each list as h, i (i)}
@@ -111,24 +111,24 @@
       </tbody>
     </table></div>
   {:else}
-    <div class="sub">None reported</div>
+    <div class="sub holders">None reported</div>
   {/if}
 {/snippet}
 
-<div class="bar">
-  <div class="seg" role="tablist" aria-label="Ownership view">
+<div class="bar holders">
+  <div class="seg seg-box" role="tablist" aria-label="Ownership view">
     {#each [["insiders", "Insiders"], ["holders", "Holders"], ["filings", "Filings"]] as [id, label] (id)}
       <button role="tab" class:on={tab === id} aria-selected={tab === id} onclick={() => (tab = id as typeof tab)}>{label}</button>
     {/each}
   </div>
 </div>
 
-<div class="panel">
+<div class="panel holders">
   {#if tab === "filings"}
     {#if email === null}
       <span class="sk" style="width: 100%; height: 14px"></span>
     {:else if !email}
-      <div class="msg">
+      <div class="msg msg-mid">
         <div>SEC filings are off until you add a contact email.</div>
         <div class="sub">The SEC requires every automated client to identify itself. Set "SEC contact email" under Settings, Market data. It is only sent to sec.gov.</div>
         <button class="btn" onclick={() => loadFilings()}>Check again</button>
@@ -136,9 +136,9 @@
     {:else if filings === undefined && !filingsError}
       {#each [0, 1, 2, 3, 4] as i (i)}<span class="sk" style="width: 100%; height: 14px; margin-bottom: 10px"></span>{/each}
     {:else if filingsError}
-      <div class="msg">Could not load filings: {filingsError}<button class="btn" onclick={() => loadFilings(true)}>Retry</button></div>
+      <div class="msg msg-mid">Could not load filings: {filingsError}<button class="btn" onclick={() => loadFilings(true)}>Retry</button></div>
     {:else if !filings?.length}
-      <div class="msg">No SEC filings for {symbol}</div>
+      <div class="msg msg-mid">No SEC filings for {symbol}</div>
     {:else}
       <div class="scroll"><table>
         <thead><tr><th>Form</th><th>Filed</th><th>Description</th></tr></thead>
@@ -156,7 +156,7 @@
   {:else if data === undefined}
     {#each [0, 1, 2, 3, 4] as i (i)}<span class="sk" style="width: 100%; height: 14px; margin-bottom: 10px"></span>{/each}
   {:else if data === null}
-    <div class="msg">
+    <div class="msg msg-mid">
       {#if dataError}
         Could not load ownership: {dataError}<button class="btn" onclick={loadData}>Retry</button>
       {:else}
@@ -206,52 +206,18 @@
   }
   .seg {
     display: inline-flex;
-    background: var(--surface);
-    border: 1px solid var(--faint);
-    border-radius: 7px;
-    padding: 2px;
   }
   .seg button {
-    border: 0;
-    background: none;
     font: inherit;
     font-size: 12px;
-    padding: 2px 10px;
-    border-radius: 5px;
-    cursor: pointer;
-    color: var(--muted);
-  }
-  .seg button.on {
-    background: var(--bg);
-    color: var(--text);
-    box-shadow: 0 1px 2px rgba(0, 0, 0, 0.15);
   }
   .seg button:focus-visible,
   .link:focus-visible {
     outline: 2px solid var(--accent);
     outline-offset: 1px;
   }
-  .panel {
-    flex: 1;
-    min-height: 0;
-    display: flex;
-    flex-direction: column;
-    gap: 8px;
-    padding: 4px 10px 8px 4px;
-    overflow: auto;
-    overscroll-behavior: contain;
-  }
   h2 {
     margin: 10px 0 0;
-    font-size: 12px;
-    font-weight: 600;
-    color: var(--muted);
-    text-transform: uppercase;
-    letter-spacing: 0.04em;
-  }
-  .sub {
-    color: var(--muted);
-    font-size: 12px;
   }
   dl {
     display: grid;
@@ -269,27 +235,8 @@
     text-align: right;
     font-variant-numeric: tabular-nums;
   }
-  .scroll {
-    overflow-x: auto;
-  }
   table {
-    border-collapse: collapse;
-    font-size: 12px;
-    font-variant-numeric: tabular-nums;
     width: 100%;
-  }
-  th {
-    color: var(--muted);
-    font-weight: 600;
-    text-align: right;
-    padding: 4px 6px;
-    white-space: nowrap;
-  }
-  td {
-    text-align: right;
-    padding: 5px 6px;
-    border-top: 1px solid var(--faint);
-    white-space: nowrap;
   }
   th:first-child,
   td:first-child,
@@ -300,15 +247,8 @@
     white-space: normal;
   }
   .link {
-    border: 0;
-    background: none;
-    color: var(--accent);
     font: inherit;
-    padding: 0;
     cursor: pointer;
-  }
-  .link:hover {
-    text-decoration: underline;
   }
   .up {
     color: var(--up);
@@ -317,12 +257,6 @@
     color: var(--down);
   }
   .msg {
-    flex: 1;
-    display: grid;
-    place-content: center;
-    gap: 8px;
-    color: var(--muted);
-    text-align: center;
     max-width: 420px;
     margin: 0 auto;
   }

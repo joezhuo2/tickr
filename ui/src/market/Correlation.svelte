@@ -56,9 +56,9 @@
   const label = (r: number | null) => (r == null ? "—" : r.toFixed(2));
 </script>
 
-<div class="corr">
+<div class="corr econ-view">
   <div class="bar">
-    <div class="seg" role="group" aria-label="Correlation window">
+    <div class="seg seg-box" role="group" aria-label="Correlation window">
       {#each CORR_WINDOWS as w (w)}
         <button class:on={windowDays === w} aria-pressed={windowDays === w} title="Daily returns over the last {w} trading days" onclick={() => (windowDays = w)}>{w}d</button>
       {/each}
@@ -112,55 +112,18 @@
     padding: 10px 10px 8px 4px;
   }
   .bar {
-    display: flex;
-    flex-wrap: wrap;
-    align-items: center;
-    gap: 12px;
     font-size: 12px;
-  }
-  .seg {
-    display: flex;
-    background: var(--surface);
-    border: 1px solid var(--faint);
-    border-radius: 7px;
-    padding: 2px;
   }
   .seg button {
-    border: 0;
-    background: none;
     padding: 3px 10px;
-    border-radius: 5px;
-    cursor: pointer;
-    color: var(--muted);
-  }
-  .seg button.on {
-    background: var(--bg);
-    color: var(--text);
-    box-shadow: 0 1px 2px rgba(0, 0, 0, 0.15);
   }
   .legend {
-    display: flex;
     align-items: center;
-    gap: 6px;
-    color: var(--muted);
-  }
-  .ramp {
-    width: 120px;
-    height: 8px;
-    border-radius: 4px;
-    border: 1px solid var(--faint);
-  }
-  .note {
-    margin: 0;
-    font-size: 12px;
-  }
-  .muted {
     color: var(--muted);
   }
   .scroll {
     flex: 1;
     min-height: 0;
-    overflow: auto;
     overscroll-behavior: contain;
   }
   table {
@@ -201,9 +164,5 @@
   }
   .msg {
     flex: 1;
-    display: grid;
-    place-content: center;
-    color: var(--muted);
-    text-align: center;
   }
 </style>

@@ -115,7 +115,7 @@
 
 {#snippet chart(w: number, h: number, list: NonNullable<typeof model>["sets"], title: string)}
   {@const f = frame(w, h)}
-  <svg viewBox="0 0 {w} {h}" role="img" aria-label={title}>
+  <svg class="payoff" viewBox="0 0 {w} {h}" role="img" aria-label={title}>
     {#each f.yTicks as t (t)}
       <line class="grid" x1={PAD.l} x2={w - PAD.r} y1={f.sy(t)} y2={f.sy(t)} />
       <text class="tick" x={PAD.l - 5} y={f.sy(t)} text-anchor="end" dominant-baseline="middle">{tick(t)}</text>
@@ -132,7 +132,7 @@
   </svg>
 {/snippet}
 
-<section class="compare" aria-label="Compare strategies">
+<section class="compare payoff" aria-label="Compare strategies">
   <div class="row">
     <input type="text" placeholder="Name (optional)" aria-label="Strategy name" bind:value={name} maxlength="40" />
     <button class="chip" disabled={current.length === 0 || full} onclick={addCurrent}>Add current legs</button>
@@ -226,40 +226,12 @@
     align-items: center;
     gap: 6px 12px;
   }
-  .chip,
-  select,
-  input[type="text"] {
-    border: 1px solid var(--faint);
-    background: var(--surface);
-    color: inherit;
-    font: inherit;
-    font-size: 12px;
-    border-radius: 6px;
-    padding: 3px 8px;
-  }
-  .chip {
-    cursor: pointer;
-  }
   .chip:disabled {
     opacity: 0.45;
     cursor: default;
   }
   input[type="text"] {
     width: 150px;
-  }
-  .note {
-    margin: 0;
-    color: var(--muted);
-  }
-  .key {
-    display: inline-flex;
-    align-items: center;
-    gap: 5px;
-  }
-  .key i {
-    width: 8px;
-    height: 8px;
-    border-radius: 2px;
   }
   .key i.solid,
   .key i.dashed {
@@ -276,37 +248,15 @@
     grid-template-columns: repeat(auto-fill, minmax(240px, 1fr));
     gap: 10px;
   }
-  figure {
-    margin: 0;
-  }
   figcaption {
-    color: var(--muted);
     margin-bottom: 2px;
-  }
-  svg {
-    display: block;
-    width: 100%;
-    height: auto;
   }
   .grid {
     stroke: var(--grid);
   }
-  .zero {
-    stroke: var(--muted);
-  }
-  .spot {
-    stroke: var(--crosshair);
-    stroke-dasharray: 4 3;
-  }
   .tick {
-    fill: var(--muted);
     font-size: 11px;
     font-variant-numeric: tabular-nums;
-  }
-  .line {
-    fill: none;
-    stroke-width: 2;
-    stroke-linejoin: round;
   }
   .line.dash {
     stroke-width: 1.5;
@@ -335,20 +285,5 @@
   }
   .l {
     text-align: left;
-  }
-  .x {
-    border: 0;
-    background: none;
-    color: var(--muted);
-    cursor: pointer;
-    font-size: 16px;
-    line-height: 1;
-    padding: 2px 6px;
-  }
-  .up {
-    color: var(--up);
-  }
-  .down {
-    color: var(--down);
   }
 </style>

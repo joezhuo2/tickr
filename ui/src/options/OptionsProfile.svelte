@@ -76,11 +76,11 @@
 
 <section class="profile" aria-label="Options volume profile">
   <div class="bar">
-    <div class="seg" role="group" aria-label="Measure">
+    <div class="seg seg-box" role="group" aria-label="Measure">
       <button class:on={metric === "open_interest"} aria-pressed={metric === "open_interest"} onclick={() => (metric = "open_interest")}>Open interest</button>
       <button class:on={metric === "volume"} aria-pressed={metric === "volume"} onclick={() => (metric = "volume")}>Volume</button>
     </div>
-    <div class="seg" role="group" aria-label="Expiries">
+    <div class="seg seg-box" role="group" aria-label="Expiries">
       <button class:on={scope === "one"} aria-pressed={scope === "one"} onclick={() => (scope = "one")}>{options.expiry != null ? isoDay(options.expiry) : "This expiry"}</button>
       <button class:on={scope === "all"} aria-pressed={scope === "all"} onclick={() => (scope = "all")}>All expiries</button>
     </div>
@@ -177,27 +177,9 @@
   .readout b.down {
     color: var(--down);
   }
-  .seg {
-    display: flex;
-    background: var(--surface);
-    border: 1px solid var(--faint);
-    border-radius: 7px;
-    padding: 2px;
-  }
   .seg button {
-    border: 0;
-    background: none;
     font: inherit;
     font-size: 12px;
-    padding: 2px 10px;
-    border-radius: 5px;
-    cursor: pointer;
-    color: var(--muted);
-  }
-  .seg button.on {
-    background: var(--bg);
-    color: var(--text);
-    box-shadow: 0 1px 2px rgba(0, 0, 0, 0.15);
   }
   .seg button:focus-visible {
     outline: 2px solid var(--accent);

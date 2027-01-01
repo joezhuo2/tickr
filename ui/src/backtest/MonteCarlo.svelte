@@ -35,7 +35,7 @@
   });
 </script>
 
-<section aria-label="Monte Carlo">
+<section class="ledger" aria-label="Monte Carlo">
   <h3>Monte Carlo</h3>
   <div class="bar">
     <label>Simulations <select bind:value={sims}>{#each [500, 1000, 5000] as n (n)}<option value={n}>{num(n, 0)}</option>{/each}</select></label>
@@ -69,14 +69,6 @@
 </section>
 
 <style>
-  h3 {
-    margin: 10px 0 4px;
-    font-size: 12px;
-    font-weight: 600;
-  }
-  p {
-    margin: 2px 0;
-  }
   .bar,
   .callouts {
     display: flex;
@@ -102,19 +94,6 @@
   th {
     color: var(--muted);
   }
-  label {
-    display: flex;
-    align-items: center;
-    gap: 4px;
-  }
-  select {
-    font: inherit;
-    color: var(--text);
-    background: var(--surface);
-    border: 1px solid var(--faint);
-    border-radius: 6px;
-    padding: 3px 7px;
-  }
   .warn,
   .down {
     color: var(--down);
@@ -123,26 +102,17 @@
     color: var(--up);
   }
   table {
-    border-collapse: collapse;
     width: 100%;
   }
   th,
   td {
-    padding: 3px 8px 3px 0;
-    text-align: left;
     white-space: nowrap;
   }
   th {
-    font-weight: 500;
     border-bottom: 1px solid var(--faint);
-  }
-  td {
-    border-bottom: 1px solid var(--grid);
   }
   svg {
     display: block;
-    width: 100%;
-    height: 110px;
     margin: 6px 0 2px;
     overflow: visible;
   }
@@ -166,9 +136,6 @@
     fill-opacity: 0.25;
   }
   .eq {
-    fill: none;
     stroke: var(--accent);
-    stroke-width: 1.5;
-    stroke-linejoin: round;
   }
 </style>

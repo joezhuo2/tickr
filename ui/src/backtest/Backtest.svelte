@@ -730,7 +730,7 @@ if ta.crossunder(fast, slow)
   }
 </script>
 
-<div class="backtest" aria-label="Strategy backtest">
+<div class="backtest ledger" aria-label="Strategy backtest">
   <div class="title">
     <h2>Strategy backtest</h2>
     <span class="muted" role="status">
@@ -1095,11 +1095,11 @@ if ta.crossunder(fast, slow)
 {/if}
 
 {#snippet blank()}
-  <p class="muted" role="status">{#if busy}{running ? "Running backtest…" : "Loading candles…"}{:else}No report yet. <button type="button" class="link" onclick={runHere}>Run backtest</button> on the current strategy, or <button type="button" class="link" onclick={() => go("strategy")}>edit it</button> first.{/if}</p>
+  <p class="muted ledger" role="status">{#if busy}{running ? "Running backtest…" : "Loading candles…"}{:else}No report yet. <button type="button" class="link" onclick={runHere}>Run backtest</button> on the current strategy, or <button type="button" class="link" onclick={() => go("strategy")}>edit it</button> first.{/if}</p>
 {/snippet}
 
 {#snippet picker(name: "A" | "B", id: string, range: Range, set: (r: Range) => void)}
-  <div class="pickrow">
+  <div class="pickrow ledger">
     <select aria-label={`Sweep parameter ${name}`} value={id} onchange={(e) => pickParam(name, e.currentTarget.value)}>
       <option value="">{name === "A" ? "Parameter A" : "Parameter B (optional)"}</option>
       {#each params as p (p.id)}<option value={p.id}>{p.label}</option>{/each}
@@ -1113,12 +1113,12 @@ if ta.crossunder(fast, slow)
 {/snippet}
 
 {#snippet operand(o: Operand, set: (o: Operand) => void, name: string)}
-  <select aria-label={`${name} operand`} value={o.kind} onchange={(e) => set(pick(o, e.currentTarget.value as Operand["kind"]))}>
+  <select class="ledger" aria-label={`${name} operand`} value={o.kind} onchange={(e) => set(pick(o, e.currentTarget.value as Operand["kind"]))}>
     {#each KINDS as k (k.id)}<option value={k.id}>{k.label}</option>{/each}
   </select>
   {#if KINDS.find((k) => k.id === o.kind)?.period != null}
     <input
-      class="n"
+      class="n ledger"
       type="number"
       aria-label={`${name} ${o.kind === "value" ? "value" : "period"}`}
       min={o.kind === "value" ? undefined : 1}
@@ -1151,8 +1151,6 @@ if ta.crossunder(fast, slow)
     margin-left: auto;
   }
   .head {
-    display: flex;
-    align-items: center;
     flex-wrap: wrap;
     gap: 6px 12px;
     padding: 5px 10px;
@@ -1182,11 +1180,6 @@ if ta.crossunder(fast, slow)
     align-items: center;
     flex-wrap: wrap;
     gap: 6px 10px;
-  }
-  h2 {
-    margin: 0;
-    font-size: 14px;
-    font-weight: 600;
   }
   .body {
     display: grid;
@@ -1230,27 +1223,13 @@ if ta.crossunder(fast, slow)
       flex-flow: row wrap;
     }
   }
-  h3 {
-    margin: 10px 0 4px;
-    font-size: 12px;
-    font-weight: 600;
-  }
-  p {
-    margin: 2px 0;
-  }
   .muted,
   .note,
   .stats span {
     color: var(--muted);
   }
   .link {
-    border: 0;
-    padding: 0;
-    background: none;
-    color: var(--accent);
     font: inherit;
-    text-decoration: underline;
-    cursor: pointer;
   }
   .builder,
   form {
@@ -1261,12 +1240,6 @@ if ta.crossunder(fast, slow)
     margin: 8px 0 0;
   }
   .builder code {
-    color: var(--muted);
-  }
-  label {
-    display: flex;
-    align-items: center;
-    gap: 4px;
     color: var(--muted);
   }
   .expr {
@@ -1299,33 +1272,16 @@ if ta.crossunder(fast, slow)
   input {
     width: 70px;
   }
-  .n {
-    width: 56px;
-  }
   input.bad,
   textarea.bad {
     border-color: var(--down);
-  }
-  button {
-    cursor: pointer;
   }
   button:disabled {
     opacity: 0.5;
     cursor: default;
   }
   .stats {
-    display: flex;
-    flex-wrap: wrap;
-    gap: 6px 18px;
     margin: 8px 0 2px;
-  }
-  .stats div {
-    display: flex;
-    flex-direction: column;
-  }
-  .stats strong {
-    font-size: 14px;
-    font-weight: 600;
   }
   .working {
     display: flex;
@@ -1377,25 +1333,14 @@ if ta.crossunder(fast, slow)
     color: var(--down);
   }
   table {
-    border-collapse: collapse;
     width: 100%;
   }
   th,
   td {
-    padding: 3px 8px 3px 0;
-    text-align: left;
     white-space: nowrap;
   }
   th {
-    color: var(--muted);
-    font-weight: 500;
     border-bottom: 1px solid var(--faint);
-  }
-  td {
-    border-bottom: 1px solid var(--grid);
-  }
-  .readout {
-    color: var(--muted);
   }
   .readout strong {
     color: inherit;
@@ -1407,19 +1352,9 @@ if ta.crossunder(fast, slow)
   .readout .down {
     color: var(--down);
   }
-  .curve {
-    cursor: crosshair;
-    touch-action: none;
-  }
   svg {
     display: block;
-    width: 100%;
-    height: 110px;
     overflow: visible;
-  }
-  svg.dd {
-    height: 36px;
-    margin-top: 2px;
   }
   svg path,
   svg line {
@@ -1434,14 +1369,7 @@ if ta.crossunder(fast, slow)
     stroke: var(--muted);
   }
   .eq {
-    fill: none;
     stroke: var(--accent);
-    stroke-width: 1.5;
-    stroke-linejoin: round;
-  }
-  .under {
-    fill: var(--down);
-    fill-opacity: 0.35;
   }
   .sweep,
   .pickrow {
@@ -1449,9 +1377,6 @@ if ta.crossunder(fast, slow)
     flex-wrap: wrap;
     align-items: center;
     gap: 6px 10px;
-  }
-  .sweep {
-    margin: 4px 0;
   }
   .pick {
     cursor: pointer;

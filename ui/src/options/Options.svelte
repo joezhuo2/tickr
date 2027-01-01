@@ -257,7 +257,7 @@
   <div class="pane" style:flex="{grow} 1 0">
     {#if side === "both"}<div class="label">{kind === "calls" ? "Calls" : "Puts"}</div>{/if}
     {#if list.length === 0}
-      <div class="msg">No {kind} for this expiry.</div>
+      <div class="msg msg-mid">No {kind} for this expiry.</div>
     {:else}
       <div class="wrap" onscroll={syncScroll}>
         <table>
@@ -294,7 +294,7 @@
 {/snippet}
 
 {#if options === undefined && error}
-  <div class="msg">
+  <div class="msg msg-mid">
     Could not load options: {error}
     <button class="btn" onclick={onretry}>Retry</button>
   </div>
@@ -306,7 +306,7 @@
   </div>
 {:else}
   <div class="bar">
-    <div class="seg" role="tablist" aria-label="Options view">
+    <div class="seg seg-box" role="tablist" aria-label="Options view">
       <button role="tab" class:on={tab === "chain"} aria-selected={tab === "chain"} onclick={() => (tab = "chain")}>Calls / Puts</button>
       <button role="tab" class:on={tab === "analytics"} aria-selected={tab === "analytics"} onclick={() => (tab = "analytics")}>Analytics</button>
       <button role="tab" class:on={tab === "strategy"} aria-selected={tab === "strategy"} onclick={() => (tab = "strategy")}>Strategy</button>
@@ -314,12 +314,12 @@
       <button role="tab" class:on={tab === "profile"} aria-selected={tab === "profile"} onclick={() => (tab = "profile")}>Profile</button>
     </div>
     {#if tab === "chain"}
-      <div class="seg" role="group" aria-label="Contract type">
+      <div class="seg seg-box" role="group" aria-label="Contract type">
         {#each ["calls", "puts", "both"] as v (v)}
           <button class:on={side === v} aria-pressed={side === v} onclick={() => pickSide(v as "calls" | "puts" | "both")}>{v === "calls" ? "Calls" : v === "puts" ? "Puts" : "Both"}</button>
         {/each}
       </div>
-      <div class="seg" role="group" aria-label="Greeks">
+      <div class="seg seg-box" role="group" aria-label="Greeks">
         <button class:on={showGreeks} aria-pressed={showGreeks} title={ESTIMATE} onclick={toggleGreeks}>Greeks</button>
       </div>
     {/if}
@@ -450,27 +450,9 @@
     border-color: var(--accent);
     outline: none;
   }
-  .seg {
-    display: flex;
-    background: var(--surface);
-    border: 1px solid var(--faint);
-    border-radius: 7px;
-    padding: 2px;
-  }
   .seg button {
-    border: 0;
-    background: none;
     font: inherit;
     font-size: 12px;
-    padding: 2px 10px;
-    border-radius: 5px;
-    cursor: pointer;
-    color: var(--muted);
-  }
-  .seg button.on {
-    background: var(--bg);
-    color: var(--text);
-    box-shadow: 0 1px 2px rgba(0, 0, 0, 0.15);
   }
   .seg button:focus-visible {
     outline: 2px solid var(--accent);
@@ -598,13 +580,5 @@
   .err {
     color: var(--down);
     font-size: 12px;
-  }
-  .msg {
-    flex: 1;
-    display: grid;
-    place-content: center;
-    gap: 8px;
-    color: var(--muted);
-    text-align: center;
   }
 </style>

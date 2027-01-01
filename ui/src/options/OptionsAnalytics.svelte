@@ -272,10 +272,4 @@
   td:first-child {
     text-align: left;
   }
-  .up {
-    color: var(--up);
-  }
-  .down {
-    color: var(--down);
-  }
 </style>

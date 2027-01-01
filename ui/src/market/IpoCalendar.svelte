@@ -39,7 +39,7 @@
   });
 </script>
 
-<div class="bar">
+<div class="bar agenda">
   <div class="row-ctl">
     <button class="btn icon" aria-label="Previous month" title="Previous month" disabled={offset <= -REACH} onclick={() => offset--}><Icon name="back" /></button>
     <span class="range">{monthLabel(month)}</span>
@@ -52,12 +52,12 @@
   </div>
 </div>
 {#if rows === undefined && error}
-  <div class="msg">
+  <div class="msg msg-mid agenda">
     Could not load IPOs: {error}
     <button class="btn" onclick={() => load(month)}>Retry</button>
   </div>
 {:else if rows === undefined}
-  <div class="list" aria-busy="true" aria-label="Loading IPOs">
+  <div class="list agenda" aria-busy="true" aria-label="Loading IPOs">
     {#each [0, 1, 2, 3] as i (i)}
       <div class="item">
         <span class="sk" style="width: {40 + ((i * 17) % 25)}%; height: 13px"></span>
@@ -66,12 +66,12 @@
     {/each}
   </div>
 {:else}
-  <p class="sub muted">{visible.length} IPOs in {monthLabel(month)} · Nasdaq IPO calendar</p>
-  {#if error}<p class="err" role="alert">{error}</p>{/if}
+  <p class="sub muted agenda">{visible.length} IPOs in {monthLabel(month)} · Nasdaq IPO calendar</p>
+  {#if error}<p class="err agenda" role="alert">{error}</p>{/if}
   {#if groups.length === 0}
-    <div class="msg">{rows.length === 0 ? `No IPOs listed for ${monthLabel(month)}` : "Nothing matches the filter"}</div>
+    <div class="msg msg-mid agenda">{rows.length === 0 ? `No IPOs listed for ${monthLabel(month)}` : "Nothing matches the filter"}</div>
   {:else}
-    <div class="list">
+    <div class="list agenda">
       {#each groups as g (g.id)}
         <h3 class="day">{g.label}</h3>
         <ul>
@@ -102,13 +102,7 @@
 
 <style>
   .bar {
-    display: flex;
     flex-wrap: wrap;
-    align-items: center;
-    justify-content: space-between;
-    gap: 8px;
-    margin-top: 6px;
-    font-size: 11.5px;
   }
   .row-ctl {
     display: flex;
@@ -117,62 +111,18 @@
     gap: 6px;
   }
   .range {
-    min-width: 120px;
-    text-align: center;
     font-weight: 600;
-  }
-  .filter {
-    width: 160px;
-    padding: 3px 8px;
-    border: 1px solid var(--faint);
-    border-radius: 6px;
-    background: var(--bg);
-    color: var(--text);
-    font: inherit;
   }
   .item:focus-visible,
   .filter:focus-visible {
     outline: 2px solid var(--accent);
     outline-offset: 1px;
   }
-  .sub {
-    margin: 4px 0 0;
-    font-size: 11.5px;
-  }
   .muted {
     color: var(--muted);
   }
-  .name {
-    font-weight: 400;
-  }
-  .list {
-    flex: 1;
-    min-height: 0;
-    margin: 6px 0 0;
-    padding: 0 6px 0 0;
-    overflow: auto;
-    overscroll-behavior: contain;
-  }
-  .list ul {
-    list-style: none;
-    margin: 0;
-    padding: 0;
-  }
   li + li {
     border-top: 1px solid var(--faint);
-  }
-  h3.day {
-    position: sticky;
-    top: 0;
-    z-index: 1;
-    margin: 0;
-    padding: 8px 8px 4px;
-    background: var(--bg);
-    font-size: 11px;
-    font-weight: 600;
-    color: var(--muted);
-    text-transform: uppercase;
-    letter-spacing: 0.04em;
   }
   .item {
     display: flex;
@@ -197,28 +147,7 @@
   .title {
     font-weight: 600;
   }
-  .meta {
-    font-size: 11.5px;
-    color: var(--muted);
-  }
   .meta > span + span {
     margin-left: 10px;
-  }
-  .meta b {
-    color: var(--text);
-    font-weight: 650;
-    font-variant-numeric: tabular-nums;
-  }
-  .err {
-    margin: 4px 0;
-    color: var(--down);
-  }
-  .msg {
-    flex: 1;
-    display: grid;
-    place-content: center;
-    gap: 8px;
-    color: var(--muted);
-    text-align: center;
   }
 </style>

@@ -34,12 +34,12 @@
 </script>
 
 {#if financials === undefined && error}
-  <div class="msg">
+  <div class="msg msg-mid holders">
     Could not load financials: {error}
     <button class="btn" onclick={onretry}>Retry</button>
   </div>
 {:else if financials === undefined}
-  <div class="panel" aria-busy="true" aria-label="Loading financials">
+  <div class="panel holders" aria-busy="true" aria-label="Loading financials">
     <span class="sk" style="width: 160px; height: 22px"></span>
     <div class="charts">
       <span class="sk" style="width: 100%; height: {H}px"></span>
@@ -50,16 +50,16 @@
     {/each}
   </div>
 {:else if empty}
-  <div class="msg">No financial history for {symbol}</div>
+  <div class="msg msg-mid holders">No financial history for {symbol}</div>
 {:else}
-  <div class="panel">
+  <div class="panel holders">
     <div class="head">
-      <div class="seg" role="group" aria-label="Statement">
+      <div class="seg seg-box" role="group" aria-label="Statement">
         {#each STATEMENTS as s (s.key)}
           <button class:on={statement === s.key} aria-pressed={statement === s.key} onclick={() => (statement = s.key)}>{s.label}</button>
         {/each}
       </div>
-      <div class="seg" role="group" aria-label="Period">
+      <div class="seg seg-box" role="group" aria-label="Period">
         <button class:on={frequency === "annual"} aria-pressed={frequency === "annual"} onclick={() => (chosen = "annual")}>Annual</button>
         <button class:on={frequency === "quarterly"} aria-pressed={frequency === "quarterly"} onclick={() => (chosen = "quarterly")}>Quarterly</button>
       </div>
@@ -134,39 +134,16 @@
 
 <style>
   .panel {
-    flex: 1;
-    min-height: 0;
-    display: flex;
-    flex-direction: column;
     gap: 14px;
     padding: 14px 10px 8px 4px;
-    overflow: auto;
-    overscroll-behavior: contain;
   }
   .head {
     display: flex;
     align-items: center;
     gap: 10px;
   }
-  .seg {
-    display: flex;
-    background: var(--surface);
-    border: 1px solid var(--faint);
-    border-radius: 7px;
-    padding: 2px;
-  }
   .seg button {
-    border: 0;
-    background: none;
     padding: 3px 10px;
-    border-radius: 5px;
-    cursor: pointer;
-    color: var(--muted);
-  }
-  .seg button.on {
-    background: var(--bg);
-    color: var(--text);
-    box-shadow: 0 1px 2px rgba(0, 0, 0, 0.15);
   }
   .note {
     color: var(--muted);
@@ -270,27 +247,14 @@
     text-overflow: ellipsis;
     white-space: nowrap;
   }
-  .scroll {
-    overflow-x: auto;
-  }
   table {
-    border-collapse: collapse;
-    font-size: 12px;
-    font-variant-numeric: tabular-nums;
     min-width: 100%;
   }
   th {
-    color: var(--muted);
-    font-weight: 600;
-    text-align: right;
     padding: 4px 8px;
-    white-space: nowrap;
   }
   td {
-    text-align: right;
     padding: 5px 8px;
-    border-top: 1px solid var(--faint);
-    white-space: nowrap;
   }
   tbody th {
     text-align: left;
@@ -304,19 +268,9 @@
     left: 0;
     background: var(--bg);
   }
-  .down {
-    color: var(--down);
-  }
   .none,
   .msg {
     color: var(--muted);
-  }
-  .msg {
-    flex: 1;
-    display: grid;
-    place-content: center;
-    gap: 8px;
-    text-align: center;
   }
   .none {
     padding: 20px 0;

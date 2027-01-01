@@ -133,7 +133,7 @@
   }
 </script>
 
-<div class="dashboard" aria-label="Strategy dashboard">
+<div class="dashboard ledger" aria-label="Strategy dashboard">
   <div class="head">
     <h2>Strategy dashboard</h2>
     <button type="button" class="btn icon" title="Refresh" aria-label="Refresh" aria-busy={busy} disabled={busy || !active.length} onclick={() => run(active)}><Icon name="refresh" /></button>
@@ -232,23 +232,8 @@
     font-variant-numeric: tabular-nums;
   }
   .head {
-    display: flex;
-    align-items: center;
     flex-wrap: wrap;
     gap: 8px;
-  }
-  h2 {
-    margin: 0;
-    font-size: 14px;
-    font-weight: 600;
-  }
-  h3 {
-    margin: 10px 0 4px;
-    font-size: 12px;
-    font-weight: 600;
-  }
-  p {
-    margin: 2px 0;
   }
   .muted,
   .note,
@@ -257,38 +242,14 @@
     color: var(--muted);
   }
   button {
-    font: inherit;
-    color: var(--text);
-    background: var(--surface);
-    border: 1px solid var(--faint);
-    border-radius: 6px;
     padding: 3px 7px;
-    cursor: pointer;
   }
   button:disabled {
     opacity: 0.5;
     cursor: default;
   }
-  .link {
-    border: 0;
-    padding: 0;
-    background: none;
-    color: var(--accent);
-    text-decoration: underline;
-  }
   .stats {
-    display: flex;
-    flex-wrap: wrap;
-    gap: 6px 18px;
     margin: 8px 0 2px;
-  }
-  .stats div {
-    display: flex;
-    flex-direction: column;
-  }
-  .stats strong {
-    font-size: 14px;
-    font-weight: 600;
   }
   .error {
     color: var(--down);
@@ -305,47 +266,21 @@
     overflow-x: auto;
   }
   table {
-    border-collapse: collapse;
     width: 100%;
   }
   th,
   td {
-    padding: 3px 8px 3px 0;
-    text-align: left;
     white-space: nowrap;
   }
   th {
-    color: var(--muted);
-    font-weight: 500;
     border-bottom: 1px solid var(--faint);
   }
-  td {
-    border-bottom: 1px solid var(--grid);
-  }
   .actions {
-    display: flex;
     gap: 10px;
-  }
-  .sr {
-    position: absolute;
-    width: 1px;
-    height: 1px;
-    overflow: hidden;
-    clip: rect(0 0 0 0);
-  }
-  .curve {
-    cursor: crosshair;
-    touch-action: none;
   }
   svg {
     display: block;
-    width: 100%;
-    height: 110px;
     overflow: visible;
-  }
-  svg.dd {
-    height: 36px;
-    margin-top: 2px;
   }
   svg.spark {
     width: 60px;
@@ -364,13 +299,6 @@
     stroke: var(--muted);
   }
   .eq {
-    fill: none;
     stroke: var(--accent);
-    stroke-width: 1.5;
-    stroke-linejoin: round;
-  }
-  .under {
-    fill: var(--down);
-    fill-opacity: 0.35;
   }
 </style>

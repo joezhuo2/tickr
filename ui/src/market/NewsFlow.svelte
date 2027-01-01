@@ -103,7 +103,7 @@
 
 <svelte:document onvisibilitychange={() => (visible = document.visibilityState === "visible")} />
 
-<div class="controls">
+<div class="controls agenda">
   <div class="btn-group" role="group" aria-label="Sources">
     {#each WIRE_SOURCES as s (s.id)}
       <button class="btn" aria-pressed={!prefs.off.includes(s.id)} title={s.label} onclick={() => toggle(s.id)}>{s.badge}</button>
@@ -116,20 +116,20 @@
   </select>
   <button class="btn icon" title={prefs.paused ? "Resume auto-refresh" : "Pause auto-refresh"} aria-label={prefs.paused ? "Resume auto-refresh" : "Pause auto-refresh"} onclick={() => (prefs.paused = !prefs.paused)}><Icon name={prefs.paused ? "play" : "pause"} /></button>
 </div>
-<p class="status" aria-live="polite">
+<p class="status agenda" aria-live="polite">
   Public RSS feeds, not the licensed Reuters or Dow Jones terminal wires.
   {#if loading}<span>Updating…</span>{:else if lastAt}<span>Updated {ago(lastAt / 1000, now)}{prefs.paused ? ", paused" : ""}.</span>{/if}
   {#if failed.length}<span class="bad">Failed: {failed.join(", ")}.</span>{/if}
 </p>
 
 {#if !loaded}
-  <div class="msg" aria-busy="true">Loading the newswire…</div>
+  <div class="msg agenda" aria-busy="true">Loading the newswire…</div>
 {:else if items.length === 0}
-  <div class="msg">No headlines from the selected feeds</div>
+  <div class="msg agenda">No headlines from the selected feeds</div>
 {:else if rows.length === 0}
-  <div class="msg">No headlines match these filters</div>
+  <div class="msg agenda">No headlines match these filters</div>
 {:else}
-  <div class="wrap">
+  <div class="wrap agenda">
     {#if scrolled && newCount}
       <button class="pill-new" onclick={toTop}>{newCount} new</button>
     {/if}
@@ -152,10 +152,7 @@
 
 <style>
   .controls {
-    display: flex;
-    flex-wrap: wrap;
     align-items: center;
-    gap: 6px;
     padding: 6px 0 0;
   }
   input,
@@ -202,29 +199,13 @@
     cursor: pointer;
   }
   .list {
-    flex: 1;
-    min-height: 0;
-    margin: 6px 0 0;
-    padding: 0 6px 0 0;
     list-style: none;
-    overflow: auto;
-    overscroll-behavior: contain;
   }
   li + li {
     border-top: 1px solid var(--faint);
   }
   .row {
-    display: flex;
-    flex-direction: column;
-    gap: 3px;
-    width: 100%;
     padding: 8px;
-    border: 0;
-    border-radius: 6px;
-    background: none;
-    color: inherit;
-    font: inherit;
-    text-align: left;
     cursor: pointer;
   }
   .row:hover,
@@ -248,8 +229,6 @@
     display: flex;
     align-items: center;
     gap: 6px;
-    font-size: 11.5px;
-    color: var(--muted);
   }
   .src,
   .ticker {

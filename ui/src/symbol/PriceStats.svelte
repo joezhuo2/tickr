@@ -82,12 +82,12 @@
 </script>
 
 {#if dailyError}
-  <div class="msg">
+  <div class="msg msg-mid facts">
     Could not load price statistics: {dailyError}
     <button class="btn" onclick={loadDaily}>Retry</button>
   </div>
 {:else if daily === undefined}
-  <div class="grid" aria-busy="true" aria-label="Loading price statistics">
+  <div class="grid facts" aria-busy="true" aria-label="Loading price statistics">
     {#each [0, 1, 2, 3] as i (i)}
       <span class="sk" style="width: 100%; height: {H + 30}px"></span>
     {/each}
@@ -95,7 +95,7 @@
 {:else if !daily.candles.length}
   <NotAvailable {symbol} what="Price statistics" />
 {:else}
-  <div class="grid">
+  <div class="grid facts">
     <figure>
       <figcaption><h2>Day of week</h2><span>Avg daily return · win rate, since {since}</span></figcaption>
       {#if weekdays}
@@ -163,20 +163,8 @@
 {/if}
 
 <style>
-  .msg {
-    flex: 1;
-    display: grid;
-    place-content: center;
-    gap: 8px;
-    color: var(--muted);
-    text-align: center;
-  }
   .grid {
-    display: grid;
     grid-template-columns: repeat(auto-fill, minmax(260px, 1fr));
-    align-content: start;
-    gap: 18px 28px;
-    padding: 14px 10px 8px 4px;
   }
   figure,
   section {
@@ -201,11 +189,6 @@
   }
   h2 {
     margin: 0;
-    font-size: 12px;
-    font-weight: 600;
-    color: var(--muted);
-    text-transform: uppercase;
-    letter-spacing: 0.04em;
   }
   section h2 {
     margin-bottom: 2px;
@@ -247,23 +230,12 @@
     display: flex;
     justify-content: space-between;
   }
-  dl {
-    display: grid;
-    grid-template-columns: 1fr auto;
-    gap: 3px 10px;
-    margin: 0;
-    font-size: 12px;
-  }
   dt {
-    color: var(--muted);
     overflow: hidden;
     text-overflow: ellipsis;
     white-space: nowrap;
   }
   dd {
-    margin: 0;
-    text-align: right;
-    font-variant-numeric: tabular-nums;
     white-space: nowrap;
   }
 </style>

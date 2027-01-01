@@ -262,7 +262,7 @@
   }
 </script>
 
-<div class="paper" aria-label={viaAlpaca ? "Alpaca paper trading" : "Simulated paper trading"}>
+<div class="paper ledger" aria-label={viaAlpaca ? "Alpaca paper trading" : "Simulated paper trading"}>
   {#if !viaAlpaca}
     <div class="accounts" role="group" aria-label="Paper accounts">
       <label>
@@ -519,8 +519,6 @@
     font-variant-numeric: tabular-nums;
   }
   .head {
-    display: flex;
-    align-items: center;
     flex-wrap: wrap;
     gap: 8px;
   }
@@ -537,19 +535,6 @@
   .sim.alpaca {
     border-color: var(--up);
     color: var(--up);
-  }
-  h2 {
-    margin: 0;
-    font-size: 14px;
-    font-weight: 600;
-  }
-  h3 {
-    margin: 10px 0 4px;
-    font-size: 12px;
-    font-weight: 600;
-  }
-  p {
-    margin: 2px 0;
   }
   .scope,
   .muted,
@@ -572,21 +557,7 @@
     min-width: 160px;
   }
   .stats {
-    display: flex;
-    flex-wrap: wrap;
-    gap: 6px 18px;
     margin: 8px 0 2px;
-  }
-  .stats div {
-    display: flex;
-    flex-direction: column;
-  }
-  .stats strong {
-    font-size: 14px;
-    font-weight: 600;
-  }
-  .stats em {
-    font-style: normal;
   }
   .row {
     display: flex;
@@ -601,12 +572,6 @@
     align-items: center;
     gap: 6px 10px;
     margin: 8px 0 0;
-  }
-  label {
-    display: flex;
-    align-items: center;
-    gap: 4px;
-    color: var(--muted);
   }
   input,
   select,
@@ -623,9 +588,6 @@
   }
   .qty {
     width: 70px;
-  }
-  button {
-    cursor: pointer;
   }
   button:disabled {
     opacity: 0.5;
@@ -664,22 +626,14 @@
     color: var(--down);
   }
   table {
-    border-collapse: collapse;
     width: 100%;
   }
   th,
   td {
-    padding: 3px 8px 3px 0;
-    text-align: left;
     white-space: nowrap;
   }
   th {
-    color: var(--muted);
-    font-weight: 500;
     border-bottom: 1px solid var(--faint);
-  }
-  td {
-    border-bottom: 1px solid var(--grid);
   }
   .perf {
     display: block;

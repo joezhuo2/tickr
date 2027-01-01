@@ -58,7 +58,7 @@
   }
 </script>
 
-<section aria-label="Group alerts">
+<section class="alert-set" aria-label="Group alerts">
   <h3>Group alerts</h3>
   {#if !groups.length}
     <p class="hint">Create a watchlist group to set one alert for all of its symbols.</p>
@@ -110,15 +110,8 @@
 
 <style>
   section { margin-top: 16px; padding-top: 12px; border-top: 1px solid var(--faint); }
-  h3 { margin: 0 0 8px; font-size: 13px; }
-  form { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin-bottom: 6px; }
   .level { width: 100px; }
-  .hint, .muted { color: var(--muted); font-size: 12px; }
   label.muted { display: flex; align-items: center; gap: 4px; }
-  .error { color: var(--down); font-size: 12px; }
   input:not([type="checkbox"]), button { font: inherit; color: var(--text); background: var(--surface); border: 1px solid var(--faint); border-radius: 6px; padding: 6px 9px; cursor: pointer; }
   button:disabled { opacity: 0.5; cursor: default; }
-  ul { list-style: none; margin: 8px 0 0; padding: 0; display: grid; gap: 4px; }
-  li { display: flex; align-items: center; gap: 8px; font-size: 12px; }
-  .details { flex: 1; display: flex; flex-wrap: wrap; gap: 6px; align-items: baseline; }
 </style>

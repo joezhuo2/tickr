@@ -56,7 +56,7 @@
 </script>
 
 {#if earnings === undefined}
-  <div class="panel" aria-busy="true" aria-label="Loading earnings">
+  <div class="panel facts" aria-busy="true" aria-label="Loading earnings">
     <div class="col">
       <span class="sk" style="width: 100px; height: 12px"></span>
       <span class="sk" style="width: 160px; height: 30px; margin-top: 10px"></span>
@@ -70,10 +70,10 @@
     </div>
   </div>
 {:else if earnings === null}
-  <div class="msg">No earnings data for {symbol}</div>
+  <div class="msg facts">No earnings data for {symbol}</div>
 {:else}
   {@const u = earnings.upcoming}
-  <div class="panel">
+  <div class="panel facts">
     <div class="col">
       <h2>Next report</h2>
       {#if u}
@@ -169,52 +169,13 @@
 {/if}
 
 <style>
-  .panel {
-    flex: 1;
-    min-height: 0;
-    display: grid;
-    grid-template-columns: minmax(0, 1fr);
-    align-content: start;
-    gap: 22px;
-    padding: 14px 10px 8px 4px;
-    overflow: auto;
-    overscroll-behavior: contain;
-  }
-  .col {
-    display: flex;
-    flex-direction: column;
-    min-width: 0;
-  }
-  h2 {
-    margin: 0 0 6px;
-    font-size: 12px;
-    font-weight: 600;
-    color: var(--muted);
-    text-transform: uppercase;
-    letter-spacing: 0.04em;
-  }
   .big {
     font-size: 22px;
     font-weight: 700;
   }
-  .sub {
-    color: var(--muted);
-    font-size: 12px;
-  }
   dl {
-    display: grid;
     grid-template-columns: auto 1fr;
-    gap: 3px 10px;
     margin: 14px 0 0;
-    font-size: 12px;
-  }
-  dt {
-    color: var(--muted);
-  }
-  dd {
-    margin: 0;
-    text-align: right;
-    font-variant-numeric: tabular-nums;
   }
   .note {
     margin-top: 6px;
@@ -248,11 +209,5 @@
   }
   .down {
     color: var(--down);
-  }
-  .msg {
-    flex: 1;
-    display: grid;
-    place-content: center;
-    color: var(--muted);
   }
 </style>

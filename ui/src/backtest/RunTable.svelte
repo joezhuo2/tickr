@@ -42,12 +42,12 @@
 </script>
 
 {#snippet head(key: RunSort, label: string)}
-  <th aria-sort={sort?.key === key ? (sort.desc ? "descending" : "ascending") : "none"}>
+  <th class="ledger" aria-sort={sort?.key === key ? (sort.desc ? "descending" : "ascending") : "none"}>
     <button type="button" class="link" onclick={() => sortBy(key)}>{label}{sort?.key === key ? (sort.desc ? " ↓" : " ↑") : ""}</button>
   </th>
 {/snippet}
 
-<section aria-label="Backtest runs">
+<section class="ledger" aria-label="Backtest runs">
   <h3>
     Runs
     {#if runLog.list.length}
@@ -118,48 +118,28 @@
     display: flex;
     gap: 10px;
     align-items: baseline;
-    margin: 10px 0 4px;
-    font-size: 12px;
-    font-weight: 600;
-  }
-  p {
-    margin: 2px 0;
   }
   .muted,
   .note {
     color: var(--muted);
   }
   .link {
-    border: 0;
-    padding: 0;
-    background: none;
-    color: var(--accent);
     font: inherit;
     font-weight: 400;
-    text-decoration: underline;
-    cursor: pointer;
   }
   .wrap {
     overflow-x: auto;
   }
   table {
-    border-collapse: collapse;
     width: 100%;
   }
   th,
   td {
-    padding: 3px 8px 3px 0;
-    text-align: left;
     white-space: nowrap;
     vertical-align: top;
   }
   th {
-    color: var(--muted);
-    font-weight: 500;
     border-bottom: 1px solid var(--faint);
-  }
-  td {
-    border-bottom: 1px solid var(--grid);
   }
   tr.base td {
     background: var(--grid);
@@ -203,14 +183,6 @@
     color: var(--down);
   }
   .actions {
-    display: flex;
     gap: 4px;
-  }
-  .sr {
-    position: absolute;
-    width: 1px;
-    height: 1px;
-    overflow: hidden;
-    clip: rect(0 0 0 0);
   }
 </style>

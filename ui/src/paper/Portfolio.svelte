@@ -154,12 +154,12 @@
   const shares = (v: number) => num(v, Number.isInteger(v) ? 0 : Math.min(4, Math.max(2, (String(v).split(".")[1] ?? "").length)));
 </script>
 
-<div class="bar">
+<div class="bar holders">
   <h2>Portfolio</h2>
   {#if lots}<button class="btn primary" onclick={() => startAdd()} title="Add a lot">Add lot</button>{/if}
 </div>
 
-<div class="panel">
+<div class="panel holders">
   {#if loadError}
     <div class="msg">Could not load the portfolio: {loadError}<button class="btn" onclick={loadLots}>Retry</button></div>
   {:else if lots === undefined}
@@ -284,20 +284,6 @@
     font-weight: 600;
     color: var(--muted);
   }
-  h2 {
-    text-transform: uppercase;
-    letter-spacing: 0.04em;
-  }
-  .panel {
-    flex: 1;
-    min-height: 0;
-    display: flex;
-    flex-direction: column;
-    gap: 8px;
-    padding: 4px 10px 8px 4px;
-    overflow: auto;
-    overscroll-behavior: contain;
-  }
   button {
     font: inherit;
     font-size: 12px;
@@ -360,27 +346,10 @@
     font-size: 20px;
     font-weight: 600;
   }
-  .scroll {
-    overflow-x: auto;
-  }
   table {
-    border-collapse: collapse;
-    font-size: 12px;
-    font-variant-numeric: tabular-nums;
     width: 100%;
   }
-  th {
-    color: var(--muted);
-    font-weight: 600;
-    text-align: right;
-    padding: 4px 6px;
-    white-space: nowrap;
-  }
   td {
-    text-align: right;
-    padding: 5px 6px;
-    border-top: 1px solid var(--faint);
-    white-space: nowrap;
     vertical-align: top;
   }
   th:first-child,
@@ -429,15 +398,6 @@
   .lot .btn-group {
     vertical-align: middle;
   }
-  .link {
-    border: 0;
-    background: none;
-    color: var(--accent);
-    padding: 0;
-  }
-  .link:hover {
-    text-decoration: underline;
-  }
   .pct {
     font-size: 11px;
   }
@@ -448,8 +408,6 @@
     color: var(--down);
   }
   .sub {
-    color: var(--muted);
-    font-size: 12px;
     margin: 0;
   }
   .error {

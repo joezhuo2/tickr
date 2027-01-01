@@ -17,7 +17,7 @@
   }
 </script>
 
-<section aria-label="More metrics">
+<section class="ledger" aria-label="More metrics">
   <h3>More metrics</h3>
   <div class="more">
     <div><span title="Like Sharpe, but divides by the deviation of losing bars only">Sortino</span><strong>{ratio(m.sortino)}</strong></div>
@@ -38,11 +38,6 @@
 </section>
 
 <style>
-  h3 {
-    margin: 10px 0 4px;
-    font-size: 12px;
-    font-weight: 600;
-  }
   .more {
     display: grid;
     grid-template-columns: repeat(auto-fill, minmax(118px, 1fr));

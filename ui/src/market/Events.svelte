@@ -190,14 +190,14 @@
 </script>
 
 {#snippet figures(e: MarketEvent)}
-  {#if e.actual}<span>Actual <b>{e.actual}</b></span>{/if}
-  {#if e.expected}<span>Expected <b>{e.expected}</b></span>{/if}
-  {#if e.prior}<span>Prior <b>{e.prior}</b>{#if e.revised}<span class="muted">{" "}(from {e.revised})</span>{/if}</span>{/if}
+  {#if e.actual}<span class="agenda">Actual <b>{e.actual}</b></span>{/if}
+  {#if e.expected}<span class="agenda">Expected <b>{e.expected}</b></span>{/if}
+  {#if e.prior}<span class="agenda">Prior <b>{e.prior}</b>{#if e.revised}<span class="muted">{" "}(from {e.revised})</span>{/if}</span>{/if}
 {/snippet}
 
 {#snippet macroRow(e: MarketEvent)}
   {@const level = importanceOf(e)}
-  <button class="row" onclick={() => open(e)}>
+  <button class="row agenda" onclick={() => open(e)}>
     <span class="title"
       ><span class="imp" title="{IMPORTANCE_LABELS[level - 1]} importance (curated by release name, Yahoo gives no rating)"
         >{#each [1, 2, 3] as n (n)}<i class:on={n <= level}></i>{/each}</span
@@ -212,7 +212,7 @@
 
 {#snippet actions()}
   {@const busy = (tab !== "watchlist" && loading) || (tab !== "economic" && watchLoading)}
-  <div class="btn-group end">
+  <div class="btn-group end agenda">
     <button
       class="btn icon"
       title="Refresh"
@@ -230,7 +230,7 @@
 
 {#if selected}
   {@const ev = selected}
-  <div class="detail">
+  <div class="detail agenda">
     <div class="bar">
       <button class="btn icon" title="Back to the calendar" aria-label="Back to the calendar" onclick={back}><Icon name="back" /></button>
     </div>
@@ -254,7 +254,7 @@
           {/each}
         </div>
       {:else if analysisError}
-        <div class="msg">
+        <div class="msg msg-mid">
           Could not analyze this event: {analysisError}
           <button class="btn" onclick={() => analyze(ev, analysisForce)}>Retry</button>
         </div>
@@ -296,15 +296,15 @@
     </div>
   </div>
 {:else}
-  <div class="bar">
-    <div class="tabs seg" role="tablist" aria-label="Calendar">
+  <div class="bar agenda">
+    <div class="tabs seg seg-box" role="tablist" aria-label="Calendar">
       <button role="tab" class:on={!ipo && tab === "economic"} aria-selected={!ipo && tab === "economic"} onclick={() => pick("economic")}>Economic</button>
       <button role="tab" class:on={!ipo && tab === "watchlist"} aria-selected={!ipo && tab === "watchlist"} onclick={() => pick("watchlist")}>Earnings &amp; dividends</button>
       <button role="tab" class:on={!ipo && tab === "calendar"} aria-selected={!ipo && tab === "calendar"} onclick={() => pick("calendar")}>Calendar</button>
       <button role="tab" class:on={ipo} aria-selected={ipo} onclick={() => (ipo = true)}>IPOs</button>
     </div>
     {#if !ipo && tab === "watchlist"}
-      <div class="seg" role="group" aria-label="Scope">
+      <div class="seg seg-box" role="group" aria-label="Scope">
         <button class:on={scope === "watchlist"} aria-pressed={scope === "watchlist"} title="Earnings and ex-dividend dates for your watchlist" onclick={() => setScope("watchlist")}>Watchlist</button>
         <button class:on={scope === "market"} aria-pressed={scope === "market"} title="Market-wide earnings and ex-dividend dates for a week" onclick={() => setScope("market")}>Market</button>
       </div>
@@ -328,7 +328,7 @@
       onretry={onwatchrefresh}
     />
   {:else}
-  <div class="bar">
+  <div class="bar agenda">
     <div class="weeks">
       <button class="btn icon" aria-label="Previous week" title="Previous week" disabled={!canShift(week.start, today, -1)} onclick={() => onweek(weekOffset - 1)}><Icon name="back" /></button>
       <span class="range" title="Seven days from {week.start}">{rangeLabel(week)}</span>
@@ -354,7 +354,7 @@
           {/each}
         </div>
       </details>
-      <div class="seg" role="group" aria-label="Releases">
+      <div class="seg seg-box" role="group" aria-label="Releases">
         {#each IMPORTANCE_OPTIONS as o (o.value)}
           <button class:on={filter.importance === o.value} aria-pressed={filter.importance === o.value} title={o.tip} onclick={() => onfilter(setImportance(filter, o.value))}>{o.label}</button>
         {/each}
@@ -363,17 +363,17 @@
     </div>
   </div>
   {#if report}
-    <p class="sub muted">
+    <p class="sub muted agenda">
       Updated {ago(report.fetched, now)} · {visible.length} of {report.events.length} events{#if hidden > 0 && visible.length === 0}, all hidden by filters{/if}{#if report.total > report.events.length}{" "}· Yahoo lists {report.total}, showing the first {report.events.length}{/if}
     </p>
   {/if}
   {#if report === undefined && error && !watchOnly}
-    <div class="msg">
+    <div class="msg msg-mid agenda">
       Could not load events: {error}
       <button class="btn" onclick={onrefresh}>Retry</button>
     </div>
   {:else if report === undefined && !watchOnly}
-    <div class="list" aria-busy="true" aria-label="Loading events">
+    <div class="list agenda" aria-busy="true" aria-label="Loading events">
       {#each [0, 1, 2, 3, 4, 5] as i (i)}
         <div class="row">
           <span class="sk" style="width: {70 + ((i * 17) % 25)}%; height: 13px"></span>
@@ -383,19 +383,19 @@
     </div>
   {:else}
     {#if error}
-      <p class="err" role="alert">Could not load economic events: {error} <button class="btn" onclick={onrefresh}>Retry</button></p>
+      <p class="err agenda" role="alert">Could not load economic events: {error} <button class="btn" onclick={onrefresh}>Retry</button></p>
     {:else if watchOnly}
-      <p class="sub muted">Loading economic events…</p>
+      <p class="sub muted agenda">Loading economic events…</p>
     {/if}
     {#if tab === "calendar"}
-      {#if watchError}<p class="err" role="alert">{watchError}</p>{/if}
+      {#if watchError}<p class="err agenda" role="alert">{watchError}</p>{/if}
       {#if merged.length === 0}
-        <div class="msg">
+        <div class="msg msg-mid agenda">
           Nothing on your watchlist or the economic calendar for {rangeLabel(week)}
           {#if hidden > 0}<button class="btn" onclick={() => onfilter({ countries: [], importance: "all" })}>Show everything</button>{/if}
         </div>
       {:else}
-        <div class="list">
+        <div class="list agenda">
           {#each merged as d (d.key)}
             <h3 class="day">{d.key === today ? "Today" : formatDay(d.key, { weekday: "short", month: "short", day: "numeric" })}</h3>
             <ul>
@@ -420,14 +420,14 @@
         </div>
       {/if}
     {:else if !report?.events.length}
-      <div class="msg">No economic events for {rangeLabel(week)}</div>
+      <div class="msg msg-mid agenda">No economic events for {rangeLabel(week)}</div>
     {:else if visible.length === 0}
-      <div class="msg">
+      <div class="msg msg-mid agenda">
         No events match these filters
         <button class="btn" onclick={() => onfilter({ countries: [], importance: "all" })}>Show everything</button>
       </div>
     {:else}
-      <div class="list">
+      <div class="list agenda">
         {#each days as d (d.key)}
           <h3 class="day">{formatDay(d.key, { weekday: "short", month: "short", day: "numeric" })}</h3>
           <ul>
@@ -448,13 +448,7 @@
 
 <style>
   .bar {
-    display: flex;
     flex-wrap: wrap;
-    align-items: center;
-    justify-content: space-between;
-    gap: 8px;
-    margin-top: 6px;
-    font-size: 11.5px;
   }
   .more {
     border: 1px solid var(--faint);
@@ -503,8 +497,6 @@
     gap: 6px;
   }
   .range {
-    min-width: 120px;
-    text-align: center;
     font-weight: 600;
     font-variant-numeric: tabular-nums;
   }
@@ -561,10 +553,6 @@
   .opt span:nth-of-type(1) {
     flex: 1;
   }
-  .sub {
-    margin: 4px 0 0;
-    font-size: 11.5px;
-  }
   .cc {
     margin-right: 6px;
     padding: 0 5px;
@@ -587,49 +575,10 @@
     font-weight: 700;
   }
   .list {
-    flex: 1;
-    min-height: 0;
-    margin: 6px 0 0;
-    padding: 0 6px 0 0;
     list-style: none;
-    overflow: auto;
-    overscroll-behavior: contain;
-  }
-  .row {
-    display: flex;
-    flex-direction: column;
-    gap: 3px;
-    width: 100%;
-    padding: 8px 8px;
-    border: 0;
-    border-radius: 6px;
-    background: none;
-    color: inherit;
-    font: inherit;
-    text-align: left;
-  }
-  button.row {
-    cursor: pointer;
-  }
-  button.row:hover,
-  button.row:focus-visible {
-    background: var(--surface);
-  }
-  .list ul {
-    list-style: none;
-    margin: 0;
-    padding: 0;
   }
   li + li {
     border-top: 1px solid var(--faint);
-  }
-  h3.day {
-    position: sticky;
-    top: 0;
-    z-index: 1;
-    margin: 0;
-    padding: 8px 8px 4px;
-    background: var(--bg);
   }
   .meta > span:not(.pill) {
     margin-left: 10px;
@@ -676,21 +625,12 @@
   .imp i.on {
     background: var(--accent);
   }
-  .meta {
-    font-size: 11.5px;
-    color: var(--muted);
-  }
   .muted {
     color: var(--muted);
   }
   .pill {
     display: inline-block;
     margin-left: 6px;
-    padding: 0 7px;
-    border-radius: 999px;
-    font-size: 11px;
-    font-weight: 650;
-    line-height: 16px;
     vertical-align: 1px;
     color: var(--on-flat);
     background: var(--flat);
@@ -738,7 +678,6 @@
   }
   .summary {
     margin: 0 0 4px;
-    line-height: 1.4;
     white-space: pre-line;
   }
   .summary.clamp {
@@ -781,17 +720,5 @@
     margin: 4px 0 0;
     color: var(--muted);
     line-height: 1.4;
-  }
-  .err {
-    margin: 4px 0;
-    color: var(--down);
-  }
-  .msg {
-    flex: 1;
-    display: grid;
-    place-content: center;
-    gap: 8px;
-    color: var(--muted);
-    text-align: center;
   }
 </style>

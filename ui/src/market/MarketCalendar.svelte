@@ -42,7 +42,7 @@
   const timeLabel = (t: MarketDate["time"]) => (t === "pre" ? "Before open" : t === "after" ? "After close" : null);
 </script>
 
-<div class="bar">
+<div class="bar agenda">
   <div class="weeks">
     <button class="btn icon" aria-label="Previous week" title="Previous week" disabled={!canShift(week.start, today, -1)} onclick={() => offset--}><Icon name="back" /></button>
     <span class="range" title="Seven days from {week.start}">{rangeLabel(week)}</span>
@@ -50,7 +50,7 @@
     <button class="btn" disabled={offset === 0} onclick={() => (offset = 0)}>Today</button>
   </div>
   <div class="weeks">
-    <div class="seg" role="group" aria-label="Show">
+    <div class="seg seg-box" role="group" aria-label="Show">
       <button class:on={kind === "earnings"} aria-pressed={kind === "earnings"} onclick={() => (kind = "earnings")}>Earnings</button>
       <button class:on={kind === "dividends"} aria-pressed={kind === "dividends"} onclick={() => (kind = "dividends")}>Ex-dividend</button>
     </div>
@@ -59,12 +59,12 @@
   </div>
 </div>
 {#if rows === undefined && error}
-  <div class="msg">
+  <div class="msg msg-mid agenda">
     Could not load the market calendar: {error}
     <button class="btn" onclick={() => load(kind, week.start)}>Retry</button>
   </div>
 {:else if rows === undefined}
-  <div class="list" aria-busy="true" aria-label="Loading market calendar">
+  <div class="list agenda" aria-busy="true" aria-label="Loading market calendar">
     {#each [0, 1, 2, 3, 4, 5] as i (i)}
       <div class="row">
         <span class="sk" style="width: {40 + ((i * 17) % 25)}%; height: 13px"></span>
@@ -73,14 +73,14 @@
     {/each}
   </div>
 {:else}
-  <p class="sub muted">
+  <p class="sub muted agenda">
     {visible.length} {kind === "earnings" ? "earnings reports" : "ex-dividend dates"} · Nasdaq calendar{#if visible.length > limit}{" "}· showing {limit}{/if}
   </p>
-  {#if error}<p class="err" role="alert">Could not load {failed.map(dayLabel).join("; ")}: {error} <button class="btn" onclick={() => load(kind, week.start)}>Retry</button></p>{/if}
+  {#if error}<p class="err agenda" role="alert">Could not load {failed.map(dayLabel).join("; ")}: {error} <button class="btn" onclick={() => load(kind, week.start)}>Retry</button></p>{/if}
   {#if days.length === 0}
-    <div class="msg">{rows.length === 0 ? `Nothing listed for ${rangeLabel(week)}` : "Nothing matches the filter"}</div>
+    <div class="msg msg-mid agenda">{rows.length === 0 ? `Nothing listed for ${rangeLabel(week)}` : "Nothing matches the filter"}</div>
   {:else}
-    <div class="list">
+    <div class="list agenda">
       {#each days as d (d.key)}
         <h3 class="day">{dayLabel(d.key)}</h3>
         <ul>
@@ -109,57 +109,14 @@
 
 <style>
   .bar {
-    display: flex;
     flex-wrap: wrap;
-    align-items: center;
-    justify-content: space-between;
-    gap: 8px;
-    margin-top: 6px;
-    font-size: 11.5px;
-  }
-  .weeks {
-    display: flex;
-    flex-wrap: wrap;
-    align-items: center;
-    gap: 6px;
   }
   .range {
-    min-width: 120px;
-    text-align: center;
     font-weight: 600;
     font-variant-numeric: tabular-nums;
   }
   .btn.more {
     margin: 8px;
-  }
-  .seg {
-    display: flex;
-    background: var(--surface);
-    border: 1px solid var(--faint);
-    border-radius: 7px;
-    padding: 2px;
-  }
-  .seg button {
-    border: 0;
-    background: none;
-    padding: 2px 10px;
-    border-radius: 5px;
-    cursor: pointer;
-    color: var(--muted);
-  }
-  .seg button.on {
-    background: var(--bg);
-    color: var(--text);
-    box-shadow: 0 1px 2px rgba(0, 0, 0, 0.15);
-  }
-  .filter {
-    width: 160px;
-    padding: 3px 8px;
-    border: 1px solid var(--faint);
-    border-radius: 6px;
-    background: var(--bg);
-    color: var(--text);
-    font: inherit;
   }
   .seg button:focus-visible,
   .row:focus-visible,
@@ -167,90 +124,19 @@
     outline: 2px solid var(--accent);
     outline-offset: 1px;
   }
-  .sub {
-    margin: 4px 0 0;
-    font-size: 11.5px;
-  }
   .muted {
     color: var(--muted);
-  }
-  .name {
-    font-weight: 400;
-  }
-  .list {
-    flex: 1;
-    min-height: 0;
-    margin: 6px 0 0;
-    padding: 0 6px 0 0;
-    overflow: auto;
-    overscroll-behavior: contain;
-  }
-  .list ul {
-    list-style: none;
-    margin: 0;
-    padding: 0;
   }
   li + li {
     border-top: 1px solid var(--faint);
   }
-  h3.day {
-    position: sticky;
-    top: 0;
-    z-index: 1;
-    margin: 0;
-    padding: 8px 8px 4px;
-    background: var(--bg);
-    font-size: 11px;
-    font-weight: 600;
-    color: var(--muted);
-    text-transform: uppercase;
-    letter-spacing: 0.04em;
-  }
   .row {
-    display: flex;
-    flex-direction: column;
-    gap: 3px;
-    width: 100%;
     padding: 8px;
-    border: 0;
-    border-radius: 6px;
-    background: none;
-    color: inherit;
-    font: inherit;
-    text-align: left;
-  }
-  button.row {
-    cursor: pointer;
-  }
-  button.row:hover,
-  button.row:focus-visible {
-    background: var(--surface);
   }
   .title {
     font-weight: 600;
   }
-  .meta {
-    font-size: 11.5px;
-    color: var(--muted);
-  }
   .meta > span + span {
     margin-left: 10px;
-  }
-  .meta b {
-    color: var(--text);
-    font-weight: 650;
-    font-variant-numeric: tabular-nums;
-  }
-  .err {
-    margin: 4px 0;
-    color: var(--down);
-  }
-  .msg {
-    flex: 1;
-    display: grid;
-    place-content: center;
-    gap: 8px;
-    color: var(--muted);
-    text-align: center;
   }
 </style>

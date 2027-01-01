@@ -77,12 +77,6 @@
     font-family: var(--font-mono);
     font-variant-numeric: tabular-nums;
   }
-  .up {
-    color: var(--up);
-  }
-  .down {
-    color: var(--down);
-  }
   .flat,
   .hint {
     color: var(--muted);
