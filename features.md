@@ -1068,7 +1068,8 @@ Every in-window keybind, the keyboard shortcut sheet and the command search list
 - API keys stay in `.env` and are never exported; the data provider, window position and start-at-login setting are kept on import.
 
 Settings > Backup > **Scheduled backup** saves a backup to a folder of your
-choice daily or weekly and keeps the newest N files (named tickr-auto-…).
+choice daily or weekly and keeps the newest N files of this computer (named
+tickr-auto-<computer>-…), so two computers can share a folder.
 Type or paste the folder path. Data that lives only in the window, such as
 drawing styles, is included as of the last time the window was open.
 

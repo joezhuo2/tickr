@@ -1,14 +1,10 @@
-import { cleanGroupTree, effectiveFlag, type GroupTree } from "./drawGroups";
+import { cleanGroupTrees, effectiveFlag, GROUPS_KEY as KEY, type GroupTree } from "./drawGroups";
 import type { Drawing } from "../types";
 
-const KEY = "tickr.drawingGroups";
 const EMPTY: GroupTree = { groups: [], of: {} };
 
 function load(): Record<string, GroupTree> {
-  try {
-    const o = JSON.parse(localStorage.getItem(KEY) ?? "null");
-    return Object.fromEntries(Object.entries(o && typeof o === "object" ? o : {}).map(([s, t]) => [s, cleanGroupTree(t)]));
-  } catch { return {}; }
+  try { return cleanGroupTrees(JSON.parse(localStorage.getItem(KEY) ?? "null")); } catch { return {}; }
 }
 
 const trees = $state(load());

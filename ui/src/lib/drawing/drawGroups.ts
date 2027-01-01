@@ -193,6 +193,11 @@ export function treeRows(t: GroupTree, list: readonly Drawing[]): TreeRow[] {
   return rows;
 }
 
+export const GROUPS_KEY = "tickr.drawingGroups";
+
+export const cleanGroupTrees = (v: unknown): Record<string, GroupTree> =>
+  Object.fromEntries(Object.entries(v && typeof v === "object" ? v : {}).map(([symbol, tree]) => [symbol, cleanGroupTree(tree)]));
+
 export function cleanGroupTree(v: unknown): GroupTree {
   const o = (v && typeof v === "object" ? v : {}) as { groups?: unknown; of?: unknown };
   const groups: DrawGroup[] = [];

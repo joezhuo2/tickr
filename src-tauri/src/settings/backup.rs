@@ -12,7 +12,7 @@ use crate::state::{lock, now_secs, within, Shared};
 
 const APP: &str = "tickr";
 const AUTO_PREFIX: &str = "tickr-auto-";
-const MAX_LOCAL: usize = 4_000_000;
+const MAX_LOCAL: usize = 40_000_000;
 
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "lowercase")]
@@ -52,25 +52,40 @@ pub struct ScheduleStatus {
 
 static LAST_ERROR: Mutex<Option<String>> = Mutex::new(None);
 static LAST_LOCAL: Mutex<String> = Mutex::new(String::new());
+static LOCAL_ERROR: Mutex<Option<String>> = Mutex::new(None);
 
 /// An hour of slack so a run that drifted a little later still counts.
 pub fn due(last: Option<i64>, now: i64, every: Every) -> bool {
     last.is_none_or(|t| !within(t, now, every.secs() - 3600))
 }
 
-pub fn file_name(now: i64, utc_offset_mins: i32) -> String {
+fn computer() -> &'static str {
+    static NAME: std::sync::OnceLock<String> = std::sync::OnceLock::new();
+    NAME.get_or_init(|| {
+        let name = std::env::var("COMPUTERNAME").ok().or_else(|| std::process::Command::new("hostname").output().ok().map(|o| String::from_utf8_lossy(&o.stdout).into_owned()));
+        computer_tag(&name.unwrap_or_default())
+    })
+}
+
+fn computer_tag(name: &str) -> String {
+    let tag: String = name.trim().chars().take(40).map(|c| if c.is_alphanumeric() { c } else { '_' }).collect();
+    if tag.is_empty() { "computer".into() } else { tag }
+}
+
+pub fn file_name(computer: &str, now: i64, utc_offset_mins: i32) -> String {
     let local = now + i64::from(utc_offset_mins) * 60;
     let secs = local.rem_euclid(86_400);
-    format!("{AUTO_PREFIX}{}-{:02}{:02}{:02}.json", crate::market::events::ymd(local), secs / 3600, secs % 3600 / 60, secs % 60)
+    format!("{AUTO_PREFIX}{computer}-{}-{:02}{:02}{:02}.json", crate::market::events::ymd(local), secs / 3600, secs % 3600 / 60, secs % 60)
 }
 
-fn is_auto(name: &str) -> bool {
-    name.starts_with(AUTO_PREFIX) && name.ends_with(".json")
+fn is_auto(computer: &str, name: &str) -> bool {
+    let time = name.strip_prefix(AUTO_PREFIX).and_then(|n| n.strip_prefix(computer)).and_then(|n| n.strip_prefix('-'));
+    time.is_some_and(|t| t.len() == "2026-01-01-090000.json".len() && t.ends_with(".json"))
 }
 
-/// Scheduled files to delete so only the newest `keep` remain; manual exports are never touched.
-pub fn to_prune(names: &[String], keep: usize) -> Vec<String> {
-    let mut auto: Vec<String> = names.iter().filter(|n| is_auto(n)).cloned().collect();
+/// Scheduled files to delete so only the newest `keep` remain; manual exports and other computers' files are never touched.
+pub fn to_prune(computer: &str, names: &[String], keep: usize) -> Vec<String> {
+    let mut auto: Vec<String> = names.iter().filter(|n| is_auto(computer, n)).cloned().collect();
     auto.sort();
     auto.truncate(auto.len().saturating_sub(keep.max(1)));
     auto
@@ -102,7 +117,7 @@ fn auto_files(folder: &Path) -> Vec<(String, i64)> {
     let Ok(dir) = std::fs::read_dir(folder) else { return Vec::new() };
     dir.flatten()
         .filter_map(|e| {
-            let name = e.file_name().into_string().ok().filter(|n| is_auto(n))?;
+            let name = e.file_name().into_string().ok().filter(|n| is_auto(computer(), n))?;
             let modified = e.metadata().ok()?.modified().ok()?.duration_since(std::time::UNIX_EPOCH).ok()?.as_secs() as i64;
             Some((name, modified))
         })
@@ -112,6 +127,10 @@ fn auto_files(folder: &Path) -> Vec<(String, i64)> {
 fn last_run(folder: &str) -> Option<i64> {
     if folder.is_empty() { return None; }
     auto_files(Path::new(folder)).into_iter().map(|(_, t)| t).max()
+}
+
+fn clean_folder(folder: &str) -> String {
+    folder.trim().trim_matches('"').trim().to_string()
 }
 
 fn check_folder(folder: &str) -> Result<(), String> {
@@ -129,15 +148,18 @@ pub fn run(shared: &Shared) -> Result<PathBuf, String> {
     let exported = with_paper(&export(&settings, env!("CARGO_PKG_VERSION"), now_secs())?, &lock(&shared.paper))?;
     let text = with_local(&exported, local.as_deref())?;
     let folder = Path::new(&schedule.folder);
-    let path = folder.join(file_name(now_secs(), settings.quiet.utc_offset_mins));
+    let path = folder.join(file_name(computer(), now_secs(), settings.quiet.utc_offset_mins));
     crate::settings::write_file(&path, text.as_bytes()).map_err(|e| format!("Could not write the backup: {e}"))?;
     let names: Vec<String> = auto_files(folder).into_iter().map(|(n, _)| n).collect();
-    for name in to_prune(&names, schedule.keep as usize) {
+    for name in to_prune(computer(), &names, schedule.keep as usize) {
         if let Err(e) = std::fs::remove_file(folder.join(&name)) {
             log::warn!("prune backup {name}: {e}");
         }
     }
-    Ok(path)
+    match lock(&LOCAL_ERROR).as_ref() {
+        Some(e) => Err(format!("The backup was saved, but the window's own data in it (layouts, scripts, chart settings) is old: {e}")),
+        None => Ok(path),
+    }
 }
 
 fn record(result: &Result<PathBuf, String>) {
@@ -173,7 +195,7 @@ pub fn get_backup_schedule(shared: State<'_, Arc<Shared>>) -> ScheduleStatus {
 
 #[tauri::command(async)]
 pub fn set_backup_schedule(shared: State<'_, Arc<Shared>>, schedule: Schedule) -> Result<ScheduleStatus, String> {
-    let schedule = Schedule { folder: schedule.folder.trim().to_string(), keep: schedule.keep.clamp(1, 100), ..schedule };
+    let schedule = Schedule { folder: clean_folder(&schedule.folder), keep: schedule.keep.clamp(1, 100), ..schedule };
     if schedule.enabled {
         check_folder(&schedule.folder)?;
     }
@@ -191,6 +213,12 @@ pub fn run_backup_now(shared: State<'_, Arc<Shared>>) -> Result<ScheduleStatus, 
 /// The window's localStorage, kept on disk so a scheduled backup can include it while the window is unloaded.
 #[tauri::command]
 pub fn set_backup_local(shared: State<'_, Arc<Shared>>, local: Value) -> Result<(), String> {
+    let result = keep_local(&shared, local);
+    *lock(&LOCAL_ERROR) = result.as_ref().err().cloned();
+    result
+}
+
+fn keep_local(shared: &Shared, local: Value) -> Result<(), String> {
     if !local.is_object() {
         return Err("Invalid local data.".into());
     }
@@ -381,19 +409,28 @@ mod tests {
 
     #[test]
     fn auto_file_names_sort_by_time() {
-        assert_eq!(file_name(1_700_000_000, 0), "tickr-auto-2023-11-14-221320.json");
-        assert_eq!(file_name(1_700_000_000, -300), "tickr-auto-2023-11-14-171320.json");
-        assert!(file_name(1_700_000_000, 0) < file_name(1_700_086_400, 0));
+        assert_eq!(file_name("PC", 1_700_000_000, 0), "tickr-auto-PC-2023-11-14-221320.json");
+        assert_eq!(file_name("PC", 1_700_000_000, -300), "tickr-auto-PC-2023-11-14-171320.json");
+        assert!(file_name("PC", 1_700_000_000, 0) < file_name("PC", 1_700_086_400, 0));
     }
 
     #[test]
     fn prunes_oldest_auto_files_only() {
-        let names: Vec<String> = ["tickr-auto-2026-01-03-090000.json", "tickr-backup-2026-01-01.json", "tickr-auto-2026-01-01-090000.json", "notes.txt", "tickr-auto-2026-01-02-090000.json"]
+        let names: Vec<String> = ["tickr-auto-PC-2026-01-03-090000.json", "tickr-backup-2026-01-01.json", "tickr-auto-PC-2026-01-01-090000.json", "notes.txt", "tickr-auto-PC-2026-01-02-090000.json", "tickr-auto-PC_2-2026-01-01-080000.json", "tickr-auto-2026-01-01-070000.json"]
             .map(String::from).to_vec();
-        assert_eq!(to_prune(&names, 2), ["tickr-auto-2026-01-01-090000.json"]);
-        assert_eq!(to_prune(&names, 1), ["tickr-auto-2026-01-01-090000.json", "tickr-auto-2026-01-02-090000.json"]);
-        assert!(to_prune(&names, 5).is_empty());
-        assert_eq!(to_prune(&names, 0).len(), 2);
+        assert_eq!(to_prune("PC", &names, 2), ["tickr-auto-PC-2026-01-01-090000.json"]);
+        assert_eq!(to_prune("PC", &names, 1), ["tickr-auto-PC-2026-01-01-090000.json", "tickr-auto-PC-2026-01-02-090000.json"]);
+        assert!(to_prune("PC", &names, 5).is_empty());
+        assert_eq!(to_prune("PC", &names, 0).len(), 2);
+        assert_eq!(to_prune("2026", &names, 0), Vec::<String>::new());
+        assert_eq!(computer_tag(" joe-pc.local\n"), "joe_pc_local");
+        assert_eq!(computer_tag(""), "computer");
+    }
+
+    #[test]
+    fn a_pasted_folder_path_loses_its_quotes() {
+        assert_eq!(clean_folder(" \"C:\\My Backups\" "), "C:\\My Backups");
+        assert_eq!(clean_folder("C:\\My Backups"), "C:\\My Backups");
     }
 
     #[test]
@@ -426,9 +463,10 @@ mod tests {
         let folder = dir.path().join("backups");
         std::fs::create_dir(&folder).unwrap();
         for day in 1..=3 {
-            std::fs::write(folder.join(format!("tickr-auto-2020-01-0{day}-000000.json")), "{}").unwrap();
+            std::fs::write(folder.join(format!("tickr-auto-{}-2020-01-0{day}-000000.json", computer())), "{}").unwrap();
         }
         std::fs::write(folder.join("tickr-backup-2020-01-01.json"), "{}").unwrap();
+        std::fs::write(folder.join("tickr-auto-Other_PC-2020-01-01-000000.json"), "{}").unwrap();
         let schedule = Schedule { enabled: true, folder: folder.to_string_lossy().into(), every: Every::Daily, keep: 2 };
         let shared = Shared::new(settings_path.clone(), Settings { backup_schedule: schedule, ..sample() });
         std::fs::write(local_path(&settings_path), r#"{"rr":3}"#).unwrap();
@@ -437,10 +475,15 @@ mod tests {
         assert_eq!(written["local"]["rr"], 3);
         let mut left: Vec<String> = std::fs::read_dir(&folder).unwrap().flatten().map(|e| e.file_name().into_string().unwrap()).collect();
         left.sort();
-        assert_eq!(left.len(), 3, "{left:?}");
+        assert_eq!(left.len(), 4, "{left:?}");
+        assert!(left.contains(&"tickr-auto-Other_PC-2020-01-01-000000.json".to_string()));
         assert!(left.contains(&"tickr-backup-2020-01-01.json".to_string()));
-        assert!(left.contains(&"tickr-auto-2020-01-03-000000.json".to_string()));
+        assert!(left.contains(&format!("tickr-auto-{}-2020-01-03-000000.json", computer())));
         assert!(last_run(&folder.to_string_lossy()).is_some());
+        assert!(keep_local(&shared, json!("text")).is_err());
+        *lock(&LOCAL_ERROR) = Some("too large".into());
+        assert!(run(&shared).unwrap_err().contains("too large"));
+        *lock(&LOCAL_ERROR) = None;
         let missing = Shared::new(settings_path, Settings { backup_schedule: Schedule { enabled: true, folder: dir.path().join("missing").to_string_lossy().into(), ..Schedule::default() }, ..sample() });
         assert!(run(&missing).is_err());
     }
