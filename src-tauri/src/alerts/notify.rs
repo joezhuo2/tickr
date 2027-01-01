@@ -80,6 +80,12 @@ fn digest_due(q: &Quiet, now: i64) -> bool {
 }
 
 /// A suppressed notification counts as delivered so the alert still records Triggered.
+pub fn show_broken_files(app: &AppHandle) {
+    if let Some(text) = crate::settings::broken_notice() {
+        show(app, false, "tickr · saved data problem".into(), text, "");
+    }
+}
+
 pub fn show(app: &AppHandle, quiet: bool, title: String, body: String, symbol: &str) -> bool {
     if quiet {
         return true;

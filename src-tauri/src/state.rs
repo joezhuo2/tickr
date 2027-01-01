@@ -77,6 +77,7 @@ pub struct Shared {
     /// Why the saved hotkey is not registered, if it is not.
     pub hotkey_error: Mutex<Option<String>>,
     pub save_failed: std::sync::atomic::AtomicBool,
+    pub on_save_failed: std::sync::OnceLock<Box<dyn Fn(String) + Send + Sync>>,
     /// Set when the last "Launch at login" toggle failed.
     pub autostart_error: Mutex<Option<String>>,
     /// Where the update check or install stands.
@@ -125,6 +126,7 @@ impl Shared {
             imports: Default::default(),
             hotkey_error: Mutex::new(None),
             save_failed: Default::default(),
+            on_save_failed: Default::default(),
             autostart_error: Mutex::new(None),
             update_status: Mutex::new(Default::default()),
             pending_update: Mutex::new(None),
@@ -144,6 +146,9 @@ impl Shared {
     pub fn save(&self, s: &Settings) -> std::io::Result<()> {
         let result = s.save(&self.settings_path).inspect_err(|e| log::warn!("save settings: {e}"));
         self.save_failed.store(result.is_err(), std::sync::atomic::Ordering::Relaxed);
+        if let (Err(e), Some(tell)) = (&result, self.on_save_failed.get()) {
+            tell(e.to_string());
+        }
         result
     }
 

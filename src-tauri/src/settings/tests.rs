@@ -187,6 +187,29 @@ fn one_bad_value_keeps_the_rest_and_a_copy() {
 }
 
 #[test]
+fn a_file_that_cannot_be_opened_is_never_overwritten() {
+    let dir = tempfile::tempdir().unwrap();
+    let p = dir.path().join("settings.json");
+    std::fs::create_dir(&p).unwrap();
+    assert_eq!(Settings::load(&p), Settings::default());
+    std::fs::remove_dir(&p).unwrap();
+    std::fs::write(&p, "real").unwrap();
+    assert!(Settings::default().save(&p).is_err());
+    assert_eq!(std::fs::read_to_string(&p).unwrap(), "real");
+}
+
+#[test]
+fn a_broken_file_without_a_copy_is_never_overwritten() {
+    let dir = tempfile::tempdir().unwrap();
+    let p = dir.path().join("settings.json");
+    std::fs::write(&p, "{\"symbol\":\"NV").unwrap();
+    std::fs::create_dir(p.with_extension("invalid.json")).unwrap();
+    assert_eq!(Settings::load(&p), Settings::default());
+    assert!(Settings::default().save(&p).is_err());
+    assert_eq!(std::fs::read_to_string(&p).unwrap(), "{\"symbol\":\"NV");
+}
+
+#[test]
 fn unparsable_settings_are_copied_before_defaults_replace_them() {
     let dir = tempfile::tempdir().unwrap();
     let p = dir.path().join("settings.json");
